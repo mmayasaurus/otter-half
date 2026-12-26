@@ -4,6 +4,7 @@ import { Button, cx, Screen, Sheet, Skeleton } from '@/core/ui';
 import { hash32 } from '@/kits/rpg-engine';
 import { RpgUiProvider, ScreenTitleContext } from './context';
 import { COPY, LOADING_LINES, NOTICE_COPY, say } from './copy';
+import { graphemes } from './graphemes';
 import { NoticeArt, StepsGlyph, TwoPawsGlyph } from './glyphs';
 import { whole } from './num';
 import { tintOf } from './tint';
@@ -21,7 +22,7 @@ function StepChip({ banked, freeNow, cap = DEFAULT_CAP }: { banked: number; free
         aria-label={freeNow ? say(COPY.stepsFree) : count} onClick={() => setOpen(true)}
       >
         {freeNow ? <TwoPawsGlyph size={22} /> : <StepsGlyph size={18} />}
-        {freeNow ? <><span className="rpgu-steps__long">{say(COPY.stepsFree)}</span><span className="rpgu-steps__short">{say(COPY.stepsFreeShort)}</span></> : <span className="nums whitespace-nowrap">{count}</span>}
+        {freeNow ? <><span className="rpgu-steps__long">{say(COPY.stepsFree)}</span><span className="rpgu-steps__short">{say(COPY.stepsFreeShort)}</span></> : <><span className="rpgu-steps__long nums whitespace-nowrap" data-keep>{count}</span><span className="rpgu-steps__least nums">{n}</span></>}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={say(COPY.stepsTitle)} tone="adventure">
         <div className="flex flex-col gap-3 pb-2">
@@ -33,6 +34,8 @@ function StepChip({ banked, freeNow, cap = DEFAULT_CAP }: { banked: number; free
   );
 }
 
+/** From here on a title takes a smaller size; any title may use two lines, so the Step chip cuts nothing off. */
+const LONG_TITLE = 16;
 const PATH = /^\/f\/([a-z0-9-]+)(\/.*)?$/;
 export function RpgScreen(p: RpgScreenProps): JSX.Element {
   const { title, subtitle, back, onBack, steps, regionId, party, names, banner, actions, footer, scroll, padded, children } = p;
@@ -54,7 +57,7 @@ export function RpgScreen(p: RpgScreenProps): JSX.Element {
   return (
     <div style={style}>
       <Screen
-        className="rpgu-screen" tone="adventure" title={title} subtitle={subtitle} back={goBack} backLabel={say(COPY.back)} footer={footer} scroll={scroll} padded={padded}
+        className="rpgu-screen" tone="adventure" title={<span className="rpgu-title" data-long={graphemes(title).length > LONG_TITLE || undefined}>{title}</span>} subtitle={subtitle} back={goBack} backLabel={say(COPY.back)} footer={footer} scroll={scroll} padded={padded}
         actions={steps || actions ? <>{steps && <StepChip {...steps} />}{actions}</> : undefined}
         headerExtra={(
           <>
@@ -97,7 +100,7 @@ export function RpgNotice({ kind, detail, onRetry, onAction, compact }: RpgNotic
   return (
     <div role={kind === 'error' ? 'alert' : 'status'} className={cx(compact ? 'flex min-h-11 flex-wrap items-center justify-end gap-x-3 gap-y-1.5 bg-surface-2 px-4 py-2' : 'flex flex-col items-center gap-4 px-4 py-8 text-center')}>
       <NoticeArt kind={kind} size={compact ? 44 : 156} />
-      <div className={compact ? 'min-w-48 flex-1' : 'min-w-0'}>
+      <div className={compact ? 'min-w-[min(100%,12rem)] flex-1' : 'min-w-0'}>
         {compact ? <p className="leading-snug font-bold">{say(copy.title)}</p> : <h2 className="font-display text-xl leading-tight font-semibold">{say(copy.title)}</h2>}
         <p className={cx('text-ink-2 wrap-anywhere', compact ? 'text-sm leading-snug' : 'mt-1 max-w-xs')}>{body}</p>
       </div>

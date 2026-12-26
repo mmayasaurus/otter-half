@@ -54,11 +54,13 @@ export function markTiming(env: Env, key: keyof Timings): void {
   if (cur[key] === undefined) env.prefs.set<Timings>(PREFS.timings, { ...cur, [key]: env.device.now() });
 }
 
-/** A reward, notice or feed line must never break the thing it celebrates. */
-export async function quietly(label: string, job: () => Promise<unknown>): Promise<void> {
+/** A reward, notice or feed line must never break the thing it celebrates. True when it went through. */
+export async function quietly(label: string, job: () => Promise<unknown>): Promise<boolean> {
   try {
     await job();
+    return true;
   } catch (error) {
     console.warn(`[meta-onboarding] ${label} did not go through:`, error);
+    return false;
   }
 }

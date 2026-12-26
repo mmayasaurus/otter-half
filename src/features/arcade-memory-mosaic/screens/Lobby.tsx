@@ -8,6 +8,7 @@ import { COMFORT_LINES, HOW_TO, MAX_ACTIVE, pieces } from '../content';
 import { countOf, isHidden, titleOf, useDraft, useProgress, usePuzzles, useSeats } from '../data';
 import type { Puzzle, Seats } from '../data';
 import { usePartnerAt } from '../live';
+import { useSettle } from '../settle';
 import { FEATURE } from '../types';
 import { Hero } from '../ui/Hero';
 import { Parcel } from '../ui/Parcel';
@@ -17,6 +18,8 @@ import { askToRemove } from '../ui/remove';
 function TableRow({ puzzle, seats, onOpen }: { puzzle: Puzzle; seats: Seats; onOpen: () => void }) {
   const board = useProgress(puzzle);
   const { here } = usePartnerAt(puzzle.id);
+  // Finished while the server was out of reach: this is where it gets hung.
+  useSettle({ puzzle, board, seats, partnerHere: here });
   const { data } = puzzle;
   const n = countOf(data);
   const hidden = isHidden(data, seats.mySeat);

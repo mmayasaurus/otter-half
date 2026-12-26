@@ -6,9 +6,9 @@ import { raftDayDate, raftDaysSoFar } from './calendar/raftday';
 import { tideOn } from './calendar/tides';
 import { PATH_HEADLINE_STEP, PATH_STEPS, PATHS, shortTitle } from './content/paths';
 import type { Core } from './core';
-import { COLL, MARK, type MarkDoc, RAFT_DOC, type StepDoc, stepsColl, type WashedDoc, washedId } from './docs';
+import { COLL, MARK, RAFT_DOC, type StepDoc, stepsColl, type WashedDoc, washedId } from './docs';
 import { ConflictError, OfflineError } from '@/core/sdk';
-import { raftAnswers, send } from './actions';
+import { mark, markCatalog, raftAnswers, send, settleRaftDay } from './actions';
 import { isPending, repairClaims } from './paths/claims';
 import { creditPlan } from './paths/engine';
 import { t, tideTitleKey } from './strings';
@@ -17,14 +17,6 @@ import type { FeedPost } from './types';
 const post = async (core: Core, p: Omit<FeedPost, 'moduleId' | 'actors'>): Promise<void> => {
   await core.ports().post?.({ ...p, moduleId: 'meta-seasons', actors: 'raft' });
 };
-
-/** Writes a mark unless it is there. True on the phone that wrote it. */
-async function mark(core: Core, id: string): Promise<boolean> {
-  if (core.snap().marks.has(id)) return false;
-  const doc: MarkDoc = { at: core.ports().now(), by: core.data.people().me?.id ?? '' };
-  await core.data.set(COLL.marks, id, doc);
-  return true;
-}
 
 /** 1. My guess, and the pairing day once there are two of us. */
 export async function settingsTask(core: Core): Promise<void> {
@@ -87,13 +79,26 @@ export async function washTask(core: Core): Promise<void> {
   }
 }
 
-/** 6. Three Pearls for every Raft Day with both answers in. */
+/** Older reveals are cleared up without a notice: their news is long read. */
+const REVEAL_NEWS_MS = 2 * 86_400_000;
+
+/** 6. Three Pearls for every Raft Day with both answers in, and an end to the notices that asked for them. */
 export async function raftDayTask(core: Core): Promise<void> {
   const { settings, today, marks } = core.snap();
   if (!settings.pairedDay) return;
   if (!core.isLoaded(COLL.raftday)) await core.need(COLL.raftday);
+  const me = core.data.people().me!.id;
+  let failure: unknown;
   for (let n = raftDaysSoFar(today, settings.pairedDay); n >= 1; n--) {
-    if (marks.has(MARK.raftRevealed(n)) || !raftAnswers(core, n).revealed) continue;
+    if (marks.has(MARK.raftRevealed(n)) && marks.has(MARK.raftSettled(n, me))) continue;
+    const { revealed, first, completedAt } = raftAnswers(core, n);
+    if (!revealed) continue;
+    try {
+      await settleRaftDay(core, n, first === 'partner' && core.ports().now() - (completedAt ?? 0) < REVEAL_NEWS_MS);
+    } catch (e) {
+      failure ??= e; // the Pearls do not wait for a notice
+    }
+    if (marks.has(MARK.raftRevealed(n))) continue;
     const sourceId = raftDayDate(n, settings.pairedDay).slice(0, 7);
     if (isPending(await core.ports().grant({ key: 'milestone.raft-day', sourceId }))) continue;
     if (!(await mark(core, MARK.raftRevealed(n)))) continue;
@@ -103,6 +108,7 @@ export async function raftDayTask(core: Core): Promise<void> {
       dedupeKey: MARK.raftRevealed(n),
     });
   }
+  if (failure !== undefined) throw failure;
 }
 
 /** 7. Things worth saying once: only on the day itself, so a long absence never brings a pile of old news. */
@@ -194,7 +200,7 @@ export interface Runner {
 export function createRunner(core: Core): Runner {
   const tasks: [string, (core: Core) => Promise<unknown>][] = [
     ['settings', settingsTask], ['steps', stepsTask], ['washed', washTask], ['claims', repairClaims],
-    ['raftday', raftDayTask], ['moments', momentsTask], ['paths', pathMomentsTask],
+    ['raftday', raftDayTask], ['catalog', markCatalog], ['moments', momentsTask], ['paths', pathMomentsTask],
   ];
   const logged = new Set<string>();
   let running: Promise<void> | null = null;

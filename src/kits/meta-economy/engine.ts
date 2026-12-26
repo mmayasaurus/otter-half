@@ -196,9 +196,25 @@ export type Settled = { status: 'settled' | 'known'; receipt: RewardReceipt } | 
 
 let settling: Promise<unknown> = Promise.resolve();
 
+const claiming = new Set<string>();
+/** Is this phone asking for this pair's settlement? Until the answer is in, the document may show our own guess. */
+export const isClaiming = (id: string): boolean => claiming.has(id);
+
+const announced = new Set<string>();
+/** Did this phone settle this pair itself, and say so there and then? */
+export const isAnnounced = (id: string): boolean => announced.has(id);
+
 /** Settle a pair if both halves are in. One at a time per phone, so each sees the counters the last one left. */
 export function settlePair(id: string): Promise<Settled> {
-  const task = settling.then(() => settleNow(id));
+  const task = settling.then(async () => {
+    claiming.add(id);
+    try {
+      return await settleNow(id);
+    } finally {
+      claiming.delete(id);
+      emit('answered', { id });
+    }
+  });
   settling = task.catch(() => undefined);
   return task;
 }
@@ -226,6 +242,7 @@ async function settleNow(id: string): Promise<Settled> {
       const to = levelForXp(purse().xp + pay.bondXp);
       const paid = pairReceipt(id, settled, to > from ? { levelUp: { from, to } } : undefined);
       paySettlement(id, doc, settled).catch(later('a Pearl did not reach the purse'));
+      announced.add(id);
       emit('pair', { key: doc.key, pairId: doc.pairId, receipt: paid, live: true });
       return { status: 'settled', receipt: paid };
     }

@@ -169,3 +169,6 @@ export const CLOSE_LINE = {
   'closed-by': 'The pool was closed for the day.',
   expired: 'The tide came back in after a week.',
 } as const;
+
+/** '1 word', '3 words'. */
+export const many = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;

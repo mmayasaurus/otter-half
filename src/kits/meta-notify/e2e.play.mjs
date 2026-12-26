@@ -112,24 +112,48 @@ export default async function ({ a, b, shot, step, expect, log }) {
     await b.getByRole('button', { name: /^Quiet until/ }).click();
     await b.getByRole('button', { name: 'End quiet tide' }).click();
     await a.context().setOffline(true);
-    const late = await api(a, 'notify', 'send', NOTE);
+    await api(a, 'notify', 'send', NOTE);
+    const late = await api(a, 'notify', 'send', NOTE); // untagged and within two minutes: still one bottle
     expect(await stamp(late)).toBe('sending');
     await expect(b.getByText(NOTE.title)).toHaveCount(0);
     await a.context().setOffline(false);
     await expect(b.locator('main').getByText(NOTE.title)).toBeVisible({ timeout: 20_000 });
+    await expect(b.locator('main li').filter({ hasText: NOTE.title })).toContainText('×2');
     await expect.poll(() => stamp(late), { timeout: 15_000 }).toBe('on-their-device');
   });
   await shot('after-the-sea', { settle: 400 });
 
-  await step('set adrift, and undo', async () => {
-    await api(a, 'notify', 'send', { ...TURN, tag: 'match-2' });
+  await step('two set adrift one after the other share one Undo, ahead of the bottles that wait to toast', async () => {
+    for (const tag of ['match-2', 'match-3', 'match-4']) await api(a, 'notify', 'send', { ...TURN, tag });
     const card = b.locator('li[data-notice]').filter({ has: b.getByRole('button', { name: /^Open/ }) });
-    await expect(card).toHaveCount(1);
-    await card.getByRole('button', { name: 'More for this bottle' }).click();
-    await b.getByRole('menuitem', { name: 'Set adrift' }).click();
-    await expect(card).toHaveCount(0);
-    await toast(b).getByRole('button', { name: 'Undo' }).click({ timeout: 20_000 });
-    await expect(card).toHaveCount(1);
+    await expect(card).toHaveCount(3);
+    for (const left of [2, 1]) {
+      await card.first().getByRole('button', { name: 'More for this bottle' }).click();
+      await b.getByRole('menuitem', { name: 'Set adrift' }).click();
+      await expect(card).toHaveCount(left);
+    }
+    await expect(toast(b)).toContainText('2 set adrift');
+    await shot('undo');
+    await toast(b).getByRole('button', { name: 'Undo' }).click();
+    await expect(card).toHaveCount(3);
+    for (const tag of ['match-3', 'match-4']) await api(b, 'notify', 'resolve', tag);
+  });
+
+  await step('a quiet tide also silences the toasts already waiting', async () => {
+    await expect(toast(b)).toHaveCount(0, { timeout: 40_000 });
+    for (const tag of ['q1', 'q2', 'q3']) await api(a, 'notify', 'send', { ...NOTE, tag, title: `A queued note, ${tag}` });
+    await expect(toast(b)).toBeVisible();
+    await b.getByRole('button', { name: 'Quiet tide', exact: true }).click();
+    await b.getByRole('button', { name: 'An hour', exact: true }).click();
+    await expect(toast(b)).toHaveCount(0);
+    for (let i = 0; i < 8; i++) {
+      await b.waitForTimeout(700);
+      expect(await toast(b).count()).toBe(0);
+    }
+    await expect(b.locator('main').getByText('A queued note', { exact: false })).toHaveCount(3);
+    await b.getByRole('button', { name: /^Quiet until/ }).click();
+    await b.getByRole('button', { name: 'End quiet tide' }).click();
+    await b.getByRole('button', { name: 'End quiet tide' }).waitFor({ state: 'detached' });
   });
 
   await step('a gift stays under wax on the toast and in the inbox, also after a look round, until it is tapped', async () => {
@@ -168,6 +192,20 @@ export default async function ({ a, b, shot, step, expect, log }) {
     await b.goto(new URL(`/?n=${tapped}`, b.url()).href);
     await expect.poll(() => b.url().replace(new URL(b.url()).origin, ''), { timeout: 30_000 }).toBe('/wake');
     await expect(b.getByRole('heading', { name: 'The Wake' })).toBeVisible();
+  });
+
+  await step('one that never comes ends in Bottle Post', async () => {
+    await b.goto(new URL('/?n=nope', b.url()).href);
+    await expect.poll(() => new URL(b.url()).pathname, { timeout: 30_000 }).toBe('/inbox');
+  });
+
+  await step('opening the app on a bottle\'s own screen reads it', async () => {
+    const unread = () => b.evaluate(async (path) => (await globalThis.__own(path)).liveKit().inbox.snapshot().unread, API);
+    await api(a, 'notify', 'send', { ...NOTE, tag: 'cold', title: 'A note for a cold morning', link: '/together' });
+    await expect(b.locator('main').getByText('A note for a cold morning')).toBeVisible();
+    expect(await unread()).toBeGreaterThan(0);
+    await b.goto(new URL('/together', b.url()).href);
+    await expect.poll(unread, { timeout: 30_000 }).toBe(0);
   });
 
   await step('nothing scrolls sideways', async () => {

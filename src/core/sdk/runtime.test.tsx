@@ -320,3 +320,42 @@ describe('presence outside React', () => {
     expect(heard).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('session answers that overtake each other', () => {
+  const named = (raft: string) => json({ space: { ...SPACE, name: raft }, me: ME, now: Date.now() });
+
+  it('drops an answer older than the newest one, and reads once more after an overlap', async () => {
+    await online();
+    await settle();
+    const raftNow = () => sdk.session.get().space?.name;
+    let serverName = 'Old';
+    const waiting: Array<(res: Response) => void> = [];
+    let hold = true;
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', (path: string, init: RequestInit) => {
+      if (path !== '/api/me' && path !== '/api/space') return answer(path, init);
+      if (!hold) return Promise.resolve(named(serverName));
+      return new Promise<Response>((resolve) => waiting.push(resolve));
+    });
+    sockets.at(-1)!.push({ t: 'space' }); // the first read, answered last
+    const renamed = sdk.session.updateSpace({ name: 'New' });
+    expect(waiting).toHaveLength(2);
+    waiting[1](named('New'));
+    expect((await renamed).name).toBe('New');
+    expect(raftNow()).toBe('New');
+    hold = false;
+    serverName = 'Newest';
+    waiting[0](named('Old'));
+    await settle();
+    expect(raftNow()).toBe('Newest'); // never 'Old', and not stuck at 'New'
+  });
+
+  it('asks once when nothing overlaps', async () => {
+    await online();
+    await settle();
+    requests.length = 0;
+    await sdk.session.updateMe({ name: 'Avery' });
+    await settle();
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual(['PATCH /api/me']);
+  });
+});

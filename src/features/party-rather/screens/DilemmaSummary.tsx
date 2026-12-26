@@ -62,7 +62,7 @@ export function DilemmaSummaryView(p: {
     }
   };
 
-  const back = p.result?.returnTo;
+  const back = p.result?.returnTo ?? session.launch?.returnTo;
   const primary = back ? { label: 'Back to Moonpath', onPress: () => leaveTo(back) }
     : p.canDeal ? { label: 'Deal another', onPress: () => nav.go('/new', { replace: true }) }
       : { label: 'Done', onPress: () => nav.go('/', { replace: true }) };

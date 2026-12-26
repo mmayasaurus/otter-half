@@ -1,20 +1,20 @@
 // Every hook of the kit except the versus link and the launch parser. Each one is a memo over live documents.
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useCollection, useConnection, useDoc, useSession } from '@/core/sdk';
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { db, now, useCollection, useConnection, useDoc, useSession } from '@/core/sdk';
 import { useToday } from '@/core/services';
 import { getVariant } from './catalog';
 import { SealedPairError } from './errors';
-import { holdTarget, shownBest, stillSealed } from './logic/bests';
+import { holdTarget, isFresh, shownBest, stillSealed } from './logic/bests';
 import type { BestDoc } from './logic/bests';
 import { DEFAULT_COMFORT } from './logic/comfort';
 import { openChallenges } from './logic/challenge';
 import type { ChallengeDoc } from './logic/challenge';
-import { dailyCollection } from './logic/daily';
+import { dailyCollection, shoreline } from './logic/daily';
 import type { DayDoc } from './logic/daily';
 import { isBetter } from './logic/scores';
 import { docKey, pairView, sealedId } from './logic/sealed';
 import type { SealedData } from './logic/sealed';
-import { shiftDay } from './logic/seeds';
+import { isRaftDay, shiftDay } from './logic/seeds';
 import { rivalryView } from './logic/rope';
 import type { RivalryDoc } from './logic/rope';
 import { useAvailableGames } from './store/available';
@@ -94,21 +94,38 @@ function useHeld(best: Partial<BestDoc> | null | undefined): boolean {
   return stillSealed(target, pairView(mine.doc, theirs.doc), { today, challengeOpen: header.data?.status === 'open' });
 }
 
+/**
+ * Has this best only just been set, with its player still on the results screen? Looks again when `until` passes, so
+ * it shows up after a few minutes even when that phone never says another word.
+ */
+function useIsFresh(best: Partial<BestDoc> | null | undefined): boolean {
+  const [, look] = useReducer((n: number) => n + 1, 0);
+  const until = best?.until ?? 0;
+  useEffect(() => {
+    const left = until - now();
+    if (left <= 0) return undefined;
+    const timer = setTimeout(look, left + 50);
+    return () => clearTimeout(timer);
+  }, [until]);
+  return isFresh(best, now());
+}
+
 /** Mine is always my true best. The partner's waits with me until a sealed dip opens (`arcade-kit.bests`, `hold`). */
 export function useBests(gameId: ArcadeGameId, variantId: string): { mine?: BestEntry; partner?: BestEntry; raft?: BestEntry } {
   const { meId, partnerId } = useKit();
   const mineDoc = useDoc<BestDoc>(C.bests, meId ? bestId(gameId, variantId, meId) : null).data;
   const theirDoc = useDoc<BestDoc>(C.bests, partnerId ? bestId(gameId, variantId, partnerId) : null).data;
   const held = useHeld(theirDoc);
+  const fresh = useIsFresh(theirDoc);
   return useMemo(() => {
     const mine = meId ? shownBest(mineDoc, meId, false) : undefined;
-    const partner = partnerId ? shownBest(theirDoc, partnerId, held) : undefined;
+    const partner = partnerId ? shownBest(theirDoc, partnerId, held, fresh ? 0 : Infinity) : undefined;
     const spec = getVariant(gameId, variantId).score;
     // An equal score belongs to whoever set it first.
     const mineLeads = !!mine && (!partner || isBetter(spec, mine.score, partner.score)
       || (mine.score === partner.score && mine.at <= partner.at));
     return { mine, partner, raft: mineLeads ? mine : partner };
-  }, [mineDoc, theirDoc, held, meId, partnerId, gameId, variantId]);
+  }, [mineDoc, theirDoc, held, fresh, meId, partnerId, gameId, variantId]);
 }
 
 export function useRivalry(gameId: ArcadeGameId): Rivalry {
@@ -205,7 +222,7 @@ export function useDailyState(raftDay?: string): { view: DailyView | undefined; 
   const { meId, partnerId } = useKit();
   const today = useToday();
   const target = raftDay ?? today;
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(target);
+  const valid = isRaftDay(target);
   const wanted = valid ? target : today;
   const pin = useDoc<DayDoc>(dailyCollection(wanted), wanted);
   const before = useDoc<DayDoc>(dailyCollection(shiftDay(wanted, -1)), shiftDay(wanted, -1));
@@ -227,22 +244,26 @@ export function useDaily(raftDay?: string): DailyView | undefined {
   return useDailyState(raftDay).view;
 }
 
-/** Days the two of you both dipped, newest first. No streaks and no gaps. */
+/** Days the two of you both dipped, newest first, back to the Raft's first year. No streaks and no gaps. */
 export function useShoreline(limit = 30): ShorelineDay[] {
   useKit();
   const today = useToday();
-  const thisYear = useCollection<DayDoc>(dailyCollection(today)).docs;
-  const lastYear = useCollection<DayDoc>(dailyCollection(`${Number(today.slice(0, 4)) - 1}-12-31`)).docs;
-  return useMemo(() => {
-    const out: ShorelineDay[] = [];
-    for (const docs of [thisYear, lastYear]) {
-      for (let i = docs.length - 1; i >= 0 && out.length < limit; i--) {
-        const { id, data } = docs[i]!;
-        if (data?.both) out.push({ raftDay: id, gameId: data.gameId, pairScore: data.pairScore });
-      }
-    }
-    return out;
-  }, [thisYear, lastYear, limit]);
+  const { space } = useSession();
+  const last = Number(today.slice(0, 4));
+  const first = Math.min(last, space?.createdAt ? new Date(space.createdAt).getFullYear() : last);
+  // One collection per year of the Raft's life, newest first.
+  const years = useMemo(() => Array.from({ length: last - first + 1 }, (_, i) => dailyCollection(`${last - i}-01-01`)), [first, last]);
+  const [version, bump] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const offs = years.map((coll) => db.subscribe(coll, bump));
+    for (const coll of years) background(`load ${coll}`, () => loadLocal(coll).then(bump));
+    return () => offs.forEach((off) => off());
+  }, [years]);
+  return useMemo(
+    () => shoreline(years.map((coll) => db.list<DayDoc>(coll)), limit),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the documents read from the cache
+    [years, limit, version],
+  );
 }
 
 // ---------------------------------------------------------------- ghosts and drafts
@@ -265,7 +286,8 @@ export function useGhost(
   const { data } = useDoc<GhostDoc>(C.ghosts, docId);
   // Their best ghost swims out the score of a sealed dip, so it waits for the pair to open as well.
   const theirBest = useDoc<BestDoc>(C.bests, whose === 'partner-best' && partnerId ? bestId(gameId, variantId, partnerId) : null);
-  const held = useHeld(theirBest.data) || theirBest.loading;
+  const fresh = useIsFresh(theirBest.data);
+  const held = useHeld(theirBest.data) || fresh || theirBest.loading;
   return useMemo(() => {
     if (held || !data || data.v !== 1 || (rulesVersion !== undefined && data.rulesVersion !== rulesVersion)) return undefined;
     return { v: 1, seed: data.seed, rulesVersion: data.rulesVersion, score: data.score, inputs: data.inputs };

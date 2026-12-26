@@ -1,12 +1,12 @@
 // One join of everything a Driftwood screen reads: keepsakes, what we know about them, sealed sides, the vault, the outbox.
-import { createContext, use, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, use, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { get, set } from 'idb-keyval';
 import { blobs, newId, useCollection, useSpace } from '@/core/sdk';
 import { day, useInbox } from '@/core/services';
 import { useKeepsakes, useUs, type Keepsake } from '@/kits/us-common-kit';
 import { useSealedPairs } from '@/kits/us-seal-kit';
 import { pairIdOf } from './ids';
-import type { Pair } from './logic';
+import { steady, type Pair } from './logic';
 import { COLL, ID, PAIR_OPTIONS, type KeepsakeMeta, type Laugh, type SideBody } from './model';
 import { Outbox, type OutboxItem } from './outbox';
 import { releaseUrls } from './photos';
@@ -56,11 +56,13 @@ export interface Driftwood {
 }
 
 const Context = createContext<Driftwood | null>(null);
+/** Only the people and the day. What cards read, so that a card is not drawn again for somebody else's news. */
+const PeopleContext = createContext<Ctx | null>(null);
 
 export function DriftwoodProvider({ children }: { children: ReactNode }): ReactNode {
   const { me, partner, today } = useUs();
   const space = useSpace().id;
-  const all = useKeepsakes({ includeHidden: true });
+  const all = useSteady(useKeepsakes({ includeHidden: true }));
   const { docs, loading } = useCollection<KeepsakeMeta>(COLL.meta);
   const sealed = useSealedPairs<SideBody>(COLL.sides, PAIR_OPTIONS);
   const { laughs } = useVault();
@@ -78,10 +80,25 @@ export function DriftwoodProvider({ children }: { children: ReactNode }): ReactN
     findKeepsake = (kid) => byId.get(kid);
   }, [byId]);
 
+  const ctx = useMemo<Ctx>(() => ({ me, partner, today }), [me, partner, today]);
   const value = useMemo<Driftwood>(() => ({
-    ctx: { me, partner, today }, outbox, waiting, resting, list, tucked: all.filter((k) => k.hidden), byId, metas, pairs, laughs, washed, switches, loading,
-  }), [me, partner, today, outbox, waiting, resting, list, all, byId, metas, pairs, laughs, washed, switches, loading]);
-  return <Context value={value}>{children}</Context>;
+    ctx, outbox, waiting, resting, list, tucked: all.filter((k) => k.hidden), byId, metas, pairs, laughs, washed, switches, loading,
+  }), [ctx, outbox, waiting, resting, list, all, byId, metas, pairs, laughs, washed, switches, loading]);
+  return <PeopleContext value={ctx}><Context value={value}>{children}</Context></PeopleContext>;
+}
+
+function useSteady(next: Keepsake[]): Keepsake[] {
+  const [last, setLast] = useState({ from: next, list: next });
+  if (last.from === next) return last.list;
+  const list = steady(last.list, next);
+  setLast({ from: next, list });
+  return list;
+}
+
+export function useCtx(): Ctx {
+  const value = use(PeopleContext);
+  if (!value) throw new Error('us-memories: useCtx() outside the feature');
+  return value;
 }
 
 export function useDriftwood(): Driftwood {

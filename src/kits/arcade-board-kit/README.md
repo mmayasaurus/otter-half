@@ -117,8 +117,9 @@ clearSpriteCache();                                      // tests only
 Poses: `float swim dive leap aim bat cheer ouch sleep`. `SEA_TOKENS[id]` has `name fill shade ink glyph glyphPath`;
 `SEA_TOKEN_ORDER` is the order `tokenSet(n)` takes from; `tokenLabel('teal')` is `'Teal wave'`.
 
-Sprites are cached (at most 200), so call the draw functions every frame. For other colours on a canvas, read the
-theme with `themeColors` / `useThemeColors` from `@/core/gamekit`.
+Sprites are cached (at most 200), so call the draw functions every frame. The board frame is by far the largest
+sprite: draw it once while the game loads, not first in the middle of an animation. For other colours
+on a canvas, read the theme with `themeColors` / `useThemeColors` from `@/core/gamekit`.
 
 ## Juice
 

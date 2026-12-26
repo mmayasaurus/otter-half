@@ -1,11 +1,16 @@
 // Two phones on the kit's demo game (spec section 10, item 17). Run: node scripts/play.mjs word-duo-kit
 export const route = '/src/kits/word-duo-kit/dev/demo.html?page=live';
-export const timeout = 400;
+export const timeout = 500;
 
 const phase = (page) => page.getByTestId('phase');
 const waitAll = (...jobs) => Promise.all(jobs);
+const pearls = (page) => page.evaluate(async () => {
+  const { db } = await import('/src/core/sdk/index.ts');
+  await db.load('core.wallet');
+  return db.get('core.wallet', 'wallet')?.data?.pearls ?? 0;
+});
 
-export default async function ({ a, b, pair, shot, step, expect, reload }) {
+export default async function ({ a, b, pair, shot, step, expect, reload, allowErrors }) {
   const A = pair.a.name;
   const B = pair.b?.name;
 
@@ -76,6 +81,9 @@ export default async function ({ a, b, pair, shot, step, expect, reload }) {
     await expect(phase(a)).toHaveText('seen');
     await expect(phase(b)).toHaveText('ready');
     await waitAll(expect(a.getByTestId('days')).toHaveText('1'), expect(b.getByTestId('days')).toHaveText('1'));
+    await b.getByRole('button', { name: 'Done' }).click(); // reports the pair a third time
+    await expect(phase(b)).toHaveText('seen');
+    await expect.poll(() => pearls(b)).toBe(1);
   });
 
   await step('a strict round: the server keeps the first result until the second one exists', async () => {
@@ -117,6 +125,23 @@ export default async function ({ a, b, pair, shot, step, expect, reload }) {
     await shot('mail-solved', { fullPage: true });
   });
 
+  await step('B solves two more offline; both secrets open while A just stays on the screen', async () => {
+    allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to fetch|net::/);
+    const riddles = b.getByRole('button', { name: /A riddle for you/ });
+    for (let i = 0; i < 2; i++) await a.getByRole('button', { name: 'Send a riddle' }).click();
+    await expect(riddles).toHaveCount(3);
+    await b.context().setOffline(true);
+    for (const i of [0, 1]) {
+      await riddles.nth(i).click();
+      await b.getByRole('button', { name: 'Otters!' }).click();
+      await expect(riddles.nth(i)).toContainText('The rest arrives');
+    }
+    await b.context().setOffline(false);
+    await expect(b.getByText('Solved', { exact: true })).toHaveCount(3);
+    await expect(b.getByText(/The rest arrives/)).toHaveCount(0, { timeout: 40_000 });
+    await expect(a.getByRole('button', { name: `${B} finished your puzzle` })).toHaveCount(0);
+  });
+
   await step('A leaves a ghost, B races it', async () => {
     const tap = a.getByRole('button', { name: /Tap five times/ });
     for (let i = 0; i < 5; i++) await tap.click();
@@ -129,8 +154,24 @@ export default async function ({ a, b, pair, shot, step, expect, reload }) {
 
   await step('everything is still there after a reload', async () => {
     await waitAll(reload(a), reload(b));
-    await waitAll(expect(phase(a)).toHaveText('seen'), expect(phase(b)).toHaveText('ready'));
-    await expect(b.getByText('Solved', { exact: true })).toBeVisible();
+    await waitAll(expect(phase(a)).toHaveText('seen'), expect(phase(b)).toHaveText('seen'));
+    await expect(b.getByText('Solved', { exact: true })).toHaveCount(3);
     await shot('after-reload');
+  });
+
+  await step('B, in another time zone, moves the shared clock, and the question says what will happen', async () => {
+    const before = await a.getByTestId('day').innerText();
+    const cdp = await b.context().newCDPSession(b);
+    await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Pacific/Kiritimati' });
+    await reload(b);
+    await b.getByRole('button', { name: "Use this phone's time zone" }).click();
+    const dialog = b.getByRole('dialog').or(b.getByRole('alertdialog'));
+    const ends = /a new day starts/.test(await dialog.innerText());
+    await shot('clock-question', { only: 'b' });
+    await b.getByRole('button', { name: 'Use it' }).click();
+    await expect(a.getByText(/in Pacific\/Kiritimati/)).toBeVisible();
+    const after = await a.getByTestId('day').innerText();
+    if (after > before !== ends) throw new Error(`the question said ${ends ? 'the day ends' : 'today stays'}, but ${before} became ${after}`);
+    await expect(b.getByTestId('day')).toHaveText(after);
   });
 }

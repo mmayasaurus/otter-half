@@ -57,7 +57,9 @@ export type BoardDoc = EdgeLinkDoc | HomeLinkDoc | AnchorDoc;
 export interface NoteDoc { text: string; by: Seat }
 export interface DraftDoc { source?: PictureSource; count: PieceCount; title: string; note: string; wrap: WrapId }
 export interface ClockDoc { ms: number }
-export interface SeenDoc { at: number }
+/** Personal Shells for a finish. Grants need the server, so a finish seen offline is paid when the phone is back. */
+export type OwedShells = 'solo' | 'gift';
+export interface SeenDoc { at: number; owed?: OwedShells }
 export interface VisitDoc { t: number }
 
 export type LiveMsg =

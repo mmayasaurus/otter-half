@@ -59,9 +59,9 @@ export const usePrefsOf = (memberId: string | undefined): PrefsDoc | undefined =
 export async function mergeMe(meId: string, patch: { [K in keyof MeDoc]?: MeDoc[K] | null }): Promise<void> {
   await db.merge(C.me, meId, patch, { private: true });
 }
-/** My document, once its collection has really been read. */
+/** My document, once its collection has really been read: a cached copy may not know what my other phone did. */
 export async function readMe(meId: string): Promise<MeDoc | undefined> {
-  if (!db.get(C.me, meId)) await db.load(C.me);
+  await db.load(C.me);
   return db.get<MeDoc>(C.me, meId)?.data ?? undefined;
 }
 

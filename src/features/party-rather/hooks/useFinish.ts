@@ -4,7 +4,7 @@ import { link } from '@/core/nav';
 import { ConflictError, OfflineError, db, now, useDoc, useMe } from '@/core/sdk';
 import { finishPlay, useFinishReceipt } from '@/kits/party-play-kit';
 import type { FinishResult, PartySession } from '@/kits/party-play-kit';
-import { COUNTED, MODULE_ID, TALLIES, TALLIES_ID } from '../config';
+import { COUNTED, COUNT_RETRY_MAX, MODULE_ID, TALLIES, TALLIES_ID } from '../config';
 import { counts, handoffLine, playersOf, tierFor } from '../logic/score';
 import { NO_TALLIES, feedText, tallyOps } from '../logic/tallies';
 import type { DilemmaSummary, SplitSummary, Tallies } from '../logic/types';
@@ -30,6 +30,13 @@ export async function countOnce(summary: Summary, sessionId: string, me: string)
     if (err instanceof OfflineError) return; // the lobby tries again on a later visit
     throw err;
   }
+}
+
+/** Sessions the shared totals never heard of (sealed in a tunnel, say), newest first, a few per visit (spec 5.3). */
+export async function countMissed(sessions: readonly PartySession[], me: string): Promise<void> {
+  await db.load(COUNTED);
+  const missed = sessions.filter((s) => s.summary && counts(s.summary as Summary) && !db.get(COUNTED, s.id)).slice(0, COUNT_RETRY_MAX);
+  for (const s of missed) await countOnce(s.summary as Summary, s.id, me);
 }
 
 /** Runs once I have reached the end; returns what I earned as soon as it is known. */

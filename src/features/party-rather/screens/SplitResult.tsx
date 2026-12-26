@@ -40,7 +40,7 @@ export function SplitResult(p: {
   const [mine, theirs] = seat === 0 ? [summary.x, summary.y] : [summary.y, summary.x];
   const said = (picks: string, i: number): string | null => (picks[i] === 'L' ? pairs[i]!.lt : picks[i] === 'R' ? pairs[i]!.rt : null);
   const noSplit = summary.talk.length === 1 && mine[summary.talk[0]!] === theirs[summary.talk[0]!];
-  const back = p.result?.returnTo;
+  const back = p.result?.returnTo ?? p.session.launch?.returnTo;
   const primary = back ? { label: 'Back to Moonpath', onPress: () => leaveTo(back) }
     : p.onAnother ? { label: 'Another storm', onPress: p.onAnother }
       : { label: 'Done', onPress: () => nav.go('/', { replace: true }) };

@@ -17,9 +17,9 @@ import { dropWork, later, saveWork, useAllWork, useDebouncedSave, usePeople, use
 import { cluesOf, clueTotal, countTraced, isSolved } from '../logic/clues';
 import { GAME_ID, PATTERN_SIZE, RULES_VERSION, VARIANT_ID } from '../logic/constants';
 import { generatePattern, type Pattern } from '../logic/pattern';
-import { Thumb } from '../render/Thumb';
 import { patternPicture } from '../render/palette';
 import { Blank, Frame } from '../ui/Frame';
+import { PatternCard } from '../ui/PatternCard';
 
 interface Attempt { n: number; key: WorkKey; seed: number; context: RunContext; comfort: ComfortLevel; saved?: WorkDoc }
 
@@ -64,18 +64,13 @@ export function PatternScreen() {
   if (result) {
     return (
       <ResultsScreen
-        result={result.result} outcome={result.outcome} canChallenge onExit={() => nav.go('/', { replace: true })}
+        result={result.result} outcome={result.outcome} canChallenge={false} onExit={() => nav.go('/', { replace: true })}
         onRetry={() => {
           const next = retryRun(result.result);
           if (next.context.kind === 'free') fresh(next.seed);
           else begin(next.seed, next.context);
         }}
-        extra={(
-          <figure className="mx-auto flex flex-col items-center gap-2" data-testid="ss-pattern-card">
-            <Thumb picture={patternPicture(result.result.seed, result.pattern.mask)} className="w-40 rounded-xl shadow-card" label="The pattern you uncovered" />
-            <figcaption className="text-sm text-ink-2">No two tides leave the same pattern.</figcaption>
-          </figure>
-        )}
+        extra={<PatternCard run={result.result} pattern={result.pattern} />}
       />
     );
   }
@@ -160,9 +155,10 @@ function Run({ attempt, onQuit, onRestart, onDone }: {
 
   useEffect(() => {
     if (!solved || finished.current) return;
+    const active = Math.max(1, Math.floor(clock.read()));
     finished.current = {
-      gameId: GAME_ID, variantId: VARIANT_ID, seed, rulesVersion: RULES_VERSION, score: Math.max(1, Math.round(clock.read())),
-      durationMs: Math.round(clock.read()), comfort, context, detail: { Depth: pattern.rounds }, runId: started.current.run,
+      gameId: GAME_ID, variantId: VARIANT_ID, seed, rulesVersion: RULES_VERSION, score: active,
+      durationMs: active, comfort, context, detail: { Depth: pattern.rounds }, runId: started.current.run,
     };
     save(null);
     dropWork(memberId, key);

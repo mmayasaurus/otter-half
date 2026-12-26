@@ -53,7 +53,8 @@ Links other modules can use: `/`, `/?item=<goal>`, `/?returned=<goal>`, `/new?ti
   are kept until the app is closed.
 - **Launch targets** appear in the editor once their module is in the build.
 - **Showing a private goal to a partner needs signal** (the kit opens the document on the server); the editor says so.
-- `testing/raft.ts` is this module's own stand-in for the SDK, used by `days.test.tsx` only, until the kit offers its
+- `testing/raft.ts` is this module's own stand-in for the SDK, used only by `days.test.tsx` and
+  `start.test.tsx`, until the kit offers its
   own (`docs/requests/pet-goals--cove-kit-testing-entry.md`).
 
 ## Later (spec v1.1)

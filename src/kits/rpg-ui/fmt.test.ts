@@ -29,6 +29,19 @@ describe('fmt', () => {
     expect(Array.from(cleanName('🦦'.repeat(60)))).toHaveLength(24);
     expect(fmt('{what}', { what: 'The Unposted Letter Office, Upstairs' }, { maxLen: 80 })).toBe('The Unposted Letter Office, Upstairs');
   });
+  it('keeps joined emoji and Persian words whole, and drops joiners that join nothing', () => {
+    const family = '👨‍👩‍👧';
+    expect(cleanName(`Mo 👩‍🚀 ${family}`)).toBe(`Mo 👩‍🚀 ${family}`);
+    expect(cleanName('می‌خواهم')).toBe('می‌خواهم');
+    expect(cleanName('‍Mo‌ ‍ and\u200b Ju‍')).toBe('Mo and Ju');
+    expect(cleanName('‍‌‍')).toBe('');
+    expect(cleanName(`${'x'.repeat(22)}👋🏽${family}yz`)).toBe(`${'x'.repeat(22)}👋🏽…`);
+    expect(cleanName(`a${'\u0302'.repeat(60)}`).length).toBeLessThanOrEqual(5);
+  });
+  it('ends a sentence once after a shortened name', () => {
+    expect(fmt('Ask {hero}.', { hero: 'Bartholomew Quillfeather the Third' })).toBe('Ask Bartholomew Quillfeathe…');
+    expect(fmt('Ask {hero}.', { hero: 'Mo' })).toBe('Ask Mo.');
+  });
   it('isolates a right-to-left name', () => expect(fmt('{partner} waves', { partner: 'נועה' })).toBe('\u2068נועה\u2069 waves'));
   it('drops direction overrides and joins what is left', () => expect(cleanName('Mo\u202eeg')).toBe('Moeg'));
   it('throws in dev and shows an ellipsis in production', () => {

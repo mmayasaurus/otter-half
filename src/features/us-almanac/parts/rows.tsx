@@ -1,5 +1,5 @@
 // Rows used on the page and on its own screens: a milestone, a key date.
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactElement } from 'react';
 import { ListRow } from '@/core/ui';
 import { WhoDot, type KeyDate, type Milestone } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
@@ -13,8 +13,8 @@ const GLYPHS: Record<Milestone['kind'], ReactElement> = {
   fun: <path d="M12 3.5c.9 5 3.5 7.6 8.5 8.5-5 .9-7.6 3.5-8.5 8.5-.9-5-3.5-7.6-8.5-8.5 5-.9 7.6-3.5 8.5-8.5z" />,
 };
 
-export function MilestoneRow({ m, subtitle, trailing, onClick, highlight }: {
-  m: Milestone; subtitle: ReactNode; trailing: ReactNode; onClick?(): void; highlight?: boolean;
+export function MilestoneRow({ m, subtitle, countdown, onClick, highlight, className }: {
+  m: Milestone; subtitle: string; countdown?: string; onClick?(): void; highlight?: boolean; className?: string;
 }): ReactElement {
   return (
     <ListRow
@@ -28,7 +28,8 @@ export function MilestoneRow({ m, subtitle, trailing, onClick, highlight }: {
       }
       title={m.label}
       subtitle={subtitle}
-      trailing={trailing}
+      trailing={countdown ? <span className="nums whitespace-nowrap">{countdown}</span> : undefined}
+      className={className}
       onClick={onClick}
     />
   );

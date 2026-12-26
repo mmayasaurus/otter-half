@@ -38,7 +38,7 @@ export function DateTimeField({ rule, us, problem, onChange }: { rule: AtRule; u
           <Chip key={q.id} size="sm" selected={rule.day === q.day && rule.time === q.time} onClick={() => onChange({ ...rule, day: q.day, time: q.time })}>{q.label}</Chip>
         ))}
       </div>
-      <div className="grid grid-cols-[1.25fr_1fr] gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(9.25rem,1fr))] gap-2">
         <TextField label="Day" type="date" value={rule.day} min={today} max={addDays(today, LIMITS.maxDays)} onChange={(day) => onChange({ ...rule, day })} />
         <TextField label="Time" type="time" value={rule.time} onChange={(time) => onChange({ ...rule, time })} />
       </div>

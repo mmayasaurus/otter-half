@@ -3,6 +3,7 @@
 import type { BatchOp, Doc, Json } from '@/core/sdk';
 import type { MemberId } from '@/kits/rpg-engine';
 import { COLLECTIONS, DOC_V, DRAFT_QUIET_MS, FRAY_ID } from './constants';
+import { createKeptDrafts } from './device';
 import type { Ctx } from './ctx';
 import { myId } from './ctx';
 import { RpgError } from './errors';
@@ -41,7 +42,8 @@ export function sealView<T>(
 export function createSeals(x: Ctx) {
   const { env, store, read } = x;
   /** Drafts still inside their 600 ms of quiet. */
-  const waiting = new Map<string, { payload: unknown; save: () => Promise<void>; cancel: () => void }>();
+  const waiting = new Map<string, { ctx: string; o: SealOpts; payload: unknown; save: () => Promise<void>; cancel: () => void }>();
+  const kept = createKeptDrafts(env);
   const listeners = new Set<() => void>();
   let version = 0;
   const changed = (): void => { version += 1; for (const cb of [...listeners]) cb(); };
@@ -101,7 +103,7 @@ export function createSeals(x: Ctx) {
       if (!now.mine?.locked) await store.plain([op]);
       changed();
     };
-    waiting.set(id, { payload, save, cancel: env.after(DRAFT_QUIET_MS, () => { save().catch(() => undefined); }) });
+    waiting.set(id, { ctx, o, payload, save, cancel: env.after(DRAFT_QUIET_MS, () => { save().catch(() => undefined); }) });
     changed();
   }
   /** Saves waiting drafts now: when a screen closes, or the page is about to go. */
@@ -110,18 +112,39 @@ export function createSeals(x: Ctx) {
     await Promise.all(jobs.map(([, w]) => w.save().catch(() => undefined)));
   }
 
+  /** The page is about to go: whatever is still being written stays on this phone until the next start. */
+  function keepDrafts(): void {
+    const me = read.me();
+    if (me) kept.put([...waiting.values()].map(({ ctx, o, payload }) => ({ ctx, memberId: me, o, payload, at: env.now() })));
+    void flushDrafts();
+  }
+  /** Picks up what the last page left behind, unless something newer or sealed is there. */
+  async function restoreDrafts(): Promise<void> {
+    await store.loadAll();
+    const me = read.me();
+    if (!me) return;
+    for (const { ctx, o, payload, at } of kept.take(me)) {
+      const id = docId(ctx, me);
+      const known = stored(ctx, me);
+      const saved = o.strict ? store.get<SealDoc>('seals', `${id}.draft`) : known;
+      if (known?.locked || waiting.has(id) || (saved?.touchedAt ?? 0) > at) continue;
+      if (JSON.stringify(saved?.payload) !== JSON.stringify(payload)) draft(ctx, o, payload);
+    }
+  }
+
   function dropDraft(id: string): void {
     waiting.get(id)?.cancel();
     waiting.delete(id);
   }
 
-  async function lock<T>(ctx: string, o: SealOpts, payload: T, other: MemberId = otherEnd(o.strict)): Promise<void> {
+  /** `rewrite`: a pick for a fork may change until something resolves it, so two locks do not close it. */
+  async function lock<T>(ctx: string, o: SealOpts & { rewrite?: boolean }, payload: T, other: MemberId = otherEnd(o.strict)): Promise<void> {
     checked(payload);
     store.assertWritable();
     const me = myId(x);
     const id = docId(ctx, me);
     const now = view<T>(ctx, o, other);
-    if (now.bothLocked) {
+    if (now.bothLocked && !o.rewrite) {
       if (JSON.stringify(now.mine?.payload) === JSON.stringify(payload)) return;
       throw new RpgError('stale', 'both are sealed');
     }
@@ -135,6 +158,21 @@ export function createSeals(x: Ctx) {
     } else {
       await store.plain([lockOp(ctx, o, payload)]);
     }
+    changed();
+  }
+
+  /** My lock, answered by the server: what comes after it can count on the lock being there. Offline it is refused, not queued. */
+  async function lockNow<T>(ctx: string, o: SealOpts, payload: T): Promise<void> {
+    checked(payload);
+    const me = myId(x);
+    const id = docId(ctx, me);
+    await store.tx<void>({
+      derive: () => {
+        const was = store.read<SealDoc<T>>('seals', id);
+        if (was?.data.locked && JSON.stringify(was.data.payload) === JSON.stringify(payload)) return { ops: [], result: undefined };
+        return { ops: [store.cas('seals', id, body(ctx, me, o, payload, true), was)], result: undefined };
+      },
+    });
     changed();
   }
 
@@ -181,7 +219,7 @@ export function createSeals(x: Ctx) {
   }
 
   return {
-    view, draft, flushDrafts, lock, lockOp, unlock, frayLock, sweepRun, stored, otherEnd,
+    view, draft, flushDrafts, keepDrafts, restoreDrafts, lock, lockNow, lockOp, unlock, frayLock, sweepRun, stored, otherEnd,
     version: () => version,
     subscribe(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; },
   };

@@ -9,7 +9,6 @@ import { UnknownItem } from './components/bits';
 import { COPY } from './content/copy';
 import { useMarket } from './hooks/useMarket';
 import type { Market } from './hooks/useMarket';
-import { useQuery } from './hooks/useQuery';
 import { useWrapRecovery } from './hooks/wrap';
 import { WELCOME_SHELLS } from './logic/constants';
 import { Asks } from './screens/Asks';
@@ -27,7 +26,7 @@ function useWelcomeBasket(atStall: boolean, meId: string): boolean {
   useEffect(() => {
     if (!atStall || greeted.has(meId)) return;
     greeted.add(meId);
-    rewards.grant({ feature: 'pet-market', reason: COPY.stall.welcomeReason, shells: WELCOME_SHELLS, key: `pet-market:welcome:${meId}` })
+    rewards.grant({ feature: 'pet-market', reason: COPY.stall.welcomeReason, shells: WELCOME_SHELLS, quiet: true, key: `pet-market:welcome:${meId}` })
       .then((r) => { if (r.shells > 0) setGot(true); })
       .catch((error: unknown) => { greeted.delete(meId); console.warn('[pet-market] the welcome basket did not arrive', error); });
   }, [atStall, meId]);
@@ -52,14 +51,13 @@ function useWishTidy(m: Market): void {
 export default function App(): ReactNode {
   const nav = useNav();
   const m = useMarket();
-  const query = useQuery();
   useCovePresence();
   const welcomed = useWelcomeBasket(nav.match('/') !== null, m.me.id);
   useWishTidy(m);
   useWrapRecovery(m.partner?.id ?? null, useCallback(() => toast(COPY.gift.undone, { tone: 'warn', key: 'pet-market:undone' }), []));
 
   // Back from a cold deep link lands on '/item' or '/gift': on to the module that sent me here, or to the stall.
-  const from = query.get('from');
+  const from = nav.query.get('from');
   const sender = useRef<string | null>(null);
   if (from && /^[a-z]+(-[a-z]+)+$/.test(from)) sender.current = from;
   const half = nav.match('/item') !== null || nav.match('/gift') !== null;

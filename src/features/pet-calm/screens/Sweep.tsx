@@ -1,5 +1,5 @@
 // Sense Sweep: back into the room, one small noticed thing at a time. No typing and no wrong answers.
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { haptics, semitones, sfx, useReducedMotion } from '@/core/fx';
 import { useMe } from '@/core/sdk';
@@ -9,12 +9,13 @@ import { StepCard, useBreathPrefs } from '@/kits/pet-calm-kit';
 import type { SessionSummary } from '@/kits/pet-calm-kit';
 import { Otter } from '@/kits/pet-otter-kit';
 import { useQuery } from '../bridge';
-import { LANES, SWEEP_COPY, SWEEP_OUTRO_LINES } from '../content/lanes';
+import { LANES, SWEEP_COPY, SWEEP_EMPTY_LINES, SWEEP_OUTRO_LINES } from '../content/lanes';
 import { COUNT_AFTER } from '../logic/care';
 import { CYCLES, hintIndex, initSweep, nextLane, sweepReduce, sweepSummary, trayPrompt } from '../logic/sweep';
 import { RESUME, useRunClock, useRunner, useSweepPrefs } from '../store';
 import { FavouriteBanner } from '../ui/FavouriteBanner';
 import { PebbleTray } from '../ui/PebbleTray';
+import { useTapGuard } from '../ui/tap';
 import { TrayRow } from '../ui/TrayRow';
 
 const FULL_PAUSE_MS = 900;
@@ -31,7 +32,7 @@ export function Sweep() {
   const [cues] = useBreathPrefs();
   const [state, dispatch] = useReducer(sweepReduce, null, () => initSweep({ intro: query.lee === '1' || prefs.intro, lanes: prefs.lanes }));
   const [said, setSaid] = useState('');
-  const [closing] = useState(() => SWEEP_OUTRO_LINES[Math.floor(Math.random() * SWEEP_OUTRO_LINES.length)]);
+  const [seed] = useState(() => Math.floor(Math.random() * 1000));
 
   const latest = useRef(state);
   latest.current = state;
@@ -55,8 +56,27 @@ export function Sweep() {
     start();
   }, [going, runner, start]);
 
-  const { active } = state;
+  const { active, phase } = state;
   const tray = state.trays[active];
+  const outro = phase === 'outro';
+  const empty = outro && sweepSummary(state).found === 0;
+  const pool = empty ? SWEEP_EMPTY_LINES : SWEEP_OUTRO_LINES;
+  const closing = pool[seed % pool.length];
+  const full = tray.status === 'filled';
+  // Skip, Next, Back and Done swap what is under the thumb. "Found one" is meant to be tapped quickly and has no guard.
+  const guard = useTapGuard(`${phase}:${active}`);
+
+  // However a tray came up (by itself, Next, Skip or Back), it is read out once.
+  const latestCard = useRef('');
+  latestCard.current = outro ? `${SWEEP_COPY.outroTitle}. ${closing}` : `${trayPrompt(tray.need, tray.lane)}${full ? `. ${SWEEP_COPY.full}` : ''}`;
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (phase === 'intro') return;
+    setSaid(latestCard.current);
+    // With large text the page may stand scrolled to where the last tray was.
+    card.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [phase, active]);
+
   // A tray that was just filled moves on by itself; one I came back to waits for Next.
   const [filledNow, setFilledNow] = useState<number | null>(null);
   const movingOn = state.phase === 'trays' && filledNow === active && tray.status === 'filled';
@@ -84,15 +104,18 @@ export function Sweep() {
     setPrefs({ lanes: state.trays.map((t, i) => (i === active ? (lane === CYCLES[i][0] ? null : lane) : (prefs.lanes[i] ?? null))) });
     dispatch({ type: 'swap' });
   };
-  const step = useCallback((type: 'advance' | 'skip' | 'back' | 'begin') => {
+  const step = (type: 'advance' | 'skip' | 'back' | 'begin') => {
+    if (guard.closed()) return;
     setFilledNow(null);
-    setSaid('');
     dispatch({ type });
-  }, []);
+  };
+  const done = () => {
+    if (!guard.closed()) stop();
+  };
 
   useEffect(() => {
-    if (state.phase === 'outro') haptics.success();
-  }, [state.phase]);
+    if (outro && !empty) haptics.success();
+  }, [outro, empty]);
 
   if (state.phase === 'intro') {
     return (
@@ -105,55 +128,53 @@ export function Sweep() {
     );
   }
 
-  const outro = state.phase === 'outro';
-  const full = tray.status === 'filled';
   return (
     <Screen
       title="Sense Sweep"
-      actions={outro ? undefined : <Button variant="ghost" size="sm" onClick={stop}>{SWEEP_COPY.finish}</Button>}
+      actions={outro ? undefined : <Button variant="ghost" size="sm" className="pcl-sweep-finish" onClick={stop}>{SWEEP_COPY.finish}</Button>}
       footer={
         outro ? (
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="lg" onClick={() => step('back')} aria-label="Back one tray">{SWEEP_COPY.back}</Button>
-            <Button block size="lg" onClick={stop}>{SWEEP_COPY.done}</Button>
+            <Button block size="lg" onClick={done}>{SWEEP_COPY.done}</Button>
           </div>
         ) : (
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <Button variant="ghost" icon={ArrowLeftRight} onClick={swap} disabled={full}>{SWEEP_COPY.swap}</Button>
+          // One row at usual sizes; with large text the big button takes a line of its own (calm.css).
+          <div className="pcl-sweep-foot">
+            <div className="pcl-sweep-keys">
+              <Button variant="ghost" icon={ArrowLeftRight} onClick={swap} disabled={full} data-key="swap">{SWEEP_COPY.swap}</Button>
               {full && !movingOn ? (
-                <Button className="min-h-18 min-w-36 rounded-pill! px-4! whitespace-nowrap" size="lg" onClick={() => step('advance')}>{SWEEP_COPY.next}</Button>
+                <Button size="lg" onClick={() => step('advance')} data-key="main">{SWEEP_COPY.next}</Button>
               ) : (
-                <Button className="min-h-18 min-w-36 rounded-pill! px-4! whitespace-nowrap" size="lg" onClick={found} aria-disabled={full}>{SWEEP_COPY.found}</Button>
+                <Button size="lg" onClick={found} aria-disabled={full} data-key="main">{SWEEP_COPY.found}</Button>
               )}
-              <Button variant="ghost" onClick={() => step('skip')} disabled={full}>{SWEEP_COPY.skip}</Button>
-            </div>
-            <div className="flex min-h-11 justify-center">
-              {active > 0 && <Button variant="ghost" size="sm" onClick={() => step('back')} aria-label="Back one tray">{SWEEP_COPY.back}</Button>}
+              {active > 0 && <Button variant="ghost" onClick={() => step('back')} aria-label="Back one tray" data-key="back">{SWEEP_COPY.back}</Button>}
+              <Button variant="ghost" onClick={() => step('skip')} disabled={full} data-key="skip">{SWEEP_COPY.skip}</Button>
             </div>
           </div>
         )
       }
     >
-      <div className="flex min-h-full flex-col items-center gap-4" data-still={reduced ? 'true' : undefined} data-sweep={state.phase} data-active={active}>
+      <div className="@container flex min-h-full flex-col items-center gap-4" data-still={reduced ? 'true' : undefined} data-sweep={state.phase} data-active={active}>
         <FavouriteBanner query={query} />
         <TrayRow trays={state.trays} active={outro ? null : active} />
         <div className="my-auto flex w-full flex-col items-center gap-3 py-1">
           {/* Behind the card, looking over its edge. Two names for one twitch, so that every pebble plays it again. */}
-          <div className={outro ? undefined : `-mb-14 ${tray.got === 0 ? '' : tray.got % 2 === 1 ? 'pcl-twitch-a' : 'pcl-twitch-b'}`}>
+          <div className={outro ? undefined : `-mb-[56px] ${tray.got === 0 ? '' : tray.got % 2 === 1 ? 'pcl-twitch-a' : 'pcl-twitch-b'}`}>
             <Otter
               memberId={me.id}
-              pose={outro ? 'cheer' : 'peek'}
+              pose={empty ? 'float' : outro ? 'cheer' : 'peek'}
               face={outro ? 'content' : 'curious'}
               size={outro ? 150 : 140}
-              label={outro ? 'Your otter, pleased with the room' : 'Your otter, looking around with you'}
+              label={empty ? 'Your otter, floating' : outro ? 'Your otter, pleased with the room' : 'Your otter, looking around with you'}
             />
           </div>
           <section
+            ref={card}
             key={outro ? 'outro' : `${active}:${tray.lane}`}
             className="pcl-flip relative z-1 flex w-full flex-col items-center gap-3 rounded-card bg-surface px-4 py-5 text-center shadow-card"
           >
-            <h2 className="font-display text-2xl leading-tight text-balance text-ink">
+            <h2 className="pcl-big font-display leading-tight text-balance text-ink">
               {outro ? SWEEP_COPY.outroTitle : full ? SWEEP_COPY.full : trayPrompt(tray.need, tray.lane)}
             </h2>
             {outro ? (
@@ -165,6 +186,8 @@ export function Sweep() {
               </>
             )}
           </section>
+          {/* The header has no room for it next to the title when the text is large. */}
+          {!outro && <Button variant="ghost" className="pcl-sweep-finish-low" onClick={stop}>{SWEEP_COPY.finish}</Button>}
         </div>
       </div>
       <p aria-live="polite" className="sr-only">{said}</p>

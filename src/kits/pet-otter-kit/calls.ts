@@ -2,7 +2,7 @@
 // sound preference, the unlock gesture and the volume. Nothing here creates audio nodes.
 import { semitones, sfx } from '@/core/fx';
 import type { NoiseOptions, ToneOptions } from '@/core/fx';
-import { db } from '@/core/sdk';
+import { db, session } from '@/core/sdk';
 import { fnv1a32 } from './bib';
 import { CALL_TEXT } from './content';
 import { STAGE_SHAPE, isStage } from './stages';
@@ -59,6 +59,24 @@ export function voiceSemitones(memberId: MemberId, stage: OtterStage = 'raftmate
   return (fnv1a32(memberId) % 5) - 2 + STAGE_SHAPE[stage].pitch;
 }
 
+/** The voices of a pair, in Raft order. When both would sound the same, the second one moves two steps round the five. */
+export function pairVoices(pair: readonly { id: MemberId; stage: OtterStage }[]): number[] {
+  const [first, second] = pair.map((m) => voiceSemitones(m.id, m.stage));
+  if (first === undefined || second === undefined || first !== second) return pair.map((m) => voiceSemitones(m.id, m.stage));
+  const { id, stage } = pair[1]!;
+  return [first, (((fnv1a32(id) % 5) + 2) % 5) - 2 + STAGE_SHAPE[stage].pitch];
+}
+
+const stageOf = (id: MemberId): OtterStage => {
+  const stored = db.get<OtterDoc>('pet-otter-kit.otters', id)?.data?.stage;
+  return isStage(stored) ? stored : 'fluff';
+};
+function voiceOf(id: MemberId): number {
+  const pair = (session.get().space?.members ?? []).slice(0, 2).map((m) => ({ id: m.id, stage: stageOf(m.id) }));
+  const at = pair.findIndex((m) => m.id === id);
+  return at === -1 ? voiceSemitones(id, stageOf(id)) : pairVoices(pair)[at]!;
+}
+
 /** The parts of a call at a pitch multiplier. Pure. */
 export function callParts(call: OtterCall, pitch = 1): CallPart[] {
   return RECIPES[call].parts.map((t) => ({ ...t, hz: t.hz * pitch, ...('noise' in t || t.to === undefined ? {} : { to: t.to * pitch }) }));
@@ -78,8 +96,7 @@ export function playOtterCall(call: OtterCall, opts: { volume?: number; memberId
   lastAt.set(call, t);
   playing.push(t + RECIPES[call].seconds * 1000);
   const volume = Math.min(1, Math.max(0, opts.volume ?? 1));
-  const stored = opts.memberId ? db.get<OtterDoc>('pet-otter-kit.otters', opts.memberId)?.data?.stage : undefined;
-  const pitch = opts.memberId ? semitones(voiceSemitones(opts.memberId, isStage(stored) ? stored : 'fluff')) : 1;
+  const pitch = opts.memberId ? semitones(voiceOf(opts.memberId)) : 1;
   for (const part of callParts(call, pitch)) {
     const loud = (part.volume ?? 1) * volume;
     if ('noise' in part) sfx.noise(part.hz, part.seconds, { q: part.q, attack: part.attack, volume: loud, delay: part.at });

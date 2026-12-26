@@ -2,8 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { COLLECTIONS, COLLECTION_KEYS, DOC_CAP } from './constants';
 import { yearOfPlay } from './fixtures/synthetic/yearOfPlay';
 import { isValid } from './guards';
+import { createFakeServer, itemSeed, seedCampaign } from './testing';
 
 const bytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v)).length;
+
+describe('a gift', () => {
+  it.each([['letters', 'm'], ['emoji', '\u{1F9A6}']])('fits its cap with the longest note, in %s', async (_, one) => {
+    const s = createFakeServer();
+    const { a } = seedCampaign(s);
+    await a.rpg.grant({ items: [itemSeed('fx-coat', { rarity: 3 })] }, 'g', { to: 'm-a' });
+    await a.rpg.gift(a.read.items({ ownerId: 'm-a' })[0]!.uid, one.repeat(400));
+    const [item] = s.docs(COLLECTIONS.items);
+    expect([...(item!.data as { note: string }).note]).toHaveLength(140);
+    expect(bytes(item!.data)).toBeLessThanOrEqual(DOC_CAP.items);
+  });
+});
 
 describe('a year of play', () => {
   it('keeps every document inside its cap, and the whole year small', { timeout: 60_000 }, async () => {

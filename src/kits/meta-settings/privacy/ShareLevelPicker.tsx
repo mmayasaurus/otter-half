@@ -20,7 +20,7 @@ export function ShareLevelPicker({ topic, compact }: { topic: PrivacyTopic; comp
   const id = useId();
   const level = levelOf(topic);
   return (
-    <div className="lk" data-still={still}>
+    <div className="lk lk-fit" data-still={still}>
       <div className="lk-row" data-stack="true">
         <Segments
           label={str(`privacy.topic.${topic}`)} hideLabel={compact} value={ready ? level : null} disabled={!ready} describedBy={id}

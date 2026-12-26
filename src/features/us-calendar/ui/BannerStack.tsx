@@ -7,11 +7,11 @@ import { celebrate, sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { settings, useMySetting } from '@/core/services';
 import { useEnvelopes } from '@/kits/us-seal-kit';
-import { whoName } from '@/kits/us-common-kit';
 import { SETTING, SLOTS, occRoute, routes, type SlotBody } from '../model';
 import { NOTES, SURPRISE, fill } from '../content/copy';
 import { relativeTag } from '../logic/time';
 import { turningText } from '../logic/shelf';
+import { nameOf } from '../logic/face';
 import { useBanners, useCalendar, useNowTick, type Banner } from '../data/hooks';
 import { closeReminder } from '../data/runner';
 import { BannerOtters } from './CountdownCard';
@@ -96,7 +96,7 @@ function NoteBanner({ banner }: { banner: Extract<Banner, { type: 'note' }> }): 
   useEffect(() => sfx.play('pop'), []);
   return (
     <Card>
-      <p className="mb-2 font-bold">{fill(NOTES.waiting, { name: whoName(banner.slot.data.by, me, partner) })}</p>
+      <p className="mb-2 font-bold">{fill(NOTES.waiting, { name: nameOf(banner.slot.data.by, me, partner) })}</p>
       <NoteCard slot={banner.slot} size="row" />
     </Card>
   );

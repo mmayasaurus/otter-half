@@ -111,11 +111,13 @@ function holdsOf(id: string, d: HoldDoc | ReleasedDoc): Hold[] {
   return spans;
 }
 
+const MAX_SPANS = 60;                                 // answering and taking back over and over stays a small document
+
 /** What a hold document becomes when its author takes the answer back; undefined when there is nothing to take back. */
 export function released(doc: DealDoc | undefined, at: number): ReleasedDoc | undefined {
   if (doc?.k !== 'hold') return undefined;
   const { slot, index } = doc;
-  return { k: 'released', slot, index, at, was: [...(doc.was ?? []), { promptId: doc.promptId, from: doc.at, to: Math.max(doc.at, at) }] };
+  return { k: 'released', slot, index, at, was: [...(doc.was ?? []), { promptId: doc.promptId, from: doc.at, to: Math.max(doc.at, at) }].slice(-MAX_SPANS) };
 }
 
 function resolveBase(base: Entry<BaseDoc>, swaps: Entry<SwapDoc>[], holds: Hold[]): ResolvedCard[] {

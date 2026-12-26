@@ -87,7 +87,12 @@ export interface DayDoc {
   gameId: ArcadeGameId; variantId: string; seed: Seed;
   rulesVersion?: number; both?: boolean; pairScore?: number; split?: boolean; mixedRules?: boolean; revealedAt?: number;
   scores?: Record<MemberId, number>;
+  /** What else a replay needs once the sealed entries are pruned. */
+  kept?: Record<MemberId, KeptDip>;
 }
+
+export interface KeptDip { comfort: ComfortLevel; at: number; onDay?: boolean; }
+export const keptDip = (e: DailyEntry): KeptDip => ({ comfort: e.comfort, at: e.at, ...(e.onDay === undefined ? {} : { onDay: e.onDay }) });
 
 export const dailyCollection = (raftDay: string): string => `arcade-kit.daily.${raftDay.slice(0, 4)}`;
 
@@ -127,7 +132,8 @@ export function dailyView(f: DailyFacts): DailyView | undefined {
   // Sealed entries are pruned after a month; the day document keeps the scores of the days both dipped.
   const kept = (id: MemberId | undefined): ChallengeEntry | undefined => {
     const score = id === undefined ? undefined : pin?.scores?.[id];
-    return typeof score === 'number' ? { score, durationMs: 0, comfort: 'rolling', at: pin?.revealedAt ?? 0 } : undefined;
+    if (typeof score !== 'number') return undefined;
+    return { durationMs: 0, comfort: 'rolling', at: pin?.revealedAt ?? 0, ...pin?.kept?.[id!], score };
   };
   const otherId = Object.keys(pin?.scores ?? {}).find((id) => id !== f.me);
   const bothKept = pin?.both === true;
@@ -139,7 +145,8 @@ export function dailyView(f: DailyFacts): DailyView | undefined {
     raftDay: f.raftDay, gameId: base.gameId as ArcadeGameId, variantId: base.variantId, seed: base.seed,
     rulesVersion: pin?.rulesVersion ?? mine?.rulesVersion ?? 0,
     mine: myEntry,
-    theirs: toEntry(theirs) ?? (bothKept && !pair.theirsIn ? kept(otherId) : undefined),
+    // Each phone prunes its own entry in its own time, so one of the two may be left behind, locked for good.
+    theirs: toEntry(theirs) ?? (bothKept ? kept(otherId) : undefined),
     theirsIn,
     revealed: pair.open || (bothKept && !pair.mineIn) || (closed && !theirsIn),
     pairScore: both || bothKept ? (pin?.pairScore ?? (both ? pairScoreFor(mine, theirs, f.variant) : undefined)) : undefined,
@@ -180,4 +187,18 @@ export function nextDailyAction(f: {
 export function acceptsEntry(raftDay: string, today: string): boolean {
   const n = dayNumber(today) - dayNumber(raftDay);
   return n === 0 || n === 1;
+}
+
+/** The days both dipped, from year lists that run newest year first and hold their days in order. */
+export function shoreline(
+  years: ReadonlyArray<ReadonlyArray<{ id: string; data: DayDoc | null }>>, limit: number,
+): Array<{ raftDay: string; gameId: ArcadeGameId; pairScore?: number }> {
+  const out: Array<{ raftDay: string; gameId: ArcadeGameId; pairScore?: number }> = [];
+  for (const docs of years) {
+    for (let i = docs.length - 1; i >= 0 && out.length < limit; i--) {
+      const { id, data } = docs[i]!;
+      if (data?.both) out.push({ raftDay: id, gameId: data.gameId, pairScore: data.pairScore });
+    }
+  }
+  return out;
 }

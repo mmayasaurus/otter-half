@@ -126,7 +126,7 @@ export function AnswerView({ round, step, partner, notice, onExit, onKeep, onSea
       {part === 'mine' ? (
         <>
           <ChoiceRow<OptId> layout="stack" options={labels.map((label, i) => ({ id: OPTS[i]!, label }))} value={sheet.opt} onPick={(opt) => change({ opt, other: '' })}
-            allowOther={{ value: sheet.other, onChange: (other) => change(other ? { other, opt: undefined } : { other }), placeholder: 'Something else: type it', max: ANSWER_MAX }} />
+            allowOther={{ value: sheet.other, onChange: (other) => change(other ? { other, opt: undefined } : { other }), label: `${OTHER_LABEL}: type it`, placeholder: 'In your own words', max: ANSWER_MAX }} />
           {answered ? <BecauseInput value={sheet.note} onChange={(note) => change({ note })} placeholder="Add a note, if you like" max={NOTE_MAX} /> : null}
         </>
       ) : (

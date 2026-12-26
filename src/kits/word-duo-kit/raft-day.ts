@@ -87,6 +87,23 @@ export function dayKeyAt(ms: number, cfg: RaftDayConfig): DayKey {
   return cfg.floorKey && cfg.floorKey > key ? cfg.floorKey : key;
 }
 
+/**
+ * The Raft day a past moment belonged to. The floor key holds back only the day it was set on, so older days are
+ * looked up without it; a moment on the current day always gets the key everything else shows for today.
+ */
+export function pastDayKey(at: number, nowMs: number, cfg: RaftDayConfig): DayKey {
+  const today = dayKeyAt(nowMs, cfg);
+  if (!Number.isFinite(at) || at >= nowMs) return today;
+  const plain: RaftDayConfig = { ...cfg, floorKey: undefined };
+  const key = dayKeyAt(at, plain);
+  return key === dayKeyAt(nowMs, plain) || key > today ? today : key;
+}
+
+/** Whether moving the Raft clock to `zone` now would end the current day on the spot. */
+export function zoneEndsDay(zone: string, nowMs: number, cfg: RaftDayConfig): boolean {
+  return dayKeyAt(nowMs, configFor(zone, nowMs)) > dayKeyAt(nowMs, cfg);
+}
+
 /** Minutes `zone` is ahead of UTC at an instant. */
 export function offsetMinutes(zone: string, ms: number): number {
   if (!isKnownZone(zone)) return 0;
@@ -95,7 +112,8 @@ export function offsetMinutes(zone: string, ms: number): number {
   }).formatToParts(new Date(ms));
   const get = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
   const wall = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'));
-  return Math.round((wall - ms) / 60_000);
+  // Both sides in whole minutes: the wall clock above has no seconds.
+  return Math.round(wall / 60_000) - Math.floor(ms / 60_000);
 }
 
 export function configFor(zone: string, ms: number): RaftDayConfig {

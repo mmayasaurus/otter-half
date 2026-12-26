@@ -8,6 +8,7 @@ import { canHandoff, handoff, restoreKeyDate, ThreadButton, useKeyDates, useUs, 
 import { COPY } from '../content/copy';
 import { countdownLabel, dateRef, dateSubline, groupDates, type DateRow } from '../keyDateView';
 import { KeyDateSheet, removeWithUndo } from '../parts/KeyDateSheet';
+import { BESIDE, BESIDE_ROW, HOLDER } from '../parts/narrow';
 import { DateEmoji, DateTitle } from '../parts/rows';
 import { SinceSheet } from '../parts/SinceSheet';
 import { useInstalled, useLoaded } from '../platform';
@@ -53,7 +54,7 @@ export function DatesScreen({ route }: { route: DatesRoute }): ReactElement {
 
   return (
     <Screen title={<TitleWithSync>{T.title}</TitleWithSync>} footer={<Button block onClick={() => nav.go('/dates/new')}>{COPY.addDate}</Button>}>
-      <Stack gap={6} className="pb-4">
+      <Stack gap={6} className={cx(HOLDER, 'pb-4')}>
         {active === 0 && loaded ? <EmptyState icon="📌" title={T.emptyTitle} body={T.emptyBody} action={<Button variant="secondary" onClick={() => nav.go('/dates/new')}>{COPY.addDate}</Button>} /> : null}
         {list(T.soon, groups.soon)}
         {list(T.later, groups.later)}
@@ -67,14 +68,12 @@ export function DatesScreen({ route }: { route: DatesRoute }): ReactElement {
             {showRemoved ? (
               <Card variant="flat" padded={false} className="divide-y divide-line">
                 {groups.removed.map(({ date, occ }) => (
-                  <ListRow
-                    key={date.id}
-                    clamp={false}
-                    leading={<DateEmoji emoji={date.emoji} today={false} />}
-                    title={date.title}
-                    subtitle={dateSubline(date, occ, today)}
-                    trailing={<Button size="sm" variant="secondary" onClick={() => void restoreKeyDate(date.id).catch((error: unknown) => console.error('us-almanac: could not put a date back', error))}>{T.putBack}</Button>}
-                  />
+                  <div key={date.id} className={BESIDE}>
+                    <ListRow className={BESIDE_ROW} clamp={false} leading={<DateEmoji emoji={date.emoji} today={false} />} title={date.title} subtitle={dateSubline(date, occ, today)} />
+                    <span className="pb-3 pr-4 @min-[15rem]:pb-0">
+                      <Button size="sm" variant="secondary" onClick={() => void restoreKeyDate(date.id).catch((error: unknown) => console.error('us-almanac: could not put a date back', error))}>{T.putBack}</Button>
+                    </span>
+                  </div>
                 ))}
               </Card>
             ) : null}
@@ -99,9 +98,9 @@ function ActiveRow({ row: { date, occ } }: { row: DateRow }): ReactElement {
   const open = (): void => nav.go(`/date/${encodeURIComponent(date.id)}`);
   const keepable = occ.inDays < 0 && canHandoff('us-memories', 'new-memory');
   return (
-    <div className="flex items-center pr-1.5">
+    <div className={cx(BESIDE, 'pr-1.5')}>
       <ListRow
-        className="min-w-0 flex-1"
+        className={BESIDE_ROW}
         clamp={false}
         chevron={false}
         leading={<DateEmoji emoji={date.emoji} today={occ.inDays === 0} />}

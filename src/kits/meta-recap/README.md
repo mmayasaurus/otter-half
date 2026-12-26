@@ -136,7 +136,8 @@ compare-and-set wrote `kept.counted`; a keep made without signal is counted on t
 Demo without a session: `/src/kits/meta-recap/dev/demo.html?view=home` (the views are listed at the top of `demo.tsx`).
 `store.ts` is the engine. It sees the world only through `port.ts`: `platform.ts` (documents, clock) and `sources.ts`
 (the other kits) are live, `testing/fake.ts` is two phones on a manual clock. In dev builds `window.__recapDev`
-has `shiftClock(ms)` and `run()`; the two-phone scenario uses them.
+has `shiftClock(ms)` and `run()`; the two-phone scenarios use them:
+`node scripts/play.mjs meta-recap`, and a report day at sea with `--file src/kits/meta-recap/dev/sea.play.mjs`.
 
 ## Where this differs from the spec
 

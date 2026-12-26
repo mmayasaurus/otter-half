@@ -31,7 +31,7 @@ export function LaughBlock({ k, hasPhoto }: { k: Keepsake; hasPhoto: boolean }):
         <p className="mt-3 w-fit rounded-pill bg-surface px-3 py-1.5 text-sm font-bold text-ink"><span aria-hidden="true">{type.emoji}</span> {type.label}</p>
       </div>
       <Switch
-        label={floats ? 'Resurfaces now and then' : 'Stays in the vault'} description="On a quiet day this one may float back up, for both of you." value={floats}
+        label={floats ? 'Resurfaces now and then' : 'Stays in the vault'} description={floats ? 'On a quiet day this one may float back up, for both of you.' : "It won't float back up by itself, for either of you."} value={floats}
         onChange={(on) => { setMuted(entry.id, !on).catch(report('changing a laugh')); }}
       />
     </div>

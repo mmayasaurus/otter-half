@@ -101,8 +101,6 @@ export const STRINGS = {
   // ---- replay captions ---------------------------------------------------------------------------------
   'replay.from': '{list} from {partner}',
   'replay.fromMore': '{list} from {partner}, and a few more',
-  'replay.one': '{list} from {partner}, bottled earlier',
-  'replay.sr': 'Playing bottles from {partner}',
 
   // ---- bottle notice titles: two per touch, plus the collapsed line ---------------------------------------
   'notice.chirp.1': '{me} sent a chirp',

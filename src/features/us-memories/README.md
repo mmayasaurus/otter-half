@@ -41,6 +41,7 @@ Spec: `docs/specs/us/us-memories.md`. Built: all of its v1 (section 11.5).
 - Weekday and month names are fixed English instead of the phone's language, so an English app does not mix two.
 - "Both sides are in" comes before "Two sides" when a card's badge is chosen: each phone copies its own line onto the
   keepsake as soon as both are in, and the other's line must not show before I have opened the pair.
+- The seal kit does not show me my own line while it is tucked in, so `SideBlock.tsx` shows it under the clams.
 - The sealed side's button says "Unsend", the seal kit's word, not "Take it back".
 - Opening a keepsake puts away my own notices about it one by one. `notify.clear` would empty the partner's inbox too.
 - The outbox target carries the whole source ref, so a photo can land on a keepsake after a restart.

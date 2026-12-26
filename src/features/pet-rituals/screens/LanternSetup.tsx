@@ -8,7 +8,7 @@ import { LANTERN_ITEMS, SETUP_COPY } from '../content/lantern';
 import { lanternItem, refKey, useLanternPrefs } from '../data/prefs';
 import type { ItemTrio, LanternItemRef } from '../data/prefs';
 import { useRitual } from '../ritual';
-import { clockLabel } from './Settings';
+import { clockLabel } from './shared';
 
 const TIMES = Array.from({ length: 96 }, (_, i) => ({ value: String(i * 15), label: clockLabel(Math.floor(i / 4), (i % 4) * 15) }));
 const DEFAULT_AT = { h: 21, m: 30 };

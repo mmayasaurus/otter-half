@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { useHomeModel } from '../model/useHomeModel';
 import { t } from '../logic';
 import { port } from '../port';
@@ -15,7 +16,13 @@ function RaftGlyph() {
   );
 }
 
-export function Header() {
+/** One function for good, so that the wallet chips are not drawn again for nothing. */
+function openPurse(): void {
+  const { purse } = homeLinks();
+  if (purse !== null) port().go(purse);
+}
+
+export const Header = memo(function Header() {
   const p = port();
   const { BondRing, WalletChip } = p.ui;
   const model = useHomeModel();
@@ -23,15 +30,14 @@ export function Header() {
   const inbox = p.useInbox();
   if (!model) return null;
   const links = homeLinks();
-  const { purse } = links;
-  const toPurse = purse === null ? undefined : () => p.go(purse);
+  const toPurse = links.purse === null ? undefined : openPurse;
   const raft = model.raft.trim() || t('title.raftFallback');
   const unread = inbox.unread > 0;
   return (
     <header className="flex min-h-14 flex-wrap items-center gap-x-1.5 gap-y-1">
       {/* The ring is a button of its own (it opens the purse), so it stands beside the Raft's button, not in it. */}
-      <div className="-ml-1 flex min-w-28 flex-1 items-center">
-        {bond.introduced && <BondRing size={28} />}
+      <div className={`flex min-w-28 flex-1 items-center ${bond.introduced ? '-ml-2' : '-ml-1'}`}>
+        {bond.introduced && <span className="-mr-1.5 grid size-11 shrink-0 place-items-center"><BondRing size={28} /></span>}
         <button type="button" onClick={() => p.go(links.settings)} aria-label={t('header.raft', { raft })} className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-control pr-1 text-left active:opacity-70 ${bond.introduced ? '' : 'pl-1'}`}>
           {!bond.introduced && <RaftGlyph />}
           <span className="min-w-0 truncate font-display text-[1.15rem] font-semibold text-ink">{raft}</span>
@@ -47,5 +53,5 @@ export function Header() {
       </div>
     </header>
   );
-}
+});
 

@@ -2,7 +2,7 @@
 import { addDays, addMonths, diffDays, startOfWeek } from '@/kits/us-plan-kit';
 import { FIRST_DAY, LAST_DAY, isWrapped, type LocalDay, type Occ, type Who } from '../model';
 import type { DayMark } from './shelf';
-import { dayLong } from './time';
+import { dayLong, shownUntil } from './time';
 
 export const LANES = 2;
 export const firstOfMonth = (d: LocalDay): LocalDay => `${d.slice(0, 7)}-01`;
@@ -31,7 +31,7 @@ export function layoutMonth(occs: readonly Occ[], start: LocalDay): Cell[] {
   }));
   const spans: Occ[] = [];
   for (const o of occs) {
-    if (o.endDay !== o.day) spans.push(o);
+    if (shownUntil(o) !== o.day) spans.push(o);
     else {
       const i = diffDays(o.day, start);
       if (i >= 0 && i < 42) singles[i].push(o);

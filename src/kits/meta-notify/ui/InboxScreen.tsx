@@ -16,11 +16,12 @@ import { NoticeRow, WaitingCard } from './NoticeRow';
 import { EndCap, OfflineChip, RowSkeletons, useAddressParam, useBriefly } from './parts';
 import { QuietTideChip, QuietTideSheet } from './QuietTide';
 
-const GROUPS: readonly (readonly [StringKey, (days: number) => boolean])[] = [
-  ['group.today', (d) => d <= 0],
-  ['group.yesterday', (d) => d === 1],
-  ['group.week', (d) => d > 1 && d < 7],
-  ['group.earlier', (d) => d >= 7],
+/** Heading, which days belong under it, and whether its rows still have to say their day. */
+const GROUPS: readonly (readonly [StringKey, (days: number) => boolean, boolean])[] = [
+  ['group.today', (d) => d <= 0, false],
+  ['group.yesterday', (d) => d === 1, false],
+  ['group.week', (d) => d > 1 && d < 7, true],
+  ['group.earlier', (d) => d >= 7, true],
 ];
 
 /** My own otter, on its back in calm water, paws on its tummy. */
@@ -55,18 +56,18 @@ function Lists() {
     const today = dayKeyAt(platform.now(), platform.tz());
     const rest = items.filter((n) => !skip.has(n.id));
     return GROUPS
-      .map(([label, fits]) => ({ label, rows: rest.filter((n) => fits(dayDiff(dayKeyAt(n.at, platform.tz()), today))) }))
+      .map(([label, fits, dated]) => ({ label, dated, rows: rest.filter((n) => fits(dayDiff(dayKeyAt(n.at, platform.tz()), today))) }))
       .filter((g) => g.rows.length > 0);
   }, [items, waiting, bottle, platform]);
 
   const adrift = (n: Notice): void => {
     platform.cue('boat');
-    quietly(inbox.resolve(n.id, 'me'));
-    kit.undoToast(t('toast.adrift'), () => quietly(inbox.unresolve(n.id)));
+    quietly(inbox.adrift(n.id));
+    kit.undoToast('adrift', () => quietly(inbox.unresolve(n.id)));
   };
   const tuck = (n: Notice): void => {
     hide(n.id);
-    kit.undoToast(t('toast.tucked'), () => quietly(inbox.unhide(n.id)));
+    kit.undoToast('tucked', () => quietly(inbox.unhide(n.id)));
   };
 
   if (brief) return <RowSkeletons />;
@@ -79,7 +80,7 @@ function Lists() {
     );
   }
   return (
-    <>
+    <div className="flex flex-col gap-5">
       {waiting.length > 0 && (
         <Section title={t('inbox.waiting')}>
           <ul className="flex flex-col gap-3">
@@ -91,14 +92,14 @@ function Lists() {
       )}
       <BottleCard variant="inbox" />
       {groups.length > 0 && (
-        <Section title={t('inbox.recent')}>
+        <Section title={t('inbox.recent')} className="mt-2">
           <div className="flex flex-col gap-4">
             {groups.map((g) => (
               <div key={g.label}>
-                <h3 className="px-1 pb-1.5 text-sm font-bold text-ink-2">{t(g.label)}</h3>
+                <h3 className="pb-1.5 text-sm font-bold text-ink-2">{t(g.label)}</h3>
                 <ul className="overflow-hidden rounded-card bg-surface shadow-card">
                   {g.rows.map((n) => (
-                    <NoticeRow key={n.id} notice={n} onOpen={() => runtime.open(n)} onAway={() => tuck(n)} highlight={n.id === target} />
+                    <NoticeRow key={n.id} notice={n} onOpen={() => runtime.open(n)} onAway={() => tuck(n)} highlight={n.id === target} dated={g.dated} />
                   ))}
                 </ul>
               </div>
@@ -107,7 +108,7 @@ function Lists() {
         </Section>
       )}
       <EndCap>{t('inbox.end')}</EndCap>
-    </>
+    </div>
   );
 }
 
@@ -121,7 +122,7 @@ function useSeenOnLeave(): void {
       here.current = false;
       // Strict mode unmounts and mounts again at once: that is not leaving.
       setTimeout(() => {
-        if (!here.current) quietly(inbox.markAllRead());
+        if (!here.current) quietly(inbox.glance());
       }, 0);
     };
   }, [inbox]);

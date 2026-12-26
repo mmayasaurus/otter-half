@@ -6,6 +6,7 @@ import { Button, Screen } from '@/core/ui';
 import { BreathPacer, getPattern, lengthsFor, takeLeftover, toCare } from '@/kits/pet-calm-kit';
 import { MODULE } from '../constants';
 import { LANTERN_COPY } from '../content/lantern';
+import '../components/rituals.css';
 import { logBedtimeCare } from '../data/care';
 import { useRitual } from '../ritual';
 import { quietly, useOnce } from './shared';
@@ -29,14 +30,14 @@ export function Lullaby(): ReactNode {
     if (left) quietly('an earlier lullaby', log(left, true));
   });
   return (
-    <Screen title={LANTERN_COPY.lullaby} scroll={false} back
+    <Screen night title={LANTERN_COPY.lullaby} scroll={false} back
       footer={over && (
         <div className="flex flex-col gap-1">
           <Button block size="lg" onClick={() => nav.go(`/lantern${carried}`, { replace: true })}>{LANTERN_COPY.back}</Button>
           {round === 0 && <Button block variant="ghost" onClick={() => { setRound(1); setOver(false); }}>{LANTERN_COPY.again}</Button>}
         </div>
       )}>
-      <div className="rt-fit flex min-h-0 flex-1 flex-col">
+      <div className="rt-lullaby flex min-h-0 flex-1 flex-col">
         <BreathPacer key={round} pattern={pattern} seconds={lengthsFor(pattern)[0].seconds} otters={[me.id]} controls="minimal" resumeKey={RESUME}
           onDone={(s) => { setOver(true); quietly('a lullaby', log(s, false)); }} />
       </div>

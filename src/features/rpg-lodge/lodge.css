@@ -1,0 +1,21 @@
+/* The Ropewalk's own small movements. Everything else comes from the UI kits. */
+@keyframes lodge-swing { 0% { transform: rotate(0); } 25% { transform: rotate(11deg); } 55% { transform: rotate(-7deg); } 80% { transform: rotate(3deg); } 100% { transform: rotate(0); } }
+@keyframes lodge-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-7px); } 70% { transform: translateY(1px); } }
+@keyframes lodge-unfurl { 0% { transform: scaleX(0) skewY(-14deg); } 60% { transform: scaleX(1.12) skewY(5deg); } 100% { transform: scaleX(1) skewY(0); } }
+@keyframes lodge-leave { 0% { transform: translateX(0); opacity: 1; } 35% { transform: translateX(-3px) rotate(-3deg); opacity: 1; } 100% { transform: translateX(76px) rotate(2deg); opacity: 0; } }
+@keyframes lodge-pin { 0% { transform: translateY(-14px) rotate(-3deg); opacity: 0; } 60% { transform: translateY(2px) rotate(0.8deg); opacity: 1; } 100% { transform: translateY(0) rotate(0); opacity: 1; } }
+@keyframes lodge-fly { 0% { transform: translate(0, 0) scale(0.7); opacity: 0; } 15% { opacity: 1; } 55% { transform: translate(calc(var(--dx) * 0.55), calc(var(--dy) * 0.55 - 34px)) scale(1.1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0.55); opacity: 0; } }
+
+.lodge-swing { transform-origin: 50% 12%; animation: lodge-swing 900ms ease-out 1; }
+.lodge-hop { animation: lodge-hop 420ms ease-out 1; }
+.lodge-unfurl { transform-origin: 0 50%; animation: lodge-unfurl 420ms ease-out 1; }
+.lodge-leave { animation: lodge-leave 420ms ease-in 1 both; }
+.lodge-pin { animation: lodge-pin 380ms ease-out 1; }
+.lodge-fly { position: fixed; z-index: 90; pointer-events: none; animation: lodge-fly 460ms ease-in 1 both; }
+
+/* A slip of paper on a nail. */
+.lodge-paper { background: repeating-linear-gradient(transparent 0 1.4rem, color-mix(in oklab, var(--oh-line) 70%, transparent) 1.4rem calc(1.4rem + 1px)) 0 0.5rem no-repeat, var(--oh-surface); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lodge-swing, .lodge-hop, .lodge-unfurl, .lodge-pin { animation: none; }
+}

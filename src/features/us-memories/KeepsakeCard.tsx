@@ -1,13 +1,13 @@
 // One keepsake on the timeline (spec 3.3). The whole card opens it: a stretched button lies under the content, and the
 // controls inside sit above it, so there is never a button in a button.
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { memo, useState, type ReactElement, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { Card, cx } from '@/core/ui';
 import { ReactionRow, RefChip, SyncWave, ThreadButton, WhoDot, type Keepsake } from '@/kits/us-common-kit';
 import { Ribbon } from './art';
-import { useAbout, useDriftwood } from './hooks';
+import { useAbout, useCtx } from './hooks';
 import { KeepsakeMenu, tuckAway } from './KeepsakeMenu';
 import { longDay, sideBadge, type SideBadge } from './logic';
 import { isOwn, kindInfo } from './model';
@@ -40,14 +40,18 @@ export function Arrival({ arriving, leaving, onLeft, children }: { arriving?: bo
 }
 
 export function KeepsakeCard({ k, arriving }: { k: Keepsake; arriving?: boolean }): ReactElement {
+  return <CardView k={k} arriving={arriving} {...useAbout(k.id)} />;
+}
+
+/** Drawn again only when something about this keepsake changed, not for every arrival on a long beach. */
+const CardView = memo(function CardView({ k, arriving, meta, item, pair }: { k: Keepsake; arriving?: boolean } & ReturnType<typeof useAbout>): ReactElement {
   const nav = useNav();
   const [leaving, setLeaving] = useState(false);
-  const { meta, item, pair } = useAbout(k.id);
-  const { ctx } = useDriftwood();
+  const ctx = useCtx();
   const info = kindInfo(k.kind);
   const shots = shotsOf(k.photos, meta, item);
   const open = (): void => nav.go(screenPath(k));
-  const menu = <Live><KeepsakeMenu k={k} onTuck={() => setLeaving(true)} /></Live>;
+  const menu = <Live><KeepsakeMenu k={k} meta={meta} onTuck={() => setLeaving(true)} /></Live>;
   return (
     <Arrival arriving={arriving} leaving={leaving} onLeft={() => tuckAway(k)}>
       {info.card === 'line' ? <LineCard k={k} shot={shots[0]} onOpen={open} trailing={menu} /> : (
@@ -72,7 +76,7 @@ export function KeepsakeCard({ k, arriving }: { k: Keepsake; arriving?: boolean 
       )}
     </Arrival>
   );
-}
+});
 
 function CardFooter({ k }: { k: Keepsake }): ReactElement {
   const foreign = !isOwn(k) && k.source.module !== 'us-common-kit';
@@ -88,7 +92,7 @@ function CardFooter({ k }: { k: Keepsake }): ReactElement {
 }
 
 function SideBadgeLine({ badge }: { badge: SideBadge }): ReactElement | null {
-  const { ctx } = useDriftwood();
+  const ctx = useCtx();
   if (!badge) return null;
   const name = ctx.partner?.name ?? 'Your partner';
   const text = {
@@ -108,7 +112,7 @@ export function LineCard({ k, shot, onOpen, trailing, plain = false }: {
   /** in a list, where a milestone is a row like any other */
   plain?: boolean;
 }): ReactElement {
-  const { ctx } = useDriftwood();
+  const ctx = useCtx();
   const info = kindInfo(k.kind);
   if (k.kind === 'milestone' && !plain) {
     return (
@@ -122,12 +126,15 @@ export function LineCard({ k, shot, onOpen, trailing, plain = false }: {
       </article>
     );
   }
-  const sides = [ctx.me, ctx.partner].flatMap((m) => (m && k.sides?.[m.id] ? [{ id: m.id, line: k.sides[m.id] }] : []));
+  // In a list the button needs the room: the photo stands in for the emoji and the lines stay on the keepsake.
+  const face = plain && shot;
+  const sides = plain ? [] : [ctx.me, ctx.partner].flatMap((m) => (m && k.sides?.[m.id] ? [{ id: m.id, line: k.sides[m.id] }] : []));
   return (
     <Card as="article" padded="sm" className="relative transition-transform duration-150 has-[>button:active]:scale-[0.985]" data-keepsake={k.id}>
       <CoverButton name={cardName(k)} onClick={onOpen} />
       <Over className="flex items-center gap-3">
-        <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-control bg-surface-2 text-xl">{info.emoji}</span>
+        {face ? <img src={face.thumb} alt="" loading="lazy" decoding="async" className="size-10 flex-none rounded-control object-cover" />
+          : <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-control bg-surface-2 text-xl">{info.emoji}</span>}
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 break-words font-semibold leading-snug text-ink">{k.title}</p>
           {sides.map((s) => (
@@ -135,7 +142,7 @@ export function LineCard({ k, shot, onOpen, trailing, plain = false }: {
           ))}
         </div>
         <SyncWave pending={k.pending === true} />
-        {shot ? <img src={shot.thumb} alt="" loading="lazy" decoding="async" className="size-10 flex-none rounded-control object-cover" /> : null}
+        {shot && !face ? <img src={shot.thumb} alt="" loading="lazy" decoding="async" className="size-10 flex-none rounded-control object-cover" /> : null}
         {trailing ? <div className="-mr-1.5 flex-none">{trailing}</div> : null}
       </Over>
     </Card>

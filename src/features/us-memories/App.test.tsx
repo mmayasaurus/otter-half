@@ -14,9 +14,14 @@ const FEATURES = [
   { id: 'us-memories', title: 'Driftwood', category: 'together', status: 'ready', icon: '🪵' },
   { id: 'us-dates', title: 'Dates', category: 'together', status: 'ready', icon: '🎟️' },
 ];
+/** Every menu on a card asks once per drawing whether Chat is there to share with. */
+const drawn = vi.hoisted(() => ({ menus: 0 }));
 vi.mock('@/core/registry', async (real) => ({
   ...(await real<object>()),
-  getFeature: (id: string) => FEATURES.find((f) => f.id === id),
+  getFeature: (id: string) => {
+    if (id === 'us-chat') drawn.menus += 1;
+    return FEATURES.find((f) => f.id === id);
+  },
   useFeatures: () => ({ features: FEATURES, loading: false }),
   useFeature: (id: string) => ({ feature: FEATURES.find((f) => f.id === id), loading: false }),
 }));
@@ -186,6 +191,12 @@ describe('two sides', () => {
     await type('Your side', 'You dropped the olives');
     await tap('Tuck it in');
     await until(() => text().includes('Opens when Sasha adds theirs.'));
+    // My own line stays readable to me, once.
+    const sides = (): string => document.querySelector('[data-sides="mine-tucked"]')?.textContent ?? '';
+    await until(() => sides().includes('You dropped the olives'));
+    expect(sides().split('You dropped the olives')).toHaveLength(2);
+    // The sheet it was written in is gone, and left no second copy behind.
+    await until(() => text().split('You dropped the olives').length === 2);
     expect(kept('Train picnic')?.sides).toBeUndefined();
 
     await open(HOME, 1);
@@ -394,6 +405,21 @@ describe('small print', () => {
     await open(`${HOME}/nowhere/at/all`);
     await until(() => path() === HOME);
   });
+  it('draws only the new card when something washes up on a long beach', async () => {
+    const put = (i: number) => keep({ kind: 'win', day: TODAY, title: `Win ${i}`, by: 'both', source: { module: 'us-dates', kind: 'date', id: `w${i}`, title: `Win ${i}` } });
+    for (let i = 0; i < 20; i++) await put(i);
+    await open();
+    await until(() => document.querySelectorAll('[data-keepsake]').length === 20);
+    await settle(300);
+    drawn.menus = 0;
+    await act(async () => put(20));
+    await until(() => document.querySelectorAll('[data-keepsake]').length === 21);
+    await settle(300);
+    // The new one, a few times over while it is on its way; never the twenty that were there.
+    expect(drawn.menus).toBeGreaterThan(0);
+    expect(drawn.menus).toBeLessThan(10);
+  });
+
   it('puts the strip away for today only, on this phone', async () => {
     hold(0);
     await keep({ kind: 'first', day: '2024-12-25', title: 'First snow', by: 'both', source: { module: 'us-dates', kind: 'date', id: 's', title: 'First snow' } });

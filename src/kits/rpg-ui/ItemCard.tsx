@@ -5,7 +5,7 @@ import { itemStatPct, type Id, type ItemInstance } from '@/kits/rpg-engine';
 import { Notches } from './chips';
 import { useRpgUi } from './context';
 import { COPY, RARITY_LABEL, SLOT_LABEL, STAT_LABEL, say } from './copy';
-import { ArrowGlyph, CheckGlyph, TwinGlyph } from './glyphs';
+import { ArrowGlyph, CheckGlyph, Keep, TwinGlyph } from './glyphs';
 import { compareItems } from './item-view';
 import { useMotionMode } from './motion';
 import type { ItemCardProps, Named } from './types';
@@ -13,7 +13,7 @@ import type { ItemCardProps, Named } from './types';
 const statLine = (item: ItemInstance, value = itemStatPct(item)): string => `${STAT_LABEL[item.stat.id]} +${value}%`;
 const fullName = (item: ItemInstance, name: string): string => (item.plus > 0 ? `${name} +${item.plus}` : name);
 const Icon = ({ item, art, size }: { item: ItemInstance; art?: Id; size: number }): JSX.Element =>
-  <ItemIcon baseId={item.baseId} art={art} rarity={item.rarity} twin={Boolean(item.twinOf)} size={size} />;
+  <Keep><ItemIcon baseId={item.baseId} art={art} rarity={item.rarity} twin={Boolean(item.twinOf)} size={size} /></Keep>;
 
 function Rarity({ item }: { item: ItemInstance }): JSX.Element {
   return <span className="inline-flex items-center gap-1.5"><Notches n={item.rarity + 1} />{RARITY_LABEL[item.rarity]}</span>;

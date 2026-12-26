@@ -1,6 +1,6 @@
 // Chapter 8, off the main road: side errands, visits after the story, the camp, odd jobs and timed errands.
 import type { CampDef, ErrandDef, QuestDef, SceneDef, TendingDef } from '@/kits/rpg-engine';
-import { at, by, choice, goto, jobs, note, opt, say, scene, set, unsaid, unset } from '../_kit';
+import { at, by, choice, goto, halfway, is, jobs, note, opt, say, scene, set, unsaid, unset } from '../_kit';
 
 const errand = scene('belowdecks', 'errand'), visit = scene('belowdecks', 'tending');
 const comfrey = by('ch8-comfrey'), nettle = by('ch8-nettle'), dill = by('ch8-dill'), fray = by('fray');
@@ -16,13 +16,15 @@ export const errandScenes: SceneDef[] = [
     choice('clue', [opt('nose', 'Use your nose'), opt('ears', 'Use your ears')], 'either')),
   at('nose', 'You put your nose up to the sheet. Rope. Apples. A garden, the evening after rain. It has been somewhere with a tree.', goto('leave')),
   at('ears', 'You put an ear to it, and give it the least little push. It creaks as it goes, and then it creaks again, higher, as it comes back.', goto('leave')),
-  at('leave', note('unclaimed'), 'Nettle writes it all down, in ink, and puts it in an envelope for whoever comes next, and will not say if you are getting warm.'),
+  at('leave', 'Nettle writes it all down, in ink, and puts it in an envelope for whoever comes next, and will not say if you are getting warm.', ...halfway('unclaimed', 'second')),
   at('second',
-    nettle('You are the second. Here is the first description. It is good. Do not let it sway you.'),
+    nettle('You are both about. Next is now. Here is the first description. It is good.', unset('unclaimed')),
+    nettle('You are the second. Here is the first description. It is good. Do not let it sway you.', is('unclaimed', 1)),
+    nettle('I have one description that has been made to do for two. I would like yours as well. It is the only fair way. Do not let it sway you.', is('unclaimed', 2)),
     'You read it over. Then you put a paw flat on the thing, through the sheet. It is a plank. It has been worn smooth in two places, right next to each other.',
     choice('name', [opt('swing', 'It is a swing'), opt('bench', 'It is a bench')], 'either')),
-  at('swing', note('unclaimed'), nettle('A garden swing, for two. Correct. I have had it down as "bench, nervous" for eleven years.'), goto('end')),
-  at('bench', note('unclaimed'), 'You sit down on it to be sure. It goes gently backward. "Ah," you say. "Swing," writes Nettle, who is holding on to the other end.', goto('end')),
+  at('swing', note('unclaimed', 2), nettle('A garden swing, for two. Correct. I have had it down as "bench, nervous" for eleven years.'), goto('end')),
+  at('bench', note('unclaimed', 2), 'You sit down on it to be sure. It goes gently backward. "Ah," you say. "Swing," writes Nettle, who is holding on to the other end.', goto('end')),
   at('end', 'Nobody ever comes for it. But the next day somebody has hung it up at the end of aisle nineteen, and oiled only one of the creaks.')),
 
   errand('ch8-q-fray-picks', 'Fray Picks the Way', { est: 55,
@@ -112,7 +114,7 @@ export const tendingScenes: SceneDef[] = [
     comfrey('Nine letters. "Not said."'),
     nettle('It will be "overheard".'),
     comfrey('It begins with a K.'),
-    say('From the end of aisle nineteen comes one slow creak. It is somebody\'s turn on the swing.', set('unclaimed')),
+    say('From the end of aisle nineteen comes one slow creak. It is somebody\'s turn on the swing.', is('unclaimed', 2)),
     'They both turn round and look at you, over two pairs of glasses, as if you might be about to have a K.',
     choice('clue', [opt('kettle', 'Suggest "kettle"'), opt('count', 'Count the letters')])),
   at('kettle', 'That is six, says Nettle. Comfrey writes it in anyway, with two small drawings of a kettle to fill up the squares.', goto('end')),

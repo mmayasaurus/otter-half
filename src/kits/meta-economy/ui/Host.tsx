@@ -8,13 +8,12 @@ import { useNav } from '@/core/nav';
 import { SPEND } from '../config';
 import { on } from '../bus';
 import type { LateNews } from '../bus';
-import { rewards } from '../engine';
 import { useBond } from '../hooks';
 import { postFeed } from '../ports';
-import { canUndo } from '../spend';
+import { canUndo, takeBack, withSeal } from '../spend';
 import { t } from '../strings';
-import { COLL, RAFT_DOC, get, markSeen, meOrNull, now, ready, reportOnline, seenId, subscribe } from '../store';
-import { UNLOCKS, latchOf } from '../unlocks';
+import { COLL, RAFT_DOC, get, knowsSeen, learnSeen, markSeen, meOrNull, now, ready, reportOnline, seenId, subscribe } from '../store';
+import { UNLOCKS, latchOf, mentionable } from '../unlocks';
 import { catchUp, paidLevel, resolveUnanswered, run, startWorkers, unanswered } from '../workers';
 import type { GrantDoc, LedgerEntry, SeenDoc, UnlocksDoc } from '../types';
 import { Ceremony } from './Ceremony';
@@ -36,7 +35,7 @@ function dropStaleToasts(): void {
   const mine = meOrNull()?.id ?? '';
   for (const [id, dismiss] of undoToasts) {
     const entry = get(COLL.ledger, id);
-    if (entry && canUndo(entry, mine, now())) continue;
+    if (entry && canUndo(withSeal(entry), mine, now())) continue;
     undoToasts.delete(id);
     dismiss();
   }
@@ -56,10 +55,12 @@ function spendToast(entry: LedgerEntry): void {
 }
 
 export async function undoWithToast(id: string): Promise<boolean> {
-  const done = await rewards.undoSpend(id).catch(() => false);
-  if (done) toast(t('spend.undone.toast'), { tone: 'shell' });
-  else toast(navigator.onLine === false ? t('error.offline.toast') : t('spend.undo.late.toast'), { tone: 'neutral' });
-  return done;
+  const result = await takeBack(id).catch(() => 'offline' as const);
+  const back = result === 'ok' || result === 'already';
+  if (back) toast(t('spend.undone.toast'), { tone: 'shell' });
+  else if (result === 'late') toast(t('spend.undo.late.toast'), { tone: 'neutral' });
+  else toast(t('error.offline.toast'), { tone: 'neutral', action: { label: LABEL.tryAgain, onClick: () => void undoWithToast(id) } });
+  return back;
 }
 
 function useAmbientToasts(calm: boolean, solo: boolean): void {
@@ -86,6 +87,7 @@ function useAmbientToasts(calm: boolean, solo: boolean): void {
         spendToast(entry);
       }),
       subscribe(COLL.ledger, dropStaleToasts),
+      subscribe(COLL.seals, dropStaleToasts),
     ];
     return () => stops.forEach((stop) => stop());
   }, [show]);
@@ -118,6 +120,28 @@ function useUnanswered(): [boolean, () => void] {
     };
   }, [tick]);
   return [open, useCallback(() => setTick((n) => n + 1), [])];
+}
+
+const ASK_AGAIN_MS = 5000;
+/** Old news must not pass for new on a phone that has not heard yet what I have already seen. */
+function useKnowsSeen(isReady: boolean, online: boolean, found: boolean): boolean {
+  const [knows, setKnows] = useState(knowsSeen);
+  useEffect(() => {
+    if (!isReady || knows || found) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let alive = true;
+    const ask = (): void => void learnSeen().then((known) => {
+      if (!alive) return;
+      if (known) setKnows(true);
+      else if (online) timer = setTimeout(ask, ASK_AGAIN_MS);
+    });
+    ask();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [isReady, online, knows, found]);
+  return isReady && (knows || found);
 }
 
 export function LevelUpCeremony(): ReactElement | null {
@@ -158,14 +182,19 @@ function Host({ memberId }: { memberId: string }): ReactElement | null {
   const { docs: grants } = useCollection<GrantDoc>(COLL.grants);
   const { data: seen } = useDoc<SeenDoc>(COLL.seen, seenId(memberId));
   const { data: latched } = useDoc<UnlocksDoc>(COLL.unlocks, RAFT_DOC);
+  const knows = useKnowsSeen(isReady, online, Boolean(seen));
   const seenLevel = seen?.level ?? 1;
   const paid = useMemo(() => paidLevel(grants), [grants]);
-  const bondWaits = isReady && paid > seenLevel;
-  const unseen = useMemo(() => UNLOCKS.filter((def) => latchOf(latched, def.id) && !seen?.[`u_${def.id}`]), [latched, seen]);
+  const bondWaits = knows && paid > seenLevel;
+  // Alone, nobody hears of Pearls. Those rungs stay unseen, and come up once the partner has joined.
+  const unseen = useMemo(
+    () => mentionable(UNLOCKS, solo).filter((def) => latchOf(latched, def.id) && !seen?.[`u_${def.id}`]),
+    [latched, seen, solo],
+  );
   // What a level opened belongs in that level's ceremony, so it waits for the payout.
   const comingUp = level > seenLevel;
   const news = useMemo(() => (comingUp ? unseen.filter((def) => latchOf(latched, def.id)?.by === 'day') : unseen), [comingUp, unseen, latched]);
-  const newsWait = isReady && !bondWaits && news.length > 0;
+  const newsWait = knows && !bondWaits && news.length > 0;
 
   // A level-up from a quiet grant keeps its pill for the next visit to home or the purse.
   const quietLevel = useRef(0);

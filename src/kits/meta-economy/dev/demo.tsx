@@ -1,13 +1,13 @@
 // Tideworks on one page. /src/kits/meta-economy/dev/demo.html
 //   ?view=parts   every drawing and sheet with made-up values; needs no session
 //   ?view=live    real grants, pairs and purchases on the signed-in Raft (default when there is a session)
-//   parts: &sheet=ceremony|ceremony-solo|unlocks  &lit=<0…100>  &theme=dark
+//   parts: &sheet=ceremony|ceremony-solo|unlocks|pouch  &lit=<0…100>  &theme=dark
 import { StrictMode, useState, type ReactElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useLocation } from 'wouter';
 import { useSession } from '@/core/sdk';
 import { Button, Card, Screen, Section, Sheet, Stack, UiRoot } from '@/core/ui';
-import { BondRing, LevelUpCeremony, PriceTag, RewardChips, UnlockGate, WalletChip, rewards, type RewardReceipt } from '..';
+import { BondRing, LevelUpCeremony, PriceTag, RewardChips, UnlockGate, WalletChip, rewards, type LedgerEntry, type RewardReceipt } from '..';
 import { LANTERN } from '../config';
 import { COLL, RAFT_DOC, now, op, write } from '../store';
 import { UNLOCKS } from '../unlocks';
@@ -19,15 +19,22 @@ import { PouchArt } from '../ui/icons';
 import { ChipView } from '../ui/RewardChips';
 import { UnlockRows } from '../ui/UnlockRows';
 import EconomySettings from '../ui/SettingsSection';
+import { PouchSheet } from '../ui/purse/PouchSheet';
 import PurseScreen from '../ui/purse/PurseScreen';
 
 const params = new URLSearchParams(window.location.search);
 const theme = params.get('theme');
 if (theme) document.documentElement.dataset.theme = theme;
 
+const M = 'meta-economy-lab';
 const Row = ({ children }: { children: ReactNode }): ReactElement => <div className="flex flex-wrap items-center gap-2">{children}</div>;
 const receipt = (over: Partial<RewardReceipt>): RewardReceipt => ({ grantId: 'demo', shells: 0, pearls: 0, bondXp: 0, duplicate: false, resting: false, ...over });
 const CONTEXT = { introduced: true, solo: false, sayResting: true, day: '2026-12-25' };
+
+const OPEN_POUCH: LedgerEntry = {
+  id: 'demo', at: 0, by: 'you', device: '', kind: 'pouch', currency: 'shells', amount: 25, itemRef: '', moduleId: M, giftTo: 'me', note: 'For the good bakery',
+  pouch: 'opened', state: 'done', undoUntil: 0,
+};
 
 function Parts(): ReactElement {
   const [sheet, setSheet] = useState(params.get('sheet'));
@@ -60,6 +67,7 @@ function Parts(): ReactElement {
       </Stack>
       {sheet === 'ceremony' && <Ceremony from={4} to={5} shells={100} pearls={5} unlocks={UNLOCKS.filter((d) => d.level === 5)} onDone={() => setSheet(null)} />}
       {sheet === 'ceremony-solo' && <Ceremony from={2} to={7} shells={500} pearls={25} unlocks={UNLOCKS.filter((d) => d.level <= 7)} onDone={() => setSheet(null)} />}
+      {sheet === 'pouch' && <PouchSheet entry={OPEN_POUCH} onClose={() => setSheet(null)} />}
       <Sheet open={sheet === 'unlocks'} onClose={() => setSheet(null)} title="New on the Raft" tone="cove"><UnlockRows items={UNLOCKS.slice(0, 3)} onLeave={() => setSheet(null)} /></Sheet>
     </Screen>
   );
@@ -67,9 +75,8 @@ function Parts(): ReactElement {
 
 let made = 0;
 const id = (): string => `lab-${Date.now().toString(36)}-${(made += 1)}`;
-const M = 'meta-economy-lab';
-
 function Live(): ReactElement {
+  const { partner } = useSession();
   const [last, setLast] = useState<RewardReceipt | null>(null);
   const [inline, setInline] = useState(false);
   const [said, setSaid] = useState('');
@@ -94,6 +101,7 @@ function Live(): ReactElement {
           <Row>
             <Button size="sm" onClick={() => tell(rewards.spend({ currency: 'pearls', amount: 25, itemRef: `${M}:arch`, moduleId: M, label: 'driftwood arch' }))}>Buy for 25 Pearls</Button>
             <Button size="sm" onClick={() => tell(rewards.spend({ currency: 'shells', amount: 60, itemRef: `${M}:hammock`, moduleId: M, label: 'kelp hammock' }))}>Buy for 60 Shells</Button>
+            <Button size="sm" onClick={() => partner && tell(rewards.spend({ currency: 'shells', amount: 40, itemRef: `${M}:scarf`, moduleId: M, label: 'striped scarf', giftTo: partner.id }))}>Wrap a gift</Button>
             <Button size="sm" variant="secondary" onClick={() => tell(write([op.merge(COLL.unlocks, RAFT_DOC, { [`o_${LANTERN.unlockId}`]: { at: now(), by: 'day' } })]))}>Open the coast</Button>
           </Row>
         </Section>

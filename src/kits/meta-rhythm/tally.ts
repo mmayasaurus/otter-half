@@ -1,11 +1,10 @@
 // Gentle tallies: how often, on how many days. No run, no best run, no reset (spec 4.10).
-import { dayOfMonth, monthOf, setBit } from './bits';
 import { COLL } from './config';
 import { today } from './clock';
 import { crew, db } from './platform';
 import type { BatchOp } from './platform';
-import { dayDoc, loadTallies, tallyDoc } from './store';
-import { tallyId, tallyView } from './tallyview';
+import { dayDoc, start, tallyDoc } from './store';
+import { tallyDay, tallyId, tallyView } from './tallyview';
 import type { TallyView, TallyWho } from './tallyview';
 import type { DayKey, MemberId } from './types';
 
@@ -23,15 +22,13 @@ export function readTally(scope: string, who: TallyWho): TallyView {
 export async function bumpTally(scope: string, who: TallyWho = 'raft', n = 1): Promise<void> {
   const by = Math.floor(n);
   if (!(by >= 1)) return;
-  await loadTallies();
+  start();
   const c = crew();
   if (!c) return;
   const id = tallyId(scope, who, c.me);
-  const day = today();
-  const month = monthOf(day);
-  const mask = setBit(tallyDoc(id)?.m?.[c.me]?.[month] ?? 0, dayOfMonth(day));
+  // Nothing is read first: both operations only add, whatever this phone knows of the document.
   const ops: BatchOp[] = [
-    { op: 'merge', coll: COLL.tally, id, patch: { m: { [c.me]: { [month]: mask } } }, opts: { private: who === 'me' } },
+    { op: 'merge', coll: COLL.tally, id, patch: { days: { [c.me]: tallyDay(today()) } }, opts: { private: who === 'me' } },
     { op: 'inc', coll: COLL.tally, id, field: 'total', by },
   ];
   await db.batch(ops);

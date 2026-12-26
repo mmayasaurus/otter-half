@@ -190,6 +190,8 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await a.getByTestId('tile').last().click();
     await a.getByRole('button', { name: 'Heart this doodle' }).click(slow);
     await expect(a.getByTestId('hearted')).toHaveText('Hearted by you', slow);
+    await expect(a.getByTestId('finished-page')).toBeVisible();
+    await button(a, 'Play it back').click();
     await expect(a.locator('[data-canvas-kit="scrubber"]')).toBeVisible();
     await goto(b, `/f/${ID}/gallery`);
     await expect(b.getByTestId('tile')).toHaveCount(2, slow);
@@ -366,5 +368,80 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await lobby(a);
     await expect(a.getByTestId('run-strip')).toContainText('Run of 2');
     await shot('lobby-end');
+  });
+  await step('bottles stay secret, five may float, and a bottle is signed only once it is guessed', async () => {
+    await goto(a, `/f/${ID}/bottles`);
+    await a.getByLabel('A word to draw').fill('wobbly teapot');
+    await button(a, 'Cork it').click();
+    await expect(a.getByText('drifting', { exact: true })).toBeVisible(slow);
+    await goto(b, `/f/${ID}/bottles`);
+    await expect(b.getByText(/Some from .+ are drifting your way/)).toBeVisible(slow);
+    await expect(b.locator('body')).not.toContainText('wobbly teapot');
+    await shot('bottles');
+    // B fishes it out and sends it with four more; the clues are written here to save ten minutes of drawing
+    await lobby(b);
+    await b.evaluate(async ([id, author]) => {
+      const { createRound } = await import(`/src/features/party-doodle/store/rounds.ts`);
+      const { roundConfig, newRid } = await import(`/src/features/party-doodle/store/send.ts`);
+      const words = ['wobbly teapot', 'lighthouse keeper', 'paper plane', 'garden gnome', 'snow globe'];
+      for (const [i, text] of words.entries()) {
+        const word = i === 0 ? { text, tier: 2, alts: [], source: 'custom', authorId: author } : { text, tier: 2, alts: [], source: 'own' };
+        const made = await createRound(roundConfig(word, newRid(), { kind: 'clue', pace: 'async', clue: ['small', 'round', `clue${i}`] }));
+        if (!made.ok) throw new Error(`round ${i} of ${id}: ${made.reason}`);
+      }
+    }, [ID, ME.a.memberId]);
+    await expect(b.getByText("Five doodles are floating. That's a full tide.")).toBeVisible(slow);
+    await expect(b.getByRole('button', { name: 'Draw a doodle' })).toHaveCount(0);
+    await lobby(a);
+    await expect(a.getByTestId('for-me')).toContainText('5 doodles waiting for you', slow);
+    await shot('full-tide');
+    await a.getByTestId('for-me').click();
+    await expect(a.getByTestId('clue').getByText('clue0')).toBeVisible(slow);
+    await expect(a.getByText(/^From /)).toHaveCount(0);
+    await guess(a, 'wobbly tepot');
+    await expect(card(a).getByText(`From ${ME.a.name}`)).toBeVisible(slow);
+    await expect(card(a).getByTestId('points')).toHaveText('+2');
+    await expect(b.getByRole('button', { name: 'Draw a doodle' })).toBeVisible(slow);
+    await expect(b.getByText('4 of 5 floating')).toBeVisible();
+    await shot('bottle-result');
+  });
+
+  await step('Moonpath: both phones land in one set, a guesser who leaves gets a normal round, and the way back works', async () => {
+    const path = await a.evaluate(async (id) => {
+      const { encodeEntry } = await import('/src/kits/party-play-kit/entry-codec.ts');
+      return `/go/${encodeEntry({ mode: 'live', rounds: 1, launch: { playlistId: 'evening1', stepIndex: 0, returnTo: `/f/${id}/gallery`, mode: 'live', rounds: 1 } })}`;
+    }, ID);
+    await Promise.all([goto(a, `/f/${ID}${path}`), goto(b, `/f/${ID}${path}`)]);
+    for (const p of [a, b]) await p.waitForURL(/\/set\//, slow);
+    expect(new URL(a.url()).pathname).toBe(new URL(b.url()).pathname);
+    const setPath = new URL(a.url()).pathname;
+    const phones = ME.a.memberId < ME.b.memberId ? [[a, b], [b, a]] : [[b, a], [a, b]];
+    for (const [i, [drawer, guesser]] of phones.entries()) {
+      await expect(drawer.getByTestId('word-easy')).toBeVisible(slow);
+      await drawer.getByTestId('word-easy').click();
+      await button(drawer, 'Start drawing').click();
+      await expect(sheet(drawer)).toBeVisible(slow);
+      const word = await drawer.getByTestId('picked-word').innerText();
+      await line(drawer, [[0.2, 0.7], [0.5, 0.25], [0.8, 0.7]]);
+      await expect(guesser.locator('[data-canvas-kit="live"]').first()).toHaveAttribute('data-strokes', '1', slow);
+      if (i === 1) {
+        await lobby(guesser);
+        await line(drawer, [[0.3, 0.8], [0.7, 0.8]]);
+        await button(drawer, 'Pen down').click();
+        await expect(drawer.getByText('The page is safe. Guesses pop up here.').or(drawer.getByText('Pen down. Over to them.')).first()).toBeVisible(slow);
+        await goto(guesser, setPath);
+        await expect(guesser.getByTestId('finished-page').or(guesser.getByRole('button', { name: 'Watch the doodle' })).first()).toBeVisible(slow);
+        await shot('live-left-and-back');
+      }
+      await expect(guesser.getByPlaceholder('Your guess')).toBeEnabled(slow);
+      await guess(guesser, word);
+      for (const p of [a, b]) await expect(card(p)).toHaveAttribute('data-outcome', 'solved', slow);
+      await button(drawer, i === 0 ? 'Next' : 'See how you did').click();
+    }
+    for (const p of [a, b]) await expect(p.getByText('Solved 2 of 2')).toBeVisible(slow);
+    await expect.poll(async () => (await docs(a, 'party-play-kit.handoffs')).map((d) => d.summaryLine), slow).toContain('Solved 2 of 2 in Doodle Drift');
+    await button(a, 'Back to Moonpath').click();
+    await a.waitForURL(/\/gallery$/, slow);
+    await expect(a.getByTestId('tile').first()).toBeVisible(slow);
   });
 }

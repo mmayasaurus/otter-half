@@ -150,6 +150,41 @@ describe('writing', () => {
   });
 });
 
+describe('a handoff from "Say more"', () => {
+  const HANDOFFS = 'us-common-kit.handoffs';
+  const leave = (): Promise<unknown> => sdk.db.set(HANDOFFS, 'h1', {
+    to: 'us-jar', action: 'new-thanks', at: NOON, expiresAt: NOON + 600_000,
+    draft: { to: B.id, current: 'steadied', about: { module: 'us-chores', kind: 'chore', id: 'shelf', title: 'Sam fixed the shelf', icon: '🧽' } },
+  }, { private: true });
+  const preview = (): string | null | undefined => document.querySelector('[data-preview]')?.getAttribute('data-preview');
+
+  it('prefills the subject and the current', async () => {
+    await leave();
+    await open('/new');
+    await until(() => text().includes('fixed the shelf'));
+    expect(preview()).toBe('steadied');
+  });
+  it('is dropped when it turns out to be a stale copy of one already used', async () => {
+    await leave();
+    await open('/new');
+    await until(() => text().includes('fixed the shelf'));
+    await act(async () => sdk.db.del(HANDOFFS, 'h1'));
+    await settle();
+    expect(text()).not.toContain('fixed the shelf');
+    expect(preview()).toBe('plain');
+  });
+  it('keeps its subject when it only runs out while I am still writing', async () => {
+    await leave();
+    await open('/new');
+    await until(() => text().includes('fixed the shelf'));
+    await act(async () => fake.pass(120_000));
+    await act(async () => sdk.db.del(HANDOFFS, 'h1'));
+    await settle();
+    expect(text()).toContain('fixed the shelf');
+    expect(preview()).toBe('steadied');
+  });
+});
+
 describe('jar day', () => {
   it('alone: one at a time, oldest first, two Shells, no Pearl, nothing in the feed', async () => {
     await jarDay(5);

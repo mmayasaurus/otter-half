@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { useNav } from '@/core/nav';
 import { useConnection, useMe, usePartner } from '@/core/sdk';
 import { useInbox } from '@/core/services';
-import { useCovePresence } from '@/kits/pet-cove-kit';
+import { useCareItems, useCovePresence } from '@/kits/pet-cove-kit';
+import { rememberGoals } from './bridge';
 import Calendar from './screens/Calendar';
 import EntryDetail from './screens/EntryDetail';
 import Flow from './screens/Flow';
@@ -48,6 +49,8 @@ export default function App(): ReactNode {
   const nav = useNav();
   const { item, query } = useLaunch();
   const who = useMemo<Who>(() => ({ me, partner }), [me, partner]);
+  const goals = useCareItems();
+  useEffect(() => rememberGoals(goals), [goals]);
   useCovePresence();
   useOpenJobs(who);
 

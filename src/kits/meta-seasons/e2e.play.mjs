@@ -11,7 +11,7 @@ const purse = (page) => page.evaluate(async () => {
   return { shells, pearls };
 });
 
-export default async function ({ a, b, shot, step, expect, ready, allowErrors }) {
+export default async function ({ a, b, shot, step, expect, ready, allowErrors, log }) {
   const both = (fn) => Promise.all([fn(a, 'a'), fn(b, 'b')]);
   /** In-app navigation keeps the dev handle; a cold open would lose it. */
   const nav = async (page, path) => {
@@ -60,10 +60,12 @@ export default async function ({ a, b, shot, step, expect, ready, allowErrors })
 
   await step('one phone opens all six: both see it, and it is paid once', async () => {
     const before = await purse(a);
+    const from = Date.now();
     await a.getByRole('button', { name: 'Open all (6)' }).click();
     await expect(a.getByRole('dialog', { name: 'Opened 6 gifts' })).toBeVisible({ timeout: 40_000 }); // six round trips, on a busy machine
+    log(`six gifts in ${Date.now() - from} ms`);
     for (let n = 1; n <= 6; n++) await expect(stone(b, n, 'opened')).toBeVisible();
-    await expect(b.getByText(`${names[0]} opened 6 gifts: Frost Fern Pane, 50 Shells each.`)).toBeVisible();
+    await expect(b.getByText(`${names[0]} opened 6 gifts: Frost Fern Pane, 50 Shells for each of you.`)).toBeVisible();
     await both((p) => expect.poll(async () => (await purse(p)).shells).toBe(before.shells + 100));
     await both((p) => expect.poll(async () => (await dev(p, 'read')).earned.length).toBe(1));
     await shot('six-gifts');
@@ -74,6 +76,8 @@ export default async function ({ a, b, shot, step, expect, ready, allowErrors })
     await nav(b, '/almanac/paths/greenwater');
     await b.getByRole('button', { name: 'Walk this one' }).click();
     await expect(a.getByText('Now walking: Greenwater Path')).toBeVisible();
+    await expect(a.getByText('Today\'s 3 steps are on the Frostglass Path')).toBeVisible();
+    await shot('switched-today');
     await day('2027-01-06');
     await both((p) => dev(p, 'stamp', 'me'));
     await both((p) => expect.poll(async () => (await dev(p, 'read')).steps).toMatchObject({ greenwater: 1, frostglass: 6 }));
@@ -104,7 +108,9 @@ export default async function ({ a, b, shot, step, expect, ready, allowErrors })
   });
 
   await step('a shared day, and a plan only its writer can read', async () => {
-    await nav(a, '/almanac/days/new');
+    await nav(a, '/almanac');
+    await a.getByRole('button', { name: /^Your Days/ }).click();
+    await a.getByRole('button', { name: 'Add a day' }).click();
     await a.getByRole('button', { name: 'Our anniversary' }).click();
     await a.getByLabel('Month').selectOption('1');
     await a.getByLabel('Day', { exact: true }).selectOption('13');
@@ -120,6 +126,37 @@ export default async function ({ a, b, shot, step, expect, ready, allowErrors })
     await expect(b.getByLabel('Your plan')).toHaveValue('');
     expect((await dev(b, 'read')).prep).toBe(0);
     await shot('prep');
+  });
+
+  await step('closing a day is one step back: the arrow then leaves the list', async () => {
+    const dialog = a.getByRole('dialog');
+    const row = a.getByRole('button', { name: /Our anniversary/ });
+    const closes = [
+      () => a.getByRole('button', { name: 'Save' }).click(), () => a.keyboard.press('Escape'), () => a.goBack(),
+    ];
+    for (const [i, close] of closes.entries()) {
+      if (i > 0) await row.click();
+      await expect(dialog).toBeVisible();
+      await a.waitForTimeout(500); // the sheet takes its place in the history once it is up
+      await close();
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(() => a.evaluate(() => location.pathname)).toBe('/almanac/days');
+    }
+    await a.getByRole('button', { name: 'Add a day' }).click();
+    await a.getByRole('button', { name: 'Something else' }).click();
+    await a.getByLabel('Name', { exact: true }).fill('Kite day');
+    await a.getByRole('button', { name: 'Save' }).click();
+    await a.getByRole('button', { name: /Kite day/ }).click();
+    await a.getByRole('button', { name: 'Remove this day' }).click();
+    await a.getByRole('button', { name: 'Remove it' }).click();
+    await expect(a.getByText('Kite day')).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+    await expect(a.getByText('Up to six days that are yours.')).toBeVisible();
+    await a.waitForTimeout(600);
+    await a.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect.poll(() => a.evaluate(() => location.pathname)).toBe('/almanac');
+    await a.waitForTimeout(600);
+    await expect(dialog).toHaveCount(0);
   });
 
   await step('two sealed answers open together and pay three Pearls once', async () => {
@@ -138,6 +175,27 @@ export default async function ({ a, b, shot, step, expect, ready, allowErrors })
     await shot('revealed');
   });
 
+  await step('sealed at the same time without a connection: both open, and nothing stays waiting', async () => {
+    await both((p) => dev(p, 'setPairedDay', '2026-11-06'));
+    await both((p) => nav(p, '/almanac/raft-days/2'));
+    await both((p) => expect(p.getByLabel('Your answer')).toHaveValue(''));
+    await both((p) => p.context().setOffline(true));
+    const words = ['A window seat', 'Two bicycles'];
+    await both(async (p, who) => {
+      await p.getByLabel('Your answer').fill(words[who === 'a' ? 0 : 1]);
+      await p.getByRole('button', { name: 'Seal my answer' }).click();
+    });
+    await both((p) => expect(p.getByText('Saved here. It travels when you\'re back in range.')).toBeVisible());
+    await shot('sealed-offline');
+    await both((p) => p.context().setOffline(false));
+    for (const text of words) await both((p) => expect(p.getByText(text)).toBeVisible({ timeout: 40_000 }));
+    await both((p) => expect.poll(() => p.evaluate(async () => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      const all = (await db.fetch('meta-notify.notices')).map((d) => d.data).filter((n) => n?.kind?.startsWith('raftday.'));
+      return all.filter((n) => n.actionable && n.resolvedAt === undefined).length;
+    }), { timeout: 30_000 }).toBe(0));
+  });
+
   await step('a small tide leaves one gift for both', async () => {
     await day('2027-01-08');
     await both((p) => dev(p, 'stamp', 'me'));
@@ -147,6 +205,9 @@ export default async function ({ a, b, shot, step, expect, ready, allowErrors })
     await expect(b.getByRole('dialog', { name: 'Snow-Slide Ramp' })).toBeVisible();
     await expect(a.getByText(/^In the Cove since /)).toBeVisible();
     await shot('tide-gift');
+    await a.waitForTimeout(500);
+    await a.keyboard.press('Escape');
+    await expect.poll(() => a.evaluate(() => location.pathname)).toBe('/almanac/raft-days/2'); // where the link was followed from
   });
 
   await step('Home shows the day to prepare for, then the path with the tide on it', async () => {

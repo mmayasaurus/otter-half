@@ -74,9 +74,10 @@ export function SplitSessionView({ session }: { session: SplitSession }) {
   if (atEnd && firstTime.current === null) firstTime.current = view.doc.finishedAt === undefined;
   const result = useFinish(session, atEnd ? summary : undefined, view);
   const { markWatched } = sealed;
+  const ended = view.doc.finishedAt !== undefined; // reported after the finish, so the lobby keeps it until then
   useEffect(() => {
-    if (atEnd) markWatched().catch((err) => console.warn('[party-rather] watched', err));
-  }, [atEnd, markWatched]);
+    if (atEnd && ended) markWatched().catch((err) => console.warn('[party-rather] watched', err));
+  }, [atEnd, ended, markWatched]);
 
   const exit = (): void => nav.go('/', { replace: true });
   const base = { title: 'Split Second', me, partner: other, partnerState: live.state, onExit: exit };

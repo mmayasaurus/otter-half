@@ -223,7 +223,7 @@ function Side({ person, entry, step, calm, spec, ahead, shells, pearls, from }: 
             transition={{ duration: calm ? 0.15 : 0.3 }}
           >
             {shells > 0 && <Currency kind="shells" amount={shells} signed pill />}
-            {pearls > 0 && <Currency kind="pearls" amount={pearls} signed pill />}
+            {pearls > 0 && <span className="contents" data-testid="ak-reveal-pearl"><Currency kind="pearls" amount={pearls} signed pill /></span>}
           </motion.span>
         )}
       </span>
@@ -278,6 +278,7 @@ function Opening({ view, onDone }: ChallengeRevealProps) {
   const [live, setLive] = useState(false);
   const [capped, setCapped] = useState(false);
   const hands = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const spec = getVariant(view.gameId, view.variantId).score;
   const myId = me?.id ?? '';
   const tie = view.winner === 'tie';
@@ -292,6 +293,15 @@ function Opening({ view, onDone }: ChallengeRevealProps) {
     markChallengeSeen(view.id);
     if (whoOrNull()) background('open reveal', async () => setCapped((await claimReveal(view)).capped));
   };
+  // The button and then the outcome have to be on the screen, whatever stands above the card on a short phone.
+  // At the end the card has grown by its buttons, so it can come up further than when it was opened.
+  const opened = step < 0 ? 0 : step < STEPS.end ? 1 : 2;
+  useEffect(() => {
+    if (view.seen && !live) return;
+    card.current?.scrollIntoView?.({ block: opened > 0 ? 'start' : 'nearest', behavior: calm ? 'auto' : 'smooth' });
+    // Once when it appears, when it is opened and when it is over.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened]);
   const skip = useCallback(() => setStep((s) => (s >= 0 ? STEPS.end : s)), []);
 
   useEffect(() => {
@@ -318,7 +328,7 @@ function Opening({ view, onDone }: ChallengeRevealProps) {
   const tied = step >= STEPS.knot;
 
   return (
-    <Card tone="play" className="flex flex-col gap-3" data-testid="ak-reveal-card">
+    <Card ref={card} tone="play" className="flex scroll-mt-3 flex-col gap-3" data-testid="ak-reveal-card">
       <Heading view={view} />
       <Note view={view} />
       {step < 0 ? (

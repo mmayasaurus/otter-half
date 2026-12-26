@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseId, holdId, memberTag, pactId, released, resolveDeal, shardOf, slotOf, swapId } from './deals';
-import type { DealDoc, MemberTag } from './deals';
+import type { DealDoc, MemberTag, ReleasedDoc } from './deals';
 import { prompt } from './fixtures';
 import { seeded } from './seeded';
 import type { DealtCardData } from './types';
@@ -80,7 +80,7 @@ describe('resolveDeal', () => {
     expect(ids([base('a', 10, 'p'), free, swap('a', 40, 'p', 'r')])).toEqual(['r']);
     expect(ids([base('a', 10, 'p'), free, late, swap('b', 40, 'p', 'r')])).toEqual(['r']);
     // held again: still held, and the first hold is still on record
-    const again: D = { id: held.id, data: { k: 'hold', slot, index: 0, at: 50, promptId: 'p', was: (free.data as { was: [] }).was } };
+    const again: D = { id: held.id, data: { k: 'hold', slot, index: 0, at: 50, promptId: 'p', was: (free.data as ReleasedDoc).was } };
     expect(resolveDeal(slot, [base('a', 10, 'p'), again, late]).cards[0]).toMatchObject({ held: true, card: { prompt: { id: 'p' } } });
     expect(released(again.data, 60)).toMatchObject({ was: [{ from: 20, to: 30 }, { from: 50, to: 60 }] });
     expect([released(undefined, 1), released(free.data, 1)]).toEqual([undefined, undefined]);

@@ -25,7 +25,6 @@ import { JoinSheet } from '../ui/JoinSheet';
 import { Moments } from '../ui/Moments';
 import { useJuice } from '../ui/useJuice';
 import { usePull } from '../ui/usePull';
-import { useQuery } from '../ui/useQuery';
 import { useTending } from '../ui/useTending';
 
 const NONE: string[] = [];
@@ -58,7 +57,7 @@ function Barnaby(): ReactNode {
 
 export function GardenScreen(): ReactNode {
   const nav = useNav();
-  const query = useQuery();
+  const query = nav.query;
   const garden = useGarden();
   const { live, partner, partnerName, me, at, loading, ready } = garden;
   const moodRef = useRef<() => void>(() => undefined);

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
 import { MessageCircleHeart } from 'lucide-react';
 import { rng } from '@/core/gamekit';
 import { haptics, useReducedMotion } from '@/core/fx';
@@ -40,7 +39,6 @@ export interface RevealViewProps {
   /** when the pair was complete, on the server's clock */
   sealedAt: number;
   online: boolean;
-  tide?: ReactNode;
   onTalking: () => void;
   onRetired: () => void;
 }
@@ -110,7 +108,6 @@ export function RevealView(p: RevealViewProps) {
           }} />
       ) : null}
       {settled && mine && needsKeep(slot) ? <KeepToggle docId={bySlot(sid, i, me.id)} /> : null}
-      {p.tide}
     </>
   );
 }

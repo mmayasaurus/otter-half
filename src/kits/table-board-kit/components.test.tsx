@@ -478,6 +478,18 @@ describe('fingers', () => {
     expect(onCell).not.toHaveBeenCalled();
   });
 
+  it('a refused piece glides home, or is simply home with reduced motion', () => {
+    for (const reduced of [false, true]) {
+      fx.reduced = reduced;
+      draggable();
+      pointer('pointerdown', 40, 40);
+      pointer('pointermove', 200, 40);
+      pointer('pointerup', 500, 40);
+      expect(one('[data-tb-dragged]').style.transition !== '').toBe(!reduced);
+      show(null);
+    }
+  });
+
   it('a press that ended off the board does not swallow the next tap', () => {
     show(<Board geometry={G} tokens={TOKENS} onCell={onCell} />);
     pointer('pointerdown', 40, 40); // released where the board never hears of it

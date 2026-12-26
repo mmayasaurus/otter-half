@@ -5,7 +5,7 @@ import { MarkIcon } from '@/kits/rpg-art';
 import type { Signal } from '@/kits/rpg-engine';
 import { COPY, MARK_INFO, SIGNAL_INFO, SIGNAL_ORDER, SPEED_INFO, say } from './copy';
 import { cleanName } from './fmt';
-import { HourglassGlyph, SIGNAL_GLYPH, SPEED_GLYPH, SparkGlyph } from './glyphs';
+import { HourglassGlyph, Keep, SIGNAL_GLYPH, SPEED_GLYPH, SparkGlyph } from './glyphs';
 import { useMotionMode } from './motion';
 import { whole } from './num';
 import type { MarkChipProps, SignalBadgeProps, SignalPickerProps, SpeedTagProps } from './types';
@@ -24,7 +24,7 @@ export function MarkFace({ mark, turns, mine, cashableByMe, size = 'md' }: FaceP
           <rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx={size === 'sm' ? 16 : 18} />
         </svg>
       )}
-      <MarkIcon mark={mark} size={size === 'sm' ? 22 : 18} />
+      <Keep><MarkIcon mark={mark} size={size === 'sm' ? 22 : 18} /></Keep>
       {size === 'md' && <span>{MARK_INFO[mark].label}</span>}
       {size === 'md' && count !== undefined && (
         <span className={cx('nums inline-flex items-center gap-0.5 text-ink-2', fading && 'rpgu-a-blink')}>{count}<HourglassGlyph size={11} /></span>
@@ -124,7 +124,7 @@ export function SignalBadge({ signal, fromName }: SignalBadgeProps): JSX.Element
   const { label } = SIGNAL_INFO[signal];
   return (
     <span className="rpgu-tag" data-tone="partner" style={{ padding: '0.25rem 0.625rem', fontSize: '0.8125rem' }}>
-      <Glyph size={16} /><span className="min-w-0">{fromName === undefined ? label : say(COPY.signaled, { from: fromName, label })}</span>
+      <Glyph size={16} /><span className="min-w-0 wrap-anywhere">{fromName === undefined ? label : say(COPY.signaled, { from: fromName, label })}</span>
     </span>
   );
 }
@@ -133,6 +133,7 @@ export function SignalBadge({ signal, fromName }: SignalBadgeProps): JSX.Element
 export function Notches({ n }: { n: number }): JSX.Element {
   return <span className="rpgu-notches" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} data-on={i < n || undefined} />)}</span>;
 }
-export function Tag({ tone, children }: { tone?: 'me' | 'partner' | 'both' | 'shell'; children: ReactNode }): JSX.Element {
-  return <span className="rpgu-tag" data-size="sm" data-tone={tone}>{children}</span>;
+/** `wrap`: the words may break inside the tag, for one that holds a name. */
+export function Tag({ tone, wrap, children }: { tone?: 'me' | 'partner' | 'both' | 'shell'; wrap?: boolean; children: ReactNode }): JSX.Element {
+  return <span className={cx('rpgu-tag', wrap ? 'wrap-anywhere' : 'flex-none')} data-size="sm" data-tone={tone}>{children}</span>;
 }

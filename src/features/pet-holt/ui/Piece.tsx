@@ -2,6 +2,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
 import { ItemArt } from '@/kits/pet-goods-kit';
 import type { PlacedPiece } from '../logic/pieces';
+import { takeHop, takeLanding } from '../store/gestures';
 import type { PieceDef, Zone } from '../types';
 import type { Box } from './geometry';
 
@@ -10,12 +11,6 @@ export const Z_OTTER = 60;
 const LOOP: Readonly<Record<Zone, string>> = {
   hang: 'holt-sway', floor: 'holt-breathe', wall: 'holt-twinkle', water: 'holt-bob', rug: '', shelf: 'holt-twinkle', rack: '',
 };
-
-/** Pieces I just let go of myself: they land where they are instead of gliding there from the old spot. */
-const dropped = new Set<string>();
-export function landHere(id: string): void {
-  dropped.add(id);
-}
 
 const LANDING: Partial<Record<Zone, Keyframe[]>> = {
   wall: [{ transform: 'rotate(-4deg)' }, { transform: 'rotate(2.5deg)' }, { transform: 'none' }],
@@ -67,14 +62,17 @@ export const Piece = memo(function Piece({
   useLayoutEffect(() => {
     const before = was.current;
     was.current = { ...px, cell };
-    const mine = dropped.delete(piece.id);
+    const mine = takeLanding(piece.id);
+    const moved = before !== null && before.cell === cell && (before.x !== px.x || before.y !== px.y);
+    const bumped = moved && takeHop(piece.id);
     if (still || typeof body.current?.animate !== 'function') return;
     if (mine) body.current.animate(LANDING[zone] ?? SQUASH, { duration: zone === 'rug' ? 180 : 220, easing: 'ease-out' });
     else if (!before && fresh) body.current.animate(POP, { duration: 260, easing: 'ease-out' });
-    else if (before && before.cell === cell && (before.x !== px.x || before.y !== px.y)) {
+    else if (moved) {
+      if (bumped) body.current.animate(HOP, { duration: 320, easing: 'ease-out' });
       root.current?.animate(
         [{ transform: `translate3d(${before.x}px, ${before.y}px, 0)` }, { transform: `translate3d(${px.x}px, ${px.y}px, 0)` }],
-        { duration: 250, delay: stagger, easing: 'cubic-bezier(.3,.9,.4,1)', fill: 'backwards' },
+        { duration: 250, delay: stagger + (bumped ? 200 : 0), easing: 'cubic-bezier(.3,.9,.4,1)', fill: 'backwards' },
       );
     }
   }, [px.x, px.y, cell]);

@@ -174,8 +174,10 @@ export interface TeaseValue {
 export interface SealedWaitingProps {
   round: SealedRound<unknown>;
   moduleId: string;
-  /** my own result, shown openly */
+  /** my own result, shown openly; left out while I have none */
   mine?: ReactNode;
+  /** the partner's result, shown only once the round has closed without one of mine */
+  theirs?: ReactNode;
   /** 1 to 3 from the feature; the first should be solo practice */
   actions: readonly DuoAction[];
   tease?: { current?: TeaseValue; onSend(text: string): void };
@@ -344,8 +346,10 @@ export type WordEvent =
       outcome?: 'win' | 'loss' | 'draw' | 'clear' | 'miss';
       score?: number;
       vsBot?: boolean;
+      /** server ms at which it was completed, for the both-played day; not needed when `ref` is a sealed round id */
+      at?: number;
     }
-  | { type: 'together'; ref: string; reason: string; feedText?: string; link?: string }
+  | { type: 'together'; ref: string; reason: string; feedText?: string; link?: string; /** as above */ at?: number }
   | { type: 'best'; key: string; value: number; higherIsBetter: boolean }
   | { type: 'milestone'; key: string; feedText: string; link?: string; icon?: string; together?: boolean };
 

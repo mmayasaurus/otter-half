@@ -26,7 +26,7 @@ export const ADDED = {
 } as const;
 
 export const OUTCOME = {
-  ask: ['Did {title} happen?', 'How did {title} go?'],
+  ask: ['Did {title} happen?', 'So, did {title} happen?'],
   confirm: '{name} says {title} happened',
   yes: 'Yes, it did',
   no: 'Not this time',

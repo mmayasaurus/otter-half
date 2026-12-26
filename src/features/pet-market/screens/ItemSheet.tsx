@@ -15,13 +15,13 @@ import { COPY, KIND_WORD, RARITY_WORD, TABLE_NAMES, sourceHint } from '../conten
 import { useHearts } from '../hooks/useHearts';
 import { MARKET_CTX } from '../hooks/useMarket';
 import type { Market } from '../hooks/useMarket';
-import { useQuery, withQuery } from '../hooks/useQuery';
+import { withQuery } from '../logic/query';
 import { actionsFor, availability, formOf, partnerHasIt } from '../logic/availability';
 import type { Availability, ItemActions, MarketCtx } from '../logic/types';
 
 /** The tint in the address, if the thing comes in it. */
 export function useVariant(def: ItemDef | undefined): string | undefined {
-  const asked = useQuery().get('variant');
+  const asked = useNav().query.get('variant');
   return def?.variants?.find((v) => v.id === asked)?.id;
 }
 
@@ -63,7 +63,7 @@ function ownedLines(def: ItemDef, variant: string | undefined, ctx: MarketCtx, p
 
 function Known({ m, def }: { m: Market; def: ItemDef }): ReactNode {
   const nav = useNav();
-  const query = useQuery();
+  const { query } = nav;
   const variant = useVariant(def);
   const mode = usePearlMode();
   const { ctx, partner, me, ready } = m;
@@ -150,15 +150,15 @@ function Actions({ def, acts, ctx, partnerName, pearlAsk, onBuy, onWrap }: Actio
   const pearl = acts.currency === 'pearls';
   if (pearl && !partnerName) return null;
   const off = acts.blocked !== undefined && !(pearl && pearlAsk && acts.blocked === 'funds');
-  const label = (text: string): ReactNode => <PricedLabel text={text} price={acts.price} currency={acts.currency} />;
-  const list: { key: string; label: ReactNode; run(): void; gift?: boolean }[] = [];
-  if (acts.forMe === 'buy' || acts.forMe === 'another') list.push({ key: 'me', label: label(acts.forMe === 'another' ? COPY.item.another : COPY.item.forMe), run: () => onBuy('me') });
+  const label = (text: string, stacked: boolean): ReactNode => <PricedLabel text={text} price={acts.price} currency={acts.currency} stacked={stacked} />;
+  const list: { key: string; text: string; run(): void; gift?: boolean }[] = [];
+  if (acts.forMe === 'buy' || acts.forMe === 'another') list.push({ key: 'me', text: acts.forMe === 'another' ? COPY.item.another : COPY.item.forMe, run: () => onBuy('me') });
   if (acts.forRaft === 'buy') {
     const text = pearl ? (pearlAsk && partnerName ? COPY.item.pearlAsk(partnerName) : COPY.item.pearlOpen) : COPY.item.forRaft;
-    list.push({ key: 'raft', label: label(text), run: () => onBuy('raft') });
+    list.push({ key: 'raft', text, run: () => onBuy('raft') });
   }
   if (acts.gift === 'yes' && partnerName) {
-    const wrap = { key: 'gift', label: label(COPY.item.wrap(partnerName)), run: onWrap, gift: true };
+    const wrap = { key: 'gift', text: COPY.item.wrap(partnerName), run: onWrap, gift: true };
     if (ctx.partnerWishes.includes(def.id)) list.unshift(wrap); else list.push(wrap);
   }
   const [first, ...others] = list;
@@ -169,10 +169,10 @@ function Actions({ def, acts, ctx, partnerName, pearlAsk, onBuy, onWrap }: Actio
       {acts.blocked === 'funds' && <p data-testid="short" className="text-center text-sm text-ink-2">{COPY.short(acts.short ?? 0, acts.currency)}</p>}
       {others.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {others.map((b) => <Button key={b.key} className="min-w-[9rem] flex-1" variant={b.gift ? 'accent' : 'secondary'} disabled={off} onClick={b.run}>{b.label}</Button>)}
+          {others.map((b) => <Button key={b.key} className="min-w-[9rem] flex-1" variant={b.gift ? 'accent' : 'secondary'} disabled={off} onClick={b.run}>{label(b.text, others.length > 1)}</Button>)}
         </div>
       )}
-      <Button block disabled={off} onClick={first.run}>{first.label}</Button>
+      <Button block disabled={off} onClick={first.run}>{label(first.text, false)}</Button>
     </div>
   );
 }

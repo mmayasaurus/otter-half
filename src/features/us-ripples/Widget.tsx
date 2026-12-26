@@ -1,10 +1,9 @@
 // Home card (spec 3.10): both skies, the newest ripple for me with one tap to answer it, three quick hellos.
 // It counts nothing.
 import { useState, type ReactElement } from 'react';
-import { ChevronRight } from 'lucide-react';
 import { haptics, sfx } from '@/core/fx';
 import { go, link } from '@/core/nav';
-import { Button, IconButton, toast } from '@/core/ui';
+import { Button, toast } from '@/core/ui';
 import { SkyBadge, useSky, useUs } from '@/kits/us-common-kit';
 import { answerRipple, sendRipple, takeBack } from './actions';
 import { COPY, RIPPLES } from './catalog';
@@ -48,9 +47,10 @@ export default function Widget(): ReactElement {
         {partner ? <SkyBadge member={partner.id} size="sm" /> : null}
         {newest && answer && partner ? (
           <>
-            <p className="min-w-0 flex-1 truncate pl-1 font-bold text-ink" aria-live="polite">{partner.name}: {newest.data.label.toLowerCase()} <span aria-hidden="true">{newest.data.emoji}</span></p>
+            <button type="button" onClick={() => open(`/ripple/${encodeURIComponent(newest.id)}`)} className="min-h-11 min-w-0 flex-1 pl-1 text-left active:opacity-70">
+              <span className="line-clamp-2 font-bold leading-tight text-ink" aria-live="polite">{partner.name}: {newest.data.label.toLowerCase()} <span aria-hidden="true">{newest.data.emoji}</span></span>
+            </button>
             <Button size="sm" variant="secondary" onClick={() => { if (answerRipple(raft, newest, answer.kind)) { sfx.play('pop'); haptics.light(); setAnswered(true); } }}>{answer.label}</Button>
-            <IconButton label="Open the ripple" icon={ChevronRight} onClick={() => open(`/ripple/${encodeURIComponent(newest.id)}`)} />
           </>
         ) : <p className="min-w-0 flex-1 pl-1 text-ink-2">{answered ? 'Sent back across the water.' : 'Send a ripple'}</p>}
       </div>

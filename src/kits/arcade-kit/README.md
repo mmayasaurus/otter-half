@@ -113,6 +113,7 @@ createInputLog(): { push(step, code), toGhost({ seed, rulesVersion, score }) }  
 encodeInputs(events) / decodeInputs(text)   ghostCursor(blob): { take(step), done(), lastStep }
 useGhost(gameId, variantId, 'partner-best' | 'my-best' | { challengeId }, rulesVersion?): GhostBlob | undefined
 useSealedPair<T>(scope): { mine?, theirs?, theirsIn, open, put(value), forceOpen() }   // start the scope with your module id
+// forceOpen() needs the server: it rejects with OfflineError offline, and never replaces what the partner has put in
 ```
 
 ```tsx
@@ -130,6 +131,9 @@ useVersusLink<E, V>({ gameId, variantId, bestOf?: 1 | 3 | 5, rulesVersion? }): V
 Show `<LiveLobby link={link} />` while `status` is `idle`, `waiting` or `ended`; otherwise the board in an `ArcadeShell`
 with `link={link}`, which adds the countdown, the pause and "Holding your spot". `send` is exactly once and ordered inside
 a round, `publishView` is thinned to three a second, `finishRound` ends your half. The kit records the series result.
+
+When the partner goes after you have finished, there is no board to continue: the overlay offers "Count mine as a solo dip"
+instead of "Continue solo", keeps the score as a free run, moves the link to `ended`, and does not call `onContinueSolo`.
 
 ### Components
 `ArcadeLobby`, `ArcadeShell`, `Hud`, `ResultsScreen`, `ResultCard`, `ChallengeButton`, `ChallengeBanner`, `ChallengeReveal`,
@@ -156,23 +160,28 @@ All collections are written by the kit alone.
 
 | Collection | Id | Holds |
 |---|---|---|
-| `arcade-kit.bests` | `<game>.<variant>.<member>` | `{ score, at, comfort, seed, rulesVersion, runs, hold?, prev? }`; see below |
+| `arcade-kit.bests` | `<game>.<variant>.<member>` | `{ score, at, comfort, seed, rulesVersion, runs, hold?, prev?, before?, until? }`; see below |
 | `arcade-kit.coopRecords` | `<game>.<key>` | `{ value, better, at }` |
-| `arcade-kit.challenges` | `<id>` | the header: game, seed, style, note, status, winner, scores, payout, seen |
+| `arcade-kit.challenges` | `<id>` | the header: game, seed, style, note, status, winner, scores, payout, payDay, seen |
 | `arcade-kit.entries` | `<challenge>.<member>` | chase entries with their try count |
 | `arcade-kit.sealed` | `<scope key>.<member>` | `{ v, at }` or `{ void: true, at }`; the server hides it until both sides exist |
-| `arcade-kit.daily.<YYYY>` | `<raft day>` | the day's pick, then `both`, `pairScore`, `scores` |
+| `arcade-kit.daily.<YYYY>` | `<raft day>` | the day's pick, then `both`, `pairScore`, `scores`, `kept` (comfort and lateness for a replay) |
 | `arcade-kit.weeks` | `<week>.<member or raft>` | `{ knots }` or `{ together }` |
 | `arcade-kit.rivalry` | `<game>.<member or raft>` | `{ wins }` or `{ ties, coop }` |
-| `arcade-kit.outcomes` | `<key>` | which contests have been counted |
+| `arcade-kit.outcomes` | `<key>` | which contests have been counted; `pearl-<day>` names the duel that brought that day's Pearl |
 | `arcade-kit.comfort` | `<member>` | `{ levels, pings }` |
 | `arcade-kit.ghosts` | `best.<game>.<variant>.<member>`, `ch.<challenge>.<member>` | a `GhostBlob` |
-| `arcade-kit.links` | `<game>.<variant>` | the live series |
+| `arcade-kit.links` | `<game>.<variant>` | the live series, and in `last` how the one before it ended |
 | `arcade-kit.drafts` | `<context key>.<member>` | private to its author |
 
 A best set by a sealed run carries `hold` (`d.<day>` or `c.<id>`) and, when there was one, `prev`: the best before it.
 Until that pair opens, `useBests` gives the partner `prev` (or nothing) and `useGhost` gives no ghost of it. The next
 best in an open run drops both fields. Read bests through `useBests`; it already applies this.
+
+A best from a free run may be put into a blind duel with the next tap, so it is not told to the partner while its player is
+on the results: the document carries `until` (at most ten minutes) and `before`, and `useBests` shows the partner `before`
+until then. The feed line, the ping and the score in the statistics wait on the phone. Leaving `ResultsScreen`, starting the
+next run or hiding the app tells everything; sending the blind duel turns it into a `hold` instead.
 
 Chase scores and ghosts are shared documents that the interface keeps quiet; only sealed documents are hidden by the
 server. The channel `arcade-kit.vs.<game>` carries live traffic.
@@ -190,7 +199,7 @@ server. The channel `arcade-kit.vs.<game>` carries live traffic.
 **Settling.** Besides the triggers of spec 4.13, a page that stays open also wakes when the next open challenge expires.
 
 **The daily** can be played on its own day only, and `daily.both` is paid for a pair completed late, as the spec says.
-The shoreline reads this year and the last one.
+The shoreline reads every year since the Raft was made. A launch link to a day that does not exist or has not come opens the lobby.
 
 **Ids.** Scopes go through the spec's `docKey` rule, so the ones section 5 writes as `c.<id>` and `d.<day>` are stored as
 `c-<id>` and `d-<day>`.
@@ -204,11 +213,12 @@ count once even without a `runId`.
 
 **Challenges.** The phone that settles grants the couple's part. Each phone claims its own part when its member first
 opens the reveal. The "ready to open" push goes out only when the settler was the later of the two dips. The "your turn"
-item is removed by the answerer's phone. `createChallenge({ first })` does not store a best; `submitRun` does.
+item is removed by the answerer's phone. A void needs the server and never replaces a dip that is already in.
 
-**Known gap in a blind challenge.** When it is sent from a finished free run that was a personal best, that best is already
-public (spec 4.3.2), so the partner can read the sealed score in Bests, and in the feed when it was a raft best. Only runs
-played for the challenge or the daily are held back. A challenge sent from the lobby has no such gap.
+**Blind challenges from a best.** `createChallenge({ first })` seals the stored best when it is that very run, which spec
+4.3.2 does not ask for. A game that shows its own results instead of `ResultsScreen` announces a best after 1.5 s; sent
+after that (or after the app was in the background) the best, the feed line and the ping are taken back, but a score that
+has reached the statistics stays there.
 
 **Daily.** Any phone that sees both dips writes the day's result, and doing it twice changes nothing. An absent partner's
 side is voided only when the other one dipped. The push links to the Daily Dip's reveal page when that module is installed.
@@ -216,6 +226,9 @@ side is voided only when the other one dipped. The push links to the Daily Dip's
 **Live.** `startAt` changes when a round resumes. "Holding your spot" shows its three buttons at once when the partner
 left or the round is void, and after the grace ring only when they went silent. Pausing by button outranks the pause for
 an absent partner. After "Continue solo" the board goes on as a free run and `finishRound` submits it.
+A partner who still plays the round I left decides it, and the series goes on with me; once they are silent too, the next
+ready check lets the round float free. A series that ends while a phone is away is paid and counted on that phone at its
+next settling, for up to 14 days.
 
 **Calm effects** are a choice of the device, seeded once from the member's synced setting.
 

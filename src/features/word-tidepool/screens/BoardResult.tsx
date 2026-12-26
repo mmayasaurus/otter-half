@@ -12,11 +12,12 @@ import { Reel } from '../components/Reel';
 import { AskedWords, CountUp, DeepFinds, GotAway, sortWords, WordChip, WordColumns, WordPeek } from '../components/WordViews';
 import { BOARDS, COLL, ID, noticeKey, OPEN_SETS } from '../config';
 import { ECHO_TIERS, compareLists, echoTier, longestOf, standingOf, wordsOf } from '../logic/score';
-import { OTTER_LINES, pickLine, SEALED_LINE, STYLE_LABEL, VERDICT, type Situation } from '../data/copy';
+import { many, OTTER_LINES, pickLine, SEALED_LINE, STYLE_LABEL, VERDICT, type Situation } from '../data/copy';
 import { boardOpts, createSet, extra, finishSealing, reportBoard, saveSummary, setBoardKey, shareFinds, type BoardRef } from '../hooks/boards';
 import { rememberReel, sawReel } from '../hooks/local';
 import { useArrive } from '../hooks/useArrive';
 import { useRuns, useSets, useSetView } from '../hooks/useSets';
+import { useSettled } from '../hooks/useSettled';
 import { makeBoard, solveBoard } from '../logic/boards';
 import type { BoardNo, BoardPayload, RunDoc, SetDoc, TidepoolEntry } from '../logic/types';
 import { lobbyCards, nextBoard, openSets, playedAt, roundIdOf, runIdOf } from '../logic/views';
@@ -29,7 +30,7 @@ export function BoardResult({ setId, n }: { setId: string; n: BoardNo }) {
   const round = roundIdOf(setId, n);
   const { round: sealed } = useSealedRound<TidepoolEntry>(ID, round, { notify: false });
   const handle = usePuzzle<BoardPayload>(ID, setBoardKey(setId, n), (seed) => makeBoard(dict!, seed, set!.board), { ...boardOpts('set', dict), enabled: dict !== null && set !== undefined });
-  const notMine = set !== undefined && !sealed.loading && !sealed.myDone;
+  const notMine = useSettled(set !== undefined && !sealed.loading && !sealed.myDone);
   useEffect(() => {
     if (notMine) nav.go(`/set/${setId}`, { replace: true });
   }, [notMine]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,7 +99,7 @@ function MyWords({ entry, dict }: { entry: TidepoolEntry; dict: Dictionary }) {
   const words = sortWords(wordsOf(entry));
   return (
     <div data-testid="my-words">
-      <p className="mb-2"><span className="nums font-display text-3xl font-bold">{entry.raw}</span> <span className="text-ink-2">raw points · {words.length} {words.length === 1 ? 'word' : 'words'}</span></p>
+      <p className="mb-2"><span className="nums font-display text-3xl font-bold">{entry.raw}</span> <span className="text-ink-2">raw {entry.raw === 1 ? 'point' : 'points'} · {many(words.length, 'word')}</span></p>
       <ul className="flex flex-wrap gap-1.5">
         {words.map((w) => (
           <li key={w} className="rounded-pill border-2 border-line bg-surface px-3 py-1 font-bold">
@@ -240,7 +241,7 @@ function Page({ dict, board, setId, n, set, mine, theirWords, cmp, missed, onRep
   return (
     <div className="flex flex-col gap-6" data-testid="result">
       <Card className="text-center">
-        <p className="sr-only">{cmp.shared.length} words {echo ? 'echoed' : 'clashed'}. You {cmp.scoreA}, {partner.name} {cmp.scoreB}.</p>
+        <p className="sr-only">{many(cmp.shared.length, 'word')} {echo ? 'echoed' : 'clashed'}. You {cmp.scoreA}, {partner.name} {cmp.scoreB}.</p>
         {echo && (
           <>
             <h2 className="font-display text-3xl font-bold">{ECHO_TIERS[echoTier(cmp.shared.length)]}</h2>

@@ -59,20 +59,22 @@ export function derivedStems(word: Word): Word[] {
 const FORM_ENDING = /^(?:e?s|e?d|ings?|e?rs?|e?st|l?y|ish|isms?|dom|sters?|m[ae]n)$/;
 
 /**
- * Is `word` another form of a word in `isBase` ('kills', 'killer', 'ladies' for 'kill', 'lady')? Broader than stems()
- * and strict on purpose: `hives` counts for `hiv`. Only for keeping things out, never to say what a word means.
+ * Every word that `word` could be another form of, longest first: 'spices' → spice, spic. Broader than stems(), and the
+ * order matters: the longest known one is the likely base. Only for keeping things out, never to say what a word means.
  */
-export function isFormOf(word: Word, isBase: (stem: Word) => boolean): boolean {
+export function formStems(word: Word): Word[] {
+  const out: string[] = [];
   for (let cut = 3; cut < word.length; cut++) {
     const ending = word.slice(cut);
     if (!FORM_ENDING.test(ending)) continue;
     const stem = word.slice(0, cut);
-    if (isBase(stem) || (/^[eiy]/.test(ending) && isBase(`${stem}e`))) return true;
-    if (stem.endsWith('i') && isBase(`${stem.slice(0, -1)}y`)) return true;
+    out.push(stem);
+    if (/^[eiy]/.test(ending)) out.push(`${stem}e`);
+    if (stem.endsWith('i')) out.push(`${stem.slice(0, -1)}y`);
     // One letter shorter must still be a word of three: 'add' is no form of 'ad'.
-    if (cut > 3 && stem.at(-1) === stem.at(-2) && isBase(stem.slice(0, -1))) return true;
+    if (cut > 3 && stem.at(-1) === stem.at(-2)) out.push(stem.slice(0, -1));
   }
-  return false;
+  return keep(word, out).sort((a, b) => b.length - a.length);
 }
 
 /**

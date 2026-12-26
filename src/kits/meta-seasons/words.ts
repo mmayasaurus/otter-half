@@ -25,10 +25,10 @@ export function haulOf(steps: readonly Pick<PathStep, 'reward' | 'name' | 'icon'
   };
 }
 
-/** "Frost Fern Pane, 20 Shells each, 1 Pearl" */
+/** "Frost Fern Pane, 20 Shells for each of you, 1 Pearl" */
 export function haulWords(h: Haul): string {
   const parts = h.items.map((i) => i.name);
-  if (h.shells) parts.push(`${h.shells} Shells each`);
+  if (h.shells) parts.push(t('node.shells', { n: h.shells }));
   if (h.pearls) parts.push(h.pearls === 1 ? '1 Pearl' : `${h.pearls} Pearls`);
   return parts.join(', ');
 }

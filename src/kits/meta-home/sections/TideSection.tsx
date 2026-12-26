@@ -1,9 +1,10 @@
+import { memo } from 'react';
 import { Skeleton } from '@/core/ui';
 import { t } from '../logic';
 import { useHomeModel } from '../model/useHomeModel';
 import { port } from '../port';
 
-export function TideSection() {
+export const TideSection = memo(function TideSection() {
   const model = useHomeModel();
   if (!model) return null;
   if (!model.ready) return <div aria-hidden="true"><Skeleton height={96} /></div>;
@@ -20,4 +21,4 @@ export function TideSection() {
       <button type="button" aria-label={t('tide.open')} onClick={() => model.open('tide')} className="absolute inset-0 rounded-card" />
     </section>
   );
-}
+});

@@ -1,8 +1,8 @@
 // Pure half of the gentle tally: document ids and the derived view (spec 4.10).
-import { countDays, hasDay, orMasks } from './bits';
+import { countDays, hasDay, masksOf, monthOf, orMasks } from './bits';
 import { RHYTHM } from './config';
 import { addDays } from './daykey';
-import type { TallyDoc } from './docs';
+import type { TallyDays, TallyDoc } from './docs';
 import type { DayKey, DayMark, MemberId } from './types';
 
 export type TallyWho = 'me' | 'raft';
@@ -32,13 +32,17 @@ export function tallyId(scope: string, who: TallyWho, me: MemberId, strict: bool
   return `${scope.toLowerCase().replace(/[^a-z0-9.-]+/g, '-').slice(0, 24)}-${fold(scope)}.${tail}`;
 }
 
+/** The patch that marks one day for one member. Merging it can only add. */
+export const tallyDay = (day: DayKey): TallyDays => ({ [monthOf(day)]: { [day.slice(8, 10)]: 1 } });
+
 export interface TallyView { total: number; daysTakenPart: number; last7: DayMark[] }
 
 export function tallyView(
   doc: TallyDoc | undefined, who: TallyWho, me: MemberId, members: readonly MemberId[], now: DayKey,
   ashoreOn: (day: DayKey, id: MemberId) => boolean,
 ): TallyView {
-  const masks = (id: MemberId) => doc?.m?.[id];
+  const byMember = new Map(members.map((id) => [id, masksOf(doc?.days?.[id])]));
+  const masks = (id: MemberId) => byMember.get(id);
   const last7: DayMark[] = [];
   for (let i = RHYTHM.chartDays - 1; i >= 0; i--) {
     const day = addDays(now, -i);

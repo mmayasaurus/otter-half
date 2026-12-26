@@ -31,7 +31,7 @@ export default function Raft(): ReactElement | null {
         label={str('raft.name')} value={field.draft} onChange={field.setDraft} onBlur={field.flush} onSubmit={field.flush} autoComplete="off"
         readOnly={!online} hint={str(online ? 'raft.name.hint' : 'offline.needs')} error={field.why ? str(`raft.name.${field.why}`) : undefined}
       />
-      <SaveNote state={field.state} />
+      <SaveNote field={field} />
       <SettingsGroup>
         <RowText>{partner ? str('raft.since', { date: longDate(Math.max(me.joinedAt, partner.joinedAt)) }) : str('raft.waiting')}</RowText>
         {!partner && <LinkRow label={str('raft.invite')} link={invite} icon="🦦" />}

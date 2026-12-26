@@ -54,7 +54,10 @@ function Beach({ points, tiers, bobbing }: { points: number; tiers: TideGoalView
         );
       })}
       {BUOYS.map((x, i) => (
-        <text key={x} x={x} y={H - 6} textAnchor="middle" fontSize="13" fontWeight="800" fill="var(--oh-ink)" className="font-body">{tiers[i]}</text>
+        <g key={x}>
+          <rect x={x - 14} y={H - 25} width="28" height="19" rx="9.5" fill="var(--oh-surface)" />
+          <text x={x} y={H - 11} textAnchor="middle" fontSize="13" fontWeight="800" fill="var(--oh-ink)" className="font-body">{tiers[i]}</text>
+        </g>
       ))}
     </svg>
   );

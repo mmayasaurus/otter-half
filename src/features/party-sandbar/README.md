@@ -23,13 +23,12 @@ menu, stash and comfort page that belong to no single game. Spec: `docs/specs/pa
 | `links.ts` | how a session is reached in each game (`SESSION_PATHS`) |
 | `screens/`, `ui/` | screens and drawn pieces; `ui/sandbar.css` holds the keyframes |
 
-Nothing is cached about what is waiting: the stack is derived from play-kit's sessions and the inbox on every change.
+Nothing is cached about what is waiting: the stack is derived from play-kit's sessions and the Match kit's open turns on
+every change.
 `party-sandbar.hearts` holds only the "moment posted" marker; hearts are on the keepsakes in play-kit.
 
 ## Deviations from the spec, and why
 
-- **Turn notices without a match.** Play-kit sends some `turn` notices that link to a game's lobby. Such a notice counts
-  only when nothing else from that game is known, otherwise one round would be counted twice.
 - **Barnacle's line** sits under the scene, not inside it: at 360 px a speech bubble covers the otters.
 - **The welcome waits for the settings to arrive from the server** (2.5 s at most), not just for the local copy. On a new
   phone the local copy starts empty, and a returning member would be welcomed again.
@@ -39,17 +38,22 @@ Nothing is cached about what is waiting: the stack is derived from play-kit's se
 
 ## Known gaps
 
-- Comfort lists the two shared decks only; deck-kit has no registry (`docs/requests/party-sandbar--deck-registry.md`).
-- Notification preferences are built but hidden until play-kit reads them (`PREFS_HONOURED`,
-  `docs/requests/party-sandbar--notify-prefs.md`).
-- Turns come from the inbox (`docs/requests/party-sandbar--match-turns.md`). The bubble's link expects `/s/:id` in each
-  game (`docs/requests/party-sandbar--session-route.md`).
+- `store/turns.ts` names the Match kit's game ids of the party games by hand (`TURN_GAMES`): a new turn game has to be
+  added there. The games' matches must be reachable at the link the Match kit gives.
+- Comfort shows the decks of a game once its code has been loaded in this visit to the app; until then the game is listed
+  under "More packs live inside their games".
+- The notification switches are obeyed by the partner's phone. A phone that has been offline since a change still sends by
+  the old one.
+- The partner's phone learns only that I am on the Sandbar, never the screen. A cold start straight on a deep link can
+  give the exact path away once, before this module has loaded (`docs/requests/party-sandbar--presence-scope.md`).
+- A bubble expects a session at `/s/:id` (`docs/requests/party-sandbar--session-route.md`); every game that is here
+  follows that. One that does not gets a line in `SESSION_PATHS`.
 
 ## Tests
 
-`e2e.play.mjs` runs phone B at 360 px in Night Cove. It banks and answers its rounds through play-kit's own code in the
-page, not through a game's screens, and opens a bubble only when that game has an `App.tsx`. With `--unpaired` it walks every
-screen alone. `ui/ui.test.tsx` renders the stack over a hand-filled store.
+`e2e.play.mjs` runs phone B at 360 px in Night Cove. It fills the stack by playing Rather Otter, Know Your Otter and Dare or
+Share on their own screens; only the quiet round, and clearing what has been checked, go through play-kit's code in the
+page. With `--unpaired` it walks every screen alone. `ui/ui.test.tsx` renders the stack over a hand-filled store.
 
 ## Later (spec section 11)
 

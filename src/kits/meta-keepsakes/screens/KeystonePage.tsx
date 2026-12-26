@@ -63,6 +63,8 @@ export function KeystonePage({ id }: { id: string }) {
   if (!def || !view || view.secret) return <MissingPage />;
   const partner = world.who.members.find((m) => m !== world.who.me);
   const shown = view.tier > 0 && world.keystoneState(def)?.shown?.[String(view.tier) as TierKey];
+  // Once any of its stones was shown, "only you" is no longer true.
+  const told = Object.keys(world.keystoneState(def)?.shown ?? {}).length > 0;
   const mirror = 'mirror' in def.source;
   const show = (): void => {
     setBusy(true);
@@ -80,7 +82,7 @@ export function KeystonePage({ id }: { id: string }) {
           <Medallion id={def.id} icon={def.icon} tier={view.tier} of={def.tiers.length} size={148} label={view.tier ? `${def.title}, ${tierWord(view.tier)}` : def.title} />
           <p className="max-w-80 text-[1.05rem] leading-snug text-balance text-ink">{def.blurb}</p>
           <div className="flex flex-wrap justify-center gap-2">
-            <Badge tone={def.scope === 'raft' ? 'together' : 'neutral'}>{t(def.scope === 'raft' ? 'keystone.kind.raft' : 'keystone.kind.member')}</Badge>
+            <Badge tone={def.scope === 'raft' ? 'together' : 'neutral'}>{t(def.scope === 'raft' ? 'keystone.kind.raft' : told ? 'keystone.kind.member.shown' : 'keystone.kind.member')}</Badge>
             {def.hidden && <Badge tone="pearl">{t('keystone.surprise')}</Badge>}
           </div>
         </div>

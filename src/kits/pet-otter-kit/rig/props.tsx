@@ -66,10 +66,11 @@ export function PropFront({ kind, motion, delay = 0, color = ART.cream, outline 
   }
   if (kind === 'zzz') {
     return (
-      <g transform="translate(160 34)" fill="none" stroke={ART.cream} strokeLinecap="round" strokeLinejoin="round">
+      <g transform="translate(160 34)" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.8}>
         <g className="ok-a ok-a-z" style={{ animationDuration: '3.4s' }}>
-          <path d="M-2 -2 h10.5 l-10.5 11.5 h10.5 M13 -18 h7.5 l-7.5 8.5 h7.5" stroke={ART.ink} strokeWidth={4.2} />
-          <path d="M-2 -2 h10.5 l-10.5 11.5 h10.5 M13 -18 h7.5 l-7.5 8.5 h7.5" strokeWidth={2.2} />
+          {[['ok-on-light', ART.ink], ['ok-on-dark', ART.cream]].map(([on, stroke]) => (
+            <path key={on} className={on} stroke={stroke} d="M-2 -2 h10.5 l-10.5 11.5 h10.5 M13 -18 h7.5 l-7.5 8.5 h7.5" />
+          ))}
         </g>
       </g>
     );

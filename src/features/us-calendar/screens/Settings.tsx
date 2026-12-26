@@ -5,7 +5,7 @@ import { Button, Card, Chip, ListRow, Screen, Section, SegmentedControl, Switch,
 import { sfx } from '@/core/fx';
 import { db, now } from '@/core/sdk';
 import { useSpaceSetting } from '@/core/services';
-import { restoreKeyDate, useTogetherProfile, whoName } from '@/kits/us-common-kit';
+import { restoreKeyDate, useTogetherProfile } from '@/kits/us-common-kit';
 import { restore, useRecentlyRemoved, type Removable } from '@/kits/us-plan-kit';
 import { EVENTS, EXCEPTIONS, HEADS_UP_CHOICES, HEADS_UP_DEFAULT, SETTING, SOMEDAY, type CalEvent, type SomedayIdea } from '../model';
 import { COPY } from '../content/copy';
@@ -14,6 +14,7 @@ import { useCalendar, useDefaultRemind } from '../data/hooks';
 import { restoreEvent, restoreOcc } from '../data/store';
 import { dateEmoji } from '../logic/shelf';
 import { clockText, dayText, wallAt } from '../logic/time';
+import { nameOf } from '../logic/face';
 
 const DEFAULTS: { value: number | null; label: string }[] = [
   { value: null, label: 'None' }, { value: 10, label: '10 min' }, { value: 30, label: '30 min' }, { value: 60, label: '1 hour' }, { value: 1440, label: '1 day' },
@@ -57,7 +58,7 @@ export function Settings(): ReactElement {
               const tz = place?.tz ?? (m.id === c.me.id ? c.tz : undefined);
               return (
                 <p key={m.id} className="text-ink-2">
-                  <span className="font-bold text-ink">{m.id === c.me.id ? 'You' : whoName(m.id, c.me, c.partner)}</span>
+                  <span className="font-bold text-ink">{m.id === c.me.id ? 'You' : nameOf(m.id, c.me, c.partner)}</span>
                   {' · '}{[place?.label, tz?.replaceAll('_', ' '), tz && clockText(wallAt(now(), tz).clock)].filter(Boolean).join(' · ') || 'no clock yet'}
                 </p>
               );

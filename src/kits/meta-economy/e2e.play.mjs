@@ -2,7 +2,7 @@
 // Rewards are asked for on the kit's demo page; the purse, pouches and the coast are used where people find them.
 const LAB = '/src/kits/meta-economy/dev/demo.html?view=live';
 export const route = LAB;
-export const timeout = 420;
+export const timeout = 600;
 
 export default async function ({ a, b, goto, reload, shot, step, expect, allowErrors }) {
   const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
@@ -134,6 +134,15 @@ export default async function ({ a, b, goto, reload, shot, step, expect, allowEr
     await shot('pouch-opened');
     await press(b, 'Done');
     for (const page of [a, b]) await has(page, 430, 'Shells');
+    for (const page of [a, b]) { // the note stays, for both
+      await page.goBack();
+      const line = page.getByRole('button', { name: /Pouch opened/ });
+      await line.scrollIntoViewIfNeeded();
+      await line.click();
+      await expect(page.getByRole('dialog')).toContainText('For the good bakery');
+    }
+    await shot('note-again');
+    for (const page of [a, b]) await press(page, 'Done');
     await expect(a.getByText(/^Undo until/)).toHaveCount(0);
     await expect(toastUndo(a)).toHaveCount(0); // an opened pouch cannot be called back
   });
@@ -164,6 +173,7 @@ export default async function ({ a, b, goto, reload, shot, step, expect, allowEr
       await has(page, 50, 'Shells');
     }
     await a.waitForTimeout(1200);
+    await b.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
     await shot('lantern-lit', { settle: 0 });
     await expect(b.getByRole('button', { name: 'Change the words' })).toHaveCount(0);
     await press(a, 'Change the words');
@@ -187,5 +197,60 @@ export default async function ({ a, b, goto, reload, shot, step, expect, allowEr
     const wide = await a.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (wide > 0) throw new Error(`the page is ${wide}px too wide`);
     await expect(a.getByRole('dialog')).toHaveCount(0); // the ceremony was seen; it does not come back
+  });
+
+  await step('large text keeps every number whole', async () => {
+    await a.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await shot('purse-200', { only: 'a', settle: 300 });
+    const lines = await a.getByText('550', { exact: true }).evaluate((el) => el.getClientRects().length && el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight));
+    if (lines > 1.6) throw new Error('the balance breaks over several lines');
+    const wide = await a.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (wide > 0) throw new Error(`the page is ${wide}px too wide`);
+  });
+
+  await step('back from a cold link into the purse leads to the purse', async () => {
+    await goto(a, '/purse?view=gifts');
+    await press(a, 'Back');
+    await expect(a.getByText('Our Pearls')).toBeVisible();
+  });
+
+  await step('the switches are in the app settings', async () => {
+    await goto(a, '/settings');
+    const row = a.getByText('Reward chips', { exact: true });
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toBeVisible();
+    await shot('settings', { only: 'a', settle: 300 });
+  });
+
+  await step('both land a pair in the same moment: one Pearl, and both hear of it', async () => {
+    for (const page of [a, b]) await goto(page, LAB);
+    for (const page of [a, b]) await purse(page, 550, 26);
+    const hears = (page) => expect(page.locator('.eco-chip--pearl').or(page.getByText('A Pearl rolled in: a day you both showed up')).first()).toBeVisible({ timeout: 20_000 });
+    await Promise.all([press(a, 'Both days'), press(b, 'Both days'), hears(a), hears(b)]);
+    for (const page of [a, b]) await purse(page, 550, 27);
+  });
+
+  await step('a wrapped gift is a surprise to the other one', async () => {
+    await press(a, 'Wrap a gift');
+    for (const page of [a, b]) await purse(page, 510, 27);
+    await b.locator('.eco-wallet[data-tone="shell"]').click();
+    const row = b.getByRole('listitem').filter({ hasText: 'A surprise' });
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toContainText('40');
+    await expect(b.getByText(/striped scarf/)).toHaveCount(0);
+    await shot('a-surprise', { only: 'b' });
+  });
+
+  await step('signing out leaves nothing behind that complains', async () => {
+    // Core asks who we are once more when the server says this device is gone. Anything else, a write of ours above all, still fails.
+    allowErrors(/status of 401 \(Unauthorized\) \(\/api\/me\)/);
+    await press(a, 'Finish a game'); // something is still being written when the phone signs out
+    await a.evaluate(async () => {
+      const { session } = await import('/src/core/sdk/index.ts');
+      await session.signOut();
+    });
+    await a.waitForTimeout(3000);
+    const status = await a.evaluate(async () => (await import('/src/core/sdk/index.ts')).session.get().status);
+    if (status !== 'signed-out') throw new Error(`still ${status}`);
   });
 }

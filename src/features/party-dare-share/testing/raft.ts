@@ -90,11 +90,12 @@ const useCollection = (coll: string | null | undefined) => {
   return { docs: useSyncExternalStore(watch, () => (coll ? db.list(coll) : none)), loading: false };
 };
 const off = () => undefined;
+const presence = { online: false, at: null, lastSeen: null, state: {} };
 const channel = { send: off, on: () => off, onAny: () => off, close: off, status: 'open' };
 
 export const sdk = {
   db, newId, now: () => clock, ConflictError, OfflineError, ApiError,
-  channel: () => channel, useChannel: () => channel, setPresence: off, setPresenceRoute: off, setPresenceArea: off,
+  channel: () => channel, useChannel: () => off, setPresence: off, setPresenceRoute: off, setPresenceArea: off,
   connection: { get: () => ({ online, status: online ? 'online' : 'offline', pending: 0 }), subscribe: watch },
   session: { get: () => session, subscribe: watch },
   onSyncError: () => off,
@@ -108,7 +109,7 @@ export const sdk = {
   },
   useMe: () => useSession().me!, usePartner: () => useSession().partner, useSpace: () => useSession().space, useMembers: () => useSession().space?.members ?? [],
   useConnection() { const on = useSyncExternalStore(watch, () => online); return { online: on, status: on ? 'online' : 'offline', pending: 0 }; },
-  usePresence: () => ({ members: {}, partner: null, partnerOnline: false }),
+  usePresence: () => presence,
 };
 
 export const raft = {

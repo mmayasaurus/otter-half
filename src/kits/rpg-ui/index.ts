@@ -32,5 +32,5 @@ export {
   BAND_INFO, CALLING_LABEL, CHOICE_TAG, MARK_INFO, RARITY_LABEL, SIGNAL_INFO, SLOT_LABEL, SPEED_INFO, STAT_LABEL, TRAIT_LABEL,
 } from './copy';
 
-/** Dev and test harness, lazy. The only code of the kit that touches the SDK (collection 'rpg-ui.demo'). */
-export const RpgUiGallery = lazy(() => import('./gallery/Gallery'));
+/** Dev and test harness, lazy. The only code of the kit that touches the SDK (collection 'rpg-ui.demo'). Marked pure so that a build drops it. */
+export const RpgUiGallery = /* @__PURE__ */ lazy(() => import('./gallery/Gallery'));

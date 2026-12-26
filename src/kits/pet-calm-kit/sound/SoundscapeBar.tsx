@@ -95,10 +95,10 @@ export function SoundscapeBar({ compact, only, defaultId }: SoundscapeBarProps) 
           onClick={toggle}
         />
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 font-display text-lg leading-tight">
+          <p className={`flex items-center gap-x-2 font-display text-lg leading-tight ${compact ? '' : 'flex-wrap'}`}>
             <span aria-hidden="true">{def.icon}</span>
             <span className={compact ? 'truncate' : undefined}>{def.name}</span>
-            <span className="pck-bars flex h-5 items-end gap-[3px] text-cove" data-on={audible ? (reduced ? 'still' : 'true') : undefined} aria-hidden="true">
+            <span className="pck-bars flex h-5 shrink-0 items-end gap-[3px] text-cove" data-on={audible ? (reduced ? 'still' : 'true') : undefined} aria-hidden="true">
               {BAR_HEIGHTS.map((h, i) => (
                 <span key={h} className="w-[3px] rounded-pill bg-current" style={{ height: h, animationDelay: `${i * -0.47}s`, animationDuration: `${1.5 + i * 0.22}s` }} />
               ))}

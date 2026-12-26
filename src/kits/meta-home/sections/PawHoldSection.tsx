@@ -1,9 +1,10 @@
+import { memo } from 'react';
 import { Card } from '@/core/ui';
 import { t, tv } from '../logic';
 import { useHomeModel } from '../model/useHomeModel';
 import { port } from '../port';
 
-export function PawHoldSection() {
+export const PawHoldSection = memo(function PawHoldSection() {
   const p = port();
   const model = useHomeModel();
   const { complete, live } = p.usePawHold();
@@ -24,4 +25,4 @@ export function PawHoldSection() {
       <div className="flex flex-col items-center"><PawHoldPad size={96} /></div>
     </Card>
   );
-}
+});

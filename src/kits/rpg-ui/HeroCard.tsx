@@ -1,11 +1,11 @@
 import type { JSX, ReactNode } from 'react';
 import { cx } from '@/core/ui';
 import { CallingCrest, HeroPortrait } from '@/kits/rpg-art';
-import { FocusPips, PoiseBar } from './bars';
+import { FocusPips, MAX_FOCUS, PoiseBar, poiseText } from './bars';
 import { Tag } from './chips';
 import { CALLING_LABEL, COPY, STAT_LABEL, TRAIT_LABEL, TRAIT_ORDER, say } from './copy';
 import { cleanName } from './fmt';
-import { RopeEnd } from './glyphs';
+import { Keep, RopeEnd } from './glyphs';
 import { useMotionMode } from './motion';
 import { whole } from './num';
 import type { HeroCardProps } from './types';
@@ -17,8 +17,9 @@ export function HeroCard({ build, stats, level, compact, onPress, me, poise, foc
   const mode = useMotionMode();
   const face = expression ?? (poise?.frazzled ? 'oops' : 'calm');
   const portrait = (size: number): JSX.Element => (
-    <HeroPortrait look={build.look} size={size} ring={build.look.palette.accent} expression={face} title={`${name}, ${calling}`} />
+    <Keep><HeroPortrait look={build.look} size={size} ring={build.look.palette.accent} expression={face} title={`${name}, ${calling}`} /></Keep>
   );
+  const crest = <Keep><CallingCrest calling={build.calling} size={22} /></Keep>;
   const badge = <span className="rpgu-tag nums flex-none" data-size="sm" data-tone="shell">{say(COPY.level, { n: lv })}</span>;
   const tags = (
     <>
@@ -40,7 +41,7 @@ export function HeroCard({ build, stats, level, compact, onPress, me, poise, foc
           <span className="truncate font-display text-base leading-tight font-semibold">{name}</span>
           {tags}
           <span className="flex-1" />
-          <CallingCrest calling={build.calling} size={22} />
+          {crest}
           {badge}
         </span>
         {(poise || focus !== undefined) && (
@@ -56,10 +57,8 @@ export function HeroCard({ build, stats, level, compact, onPress, me, poise, foc
       <span className="flex items-center gap-3">
         {portrait(56)}
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="min-w-0 font-display text-xl leading-tight font-semibold wrap-anywhere">{name}</span>{tags}
-          </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-sm font-bold text-ink-2"><CallingCrest calling={build.calling} size={22} />{calling}</span>
+          <span className="block font-display text-xl leading-tight font-semibold wrap-break-word">{name}</span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-bold text-ink-2">{crest}{calling}{(me || heldByFray) && <span className="flex items-center gap-1.5">{tags}</span>}</span>
         </span>
         {badge}
       </span>
@@ -88,9 +87,15 @@ export function HeroCard({ build, stats, level, compact, onPress, me, poise, foc
       </span>
     </span>
   );
-  if (!onPress) return <div className="rpgu-card" role="group" aria-label={`${name}, ${calling}, ${say(COPY.levelLong, { n: lv })}`}>{body}</div>;
+  const who = `${name}, ${calling}, ${say(COPY.levelLong, { n: lv })}`;
+  if (!onPress) return <div className="rpgu-card" role="group" aria-label={who}>{body}</div>;
+  // A button's label replaces everything inside it, so the live values are part of the label.
+  const live = [
+    poise && poiseText({ value: poise.value, max: stats.maxPoise, cover: poise.cover, frazzled: poise.frazzled }),
+    focus !== undefined && say(COPY.focus, { value: whole(focus, 0, MAX_FOCUS), max: MAX_FOCUS }), heldByFray && say(COPY.heldByFray),
+  ].filter(Boolean);
   return (
-    <button type="button" className={cx('rpgu-card rpgu-press', mode === 'normal' && 'rpgu-a-press')} aria-label={`${name}, ${calling}, ${say(COPY.levelLong, { n: lv })}`} onClick={() => onPress()}>
+    <button type="button" className={cx('rpgu-card rpgu-press', mode === 'normal' && 'rpgu-a-press')} aria-label={[who, ...live].join(', ')} onClick={() => onPress()}>
       {body}
     </button>
   );

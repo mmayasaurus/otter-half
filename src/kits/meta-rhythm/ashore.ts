@@ -2,7 +2,7 @@
 import { dateLabel, shortName } from '@/core/copy';
 import { COLL } from './config';
 import { localDay, today } from './clock';
-import { addDays, dayRange, dayStartMs, diffDays } from './daykey';
+import { addDays, dayRange, dayStartMs } from './daykey';
 import type { AwayDoc } from './docs';
 import { emit } from './events';
 import { clampAshoreDays, isSharedLoopKind } from './marks';
@@ -82,10 +82,4 @@ export async function setAshore(days: number | null): Promise<void> {
       dedupeKey: `rhythm.ashore:${c.me}:${now}`,
     });
   }
-}
-
-/** Whole days left including today; for pre-filling the stepper, never shown as a countdown. */
-export function ashoreLength(id: MemberId): number {
-  const doc = awayNow(id);
-  return doc ? diffDays(doc.until, localDay(id)) + 1 : 0;
 }

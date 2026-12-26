@@ -194,7 +194,7 @@
     transform: translateX(-60%);
   }
   to {
-    transform: translateX(110%);
+    transform: translateX(160%);
   }
 }
 /* The app's own reduced-motion switch arrives as data-still; the system setting as the media query. */
@@ -228,8 +228,96 @@
   }
 }
 
-/* The app's offline strip pushes every footer up, but the kit's care toast is fixed to the screen and would cover the
-   buttons (docs/requests/pet-calm--care-toast-offline.md). Only while this module shows a toast with no signal. */
-body:has(.pcl-offline) > div:has(> [role='status'][aria-label='Care logged']) {
-  translate: 0 -3.5rem;
+/* Sense Sweep. Sizes in rem follow the text, the limits do too: whatever does not fit in one row gets another one. */
+.pcl-big {
+  font-size: min(1.5rem, 10vw);
+}
+.pcl-trays {
+  display: grid;
+  width: 100%;
+  max-width: 18.5rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.pcl-sweep-foot {
+  container-type: inline-size;
+}
+.pcl-sweep-keys {
+  display: grid;
+  grid-template: 'swap main skip' auto '. back .' 2.75rem / minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.pcl-sweep-keys > [data-key='swap'] {
+  grid-area: swap;
+  justify-self: start;
+}
+.pcl-sweep-keys > [data-key='main'] {
+  grid-area: main;
+  min-width: 9rem;
+  min-height: 72px;
+  padding-inline: 1rem;
+  border-radius: 999px;
+}
+.pcl-sweep-keys > [data-key='skip'] {
+  grid-area: skip;
+  justify-self: end;
+}
+.pcl-sweep-keys > [data-key='back'] {
+  grid-area: back;
+  justify-self: center;
+  min-height: 2.75rem;
+}
+.pcl-sweep-finish-low {
+  display: none;
+}
+@container (max-width: 19rem) {
+  .pcl-sweep-keys {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .pcl-sweep-keys > [data-key='main'] {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  .pcl-sweep-keys > :not([data-key='main']) {
+    flex: 1 0 auto;
+    min-height: max(2.25rem, 44px);
+    padding-inline: 4px;
+  }
+  .pcl-sweep-keys > [data-key='skip'] {
+    order: 1;
+  }
+  .pcl-trays {
+    gap: 0.25rem;
+  }
+}
+@container (max-width: 12rem) {
+  /* The card below says it in full, and every tray keeps its label for screen readers. */
+  .pcl-trays [data-tray-name] {
+    display: none;
+  }
+}
+/* The header is one rem wider on each side than what stands in the page. */
+@container (max-width: 16rem) {
+  .pcl-sweep-finish {
+    display: none;
+  }
+}
+@container (max-width: 14rem) {
+  .pcl-sweep-finish-low {
+    display: inline-flex;
+  }
+}
+/* Two options side by side, until their words no longer fit: then one above the other, as the control does by itself
+   a little later (docs/requests/pet-calm--segmented-two-long.md). */
+@container oh-seg (max-width: 15.5rem) {
+  .pcl-two .oh-seg__row {
+    --seg-wrapped: var(--oh-key);
+    --seg-wrapped-shadow: var(--seg-key-shadow);
+    --seg-thumb: none;
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

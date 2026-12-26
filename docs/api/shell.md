@@ -1,5 +1,7 @@
 # The app shell
 
+**New here? Read [FEATURE_GUIDE.md](FEATURE_GUIDE.md) first: the quick start, and what everybody must know.**
+
 `src/core/shell` is everything around the features: start-up, pairing, the tab bar, Home, the hubs, the frame a
 feature runs in, inbox, activity, settings and the installable-app parts (`public/`). It sits at the top of the
 import order, so **features and kits never import it**. You reach it through your manifest, your widget, the
@@ -167,7 +169,7 @@ screen signs the person in, navigate yourself afterwards.
 
 | Slot | Where | Room |
 | --- | --- | --- |
-| `app.overlay` | once at the root while signed in, outside the scrolling area | position yourself; do not cover the tab bar |
+| `app.overlay` | once, directly in `document.body`, while signed in | position yourself (`fixed`) with `z-index: var(--oh-z-float)` to stay under sheets or `var(--oh-z-toast)` to stay above them; do not cover the tab bar |
 | `home.top` | below the wallet, above everything else | one short thing that matters today |
 | `home.cards` | after the widgets | full-width cards, 24 px apart |
 | `home.bottom` | end of Home | quiet things |
@@ -176,6 +178,9 @@ screen signs the person in, navigate yourself afterwards.
 
 Blocks get no props. Return `null` for nothing: no gap is left. The slots live in the **built-in** screens: a kit that
 replaces `/`, `/settings` or a hub renders those slots itself with `<ShellBlocks slot="home.cards" />`.
+
+A route's screen is the page's `<main>`: a `Screen` brings one. A screen that draws its own frame, as Home does, renders one
+`<main>` itself, as its scroll container.
 
 ## Start-up and signing in
 

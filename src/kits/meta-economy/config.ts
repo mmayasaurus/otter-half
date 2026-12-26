@@ -171,28 +171,31 @@ export const UNLOCK_RULES: ReadonlyArray<{ level: number; day: number; ids: read
   { level: 20, day: 90, ids: ['pet.cove.lighthouse', 'meta.first-season'] },
 ];
 
-/** Icon and deep link per unlock id. */
-export const UNLOCK_META: Readonly<Record<string, Pick<UnlockDef, 'icon' | 'link'>>> = {
-  'pet.shop.shells-1': { icon: '🐚' },
-  'pet.wardrobe': { icon: '🧣' },
-  'pet.shop.pearl': { icon: '🫧' },
+/**
+ * Icon and deep link per unlock id. A link into a feature that this build does not have is not offered (ui/links.ts).
+ * `forTwo` marks what only means something once both are here.
+ */
+export const UNLOCK_META: Readonly<Record<string, Pick<UnlockDef, 'icon' | 'link' | 'forTwo'>>> = {
+  'pet.shop.shells-1': { icon: '🐚', link: '/f/pet-market' },
+  'pet.wardrobe': { icon: '🧣', link: '/f/pet-wardrobe' },
+  'pet.shop.pearl': { icon: '🫧', link: '/f/pet-market', forTwo: true },
   'meta.tide-goal': { icon: '🌊', link: '/' },
-  'pet.cove.dock': { icon: '🪵' },
-  'pet.expedition.region-2': { icon: '🧭' },
+  'pet.cove.dock': { icon: '🪵', link: '/f/pet-cove' },
+  'pet.expedition.region-2': { icon: '🧭', link: '/f/pet-voyages' },
   'meta.collections': { icon: '📔', link: '/logbook' },
   'meta.season-path': { icon: '🍂', link: '/almanac' },
-  'pet.shop.furniture-2': { icon: '🪑' },
-  'pet.cove.area-3': { icon: '🏝️' },
+  'pet.shop.furniture-2': { icon: '🪑', link: '/f/pet-market' },
+  'pet.cove.area-3': { icon: '🏝️', link: '/f/pet-cove/map' },
   'meta.keystones': { icon: '🗝️', link: '/logbook' },
-  'pet.critter-1': { icon: '🦀' },
-  'pet.outfits.pairs': { icon: '🧦' },
-  'pet.expedition.region-3': { icon: '🗺️' },
-  'play.table-skins': { icon: '🎴' },
-  'pet.cove.area-4': { icon: '⛱️' },
-  'pet.growth-cosmetics': { icon: '🌱' },
+  'pet.critter-1': { icon: '🦀', link: '/f/pet-cove' },
+  'pet.outfits.pairs': { icon: '🧦', link: '/f/pet-market', forTwo: true },
+  'pet.expedition.region-3': { icon: '🗺️', link: '/f/pet-voyages' },
+  'play.table-skins': { icon: '🎴', link: '/play' },
+  'pet.cove.area-4': { icon: '⛱️', link: '/f/pet-cove/map' },
+  'pet.growth-cosmetics': { icon: '🌱', link: '/f/pet-wardrobe' },
   'meta.lantern-coast': { icon: '🏮', link: '/purse?view=coast' },
-  'pet.critter-2': { icon: '🐡' },
-  'pet.cove.lighthouse': { icon: '🗼' },
+  'pet.critter-2': { icon: '🐡', link: '/f/pet-cove' },
+  'pet.cove.lighthouse': { icon: '🗼', link: '/f/pet-cove/map' },
   'meta.first-season': { icon: '🎐', link: '/logbook' },
 };
 
@@ -243,6 +246,9 @@ export const LANTERN = {
   pageSize: 20,
   unlockId: 'meta.lantern-coast',
 } as const;
+
+/** Around the last pair I heard of, pairs are told apart by id: two phones settle, and their news may cross. */
+export const PAIR_NEWS_MS = 600_000;
 
 /** How long pairHalf() waits for the settlement before it carries on in the background. */
 export const SETTLE_WAIT_MS = 2500;

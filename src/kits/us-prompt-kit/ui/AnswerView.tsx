@@ -35,7 +35,7 @@ export function AnswerView({ prompt, value, by, compact }: { prompt: Prompt; val
     return (
       <div className="flex min-w-0 items-center gap-2.5" style={tint(who)}>
         <Avatar member={who} size={28} />
-        <p className="min-w-0 flex-1 truncate text-base text-ink">{summarize(p, value)}</p>
+        <p className="pk-line min-w-0 flex-1 truncate text-base text-ink">{summarize(p, value)}</p>
       </div>
     );
   }
@@ -170,7 +170,7 @@ export function AnswerPairView({ prompt, mine, theirs, quiet }: {
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{option}</span>
                 <span className="flex min-h-8 flex-none items-center -space-x-2">
                   {here.map((m) => (
-                    <motion.span key={m?.id ?? 'other'} initial={move ? { x: 28, opacity: 0 } : false} animate={{ x: 0, opacity: 1 }}
+                    <motion.span key={m?.id ?? 'other'} className="flex" initial={move ? { x: 28, opacity: 0 } : false} animate={{ x: 0, opacity: 1 }}
                       transition={{ duration: 0.4, delay: m === me ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}>
                       <Avatar member={m} size={32} />
                     </motion.span>

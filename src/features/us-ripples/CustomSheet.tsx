@@ -13,7 +13,7 @@ import type { AnimId, CustomRipple } from './types';
 
 export function CustomSheet({ slot, current, loading }: { slot: 1 | 2; current: CustomRipple | null; loading: boolean }): ReactElement {
   const { open, close } = useRouteSheet();
-  const { me } = useRaft();
+  const { me, partner } = useRaft();
   const stage = useStage();
   const [emoji, setEmoji] = useState<string | null>(current?.emoji ?? null);
   const [label, setLabel] = useState(current?.label ?? '');
@@ -33,7 +33,7 @@ export function CustomSheet({ slot, current, loading }: { slot: 1 | 2; current: 
   const save = (): void => {
     if (!emoji || !name) return;
     saveCustom(me, slot, { emoji, label: name, anim });
-    toast(`${name} is on both your ponds.`, { icon: emoji });
+    toast(partner ? `“${name}” is on both your ponds.` : `“${name}” is on the pond.`, { icon: emoji });
     close();
   };
   const clear = async (): Promise<void> => {

@@ -11,7 +11,7 @@ import { AREAS, stageName } from '../areas';
 import { CoralGlyph } from '../components/Coral';
 import { ReefScene } from '../components/ReefScene';
 import { freshPieces } from '../reef';
-import { useReef } from '../useReef';
+import { justWatched, useReef } from '../useReef';
 
 export function Reef(): JSX.Element {
   const nav = useNav();
@@ -20,7 +20,7 @@ export function Reef(): JSX.Element {
   const [picked, setPicked] = useState<'scene' | 'list' | null>(null);
   const shown = picked ?? (listFirst ? 'list' : 'scene');
   const [at] = useState(now);
-  const fresh = freshPieces(reef.rows, at);
+  const fresh = freshPieces(reef.rows, at, justWatched);
   const sprouting = !reef.loading && Object.keys(fresh).length > 0;
   const heard = useRef(false);
   useEffect(() => {

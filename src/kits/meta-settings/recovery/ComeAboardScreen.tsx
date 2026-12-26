@@ -13,7 +13,7 @@ import { clockTime } from '../platform/time';
 import { rememberLinked } from './hooks';
 import { redeem } from './key';
 import { cleanLinkCode, showLinkCode } from './linkCode';
-import { NO_WORDS, WordInputs, completeWords, useKeywords } from './WordInputs';
+import { NO_WORDS, WordInputs, completeWords } from './WordInputs';
 import { wordsFromFragment } from './words';
 
 const CODE_LENGTH = 8;
@@ -52,7 +52,6 @@ export function ComeAboardScreen(): ReactElement {
   const [words, setWords] = useState(readWords);
   const [code, setCode] = useState(readCode);
   const [tab, setTab] = useState<'key' | 'link'>(code ? 'link' : 'key');
-  const list = useKeywords();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const line = useRef<HTMLParagraphElement>(null);
@@ -68,7 +67,7 @@ export function ComeAboardScreen(): ReactElement {
       </LockerPage>
     );
   }
-  const six = completeWords(words, list);
+  const six = completeWords(words);
   const ready = tab === 'key' ? six !== null : code.length === CODE_LENGTH;
   // Not gated on useConnection(): it speaks of the live connection, which nobody has before they are signed in.
   const submit = async (e: FormEvent) => {

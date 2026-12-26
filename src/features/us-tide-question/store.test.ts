@@ -325,6 +325,20 @@ describe('after the reveal', () => {
     expect(dayDoc().starred).toEqual({});
     expect(h.unkeep).toHaveBeenCalled();
   });
+  it('clears a star my partner set a moment ago, in the same write as the answer', async () => {
+    await deal();
+    await store.sealAnswer(ctxFor(A, B), text('Mine'));
+    await store.sealAnswer(ctxFor(B, A), text('Theirs'));
+    await store.pairDay(DAY);
+    const before = ctxFor(A, B, pairOf());
+    await store.setStar(dayDoc(), B, A, { mine: body('Theirs'), theirs: body('Mine') }, true);
+    const writes = vi.spyOn(h.db, 'merge');
+    await store.removeAnswer(before);
+    expect(writes).toHaveBeenCalledTimes(1);
+    writes.mockRestore();
+    expect(dayDoc().starred).toEqual({});
+    expect(h.unkeep).toHaveBeenCalled();
+  });
   it('sets a displaced answer aside privately', async () => {
     await deal();
     await store.sealAnswer(ctxFor(A, B), text('Old words'));

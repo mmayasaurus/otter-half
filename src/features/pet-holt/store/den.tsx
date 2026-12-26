@@ -16,7 +16,9 @@ import { ROOMS, nookKeyOf, nooksOf } from '../logic/rooms';
 import type { Action, DenPiece, DenState, LiveRoom, MemberId, MoveReason, Placement, PlacementWrite, RoomKey } from '../types';
 import { BUILDS, useCrates, type Crates } from './crates';
 import { useLiveDen, type LiveDen } from './live';
+import { hopFirst } from './gestures';
 import { useAway } from './seen';
+import { useSettled } from './settled';
 
 export const PLACEMENTS = 'pet-holt.placements';
 export type SoundSetting = 'off' | 'tap';
@@ -78,7 +80,8 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
   const owned = useInventory({ owner: 'any' });
   const { docs, loading } = useCollection<Placement>(PLACEMENTS);
   const [claims, setClaims] = useState<ReadonlySet<string>>(new Set());
-  const ready = goods && !loading;
+  const settled = useSettled(PLACEMENTS);
+  const ready = goods && !loading && (docs.length > 0 || settled);
 
   const nookIds = nooksOf(space.members).join('|');
   const nooks = useMemo(() => nooksOf(space.members), [nookIds]);
@@ -176,7 +179,7 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
   /* -------------------------------------------- tags that never arrived -------------------------------------- */
   const mended = useRef(false);
   useEffect(() => {
-    if (!ready || !online || mended.current) return;
+    if (!ready || !settled || !online || mended.current) return;
     mended.current = true;
     for (const item of owned) {
       const row = rows.get(item.id);
@@ -184,7 +187,7 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
       const shown = row.data.room === 'nook' || row.data.room === 'commons';
       if (shown ? item.inUse !== 'holt' : item.inUse === 'holt') void markInUse(item.id, shown ? 'holt' : null).catch(report('could not mend an in-use tag'));
     }
-  }, [ready, online, owned, rows]);
+  }, [ready, settled, online, owned, rows]);
 
   /* -------------------------------------------- two things on one spot -------------------------------------- */
   const [hopTick, setHopTick] = useState(0);
@@ -198,6 +201,7 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
       const planned = planHop(state, due, context());
       if (!planned.ok) return;
       const mineToTell = due.doc?.moved.by === me.id;
+      hopFirst(due.id);
       write(planned.write, true);
       if (mineToTell) {
         const message = S.hopped(due.def.name);

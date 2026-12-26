@@ -1,5 +1,10 @@
 # Match kit — `@/core/match`
 
+**New here? Read [FEATURE_GUIDE.md](FEATURE_GUIDE.md) first: the quick start, and what everybody must know.**
+
+**Must know:** the rules are pure and run on both phones. Matches stay open for weeks, so rules that change must still read
+old state.
+
 Turn-based games for two in a few lines. You write the rules as a pure module and draw a board; the kit stores
 the match, keeps turns honest on both phones, runs the otter AI, sends "your turn", records stats, pays rewards
 and brings the lobby and the in-match frame. Working example: `src/features/meta-demo-match`

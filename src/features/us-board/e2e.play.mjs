@@ -513,6 +513,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await expect(a.locator('[data-board] [data-item]')).toHaveCount(60);
     await expect(a.getByText('Getting crowded. Let the tide take it?')).toBeVisible();
     await expect(b.locator('[data-board] [data-item]')).toHaveCount(60);
+    await a.getByText('Getting crowded. Let the tide take it?').click({ trial: true }); // over the pins, not under them
     await shot('crowded');
     await btn(a, 'Pin something').click();
     await expect(sheet(a).getByText('The board is full. Unpin something, or let the tide take it.')).toBeVisible();

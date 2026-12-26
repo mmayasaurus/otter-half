@@ -22,7 +22,7 @@ import {
 import { anyDeck, isSurfacingId } from '../deck';
 import { useDecks, useDive, useLive, useSlotCard } from '../hooks';
 import type { CardView, Dive } from '../hooks';
-import { isDrifted, DEALER_WAIT_MS, isQuiet } from '../logic/plan';
+import { isDrifted, DEALER_WAIT_MS, isQuiet, strandedSlots } from '../logic/plan';
 import type { Cap, Entry, Plan, Slot } from '../logic/plan';
 import { offerSlotOf, tideOpen, tideResult } from '../logic/view';
 import type { View, WaitReason } from '../logic/view';
@@ -30,6 +30,7 @@ import { AnswerPad } from '../parts/AnswerPad';
 import { ComfortSheet, usePrefs } from '../parts/ComfortSheet';
 import { surfacingAnyDeck } from '../parts/decks';
 import { DepthChoice } from '../parts/DepthChoice';
+import { DepthScene } from '../parts/DepthScene';
 import { Interlude, InterludeButtons } from '../parts/Interlude';
 import { RevealView } from '../parts/RevealView';
 import { finishDive, Summary } from '../parts/Summary';
@@ -70,6 +71,27 @@ function report(what: string) {
   };
 }
 
+const TRY_AGAIN_MS = 3000;
+
+/** Runs a compare-and-set both phones agree on while it is due. A signal that drops for a moment only delays it. */
+function useAgreed(due: boolean, what: string, run: () => Promise<void>): void {
+  const latest = useRef(run);
+  latest.current = run;
+  useEffect(() => {
+    if (!due) return undefined;
+    let on = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const go = (): void => {
+      latest.current().catch((err: unknown) => {
+        report(what)(err);
+        if (on) t = setTimeout(go, TRY_AGAIN_MS);
+      });
+    };
+    go();
+    return () => { on = false; clearTimeout(t); };
+  }, [due, what]);
+}
+
 function Table({ dive, plan, view, partner }: { dive: Dive; plan: Plan; view: View; partner: Member }) {
   const nav = useNav();
   const still = useReducedMotion();
@@ -103,13 +125,10 @@ function Table({ dive, plan, view, partner }: { dive: Dive; plan: Plan; view: Vi
   // ---- agreements either phone may write down
   const { online } = dive;
   const { mine: myPick, theirs: theirPick } = dive.picks;
-  useEffect(() => {
-    if (online && plan.cap === null && myPick && theirPick) settleCap(sid, myPick.d, theirPick.d).catch(report('could not settle the depth'));
-  }, [online, plan.cap, myPick, theirPick, sid]);
+  useAgreed(online && plan.cap === null && myPick !== undefined && theirPick !== undefined, 'could not settle the depth',
+    async () => { if (myPick && theirPick) await settleCap(sid, myPick.d, theirPick.d); });
   const bothDeeper = dive.tides.mine !== undefined && dive.tides.theirs !== undefined;
-  useEffect(() => {
-    if (online && bothDeeper && !plan.tide) settleDeeper(sid).catch(report('could not go deeper'));
-  }, [online, bothDeeper, plan.tide, sid]);
+  useAgreed(online && bothDeeper && !plan.tide, 'could not go deeper', () => settleDeeper(sid));
 
   // ---- steps that need no one's attention
   const leave = useCallback(async (i: number) => {
@@ -160,6 +179,11 @@ function Table({ dive, plan, view, partner }: { dive: Dive; plan: Plan; view: Vi
   const mineC = dive.mine[slot]?.c;
   const mismatch = view.v === 'drifted' && at !== undefined && !at.drifted && mineC !== undefined;
   useEffect(() => { if (mismatch) drift(sid, slot).catch(report('could not let a card go')); }, [mismatch, sid, slot]);
+  // The same, noticed before the partner spends any words on the new card.
+  const stranded = strandedSlots(plan, dive.mine).join(' ');
+  useEffect(() => {
+    if (stranded) for (const i of stranded.split(' ')) drift(sid, Number(i)).catch(report('could not let a card go'));
+  }, [stranded, sid]);
 
   // The partner let go of the card I was reading: another one slides in.
   const reading = useRef<{ slot: number; id: string } | null>(null);
@@ -236,7 +260,7 @@ function Table({ dive, plan, view, partner }: { dive: Dive; plan: Plan; view: Vi
     if (connect && last) {
       const done = await finishDive(dive, plan, { hearts: 0, stories: 0 });
       await leave(slot);
-      await closeSummary(sid, me, [me.id, partner.id]);
+      closeSummary(sid, me, [me.id, partner.id]).catch(report('could not tidy up'));
       if (done.returnTo) leaveTo(done.returnTo);
       else nav.go('/', { replace: true });
       return;
@@ -270,6 +294,9 @@ function Table({ dive, plan, view, partner }: { dive: Dive; plan: Plan; view: Vi
   // ---- the screen
   let body: ReactNode;
   let footer: ReactNode;
+  const onwards = !last ? 'Next card' : connect ? 'Back to your evening' : 'Come up for air';
+  // The offer sits right above "Next card": moving on means staying, so nobody moves on without having seen it.
+  const goOn = <div className="flex flex-col gap-3">{tideRow}<Button size="lg" block disabled={busy} onClick={next}>{onwards}</Button></div>;
   const closing = at?.kind === 'surfacing';
 
   if (view.v === 'summary') {
@@ -306,13 +333,13 @@ function Table({ dive, plan, view, partner }: { dive: Dive; plan: Plan; view: Vi
     body = (
       <Water depth={at.depth} closing={closing}>
         <RevealView key={screenKey} sid={sid} i={slot} slot={at} card={card} me={me} partner={partner} sealedAt={dive.sealedAt(slot)} online={online}
-          tide={tideRow} onTalking={() => live.setTalking(true)} onRetired={() => void act('could not move on', () => leave(slot))} />
+          onTalking={() => live.setTalking(true)} onRetired={() => void act('could not move on', () => leave(slot))} />
       </Water>
     );
-    footer = <Button size="lg" block disabled={busy} onClick={next}>{connect && last ? 'Back to your evening' : last ? 'Come up for air' : 'Next card'}</Button>;
+    footer = goOn;
   } else if (view.v === 'drifted') {
-    body = <><EmptyState icon="🫧" title={DRIFTED} />{tideRow}</>;
-    footer = <Button size="lg" block disabled={busy} onClick={next}>{last ? 'Come up for air' : 'Next card'}</Button>;
+    body = <EmptyState icon="🫧" title={DRIFTED} />;
+    footer = goOn;
   } else if (view.v === 'interlude' && at?.inter) {
     const done = (): void => void interludeDone(sid, slot, together ? [me.id, partner.id] : [me.id]);
     body = <Water depth={2}><CardIn id={at.inter.cardId}><Interlude cardId={at.inter.cardId} onDone={done} /></CardIn></Water>;
@@ -429,6 +456,7 @@ function PickView({ sid, me, length }: { sid: string; me: Member; length: Plan['
   };
   return (
     <div className="flex flex-col gap-4">
+      <DepthScene caption={null} />
       <p className="text-center font-display text-xl font-semibold">A {length}-card dive</p>
       <DepthChoice value={value} onChange={setChosen} length={length} />
       <Button size="lg" block disabled={value === null} loading={busy} onClick={() => void go()}>Dive in</Button>

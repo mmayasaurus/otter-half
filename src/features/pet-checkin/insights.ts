@@ -96,9 +96,13 @@ export function factorLabel(stat: Pick<FactorStat, 'id' | 'kind'>): string {
 export function factorSentence(stat: FactorStat): string {
   const label = `**${factorLabel(stat)}**`;
   const counts = `${stat.brightWith} of ${stat.withDays}, against ${stat.brightWithout} of ${stat.withoutDays} without.`;
-  return stat.strength === 'often'
-    ? `Days with ${label} were brighter more often than not: ${counts}`
-    : `Days with ${label} leaned a little brighter: ${counts}`;
+  if (stat.strength === 'often') {
+    // "More often than not" is a claim about these days alone, so it has to hold for them.
+    return stat.brightWith * 2 > stat.withDays
+      ? `Days with ${label} were brighter more often than not: ${counts}`
+      : `Days with ${label} were brighter more often than the others: ${counts}`;
+  }
+  return `Days with ${label} leaned a little brighter: ${counts}`;
 }
 
 export interface Mix { counts: Record<SeaState, number>; total: number; sentence: string }

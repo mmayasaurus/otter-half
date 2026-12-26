@@ -1,6 +1,6 @@
 // Chapter 9, off the main road: the second chair, visits after the story, the camp and three odd jobs.
 import type { CampDef, QuestDef, SceneDef, TendingDef } from '@/kits/rpg-engine';
-import { at, by, choice, goto, is, jobs, note, opt, say, scene, set } from '../_kit';
+import { at, by, choice, goto, halfway, is, jobs, note, opt, say, scene, set, unset } from '../_kit';
 
 const errand = scene('the-first-mooring', 'errand'), visit = scene('the-first-mooring', 'tending');
 const hale = by('hale-oarlock'), hartley = by('hartley-splice'), sorrel = by('sorrel-quay');
@@ -16,12 +16,14 @@ export const errandScenes: SceneDef[] = [
     choice('half', [opt('dry', 'Set it in the sun'), opt('sit', 'Try sitting on it')], 'either')),
   at('dry', 'You stand it on a warm root, where it can dry out. It leans over to the right, a little, as though there was somebody there.', goto('leave')),
   at('sit', 'You sit on it. For a moment it is a chair. Then it is a slide. You pat it on the seat, so that it will know it was a good try.', goto('leave')),
-  at('leave', note('chair'), 'There are peg holes all the way down the one side. The other half will be about somewhere. It is probably looking for this one.'),
+  at('leave', 'There are peg holes all the way down the one side. The other half will be about somewhere. It is probably looking for this one.', ...halfway('chair', 'second')),
   at('second',
-    'Half a chair is standing on a root, leaning over to the right. You have another half under your arm. You found it by the landing, leaning over to the left.',
+    say('It is. There are two of you about today, and the second half turns up by the landing, leaning over to the left.', unset('chair')),
+    say('Half a chair is standing on a root, leaning over to the right. You have another half under your arm. You found it by the landing, leaning over to the left.', is('chair', 1)),
+    say('The new chair has come apart again, neatly, down the middle. One half is leaning over to the right, and the other one to the left. They do not look sorry.', is('chair', 2)),
     choice('join', [opt('slow', 'One peg at a time'), opt('once', 'All at one go')], 'either')),
-  at('slow', note('chair'), 'They go in like a row of buttons. The two halves are not the same color. One of them has been in the sun a good deal more.', goto('end')),
-  at('once', note('chair'), 'You line it up, and lean, and it goes "clop". A crab comes out to see who is at the door.', goto('end')),
+  at('slow', note('chair', 2), 'They go in like a row of buttons. The two halves are not the same color. One of them has been in the sun a good deal more.', goto('end')),
+  at('once', note('chair', 2), 'You line it up, and lean, and it goes "clop". A crab comes out to see who is at the door.', goto('end')),
   at('end', 'You put it at the table, across from the other one. Hale looks at it for some time. "That is just where it goes," says Hale.')),
 ];
 export const quests: QuestDef[] = [
@@ -41,7 +43,7 @@ export const tendingScenes: SceneDef[] = [
     hartley('It wants salt.'),
     hale('It has had salt.'),
     hartley('It has had it mentioned.'),
-    say('Hartley\'s chair is two different colors down the middle, and will not be swapped for a better one.', set('chair')),
+    say('Hartley\'s chair is two different colors down the middle, and will not be swapped for a better one.', is('chair', 2)),
     'They have been having this conversation since breakfast. They are both enjoying it very much. Two spoons are held out to you, one from each side of the table.',
     choice('salt', [opt('more', 'It wants salt'), opt('fine', 'It is just right')])),
   at('more', '"There," says Hartley, and passes Hale the salt, and Hale puts it in, and it is a great deal better, and nobody says so.', goto('end')),

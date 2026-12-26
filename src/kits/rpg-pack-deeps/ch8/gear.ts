@@ -1,6 +1,6 @@
 // Chapter 8: what can be found in Belowdecks, the two labels, and the thing each hero dropped on the first day.
 import type { CallingId, Id, ItemBaseDef, StatId, TraderDef, TwinDef } from '@/kits/rpg-engine';
-import { chapterTables, half, late, table, trader as barnaby } from '../_kit';
+import { chapterTables, half, late, table, trader as barnaby, twinGift } from '../_kit';
 
 const L = 20;
 /** One Calling each, so the one roll of `ch8-loot-found` hands every hero their own. The text is the docket line. */
@@ -29,6 +29,7 @@ export const items: ItemBaseDef[] = [
 ];
 export const twins: TwinDef[] = [{ id: 'ch8-twin-labels', name: 'Lost and Found', halves: ['ch8-it-lost', 'ch8-it-found'],
   mods: [{ k: 'markTurns', mark: 'listening', plus: 1 }], line: 'Listening lasts 1 round longer, whoever leaves it.' }];
+export const labels = twinGift('ch8', 22, items);
 
 export const lootTables = [...chapterTables('ch8'),
   table('ch8-loot-found', 1, { weight: 100, drop: { k: 'item', tag: 'ch8-found', rarityFloor: 1 } })];

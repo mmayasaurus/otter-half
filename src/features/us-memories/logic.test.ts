@@ -3,7 +3,7 @@ import type { Keepsake, KeepsakeKind } from '@/kits/us-common-kit';
 import { BANKED, COPY, EMPTY_CHIP, KEPT, LAUGH_HINTS, RESURFACE_HEADERS, SIDE_NUDGES, TITLE_HINTS } from './copy';
 import {
   actionsFor, addMonthsDay, cleanSide, composeMode, cutWords, daysBetween, echoesFor, fallbackTitle, groupByMonth, laughTitle,
-  lineToMirror, longDay, matchesChip, monthLabel, mosaic, mySide, parseDay, pickResurface, shortDay, sideBadge, sideScene, theirSide,
+  lineToMirror, longDay, matchesChip, monthLabel, mosaic, mySide, parseDay, pickResurface, shortDay, sideBadge, sideScene, steady, theirSide,
   validateMemory, visibleMonths, wantForMonth, widgetState, yearsOf, type Chance, type Pair,
 } from './logic';
 import { CHIPS, KINDS, chipOf, kindInfo, type ChipId, type Laugh, type MemoryInput } from './model';
@@ -334,5 +334,23 @@ describe('copy', () => {
   });
   it('never hurries anyone', () => {
     for (const text of all) expect(text).not.toMatch(/waiting|still hasn't|yet to|overdue|you haven't/i);
+  });
+});
+
+describe('long lists', () => {
+  const entry = (id: string, title = id, sides?: Record<string, string>) => ({ id, title, ...(sides ? { sides } : {}) });
+  it('keeps the very objects that did not change, and only those', () => {
+    const before = [entry('a'), entry('b', 'b', { me: 'x' }), entry('c')];
+    const next = steady(before, [entry('new'), entry('a'), entry('b', 'b', { me: 'x' }), entry('c', 'other')]);
+    expect(next.map((x) => x.id)).toEqual(['new', 'a', 'b', 'c']);
+    expect(next[1]).toBe(before[0]);
+    expect(next[2]).toBe(before[1]);
+    expect(next[3]).not.toBe(before[2]);
+    expect(next[3]?.title).toBe('other');
+  });
+  it('sees a line that came or went', () => {
+    const before = [entry('a', 'a', { me: 'x' })];
+    expect(steady(before, [entry('a', 'a', { me: 'x', you: 'y' })])[0]).not.toBe(before[0]);
+    expect(steady(before, [entry('a')])[0]).not.toBe(before[0]);
   });
 });

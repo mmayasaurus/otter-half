@@ -7,7 +7,28 @@ const docsOf = (page, coll) => page.evaluate(async (c) => {
 }, coll);
 const meOf = (page) => page.evaluate(async () => (await import('/src/core/sdk/index.ts')).session.get().me);
 
-export default async function ({ a, b, shot, step, expect, open, log }) {
+/** `--unpaired`: a Raft of one. Touches are a sound toy, and nothing of them is written down. */
+async function alone({ a, shot, step, expect }) {
+  await step('alone: an outline, an invite and otter sounds', async () => {
+    await expect(a.getByTestId('float')).toBeVisible();
+    await expect(a.getByText('Room for one more').first()).toBeVisible();
+    await expect(a.getByRole('heading', { name: 'Otter sounds' })).toBeVisible();
+    await expect(a.getByRole('heading', { name: 'Paw Hold' })).toHaveCount(0);
+    await expect(a.getByText(/invite/i).first()).toBeVisible();
+    expect(await a.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  });
+  await step('alone: a touch plays here and is stored nowhere', async () => {
+    await a.locator('[data-touch=chirp]').first().click();
+    await expect(a.getByTestId('touch-caption')).toContainText(/Just for you|The sea enjoyed it/);
+    await a.waitForTimeout(3000);
+    expect(await docsOf(a, 'meta-home.touchdays')).toEqual([]);
+  });
+  await shot('alone');
+}
+
+export default async function (ctx) {
+  const { a, b, shot, step, expect, open, log } = ctx;
+  if (!b) return alone(ctx);
   const caption = (page) => page.getByTestId('touch-caption');
   const float = (page) => page.getByTestId('float');
   const nameA = (await meOf(a)).name;
@@ -76,7 +97,7 @@ export default async function ({ a, b, shot, step, expect, open, log }) {
       if (landed) break;
       const id = [...leftAt.keys()].at(-1);
       log(`coo ${tries + 1} did not land: ${!id ? 'never left as a live touch' : answeredIn.has(id) ? `answered after ${answeredIn.get(id)} ms` : 'no answer within 15 s'}`);
-      expect(tries).toBeLessThan(4);
+      expect(tries).toBeLessThan(7); // eight at most: twelve bottles a day would change the captions below
       await a.waitForTimeout(3000);
     }
     await expect(caption(b)).toContainText(nameA);
@@ -98,23 +119,34 @@ export default async function ({ a, b, shot, step, expect, open, log }) {
     await expect.poll(async () => (await sentByA(a)).bottled).toBe(bottled + 2);
   });
   await step('B comes back: one caption for both, then never again', async () => {
+    // The caption is up for seconds only: watch for it from before the page opens.
+    const both = caption(b).filter({ hasText: `2 chirps from ${nameA}` });
+    const heard = (ms) => both.waitFor({ timeout: ms }).then(() => true, () => false);
+    const first = heard(90_000);
     await open(b);
-    await expect(b.getByText(`2 chirps from ${nameA}, bottled earlier`).first()).toBeVisible({ timeout: 45_000 });
+    expect(await first).toBe(true);
     await expect.poll(async () => (await docsOf(b, 'meta-home.me'))[0]?.data?.touchCursor ?? null, { timeout: 45_000 }).not.toBeNull();
     const day = (await docsOf(b, 'meta-home.touchdays')).find((d) => d.id.startsWith(idA)).data;
     expect(Object.keys(day).sort()).toEqual(['bottled', 'day', 'from', 'live', 'seq', 'updatedAt']);
+    await b.goto('about:blank');
+    const again = heard(25_000);
     await open(b);
     await expect(float(b)).toBeVisible();
-    await b.waitForTimeout(4000);
-    await expect(b.getByText('bottled earlier')).toHaveCount(0);
+    expect(await again).toBe(false);
   });
   await shot('after-the-bottle');
 
   await step('no signal: the touch is queued and sails on reconnect', async () => {
     await a.context().setOffline(true);
-    await a.waitForTimeout(1500);
+    await expect(float(a).getByText(/^At sea/)).toBeVisible({ timeout: 45_000 }); // the Float knows it, not only the browser
+    await a.evaluate(() => {
+      const line = document.querySelector('[data-testid=touch-caption]');
+      window.__said = [];
+      new MutationObserver(() => window.__said.push(line.textContent)).observe(line, { childList: true, characterData: true, subtree: true });
+    });
+    const said = caption(a).filter({ hasText: "sets sail when signal's back" }).waitFor({ timeout: 45_000 }).then(() => true, () => false);
     await touch(a, 'whistle').click();
-    await expect(a.getByText("sets sail when signal's back").first()).toBeVisible({ timeout: 45_000 });
+    if (!(await said)) throw new Error(`captions after the tap: ${JSON.stringify(await a.evaluate(() => window.__said))}`);
     await a.context().setOffline(false);
     await expect.poll(async () => (await sentByA(b)).bottled, { timeout: 60_000 }).toBe(bottled + 3);
   });

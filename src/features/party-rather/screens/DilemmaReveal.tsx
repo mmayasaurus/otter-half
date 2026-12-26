@@ -10,10 +10,9 @@ import { usePair } from '../hooks/usePair';
 import { verdictFor } from '../logic/score';
 import type { DilemmaEntry, DilemmaStep } from '../logic/types';
 import { TONE_LABELS } from '../logic/types';
-import { NO_LEAD } from './DilemmaAnswer';
 
 export function DilemmaReveal(p: {
-  step: DilemmaStep; mine: DilemmaEntry; theirs: DilemmaEntry;
+  step: DilemmaStep; lead: string; mine: DilemmaEntry; theirs: DilemmaEntry;
   /** Only on the split most worth talking about. */
   followUp?: { text: string; onTellMeLater: () => void; done: boolean };
   onSeen: () => void;
@@ -40,7 +39,7 @@ export function DilemmaReveal(p: {
   return (
     <>
       <motion.div animate={settled && author && !reduced ? { rotate: [0, -2, 2, -1, 0] } : { rotate: 0 }} transition={{ duration: 0.7 }}>
-        <PromptCard size="md" text={step.lead ?? NO_LEAD} {...(author ? { from: author } : { eyebrow: step.pack ? TONE_LABELS[step.pack] : 'A bottle' })}
+        <PromptCard size="md" text={p.lead} {...(author ? { from: author } : { eyebrow: step.pack ? TONE_LABELS[step.pack] : 'A bottle' })}
           note={`${step.a}  ·  ${step.b}`} />
       </motion.div>
       <RevealStage me={me} partner={other} verdict={verdict} caption={caption} delayMs={delay} onDone={() => setSettled(true)}

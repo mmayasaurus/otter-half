@@ -26,6 +26,8 @@ export interface World {
   quietUntil: number | null;
   hasFeed: boolean;
   features: readonly Feature[];
+  /** Features opened on this phone, newest first. */
+  recent?: readonly string[];
   search: string;
   notices: { id: string; tag: string; moduleId: string; unread: boolean }[];
 }
@@ -54,6 +56,8 @@ function mergePatch(base: unknown, patch: Rec): Rec {
 }
 
 const dayMs = (d: DayKey): number => Date.parse(`${d}T00:00:00Z`);
+
+const NONE_OPENED: readonly string[] = [];
 
 export function createMemoryPort(initial: World, ui: Partial<HomePieces> = {}): MemoryPort {
   const world = createStore<World>(initial);
@@ -182,6 +186,7 @@ export function createMemoryPort(initial: World, ui: Partial<HomePieces> = {}): 
     },
     bump: (name) => void log.push(`stat:${name}`),
     useFeatures: () => ({ features: world.use().features, loading: false }),
+    useRecentFeatures: () => world.use().recent ?? NONE_OPENED,
     hasFeature: (id) => world.get().features.some((f) => f.id === id),
     hasScreen: () => true,
     go(path, opts) {

@@ -1,5 +1,6 @@
 // One round as a Match kit game: the guesser is seat 0 and the only mover (spec 4.4). Pure.
 import { IllegalMove, defineGame } from '@/core/match/game';
+import type { NoticeContext, NoticeText } from '@/core/match/game';
 import type { MatchRng } from '@/core/match/rng';
 import { closeEnough, normalizeGuess } from '@/kits/party-play-kit';
 import { GUESS_MAX_LEN, ID, MAX_GUESSES, STALE_DAYS, TITLE } from '../config';
@@ -68,6 +69,20 @@ export function legalMoves(s: RoundState, seat: 0 | 1): RoundMove[] {
   ];
 }
 
+/**
+ * The inbox item of a round. It never tells how a round went, and a round that was dropped (a resting word, lost ink)
+ * goes without a word: an item would make somebody wonder why. In a live set both saw the end themselves.
+ */
+export function noticeOf(ctx: Pick<NoticeContext<RoundState, RoundConfig>, 'event' | 'from' | 'state' | 'config' | 'status' | 'standard'>): NoticeText | null {
+  const { event, from, state, config, status, standard } = ctx;
+  if (event !== 'over') {
+    return { title: `${from.name} ${config.kind === 'clue' ? 'left you a clue' : config.pace === 'live' ? 'is drawing you a doodle' : 'drew you a doodle'}`, body: 'Three guesses. No rush.' };
+  }
+  if (status === 'abandoned') return standard;
+  if (state.outcome === 'dropped' || config.pace === 'live') return null;
+  return { title: 'Your doodle came back', body: `See what ${from.name} made of it.` };
+}
+
 export const doodleGame = defineGame<RoundState, RoundMove, RoundConfig>({
   id: ID,
   name: TITLE,
@@ -89,5 +104,6 @@ export const doodleGame = defineGame<RoundState, RoundMove, RoundConfig>({
     : s.outcome === 'solved' ? { winner: 'both', reason: 'solved', scores: [s.points, s.points] }
       : { winner: 'nobody', reason: s.outcome }),
   summary: (s) => `${guessesLeft(s)} guesses left`,
+  notice: noticeOf,
   moves: legalMoves,
 });

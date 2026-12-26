@@ -23,18 +23,18 @@ kind words. Spec: `docs/specs/pet/pet-pockets.md`.
 | `data.ts` | collection names, typed hooks, the private `me` document |
 | `context.tsx` | the kindness entry with its toast, and the bundle on its way across the scene |
 | `ui/useReel.ts` | incoming calls: queue, cursor, captions, clearing the bundled notice |
+| `ui/useClearNotices.ts` | clears the inbox items of whatever the tray shows |
 | `screens/`, `ui/` | screens and drawn pieces |
 
 ## Deviations from the spec, and why
 
-- The private `me` document is created by `db.merge(..., { private: true })` on first use, not by an `ensureMe` that sets
-  `{}`. A set on a new device could wipe what another device had stored.
 - The scene is a little taller than 16:9 (1.55:1), so a caption fits under two 120 px otters.
 - Tucking in: the paper folds and the wrapped bundle slides across. The tie does not draw itself, because the stroke lives
   inside the goods kit's art.
 - A released rainy-day gift opens by itself once per device. After "Keep it for later" it waits in the tray.
-- `ui/useQuery.ts` imports wouter's `useSearch`, because `useNav()` has no query yet
-  (`docs/requests/pet-pockets--nav-query.md`).
+- Inbox notices are cleared when they turn up in the inbox, not once per id and mount: a notice travels behind the thing
+  it announces, and a single early clear would leave it standing (`ui/useClearNotices.ts`, `ui/useReel.ts`).
+- The palette falls below five calls a row when large text needs the room.
 - `GiftReveal` gets `onUse` only when every item in the gift has an installed place to go.
 
 ## Known gaps

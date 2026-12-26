@@ -105,7 +105,7 @@ export async function buildExportFile(o: { photos: boolean; onProgress?(p: Expor
   }
   o.onProgress?.({ phase: 'packing', done: 0, total: 1 });
   zip.add('raft.json', new TextEncoder().encode(text()));
-  zip.add('README.txt', new TextEncoder().encode(exportReadme(json)));
+  zip.add('README.txt', new TextEncoder().encode(exportReadme(json, localDayOf(at))));
   return { file: zip.finish(), name: named('zip'), json };
 }
 

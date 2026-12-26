@@ -2,7 +2,7 @@
 // Calls arrive twice, as a live message and as a document; the cursor makes each one play once.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { haptics } from '@/core/fx';
-import { notify } from '@/core/services';
+import { notify, useInbox } from '@/core/services';
 import { channel, now } from '@/core/sdk';
 import { chirpKey } from '../act/chirp';
 import { C, LIVE, mergeMe, useChirps, useLoaded, useMeDoc } from '../data';
@@ -56,7 +56,6 @@ export function useReel(input: { meId: string; partnerId: string | null; quiet: 
   const [upTo, setUpTo] = useState('');
   const heard = useRef<HeardLive | null>(null);
   const startedAt = useRef(0);
-  const swept = useRef(false);
 
   useEffect(() => channel<LiveChirp>(LIVE).on((msg) => {
     if (msg?.t !== 'chirp' || typeof msg.id !== 'string' || typeof msg.at !== 'number' || !isCall(msg.call) || !partnerId) return;
@@ -66,8 +65,9 @@ export function useReel(input: { meId: string; partnerId: string | null; quiet: 
 
   const stored = mine?.heard;
   const from = cursor === undefined || (stored !== undefined && stored > cursor) ? stored : cursor;
-  // A phone that has not read my cursor yet waits, so it never replays what another device already played.
-  const ready = partnerId !== null && (loaded || mine !== undefined);
+  // A phone that has not read my cursor from the server yet waits (offline: from its cache), so it never replays what
+  // another device already played.
+  const ready = partnerId !== null && loaded;
   const pending = useMemo(() => {
     if (!ready) return [];
     const known = new Set(chirps.map((c) => c.id));
@@ -114,23 +114,24 @@ export function useReel(input: { meId: string; partnerId: string | null; quiet: 
     unsaved.current = done.id;
     clearTimeout(timer.current);
     timer.current = setTimeout(save, SAVE_AFTER_MS);
-    swept.current = false;
     setPlaying(null);
     if (answersMine(done.re, chirps, meId, startedAt.current)) cheer();
   }, [playing, chirps, meId, save, cheer]);
 
-  // Idle: let the caption go, then tidy the bundled notification away.
+  // Idle: let the caption go, then tidy the bundled notification away. It travels behind the call and may land after
+  // everything has played, so this follows the inbox instead of clearing once.
+  const { items } = useInbox();
+  const noticed = partnerId !== null && items.some((i) => i.key === chirpKey(partnerId));
   const idle = ready && !busy && !allowed;
   useEffect(() => {
     if (!idle || !visible) return;
     const t = setTimeout(() => {
-      setCaptions([]);
-      if (swept.current || !partnerId || next) return;
-      swept.current = true;
-      notify.clear(chirpKey(partnerId)).catch((e: unknown) => console.warn('pet-pockets: clearing the notice', e));
+      setCaptions((prev) => (prev.length ? [] : prev));
+      if (!noticed || !partnerId || next) return;
+      notify.clear(chirpKey(partnerId), { who: 'me' }).catch((e: unknown) => console.warn('pet-pockets: clearing the notice', e));
     }, CAPTION_LINGER_MS);
     return () => clearTimeout(t);
-  }, [idle, visible, partnerId, next]);
+  }, [idle, visible, partnerId, next, noticed]);
 
   const last = pending.at(-1)?.id;
   return {

@@ -6,7 +6,7 @@ import { useNav } from '@/core/nav';
 import { SyncWave, ThreadButton, useThreadCount, whoName } from '@/kits/us-common-kit';
 import { isWrapped, occRef, occRoute, type LocalDay, type Occ } from '../model';
 import { fill, SURPRISE } from '../content/copy';
-import { apartLine, dayText, rangeText, rowTime } from '../logic/time';
+import { apartLine, dayText, rangeText, rowTime, shownUntil } from '../logic/time';
 import { useCalendar } from '../data/hooks';
 import { OwnerMark } from './Marks';
 
@@ -25,7 +25,7 @@ export function OccRow({ occ, onDay, until = false }: { occ: Occ; onDay: LocalDa
   const apartText = apartLine(occ, apart);
   const second = f.sealed || (isWrapped(occ) && !f.secret)
     ? [keepFree(occ), occ.surprise?.dress && fill(SURPRISE.dress, { dress: occ.surprise.dress })].filter(Boolean).join(' · ')
-    : [f.place, until && occ.endDay !== occ.day ? `until ${dayText(occ.endDay, today)}` : ''].filter(Boolean).join(' · ');
+    : [f.place, until && shownUntil(occ) !== occ.day ? `until ${dayText(occ.endDay, today)}` : ''].filter(Boolean).join(' · ');
   const time = rowTime(occ, onDay);
   return (
     <div className="flex min-w-0 items-center gap-1" data-occ={occ.key}>

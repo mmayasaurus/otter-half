@@ -60,7 +60,7 @@ function useEdge(on: boolean, ms: number): boolean {
 }
 
 function useMyPose(model: HomeModel, holding: boolean, greeting: boolean): { pose: HomePose; face: HomeFace } {
-  const mine = stage.use().mine;
+  const mine = stage.usePart((s) => s.mine);
   const [waving, setWaving] = useState(false);
   const { active } = model.welcome;
   useEffect(() => {

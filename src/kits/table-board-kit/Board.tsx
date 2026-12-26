@@ -249,7 +249,7 @@ export function Board(p: BoardProps): ReactElement {
         {drag && dragged && (
           <svg
             viewBox="-50 -50 100 100" aria-hidden="true" data-tb-dragged="" className="pointer-events-none absolute z-20 block overflow-visible"
-            style={dragStyle(drag, dragged, scale)}
+            style={dragStyle(drag, dragged, scale, reduced)}
           >
             {p.renderToken?.(dragged.token, scale) ?? <KitArt token={dragged.token} fallback={fallback} />}
           </svg>
@@ -265,12 +265,12 @@ export function Board(p: BoardProps): ReactElement {
   );
 }
 
-function dragStyle(drag: DragView, from: Place, scale: number): CSSProperties {
+function dragStyle(drag: DragView, from: Place, scale: number, reduced: boolean): CSSProperties {
   const size = (scale * from.cell.r) / 42;
   const [x, y, s] = drag.home ? [(from.x * scale) / 100, (from.y * scale) / 100, 1] : [drag.x, drag.y - LIFT_PX, DRAG_SCALE];
   return {
     width: size, height: size, left: 0, top: 0, transform: `translate(${x - size / 2}px, ${y - size / 2}px) scale(${s})`,
-    ...(drag.home ? { transition: `transform ${GLIDE_HOME_MS}ms ease-out` } : {}),
+    ...(drag.home && !reduced ? { transition: `transform ${GLIDE_HOME_MS}ms ease-out` } : {}),
   };
 }
 

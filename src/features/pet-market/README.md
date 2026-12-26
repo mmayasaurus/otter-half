@@ -44,8 +44,8 @@ Idempotency: `pet-market:welcome:<memberId>` for the basket, `pet-market:pearl:<
 - **The basket's ledger line** reads "A welcome basket", not the spec's `pet.market.welcome`: people see it (`docs/api/services.md`).
 - **Tints** are offered only where the catalog has them (decor), next to the plain form, "As found".
 - **Pearl things** are not on the stall in v1. A deep link to one still shows it, with the kit's own buy or ask step.
-- **The queries in the address** are read by `hooks/useQuery.ts`, because `useNav()` has no support for them
-  (asked for in `docs/requests/pet-pockets--nav-query.md`).
+- **The try-on otter** is drawn at 230 instead of 180 pixels: the rig leaves a margin, and small things were hard to see.
+- **An odd table** has a free place: my otter peeks out of Quill's, and Marigold keeps a pot of kelp in hers.
 
 ## Known gaps
 

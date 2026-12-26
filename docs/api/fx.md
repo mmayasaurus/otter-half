@@ -1,5 +1,7 @@
 # `@/core/fx` — sound, haptics, celebrations, small motion
 
+**New here? Read [FEATURE_GUIDE.md](FEATURE_GUIDE.md) first: the quick start, and what everybody must know.**
+
 Owner: fx. Playground: <http://127.0.0.1:5173/src/core/gamekit/dev/playground.html> (soundboard, bursts, haptics).
 
 ```ts

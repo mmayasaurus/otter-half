@@ -474,7 +474,7 @@ export function Board(): ReactElement {
       {gifts.length > 0 && <GiftStrip gifts={gifts} from={partnerName} untying={untying} still={still} onOpen={onOpen} />}
 
       <div className="relative min-h-0 flex-1" data-still={still || undefined}>
-        <div ref={scroller} onScroll={onScroll} className="usb-planks absolute inset-0 touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain" data-board>
+        <div ref={scroller} onScroll={onScroll} className="usb-planks isolate absolute inset-0 touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain" data-board>
           <div className="relative overflow-hidden" style={{ height: height * scale }} onClick={(e) => selected && !(e.target instanceof Element && e.target.closest('[data-item]')) && deselect()}>
             <Planks />
             {arriving && pins.length === 0 && [[24, 90], [54, 200], [20, 330]].map(([left, top]) => (

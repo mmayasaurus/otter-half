@@ -9,7 +9,7 @@ import { Currency, OtterAvatar, toast } from '@/core/ui';
 import { Medallion } from './art';
 import { TOAST_GAP_MS, TOAST_GATHER_MS, TOAST_MS, TOAST_SEEN_MS } from './config';
 import { useLogbook, useWorld } from './context';
-import { tierName, type WaitingTier } from './engine';
+import { tierName, type LogbookNews, type WaitingTier } from './engine';
 import { LogbookRuntime } from './runtime';
 import { t } from './strings';
 import { toastPlan } from './toastPlan';
@@ -45,7 +45,7 @@ const isHidden = (): boolean => document.visibilityState === 'hidden';
 
 type Show = { kind: 'single'; tiers: [WaitingTier] } | { kind: 'summary'; tiers: WaitingTier[]; reveal: boolean };
 
-const shellsOf = (show: Show): number => show.tiers.reduce((n, tier) => n + tier.shells, 0);
+const sumOf = (show: Show, what: 'shells' | 'pearls'): number => show.tiers.reduce((n, tier) => n + tier[what], 0);
 const keyOf = (show: Show): string => (show.kind === 'single' ? `${show.tiers[0].docId}:${show.tiers[0].k}` : `many:${show.tiers.length}`);
 
 function words(show: Show): { kind: string; line: string; find?: string; link: string; aria: string } {
@@ -113,7 +113,8 @@ function ToastCard({ show, onClose }: { show: Show; onClose: () => void }) {
           <span className="block text-xs font-extrabold tracking-wide text-ink-2">{kind}</span>
           <span className="mt-0.5 block font-display text-[1.02rem] leading-snug font-semibold text-ink">{line}</span>
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-ink-2">
-            <Currency kind="shells" amount={shellsOf(show)} signed size="sm" />
+            <Currency kind="shells" amount={sumOf(show, 'shells')} signed size="sm" />
+            {sumOf(show, 'pearls') > 0 && <Currency kind="pearls" amount={sumOf(show, 'pearls')} signed size="sm" />}
             {find && <span>{find}</span>}
           </span>
         </span>
@@ -121,6 +122,22 @@ function ToastCard({ show, onClose }: { show: Show; onClose: () => void }) {
       </button>
     </motion.div>
   );
+}
+
+/** The small news beside the stones: a shelf that is complete, a find that both paws reached. */
+function tellNews(news: LogbookNews, stones: boolean): void {
+  if (news.kind === 'collision') {
+    toast(t('collision', { n: news.shells }), { icon: '🐚' });
+    return;
+  }
+  // The shelf itself says it too: without toasts it is simply found there.
+  if (!stones) return;
+  const [set] = news.sets;
+  const one = news.sets.length === 1 && set;
+  toast(one ? t('shelf.one', { title: one.title, n: news.shells }) : t('shelf.many', { sets: news.sets.length, n: news.shells }), {
+    icon: one ? one.icon : '🐚', tone: 'shell', key: 'meta-keepsakes:shelf',
+    action: { label: t('shelf.see'), onClick: () => go(one ? `/logbook/sets/${encodeURIComponent(one.id)}` : '/logbook/sets') },
+  });
 }
 
 /** Shows what waits, one thing at a time. */
@@ -173,9 +190,15 @@ export function ToastLayer() {
     if (hold) setShow(null);
   }, [hold]);
 
-  useEffect(() => engine.onCollision((n) => {
-    toast(t('collision', { n }), { icon: '🐚' });
-  }), [engine]);
+  // Small news waits for the end of a quiet screen like everything else.
+  const [news, setNews] = useState<readonly LogbookNews[]>([]);
+  useEffect(() => engine.onNews((next) => setNews((old) => [...old, next])), [engine]);
+  const toastsOn = world?.ambient.toasts ?? true;
+  useEffect(() => {
+    if (hold || news.length === 0) return;
+    for (const item of news) tellNews(item, toastsOn);
+    setNews([]);
+  }, [hold, news, toastsOn]);
 
   return (
     <div

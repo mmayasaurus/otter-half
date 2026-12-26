@@ -6,11 +6,12 @@ import { Button, Card, Checkbox, IconButton, OtterAvatar, Sheet, TextField } fro
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { now } from '@/core/sdk';
-import { canHandoff, handoff, whoName } from '@/kits/us-common-kit';
+import { canHandoff, handoff } from '@/kits/us-common-kit';
 import { eventRef, occRef, routes, type Occ } from '../model';
 import { OUTCOME, TRIP, fill, pick } from '../content/copy';
 import { PACKING_STARTERS } from '../content/packing';
 import { outcomeView, tripPhase } from '../logic/outcome';
+import { nameOf } from '../logic/face';
 import { useCalendar, useNowTick } from '../data/hooks';
 import { patchOccState, sayNo, sayYes } from '../data/store';
 
@@ -82,7 +83,7 @@ export function OutcomeCard({ occ }: { occ: Occ }): ReactElement | null {
     <Card className="text-center">
       <p className="font-display text-lg break-words">
         {v.card === 'confirm' && v.saidBy
-          ? fill(OUTCOME.confirm, { name: whoName(v.saidBy, c.me, c.partner), title: occ.title })
+          ? fill(OUTCOME.confirm, { name: nameOf(v.saidBy, c.me, c.partner), title: occ.title })
           : fill(pick(OUTCOME.ask, occ.key), { title: occ.title })}
       </p>
       <div className="mt-3 flex flex-wrap justify-center gap-2">

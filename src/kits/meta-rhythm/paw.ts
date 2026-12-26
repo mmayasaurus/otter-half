@@ -70,8 +70,10 @@ export function padView(input: PawState | null | undefined, ctx: {
 }): PadView {
   const state = normalizePaw(input);
   const { me, partner, today, pendingDays } = ctx;
-  const pressedToday = state.seen[me] === today || pendingDays.includes(today);
-  const completeToday = state.last?.days[me] === today;
+  // "Or later": after flying west my label steps back to a day whose hold is already spent.
+  const reached = (day: DayKey | undefined): boolean => day !== undefined && day >= today;
+  const pressedToday = reached(state.seen[me]) || pendingDays.some(reached);
+  const completeToday = reached(state.last?.days[me]);
   const theirsWaiting = partner !== null && state.waiting?.by === partner;
   const mineWaiting = state.waiting?.by === me || pendingDays.length > 0;
   const metToday = state.last !== null && ctx.lastMetDay === today;
@@ -93,7 +95,7 @@ export function padView(input: PawState | null | undefined, ctx: {
 export type PawCaption =
   | 'paw.open' | 'paw.open.tap' | 'paw.filling' | 'paw.filling.tap' | 'paw.almost' | 'paw.mine' | 'paw.mine.earlier'
   | 'paw.mine.earlier.tap' | 'paw.theirs' | 'paw.theirs.tap' | 'paw.theirs.used' | 'paw.held' | 'paw.held.live' | 'paw.found'
-  | 'paw.together' | 'paw.saved' | 'paw.floating';
+  | 'paw.found.earlier' | 'paw.together' | 'paw.saved' | 'paw.floating';
 
 /** The one line under the pad. What the finger is doing comes first, then what is on the pad. */
 export function pawCaption(view: PadView, ctx: {
@@ -108,6 +110,8 @@ export function pawCaption(view: PadView, ctx: {
   saved: boolean;
   /** My hold is on its way to the waiting print. */
   joining?: boolean;
+  /** The prints are meeting on this pad right now, for a hold that was completed earlier. */
+  meeting?: boolean;
 }): PawCaption {
   if (ctx.phase !== 'idle') return ctx.live ? 'paw.together' : ctx.phase === 'filling' ? 'paw.filling.tap' : 'paw.filling';
   if (ctx.saved) return 'paw.saved';
@@ -121,5 +125,7 @@ export function pawCaption(view: PadView, ctx: {
     return ctx.tapMode ? 'paw.mine.earlier.tap' : 'paw.mine.earlier';
   }
   if (view.foundPairToday) return 'paw.found';
+  // Today's hold is spent and nothing waits: it can only have found its pair.
+  if (ctx.meeting || !view.canPress) return 'paw.found.earlier';
   return ctx.tapMode ? 'paw.open.tap' : 'paw.open';
 }

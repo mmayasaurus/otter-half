@@ -3,7 +3,7 @@ import { hashSeed } from './hash';
 import { MARK_LABEL, MARK_RANK, isSolved, letterMask, letterPattern, scoreGuess, sharedLetterCount } from './marks';
 import { normalizePhrase, normalizeWord } from './normalize';
 import { LETTER_WEIGHTS, RING_SCORE, TRACE_SCORE, VOWELS, letterAt } from './scoring';
-import { derivedStems, sharesStem, stems } from './stems';
+import { derivedStems, formStems, sharesStem, stems } from './stems';
 
 describe('normalizeWord', () => {
   it.each([
@@ -120,6 +120,15 @@ describe('stems', () => {
     expect(derivedStems('quickly')).toEqual(['quick']);
     expect(derivedStems('easily')).toContain('easy');
     expect(derivedStems('otter')).toEqual(['otte', 'ott']);
+  });
+  it('lists every possible base of a form, longest first', () => {
+    expect(formStems('spices')).toEqual(['spice', 'spic']);
+    expect(formStems('hives')).toEqual(['hive', 'hiv']);
+    expect(formStems('ladies')).toContain('lady');
+    expect(formStems('bigger')).toContain('big');
+    // One letter shorter must still leave a word of three.
+    expect(formStems('adds')).toEqual(['add']);
+    expect(formStems('skill')).toEqual([]);
   });
   it.each([
     'cat/cats', 'box/boxes', 'party/parties', 'bake/baked', 'bake/baking', 'stop/stopped', 'walked/walking', 'die/dying', 'try/tried',

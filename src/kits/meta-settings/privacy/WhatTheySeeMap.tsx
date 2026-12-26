@@ -11,9 +11,9 @@ import { useMyLevels } from './store';
 
 function Panel({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }): ReactElement {
   return (
-    <section className="rounded-card border border-line bg-surface px-4 py-4">
+    <section className="rounded-card border border-line bg-surface p-4">
       <h2 className="mb-2 flex items-center gap-2 text-lg">
-        <span className="text-primary" aria-hidden="true">{icon}</span>
+        <span className="flex-none text-primary" aria-hidden="true">{icon}</span>
         {title}
       </h2>
       <ul className="flex flex-col">{children}</ul>
@@ -23,12 +23,12 @@ function Panel({ icon, title, children }: { icon: ReactNode; title: string; chil
 
 function Line({ children, topic }: { children: ReactNode; topic?: PrivacyTopic }): ReactElement {
   return (
-    <li className="flex items-center gap-3 border-t border-line py-2 first:border-t-0">
-      <span className="min-w-0 flex-1 text-[0.9375rem]">{children}</span>
+    <li className="flex flex-wrap items-center gap-x-3 border-t border-line py-2 first:border-t-0">
+      <span className="min-w-0 flex-[1_1_9rem] break-words text-[0.9375rem]">{children}</span>
       {topic && (
         <Link
           href="/settings/privacy" aria-label={`${str('map.change')}: ${str(`privacy.topic.${topic}`)}`}
-          className="grid min-h-11 place-items-center px-1 text-sm font-bold text-primary underline"
+          className="ml-auto grid min-h-11 place-items-center px-1 text-sm font-bold text-primary underline"
         >
           {str('map.change')}
         </Link>

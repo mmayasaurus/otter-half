@@ -255,7 +255,7 @@ export const TODAY = {
   done: '{title}, done',
   undo: 'Undo',
   pawAsk: '{partner} marked this. Add your paw?',
-  pawButton: 'Add my paw',
+  pawButton: 'Add my paw to {title}',
   pawNudgeTitle: 'Did {title} together? Add your paw.',
   alreadyDone: 'That one is already done for today.',
   notYours: 'That one lives on another list.',

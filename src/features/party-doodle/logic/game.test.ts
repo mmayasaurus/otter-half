@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { isIllegalMove } from '@/core/match/game';
 import { createRng } from '@/core/match/rng';
 import { replay, testGame } from '@/core/match/testing';
-import { DRAWER, GUESSER, doodleGame, guessProblem, initialState, legalMoves, reduceRound, worthOf } from './game';
+import { checkCopy } from '@/kits/party-play-kit';
+import { DRAWER, GUESSER, doodleGame, guessProblem, initialState, legalMoves, noticeOf, reduceRound, worthOf } from './game';
 import type { RoundConfig, RoundMove, RoundState, Tier } from './types';
 import { veil, veilAlts } from './veil';
 
@@ -91,5 +92,23 @@ describe('the Match kit game', () => {
     const m = replay(doodleGame, [[0, guess('horse')]], { config: make('lighthouse') });
     expect(JSON.stringify(m)).not.toContain('lighthouse');
     expect(doodleGame.summary?.(m.state)).toBe('2 guesses left');
+  });
+  it('words its notices without the word or the outcome, and says nothing about a dropped round', () => {
+    const config = make('lighthouse');
+    const ctx = { from: { id: 'mia', name: 'Mia' }, config, status: 'finished' as const, standard: { title: 'the kit' } };
+    const open = initialState(config);
+    const solved = play(open, guess('lighthouse'));
+    const missed = play(open, { t: 'pass' });
+    const start = noticeOf({ ...ctx, event: 'start', state: open, status: 'active' });
+    expect(start?.title).toBe('Mia drew you a doodle');
+    expect(noticeOf({ ...ctx, event: 'start', state: open, status: 'active', config: make('lighthouse', 2, [], { pace: 'live' }) })?.title).toBe('Mia is drawing you a doodle');
+    expect(noticeOf({ ...ctx, event: 'over', state: solved })).toEqual(noticeOf({ ...ctx, event: 'over', state: missed }));
+    expect(noticeOf({ ...ctx, event: 'over', state: play(open, { t: 'drop' }) })).toBeNull();
+    expect(noticeOf({ ...ctx, event: 'over', state: solved, config: make('lighthouse', 2, [], { pace: 'live' }) })).toBeNull();
+    expect(noticeOf({ ...ctx, event: 'over', state: open, status: 'abandoned' })).toEqual({ title: 'the kit' });
+    for (const n of [start, noticeOf({ ...ctx, event: 'over', state: solved })]) {
+      expect(JSON.stringify(n)).not.toMatch(/lighthouse|solved/i);
+      expect(checkCopy(`${n!.title}. ${n!.body}`)).toEqual([]);
+    }
   });
 });

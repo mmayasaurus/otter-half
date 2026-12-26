@@ -1,24 +1,25 @@
 // Background work (spec 4.9). Each job may run on both phones at once and at any time: claims and wallet keys make
 // a second run harmless.
-import { JANITOR, LANTERN, SPEND } from './config';
-import { emit } from './bus';
+import { DAY_MS, JANITOR, LANTERN, PAIR_NEWS_MS, SPEND } from './config';
+import { emit, on } from './bus';
 import type { LateNews } from './bus';
 import { levelForXp } from './curve';
 import { dayDiff } from './clock';
 import {
-  claimLevel, halfOf, isAsking, isComplete, isPaying, isQuietPair, levelGrantId, payGrant, pairReceipt, paySettlement, rewards, settlePair,
+  claimLevel, halfOf, isAnnounced, isAsking, isClaiming, isComplete, isPaying, isQuietPair, levelGrantId, payGrant, pairReceipt, paySettlement,
+  rewards, settlePair,
 } from './engine';
 import { dayOfGrantId, dayOfTallyId } from './ids';
 import { coastName, numbered, waypointAt } from './lanterns';
 import { clock, postFeed, stats, today } from './ports';
-import { announcePouch, giveBack, placeLantern, publicReason } from './spend';
-import { STRINGS, t } from './strings';
+import { announcePouch, finishUndo, giveBack, isBuying, placeLantern, publicReason } from './spend';
+import { STRINGS, midSentence, t } from './strings';
 import { getPref, setPref } from '@/core/prefs';
 import {
-  COLL, RAFT_DOC, deviceId, flushPurse, get, isOnline, list, markSeen, me, meOrNull, now, onSession, op, purse, purseBusy, raftCreatedAt, ready,
-  seenId, sessionKey, subscribe, wait, write,
+  COLL, RAFT_DOC, flushPurse, get, isOnline, isReady, knowsSeen, learnPayments, learnSeen, list, markSeen, me, meOrNull, now, onSession, op, partner, purse, purseBusy, raftCreatedAt,
+  ready, seenId, sessionKey, subscribe, wait, write,
 } from './store';
-import { evaluateUnlocks, raftDayOf, unlockDef } from './unlocks';
+import { UNLOCKS, evaluateUnlocks, latchOf, raftDayOf } from './unlocks';
 import type { LedgerEntry } from './types';
 
 const REPAIR_AFTER_MS = 10_000;
@@ -89,14 +90,20 @@ function announceLevel(): void {
 export async function checkUnlocks(): Promise<void> {
   const latched = get(COLL.unlocks, RAFT_DOC);
   const open = evaluateUnlocks(levelForXp(purse().xp), raftDayOf(raftCreatedAt(), now()), latched);
-  if (open.length === 0) return;
-  await write([op.merge(COLL.unlocks, RAFT_DOC, Object.fromEntries(open.map(({ id, by }) => [`o_${id}`, { at: now(), by }])))]);
-  for (const { id } of open) {
-    const def = unlockDef(id)!;
+  if (open.length) await write([op.merge(COLL.unlocks, RAFT_DOC, Object.fromEntries(open.map(({ id, by }) => [`o_${id}`, { at: now(), by, tell: true }])))]);
+  await tellUnlocks();
+}
+
+/** The feed's line for each rung that has none yet: also after the app was closed in between, or once a partner is there. */
+async function tellUnlocks(): Promise<void> {
+  const latched = get(COLL.unlocks, RAFT_DOC);
+  for (const def of UNLOCKS) {
+    if (!latchOf(latched, def.id)?.tell || (def.forTwo && !partner())) continue;
     await postFeed({
-      kind: 'unlock.opened', line: def.line, predicate: t('wake.unlock', { title: def.title }), weight: 2,
-      link: def.link ?? '/purse', dedupeKey: `unlock:${id}`, icon: def.icon,
-    }).catch(() => undefined);
+      kind: 'unlock.opened', line: def.line, predicate: t('wake.unlock', { title: midSentence(def.title) }), weight: 2,
+      link: def.link ?? '/purse', dedupeKey: `unlock:${def.id}`, icon: def.icon,
+    });
+    await write([op.merge(COLL.unlocks, RAFT_DOC, { [`o_${def.id}`]: { tell: null } })]);
   }
 }
 
@@ -106,18 +113,32 @@ export async function repair(): Promise<void> {
   await flushPurse();
   const member = me().id;
   const old = (at: number): boolean => at < now() - REPAIR_AFTER_MS;
+  let asked: Promise<boolean> | undefined;
+  const payable = (): Promise<boolean> => (asked ??= learnPayments()); // no answer: the next round pays
   for (const { id, data } of list(COLL.grants)) {
-    if (data && !data.applied && !isPaying(id) && old(data.at) && (data.by === member || data.scope === RAFT_DOC)) await payGrant(id, data);
+    if (data && !data.applied && !isPaying(id) && old(data.at) && (data.by === member || data.scope === RAFT_DOC) && (await payable())) await payGrant(id, data);
   }
-  for (const { id, data } of list(COLL.pairs)) {
-    if (data?.settled && !data.settled.applied && !isPaying(id) && old(data.settled.at)) await paySettlement(id, data, data.settled);
+  // A pending document may still show a claim that the server is about to refuse: money waits for the confirmed one.
+  for (const { id, data, pending } of list(COLL.pairs)) {
+    if (!pending && data?.settled && !data.settled.applied && !isPaying(id) && old(data.settled.at) && (await payable())) await paySettlement(id, data, data.settled);
   }
-  for (const { data: entry } of list(COLL.ledger)) {
-    if (!entry) continue;
-    if (entry.by === member && entry.undoneAt && !entry.refunded && old(entry.undoneAt)) await giveBack(entry, 'refunded');
-    if (entry.giftTo === member && entry.pouch === 'opened' && !entry.applied && old(entry.at)) await giveBack(entry, 'applied');
+  for (const { data: entry, pending } of list(COLL.ledger)) {
+    if (!entry || pending) continue;
+    if (entry.by === member && entry.undoneAt && !entry.refunded && old(entry.undoneAt) && (await payable())) await finishUndo(entry);
+    if (entry.giftTo === member && entry.pouch === 'opened' && !entry.applied && old(entry.at) && (await payable())) await giveBack(entry, 'applied');
     if (entry.by === member && entry.kind === 'lantern' && entry.state === 'done' && !entry.undoneAt && !get(COLL.lanterns, entry.id)) await placeLantern(entry);
   }
+}
+
+/** Something of mine is half done and will need repair() once it is old enough. */
+function hasLooseEnds(): boolean {
+  if (!isOnline()) return false; // coming back runs every job anyway
+  const member = meOrNull()?.id;
+  return (
+    list(COLL.ledger).some(({ data: e }) =>
+      Boolean(e) && ((e.by === member && Boolean(e.undoneAt) && !e.refunded) || (e.giftTo === member && e.pouch === 'opened' && !e.applied))) ||
+    list(COLL.pairs).some(({ data }) => Boolean(data?.settled) && !data.settled!.applied)
+  );
 }
 
 /** My purchases that never heard back from the wallet, and are old enough to judge. */
@@ -125,7 +146,7 @@ export function unanswered(at = now()): LedgerEntry[] {
   const member = meOrNull()?.id;
   return list(COLL.ledger)
     .map((doc) => doc.data)
-    .filter((entry) => entry?.by === member && entry.state === 'pending' && at - entry.at > SPEND.pendingStaleMs);
+    .filter((entry) => entry?.by === member && entry.state === 'pending' && !isBuying(entry.id) && at - (entry.triedAt ?? entry.at) > SPEND.pendingStaleMs);
 }
 
 /** Decide each unanswered purchase from the wallet service's own ledger: a matching line means the money did leave. */
@@ -135,7 +156,7 @@ export async function resolveUnanswered(lines: readonly PurseLine[]): Promise<vo
   if (open.length === 0) return;
   const matches = (entry: LedgerEntry, l: PurseLine): boolean =>
     l.kind === 'spend' && l.by === entry.by && l.feature === entry.moduleId && l.reason === publicReason(entry) &&
-    (entry.currency === 'pearls' ? l.pearls : l.shells) === -entry.amount && l.at >= entry.at - 1000 && l.at <= entry.at + SPEND.matchMs;
+    (entry.currency === 'pearls' ? l.pearls : l.shells) === -entry.amount && l.at >= entry.at - 1000 && l.at <= (entry.triedAt ?? entry.at) + SPEND.matchMs;
   // Lines that already stand for a finished purchase cannot vouch for another one.
   const taken = new Set<string>();
   const settled = list(COLL.ledger).map((doc) => doc.data).filter((e) => e?.by === open[0]!.by && e.state === 'done');
@@ -202,6 +223,7 @@ export async function sweep(force = false): Promise<number> {
     ...list(COLL.pairs)
       .filter((doc) => doc.data?.settled?.applied && doc.data.key !== 'pair.crate' && old(doc.data.settled.day))
       .map((doc) => op.del(COLL.pairs, doc.id)),
+    ...list(COLL.seals).filter((doc) => doc.data && now() - doc.data.at > JANITOR.keepDays * DAY_MS).map((doc) => op.del(COLL.seals, doc.id)),
   ].slice(0, JANITOR.maxDeletes);
   for (let i = 0; i < ops.length; i += 100) await write(ops.slice(i, i + 100));
   return ops.length;
@@ -209,28 +231,47 @@ export async function sweep(force = false): Promise<number> {
 
 // ----- news from the other phone -------------------------------------------------------------------------------------
 
-/** Pairs settled since I last looked: live ones as they arrive, older ones together when the app opens. */
+const heard = new Set<string>();
+
+/**
+ * Pairs settled since I last looked: live ones as they arrive, older ones together when the app opens. Two phones can
+ * settle within the same moment and their documents may arrive in either order, so a time alone cannot say what is
+ * news: around it, the pairs themselves are remembered.
+ */
 async function announcePairs(openedAt: number): Promise<void> {
   const member = meOrNull();
-  if (!member) return;
-  const pointer = get(COLL.seen, seenId(member.id))?.pairAt;
+  if (!member || !knowsSeen()) return;
+  const seen = get(COLL.seen, seenId(member.id));
+  const told = seen?.told ?? {};
+  const toldFrom = seen?.toldFrom ?? (seen?.pairAt === undefined ? openedAt : seen.pairAt + 1);
+  const pairAt = seen?.pairAt ?? openedAt;
+  const from = Math.max(toldFrom, pairAt - PAIR_NEWS_MS);
+  const mine = (id: string): string => `${member.id} ${id}`;
   const fresh = list(COLL.pairs)
-    .filter((doc) => doc.data?.settled && doc.data.settled.at > (pointer ?? openedAt) && halfOf(doc.data, member.id))
+    // While this phone is asking for the settlement, the document may show its own guess: the answer comes first.
+    .filter((doc) => doc.data?.settled && !doc.pending && !isClaiming(doc.id) && halfOf(doc.data, member.id))
+    .filter((doc) => doc.data.settled!.at >= from && !(doc.id in told) && !heard.has(mine(doc.id)))
     .sort((a, b) => a.data.settled!.at - b.data.settled!.at);
   if (fresh.length === 0) {
-    if (pointer === undefined) await markSeen({ pairAt: openedAt });
+    if (seen?.toldFrom === undefined) await markSeen({ pairAt, toldFrom });
     return;
   }
-  await markSeen({ pairAt: fresh[fresh.length - 1]!.data.settled!.at });
+  const latest = Math.max(pairAt, fresh[fresh.length - 1]!.data.settled!.at);
   const news: LateNews[] = [];
   for (const { id, data } of fresh) {
-    if (data.settled!.device === deviceId()) continue; // this phone already said so when it settled it
+    heard.add(mine(id));
+    if (isAnnounced(id)) continue; // this phone settled it and said so at once
     const receipt = pairReceipt(id, data.settled!);
     const live = data.settled!.at >= openedAt;
     emit('pair', { key: data.key, pairId: data.pairId, receipt, live });
     if (!isQuietPair(id)) news.push({ receipt, pair: data.key, backlog: !live });
   }
   if (news.length) emit('late', news);
+  const past = Object.keys(told).filter((id) => told[id]! < latest - PAIR_NEWS_MS);
+  await markSeen({
+    pairAt: latest, toldFrom,
+    told: { ...Object.fromEntries(past.map((id) => [id, null])), ...Object.fromEntries(fresh.map((doc) => [doc.id, doc.data.settled!.at])) },
+  });
 }
 
 // ----- running them ---------------------------------------------------------------------------------------------------
@@ -270,6 +311,7 @@ export function run(job: Job): Promise<void> {
 
 /** Everything that waits for a connection, in an order that lets each step use the one before. */
 export async function catchUp(): Promise<void> {
+  if (!knowsSeen() && isOnline() && meOrNull()) void learnSeen().then((known) => known && emit('knows', {}));
   for (const job of ['starter', 'settle', 'repair', 'levels', 'unlocks', 'feed', 'sweep'] as const) await run(job);
 }
 
@@ -296,6 +338,7 @@ function begin(): () => void {
   let alive = true;
   let who: string | null = null;
   let feedTimer: ReturnType<typeof setTimeout> | undefined;
+  let repairTimer: ReturnType<typeof setTimeout> | undefined;
   let unlocksKnown = new Set<string>();
 
   const latchedIds = (): string[] => Object.keys(get(COLL.unlocks, RAFT_DOC) ?? {}).map((key) => key.slice(2));
@@ -318,6 +361,14 @@ function begin(): () => void {
     if (next.length) feedTimer = setTimeout(() => void run('feed').then(() => { if (alive) armFeed(); }), Math.min(...next) + 1500);
   };
 
+  const armRepair = (): void => {
+    if (!alive || repairTimer !== undefined || !hasLooseEnds()) return;
+    repairTimer = setTimeout(() => {
+      repairTimer = undefined;
+      void run('repair').then(armRepair);
+    }, REPAIR_AFTER_MS + 1000);
+  };
+
   let openedAt = now();
   const openFor = async (): Promise<void> => {
     const key = sessionKey();
@@ -327,26 +378,40 @@ function begin(): () => void {
     if (!alive || who !== sessionKey()) return;
     openedAt = now();
     unlocksKnown = new Set(latchedIds());
-    await announcePairs(openedAt);
+    if (await learnSeen()) await announcePairs(openedAt);
     announceLevel();
     await catchUp();
     if (alive) armFeed();
   };
 
+  const hearPairs = (): void => {
+    if (who && isReady()) void announcePairs(openedAt);
+  };
   const resume = (): void => {
     if (!who || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
     void catchUp();
   };
   const stops = [
-    onSession(() => void openFor()),
+    onSession(() => {
+      void openFor();
+      if (isReady()) void run('unlocks'); // a partner who has just joined brings news of their own
+    }),
     subscribe(COLL.pairs, () => {
       if (!who) return;
-      void announcePairs(openedAt);
+      hearPairs();
+      armRepair();
       if (list(COLL.pairs).some((doc) => doc.data && !doc.data.settled && isComplete(doc.data))) void run('settle');
     }),
+    on('answered', hearPairs),
+    on('knows', hearPairs),
+    subscribe(COLL.seen, hearPairs),
     subscribe(COLL.grants, () => who && announceLevel()),
     subscribe(COLL.unlocks, () => who && onUnlocks()),
-    subscribe(COLL.ledger, () => who && armFeed()),
+    subscribe(COLL.ledger, () => {
+      if (!who) return;
+      armFeed();
+      armRepair();
+    }),
     clock().onRollover(() => {
       void run('unlocks');
       void run('sweep');
@@ -360,6 +425,7 @@ function begin(): () => void {
   return () => {
     alive = false;
     clearTimeout(feedTimer);
+    clearTimeout(repairTimer);
     stops.forEach((stop) => stop());
   };
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FRESH_WINDOW_MS } from './config';
 import { forceRevealCore, markSeenCore, openBlob, passCore, readRound, resultId, sealBlob, sealedPhase, submitCore } from './sealed';
-import { pair, solo, type FakePhone } from './testing/fake-io';
+import { FakePhone, pair, solo } from './testing/fake-io';
 import type { SealedOpts, SealedPhase } from './types';
 
 const M = 'word-tide-table';
@@ -195,6 +195,34 @@ describe('strict rounds', () => {
     expect(round(sam, opts)).toMatchObject({ phase: 'closed', myDone: false, theirs: { guesses: 3 } });
     expect(round(robin, opts)).toMatchObject({ phase: 'closed', myDone: true, theirDone: false, theirs: null });
     expect(await passCore(robin, M, R, opts)).toBe(false);
+  });
+
+  it('never lets a pass from my other device take the place of my result', async () => {
+    const { raft, robin, sam } = pair();
+    const opts: SealedOpts = { sealing: 'strict', closesAt: raft.clock + 1000 };
+    const tablet = new FakePhone(raft, 'm_sam', 'Sam');
+    tablet.partner = robin.me;
+    await submitCore(robin, M, R, { guesses: 3 }, opts);
+    tablet.pull();
+    tablet.receiving = false; // it does not hear that Sam then plays on the phone
+    await submitCore(sam, M, R, { guesses: 5 }, opts);
+    raft.clock += 1000;
+    expect(await passCore(tablet, M, R, opts)).toBe(false);
+
+    expect(round(sam, opts)).toMatchObject({ phase: 'ready', mine: { guesses: 5 } });
+    expect(round(robin, opts)).toMatchObject({ phase: 'ready', theirs: { guesses: 5 } });
+  });
+
+  it('does not queue a pass offline', async () => {
+    const { raft, robin, sam } = pair();
+    const opts: SealedOpts = { sealing: 'strict', closesAt: raft.clock + 1000 };
+    await submitCore(robin, M, R, { guesses: 3 }, opts);
+    raft.clock += 1000;
+    sam.online(false);
+    await expect(passCore(sam, M, R, opts)).rejects.toMatchObject({ name: 'OfflineError' });
+    sam.online(true);
+    expect(raft.docs.size).toBe(1);
+    expect(await passCore(sam, M, R, opts)).toBe(true);
   });
 
   it.each([[strict, undefined], [undefined, strict]])('two builds that disagree about sealing still get their reveal (%o, %o)', async (first, second) => {

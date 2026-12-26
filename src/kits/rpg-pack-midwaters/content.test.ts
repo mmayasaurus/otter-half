@@ -288,7 +288,7 @@ test('a card that says "every other round" means it', () => {
     }
     expect(on, id).toEqual([2, 4, 6, 8, 10, 12]);
   }
-});
+}, LONG);
 
 test('an ordinary untangling can be settled with the basic move alone', () => {
   const plain: Round = (s, seedKey) => resolveRound(s, Object.fromEntries(s.units.filter((u) => u.side === 'hero').map((h) => {
@@ -336,7 +336,7 @@ test('nothing can fold a hero in one round', () => {
   };
   const rows = packs.flatMap((p) => p.encounters).map((e) => ({ id: e.id, ...pct(e) }));
   expect(rows.filter((r) => r.all > 60 || r.windUp > 45)).toEqual([]);
-});
+}, LONG);
 
 // ---- both Paths --------------------------------------------------------------------------------------------------------------
 /** The same two heroes on the other Path: their own level 10 skill and what they would equip with it. */

@@ -17,6 +17,12 @@ export function entriesFor(item: Pick<CareItem, 'id' | 'prevIds'>, entries: read
   return entries.filter((e) => e.refId !== undefined && (e.refId === item.id || (prev?.includes(e.refId) ?? false)));
 }
 
+/** The day an entry counts for on a list. A paw added after midnight belongs to the day it was asked for. */
+export const countedDay = (e: Pick<CareEntry, 'day' | 'confirmsDay'>): LocalDay => e.confirmsDay ?? e.day;
+/** When a one-off was done: for everybody who has it, or per person when each does their own. */
+export const doneOnOf = (item: CareItem, viewer?: MemberId): LocalDay | undefined =>
+  (item.mode === 'parallel' ? (viewer ? item.per?.[viewer]?.doneOn : undefined) : item.doneOn);
+
 function viewerOf(item: CareItem, mine: readonly CareEntry[], ctx?: DueCtx): MemberId | undefined {
   return ctx?.viewer ?? (item.owner !== 'raft' ? item.owner : mine[0]?.by);
 }
@@ -33,7 +39,7 @@ export function pausedUntilOf(item: CareItem, viewer?: MemberId): LocalDay | und
 export const createdDayOf = (item: CareItem, ctx?: DueCtx): LocalDay => ctx?.createdDay ?? localDayOf(item.createdAt);
 
 function doneDays(mine: readonly CareEntry[]): Set<LocalDay> {
-  return new Set(mine.map((e) => e.day));
+  return new Set(mine.map(countedDay));
 }
 function lastBefore(days: Set<LocalDay>, day: LocalDay): LocalDay | undefined {
   let last: LocalDay | undefined;
@@ -51,9 +57,10 @@ export function isDue(item: CareItem, day: LocalDay, entries: CareEntry[], ctx?:
   if (paused && day < paused) return false;
   const s = item.schedule;
   if (s.kind === 'anytime') return false;
-  const count = mine.filter((e) => e.day === day).length;
+  const count = mine.filter((e) => countedDay(e) === day).length;
   if (count >= targetOf(item, viewer)) return false;
   const done = doneDays(mine);
+  const doneOn = doneOnOf(item, viewer);
   switch (s.kind) {
     case 'daily':
       return true;
@@ -71,7 +78,7 @@ export function isDue(item: CareItem, day: LocalDay, entries: CareEntry[], ctx?:
       return last === undefined || diffDays(last, day) >= Math.max(1, s.n ?? 2);
     }
     case 'once':
-      return lastBefore(done, day) === undefined && !(item.doneOn && item.doneOn < day) && (!s.date || day >= s.date);
+      return lastBefore(done, day) === undefined && !(doneOn && doneOn < day) && (!s.date || day >= s.date);
     default:
       return false;
   }
@@ -90,7 +97,8 @@ export function rhythm(entries: CareEntry[], item: CareItem, day: LocalDay, rest
   const viewer = viewerOf(item, mine, ctx);
   const done = doneDays(mine);
   const s = item.schedule;
-  if (s.kind === 'once') return (item.doneOn && item.doneOn <= day) || [...done].some((d) => d <= day) ? 1 : 0;
+  const doneOn = doneOnOf(item, viewer);
+  if (s.kind === 'once') return (doneOn && doneOn <= day) || [...done].some((d) => d <= day) ? 1 : 0;
 
   const created = createdDayOf(item, ctx);
   const earliest = addDays(day, -COVE.rhythmLookbackDays);
@@ -151,9 +159,9 @@ export function beadsFor(
   const paused = pausedUntilOf(item, viewer);
   const byDay = new Map<LocalDay, { full: boolean }>();
   for (const e of mine) {
-    const cur = byDay.get(e.day) ?? { full: false };
+    const cur = byDay.get(countedDay(e)) ?? { full: false };
     if (!e.tiny) cur.full = true;
-    byDay.set(e.day, cur);
+    byDay.set(countedDay(e), cur);
   }
   const count = Math.max(0, Math.min(366, Math.floor(days)));
   const out: Bead[] = [];
@@ -174,6 +182,18 @@ export function beadSummary(beads: readonly Bead[]): string {
   const rest = beads.filter((b) => b.state === 'rest').length;
   const span = beads.length === 1 ? 'the last day' : `the last ${beads.length} days`;
   return `${done} of ${span}${rest > 0 ? `, ${rest} resting` : ''}`;
+}
+
+type Rest = { from: LocalDay; to: LocalDay; visible?: boolean };
+/** Old periods plus a new one. Periods of the same kind (shown or not) that overlap or touch become one. Oldest first. */
+export function withRest(rests: readonly Rest[], added: Rest): Rest[] {
+  const out: Rest[] = [];
+  for (const r of [...rests, added].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))) {
+    const near = out.findLast((x) => Boolean(x.visible) === Boolean(r.visible));
+    if (near && r.from <= addDays(near.to, 1)) near.to = r.to > near.to ? r.to : near.to;
+    else out.push({ ...r });
+  }
+  return out;
 }
 
 /** Every local day inside my Low Tide periods (closed and current), clipped to [from, to]. */

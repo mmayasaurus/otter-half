@@ -24,6 +24,7 @@ const FIXED = {
   'ceremony.live': "You're both here",
   'ceremony.btn.done': 'Lovely',
   'ceremony.btn.look': 'Have a look',
+  'ceremony.aria.look': 'Have a look: {title}',
   'ceremony.aria': 'The Bond ring closed at level {n}.',
   'unlocks.sheet.title': 'New on the Raft',
 
@@ -80,6 +81,7 @@ const FIXED = {
   'reason.lantern': 'A lantern',
   'reason.pouch': 'A treat pouch',
   'reason.back': 'Taken back',
+  'reason.gift.back': 'A surprise, taken back',
 
   // ----- purse ---------------------------------------------------------------------------------------------
   'purse.title': 'The purse',
@@ -142,6 +144,8 @@ const FIXED = {
   'btn.undo': 'Undo',
   'ledger.verb.spend': 'Bought',
   'ledger.verb.gift': 'Gift wrapped',
+  'ledger.verb.surprise': 'A surprise',
+  'ledger.pouch.read': '{date} · with a note',
   'ledger.verb.pouch.sent': 'Pouch set aside',
   'ledger.verb.pouch.opened': 'Pouch opened',
   'ledger.verb.lantern': 'Lantern lit',
@@ -165,6 +169,10 @@ const FIXED = {
   'pouch.open.line': 'From {sender}, with a drawstring and everything.',
   'pouch.open.btn': 'Open it',
   'pouch.inside': '{n} {n|Shell|Shells}, back in the purse and yours to spend on anything.',
+  'pouch.again.from': '{n} {n|Shell|Shells} from {sender}, back in the purse now it is open.',
+  'pouch.again': '{n} {n|Shell|Shells}, back in the purse now it is open.',
+  'pouch.again.to': '{n} {n|Shell|Shells} for {name}, back in the purse now it is open.',
+  'pouch.open.offline': "You're at sea. The pouch opens as soon as the Raft is back.",
   'pouch.empty.note': 'No note this time. The pouch says plenty.',
   'pouch.gone': 'This pouch went back to where it came from.',
 
@@ -288,6 +296,10 @@ export const STRINGS = {
 } as Readonly<Record<keyof typeof FIXED, string>>;
 
 export const t = defineStrings(STRINGS);
+
+/** An unlock's title inside a sentence: "The Shell shop" becomes "the Shell shop". */
+export const midSentence = (title: string): string =>
+  /^(A|An|The|More|Another|Matching|Collections|Table|Grown)\b/.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title;
 
 /** For keys put together at run time (unlock ids, pair keys, ledger verbs). Unknown keys give ''. */
 export function lineOf(key: string): string {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { kelpCount, kelpStalks, waterlineAt } from './FloatBackdrop';
-import { callParts, OTTER_CALLS, voiceSemitones } from './calls';
+import { callParts, OTTER_CALLS, pairVoices, voiceSemitones } from './calls';
+import { STAGES } from './stages';
 import { COATS } from './palette';
 import { defaultDraft, docFromDraft, movedOn, provisionalProfile, pronounPatch, readProfile, sameMirror, toMemberLook, validateDraft } from './profile.logic';
 import { nextName } from './CreatorPanel';
@@ -24,6 +25,12 @@ describe('reading a document', () => {
     expect(p.look.worn).not.toHaveProperty('knee');
     expect(p.provisional).toBeUndefined();
     for (const junk of [null, 7, 'x', []]) expect(readProfile(junk, 'member-1', 0).name).toBe(P.name);
+  });
+});
+
+describe('a stage once reached', () => {
+  it('stays, whatever a phone that was behind has written since', () => {
+    expect(readProfile({ v: 1, stage: 'paddler', tideDays: 5, stageAt: { fluff: 1, keystone: 2, paddler: 3, whale: 4 } }, 'member-1', 0)).toMatchObject({ stage: 'keystone', stageAt: { fluff: 1, keystone: 2, paddler: 3 } });
   });
 });
 
@@ -91,6 +98,17 @@ describe('calls', () => {
       expect(voiceSemitones(`m${i}`, 'fluff')).toBe(v + 3);
       expect(voiceSemitones(`m${i}`, 'paddler')).toBe(v + 1);
     }
+  });
+  it('never give the two of you the same one', () => {
+    for (let i = 0; i < 300; i++) for (const s of STAGES) {
+      const pair = [{ id: `a${i}`, stage: 'raftmate' as const }, { id: `b${i * 7}`, stage: s.id }];
+      const [x, y] = pairVoices(pair) as [number, number];
+      expect(x).not.toBe(y);
+      expect(x).toBe(voiceSemitones(`a${i}`));
+      expect(y).toBeGreaterThanOrEqual(-2);
+      expect(y).toBeLessThanOrEqual(5);
+    }
+    expect(pairVoices([{ id: 'alone', stage: 'fluff' }])).toEqual([voiceSemitones('alone', 'fluff')]);
   });
   it('are ten, fit their stated length, and shift as a whole', () => {
     expect(OTTER_CALLS).toHaveLength(10);

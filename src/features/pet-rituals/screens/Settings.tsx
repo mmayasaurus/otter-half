@@ -1,7 +1,7 @@
 // Everything Tandem lets a person choose, in one sheet. Lantern settings live on this phone only.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { ListRow, SegmentedControl, Select, Sheet, Switch, formatTime, toast } from '@/core/ui';
+import { ListRow, SegmentedControl, Select, Sheet, Switch, toast } from '@/core/ui';
 import { useBreathPrefs } from '@/kits/pet-calm-kit';
 import { useCoveSettings } from '@/kits/pet-cove-kit';
 import type { CoveSettings } from '@/kits/pet-cove-kit';
@@ -12,11 +12,8 @@ import { lanternItem, refKey, useEchoPrefs, useLanternPrefs } from '../data/pref
 import { warn } from '../data/warn';
 import { useRitual } from '../ritual';
 import { LanternSetup } from './LanternSetup';
+import { clockLabel } from './shared';
 
-// A hoisted function, not a const: LanternSetup calls it while this file (which imports LanternSetup) is still loading.
-export function clockLabel(h: number, m = 0): string {
-  return formatTime(new Date(2026, 0, 1, h, m).getTime());
-}
 const HOURS = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 12), label: clockLabel(i + 12) }));
 
 /** The three breath cues, shared with the echo player. */

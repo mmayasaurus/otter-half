@@ -12,7 +12,7 @@ import { buildShared } from '../share';
 import type { Who } from '../store';
 import { LIMITS } from '../types';
 import type { Entry, EntryRow, SeaState, ShareLevel } from '../types';
-import { SeaList, SeaPad, readingLabel } from './SeaPad';
+import { SeaList, SeaPad, readingLabel, usePadSize } from './SeaPad';
 import { IntentRow } from './IntentRow';
 import { SharedCard } from './SharedCard';
 import { TagGrid } from './TagGrid';
@@ -40,18 +40,20 @@ function entryLike(draft: Draft, state: SeaState): Entry {
 
 export function PadCard({ draft, set, list }: { draft: Draft; set: SetDraft; list: boolean }): ReactNode {
   const state = padToState(draft.x, draft.y);
+  const { frame, size, fits } = usePadSize<HTMLElement>();
+  const asList = list || !fits;
   const move = (p: { x: number; y: number }): void => {
     const next = padToState(p.x, p.y);
     // A bank word belongs to its own water; my own word travels with me.
     set(next !== state && draft.word && !draft.wordCustom ? { ...p, word: undefined } : p);
   };
   return (
-    <section aria-label="Where is your water?">
+    <section ref={frame} aria-label="Where is your water?">
       <div className="mb-1 flex min-h-9 flex-wrap items-center justify-center gap-x-2 text-center">
-        <p aria-live="polite" className={cx('font-display text-xl font-semibold', state ? STATES[state].text : 'text-ink')}>{readingLabel(draft)}</p>
-        {state && draft.word && <span key={draft.word} className={cx('fu-pop max-w-full break-words rounded-pill px-3 py-0.5 font-bold text-ink', STATES[state].soft)}>{wordLabel(draft.word, draft.wordCustom)}</span>}
+        <p aria-live="polite" className={cx('font-display text-xl font-semibold', state ? STATES[state].text : 'text-ink')}>{readingLabel(draft, asList)}</p>
+        {state && draft.word && <span key={draft.word} className={cx('fu-pop max-w-full wrap-anywhere rounded-pill px-3 py-0.5 font-bold text-ink', STATES[state].soft)}>{wordLabel(draft.word, draft.wordCustom)}</span>}
       </div>
-      {list ? <SeaList value={draft} onChange={move} /> : <SeaPad value={draft} onChange={move} />}
+      {asList ? <SeaList value={draft} onChange={move} /> : <SeaPad value={draft} size={size} onChange={move} />}
     </section>
   );
 }

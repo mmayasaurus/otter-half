@@ -1,7 +1,7 @@
 // Asking first for Pearl things (spec 4.6). Every change of state is a compare-and-set.
 import type { Json } from '@/core/sdk';
 import { itemName } from '../catalog';
-import { askState, openAskFor, openAsks } from '../logic/askRules';
+import { askState, isAnswered, openAskFor, openAsks } from '../logic/askRules';
 import { COLL, MAX_OPEN_ASKS } from '../logic/docs';
 import type { AskDoc } from '../logic/docs';
 import { S } from '../strings';
@@ -10,12 +10,11 @@ import type { Boot } from './boot';
 import type { Cache } from './cache';
 import type { GoodsDeps } from './deps';
 import { isConflict, isOffline } from './errors';
-import type { CreateAsk, Purchases } from './purchase';
+import type { AskSide, CreateAsk, Purchases } from './purchase';
 
 export const askKey = (id: string): string => `pet-goods-kit:ask:${id}`;
 
-export interface Asks {
-  create: CreateAsk;
+export interface Asks extends AskSide {
   answerAsk(id: string, answer: 'yes' | 'not-now', ctx?: GoodsCtx): Promise<BuyResult>;
   withdrawAsk(id: string): Promise<void>;
 }
@@ -28,7 +27,7 @@ export function makeAsks(d: GoodsDeps, cache: Cache, boot: () => Boot, purchases
     let moved = false;
     await d.db.update<AskDoc>(COLL.asks, id, (cur) => {
       moved = cur !== undefined && ok(cur);
-      return cur !== undefined && moved ? next(cur) : cur;
+      return cur !== undefined && moved ? next(cur) : undefined;
     });
     return moved;
   }
@@ -41,7 +40,8 @@ export function makeAsks(d: GoodsDeps, cache: Cache, boot: () => Boot, purchases
     const same = openAskFor(cache.asks(), itemId, now, opts.variant);
     if (same) return { ok: false, reason: 'needs-partner-ok', askId: same.id };
     // three at a time; without an askId the caller knows nothing was sent
-    if (openAsks(cache.asks(), now).filter((r) => r.data.by === me.id).length >= MAX_OPEN_ASKS) return { ok: false, reason: 'needs-partner-ok' };
+    const mine = openAsks(cache.asks(), now).filter((r) => r.data.by === me.id && !isAnswered(r.data, cache.shelf(me.id), d.catalog));
+    if (mine.length >= MAX_OPEN_ASKS) return { ok: false, reason: 'needs-partner-ok' };
     const id = d.newId();
     const doc: AskDoc = { by: me.id, itemId, for: d.catalog[itemId]?.duo || opts.for === 'raft' ? 'raft' : 'me', pearls, at: now, state: 'open' };
     if (opts.variant) doc.variant = opts.variant;
@@ -60,6 +60,15 @@ export function makeAsks(d: GoodsDeps, cache: Cache, boot: () => Boot, purchases
 
   return {
     create,
+    async close(itemId, variant, target, ownedIds) {
+      const me = d.me()?.id;
+      if (!me) return;
+      const forIt = openAsks(cache.asks(), d.now()).filter(({ data: a }) => a.itemId === itemId && (a.variant ?? '') === (variant ?? '')
+        && (target === 'raft' ? a.for === 'raft' : a.for === 'me' && a.by === me));
+      for (const { id } of forIt) {
+        if (await move(id, (a) => a.state !== 'approved', (a) => ({ ...stamp(a, 'approved', me), ownedIds }))) quiet('ask notice', d.clearNotice(askKey(id)));
+      }
+    },
     async answerAsk(id, answer, ctx = {}) {
       await boot().ready();
       const me = d.me()?.id;

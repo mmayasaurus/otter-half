@@ -4,6 +4,7 @@ import { memo } from 'react';
 import type { ReactNode } from 'react';
 import { haptics, useReducedMotion } from '@/core/fx';
 import { useSession } from '@/core/sdk';
+import type { Member } from '@/core/sdk';
 import { bibPath } from './bib';
 import { describePair } from './describe';
 import { useLiveValues } from './Otter';
@@ -11,7 +12,7 @@ import { ART, darken } from './palette';
 import { useOtterToDraw } from './profile';
 import { PIVOT, pawCentre, rotate } from './rig/geometry';
 import { rhythmFor, timing, usePauseOffscreen } from './rig/life';
-import { OtterArt } from './rig/OtterArt';
+import { LiveArt } from './rig/LiveArt';
 import type { OtterArtProps } from './rig/OtterArt';
 import { POSES } from './rig/poses';
 import { SkyGlyph } from './rig/props';
@@ -67,7 +68,7 @@ function FloatRing({ x, y, color, seed, motion, side, wake }: { x: number; y: nu
   return (
     <g transform={`translate(${x} ${y})`}>
       {wake && (
-        <g transform={`scale(${out} 1)`} fill="none" stroke={ART.waterLine} strokeWidth={2.2} strokeLinecap="round" opacity={0.75}>
+        <g transform={`scale(${out} 1)`} fill="none" className="ok-wake" strokeWidth={2.2} strokeLinecap="round" opacity={0.75}>
           <path d="M42 6 q14 7 30 6 M40 -4 q20 3 40 -2 M36 14 q10 6 22 8" />
         </g>
       )}
@@ -135,7 +136,7 @@ function Anchor({ partner, motion }: { partner?: PairMember; motion: boolean }):
   );
 }
 
-export interface PairMember { profile: OtterProfile; color: string }
+export interface PairMember { profile: OtterProfile; color: string; /** the profile is still a guess */ loading?: boolean }
 export interface OtterPairViewProps extends Omit<OtterPairProps, 'order' | 'solo'> {
   left?: PairMember;
   right?: PairMember;
@@ -182,7 +183,7 @@ const PairArt = memo(function PairArt({ scene, left, right, poses, faces, away, 
     const pose = poses?.[side] ?? def.poses[side];
     return (
       <g transform={`translate(${x} ${y}) scale(${PAIR_SCALE}) translate(-120 -150)`}>
-        <OtterArt look={m.profile.look} stage={m.profile.stage} keepBabyCoat={m.profile.keepBabyCoat === true} pose={pose}
+        <LiveArt key={m.profile.memberId} settled={m.loading !== true} look={m.profile.look} stage={m.profile.stage} keepBabyCoat={m.profile.keepBabyCoat === true} pose={pose}
           face={faces?.[side] ?? def.face} facing={side === 0 || scene === 'kelp-solo' ? 'right' : 'left'} motion={motion} breathing={breathing} seed={m.profile.memberId} px={px}
           layer={layer} calm={together} delay={scene === 'cheer' ? side * 0.12 : scene === 'float' ? side - r.phase : 0}
           headTurn={scene === 'side-by-side' ? 4 : scene === 'raft-up' ? 3 : 0}
@@ -251,7 +252,7 @@ export function OtterPairView({ scene: asked, size = 320, animate = true, breath
   const present = slots.map((m) => m !== undefined && !isAway(m, away));
 
   return (
-    <span className="ok-pair" style={{ width: size }}>
+    <span className="ok-pair" style={{ maxWidth: size }}>
       <svg ref={root} className="ok-svg ok-pair__art" viewBox={`0 0 ${PAIR_W} ${PAIR_H}`} width={size} height={size * 0.65} role="img"
         aria-label={label ?? describePair(asked, left?.profile, right?.profile, away)} focusable="false">
         <PairArt scene={scene} left={left} right={right} poses={poses} faces={faces} away={away} motion={motion} breathing={breathing} px={px} />
@@ -286,7 +287,8 @@ export function OtterPair({ order = 'raft', solo, ...props }: OtterPairProps): R
     const sleeper = solo ?? me?.id;
     if (b && b.id === sleeper) [a, b] = [b, a];
   }
-  const pa = useOtterToDraw(a?.id).profile;
-  const pb = useOtterToDraw(b?.id).profile;
-  return <OtterPairView {...props} left={a && pa ? { profile: pa, color: a.color } : undefined} right={b && pb ? { profile: pb, color: b.color } : undefined} />;
+  const pa = useOtterToDraw(a?.id);
+  const pb = useOtterToDraw(b?.id);
+  const slot = (m: Member | undefined, p: typeof pa): PairMember | undefined => (m && p.profile ? { profile: p.profile, color: m.color, loading: p.loading } : undefined);
+  return <OtterPairView {...props} left={slot(a, pa)} right={slot(b, pb)} />;
 }

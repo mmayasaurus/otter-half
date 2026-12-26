@@ -19,6 +19,7 @@ export function ItemCard({ itemId, variant, owned, wished = false, onPress, foot
   const name = (
     <span className="min-w-0 text-sm font-bold leading-tight text-ink [overflow-wrap:anywhere]">{itemName(itemId, variant, meta)}</span>
   );
+  const tagged = Boolean(badge || ribbon);
   const dot = def ? <RarityDot rarity={def.rarity} /> : null;
 
   const body = layout === 'row' ? (
@@ -32,9 +33,10 @@ export function ItemCard({ itemId, variant, owned, wished = false, onPress, foot
     </>
   ) : (
     <>
-      <Plate className={cx('relative min-h-29 w-full py-2.5', (badge || ribbon) && '!items-end')}>
-        <ItemArt {...art} size={84} />
-        {(badge || ribbon) && <span className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">{ribbon}{badge}</span>}
+      <Plate className={cx('relative min-h-29 w-full py-2.5', tagged && '!items-end !pb-2')}>
+        {/* a tag has the top of the plate to itself, so tall things stand a little smaller under it */}
+        <ItemArt {...art} size={tagged ? 74 : 84} />
+        {tagged && <span className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">{ribbon}{badge}</span>}
         {heart && <span className="absolute right-1.5 bottom-1.5">{heart}</span>}
       </Plate>
       <span className="flex items-start gap-1.5 px-0.5"><span className="mt-0.5 flex">{dot}</span>{name}</span>

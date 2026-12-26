@@ -88,6 +88,19 @@ describe('bars', () => {
     await act(async () => { vi.advanceTimersByTime(520); });
     expect(ghost()).toBe('50%');
   });
+  it('a gain grows on the same element, with one light over it', async () => {
+    const fill = (): HTMLElement => s.host.querySelector<HTMLElement>('[data-testid="poise-fill"]')!;
+    await s.show(<PoiseBar value={0} max={100} frazzled />);
+    const first = fill();
+    expect(first.style.width).toBe('0px');
+    await s.show(<PoiseBar value={20} max={100} />);
+    await s.show(<PoiseBar value={90} max={100} />);
+    expect(fill()).toBe(first);
+    expect([fill().style.width, fill().classList.contains('rpgu-a-grow'), fill().querySelectorAll('.rpgu-a-glow').length]).toEqual(['90%', true, 1]);
+    expect((s.host.querySelector('.rpgu-ghost') as HTMLElement).style.visibility).toBe('hidden');
+    await s.show(<PoiseBar value={50} max={100} />);
+    expect([fill().classList.contains('rpgu-a-grow'), s.host.querySelector('.rpgu-glow')]).toEqual([false, null]);
+  });
   it('Focus says what a move does', async () => {
     const label = (): string | null | undefined => s.host.querySelector('[role="img"]')?.getAttribute('aria-label');
     const pips = (): (string | null)[] => [...s.host.querySelectorAll('[data-pip]')].map((p) => p.getAttribute('data-pip'));
@@ -104,6 +117,15 @@ describe('bars', () => {
     await s.show(<TetherMeter value={3} pulse compact />);
     expect(told()).toBe('Tether 3 of 5 · Splice ready');
     expect(s.host.querySelectorAll('[data-knot="tied"]')).toHaveLength(3);
+  });
+});
+
+describe('HeroCard', () => {
+  it('a pressable card keeps its live values in its name', async () => {
+    await s.show(<HeroCard compact build={S.MO} stats={S.STATS_A} level={7} onPress={none} heldByFray poise={{ value: 0, frazzled: true }} focus={2} />);
+    expect(s.host.querySelector('button')?.getAttribute('aria-label')).toBe('Mo, Weatherhand, level 7, Poise 0 of 88, Frazzled, Focus 2 of 3, held by Fray');
+    await s.show(<HeroCard build={S.MO} stats={S.STATS_A} level={7} onPress={none} />);
+    expect(s.host.querySelector('button')?.getAttribute('aria-label')).toBe('Mo, Weatherhand, level 7');
   });
 });
 

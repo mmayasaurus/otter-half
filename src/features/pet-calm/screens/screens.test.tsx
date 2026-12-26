@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
 // Screen rules that a two-phone run cannot reach on purpose: a gentle day, a care log that waits, the cap on
-// Lullaby Count, and a phone whose music is switched off.
+// Lullaby Count, a phone whose music is switched off, double taps, and what a screen reader hears.
 import { act } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setPref } from '@/core/prefs';
+import { SWEEP_EMPTY_LINES } from '../content/lanes';
 import { SAFETY_LINE } from '../content/lines';
 
-const world = vi.hoisted(() => ({ gentle: false, sound: 'idle', partner: null as { id: string; name: string } | null }));
+const world = vi.hoisted(() => ({ gentle: false, sound: 'idle', partner: null as { id: string; name: string } | null, ahead: 0 }));
 const logCare = vi.hoisted(() => vi.fn((_: unknown) => new Promise(() => undefined)));
 vi.mock('@/kits/pet-cove-kit', () => ({
   CoveError: class extends Error {},
@@ -30,6 +31,7 @@ vi.mock('@/kits/pet-calm-kit', async (original) => ({
 }));
 vi.mock('@/core/sdk', async (original) => ({
   ...(await original<object>()),
+  now: () => Date.now() + world.ahead,
   useMe: () => ({ id: 'me', name: 'Me' }),
   usePartner: () => world.partner,
   useConnection: () => ({ online: false, syncing: false, pendingWrites: 0 }),
@@ -38,6 +40,8 @@ vi.mock('@/core/sdk', async (original) => ({
 const { Menu } = await import('./Menu');
 const { Done } = await import('./Done');
 const { Listen } = await import('./Listen');
+const { Patterns } = await import('./Patterns');
+const { Sweep } = await import('./Sweep');
 const { startVisit } = await import('../store');
 
 let root: Root | null = null;
@@ -52,11 +56,13 @@ function show(path: string, screen: ReactNode): void {
 }
 const button = (name: string) => [...box.querySelectorAll('button')].find((b) => b.textContent?.trim() === name || b.getAttribute('aria-label') === name);
 const press = (name: string) => act(() => button(name)?.click());
+/** Long enough for a new screen to take taps again. */
+const settle = () => { world.ahead += 500; };
 const shelf = () => box.querySelector('[data-lee-shelf]');
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(world, { gentle: false, sound: 'idle', partner: null });
+  Object.assign(world, { gentle: false, sound: 'idle', partner: null, ahead: 0 });
   logCare.mockClear();
   for (const key of ['outbox', 'recents']) setPref(`pet-calm.${key}`, []);
   setPref('pet-calm.ui', { leePinned: false });
@@ -107,10 +113,12 @@ describe('Done', () => {
   const lullaby = '/done?tool=breath&ref=lullaby-count&seconds=76';
   it('offers one more Lullaby Count a visit, then Even Tide', () => {
     show(lullaby, <Done />);
+    settle();
     press('Once more');
     expect(window.location.pathname + window.location.search).toBe('/f/pet-calm/breath/go?pattern=lullaby-count&seconds=76');
     show(lullaby, <Done />);
     expect(button('Once more')).toBeUndefined();
+    settle();
     press('Try Even Tide instead');
     expect(window.location.search).toBe('?pattern=even-tide&seconds=60');
   });
@@ -132,6 +140,90 @@ describe('Done', () => {
     expect(box.querySelector('h2')?.textContent).not.toMatch(/\d|\b(minutes?|seconds?|short|early|only)\b/i);
     expect(button('Done')).toBeDefined();
   });
+});
+
+describe('the way back', () => {
+  const at = () => window.location.pathname + window.location.search;
+  const depth = () => window.history.length;
+  it('marks what the menu opened, so that Done steps back instead of stacking menus', () => {
+    show('/', <Menu />);
+    act(() => box.querySelector<HTMLElement>('[data-entry="sense-sweep"] button')?.click());
+    expect(at()).toBe('/f/pet-calm/sweep?via=here');
+    show('/done?tool=sweep&ref=sense-sweep&via=here', <Done />);
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    window.history.replaceState({ ohDepth: 2 }, '', window.location.href);
+    const before = depth();
+    press('Done'); // the second half of a double tap on the tool's own Done
+    expect(back).not.toHaveBeenCalled();
+    settle();
+    press('Done');
+    press('Done');
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(depth()).toBe(before);
+    back.mockRestore();
+  });
+  it('leaves the open shelf behind for whoever comes back from the Lee', () => {
+    show('/?from=pet-checkin', <Menu />);
+    const go = vi.spyOn(window.history, 'replaceState');
+    press('In the Lee');
+    act(() => [...shelf()!.querySelectorAll('button')].at(-1)?.click());
+    expect(go.mock.calls.map((c) => String(c[2]))).toEqual(['/f/pet-calm/?shelf=lee&from=pet-checkin']);
+    expect(at()).toBe('/f/pet-calm/lee/tide?from=pet-checkin&via=here&lee=1');
+    go.mockRestore();
+  });
+});
+
+describe('Sense Sweep', () => {
+  const said = () => box.querySelector('p[aria-live]')?.textContent;
+  const title = () => box.querySelector('[data-sweep] h2')?.textContent;
+  const open = () => box.querySelector('[data-sweep]')?.getAttribute('data-active');
+  it('reads out every tray, however it came up', () => {
+    show('/sweep', <Sweep />);
+    expect(said()).toBe('Five things you can see');
+    press('Found one');
+    expect(said()).toBe('1 of 5');
+    settle();
+    press('Skip');
+    expect(said()).toBe('Four things you can feel against you');
+    settle();
+    press('Back one tray');
+    expect(said()).toBe('Five things you can see');
+    vi.useFakeTimers();
+    for (let i = 0; i < 4; i++) press('Found one');
+    expect(said()).toBe('Tray full.');
+    act(() => vi.advanceTimersByTime(950));
+    vi.useRealTimers();
+    expect(said()).toBe('Four things you can feel against you');
+  });
+  it('loses no tray to a double tap', () => {
+    show('/sweep', <Sweep />);
+    settle();
+    press('Skip');
+    press('Skip');
+    expect(open()).toBe('1');
+  });
+  it('does not praise a sweep in which nothing was found', () => {
+    show('/sweep', <Sweep />);
+    for (let i = 0; i < 5; i++) {
+      settle();
+      press('Skip');
+    }
+    expect(title()).toBe('Five trays, one room');
+    expect(SWEEP_EMPTY_LINES).toContain(box.querySelector('[data-sweep] h2 + p')?.textContent);
+    expect(said()).toContain('Five trays, one room');
+    press('Done'); // too soon: this is where Skip was
+    expect(window.location.pathname).toBe('/f/pet-calm/sweep');
+    settle();
+    press('Done');
+    expect(window.location.pathname).toBe('/f/pet-calm/done');
+  });
+});
+
+it('names a breathing pattern by everything its card says', () => {
+  show('/breath', <Patterns />);
+  const card = box.querySelector('[data-pattern="even-tide"] button');
+  expect(card?.getAttribute('aria-label')).toBeNull();
+  for (const words of ['Even Tide', 'in 5.5 · out 5.5', 'Well-studied', 'Start here', '1, 3 or 5 min']) expect(card?.textContent).toContain(words);
 });
 
 describe('Listen', () => {

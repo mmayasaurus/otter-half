@@ -8,7 +8,6 @@ import { Editor } from './screens/Editor';
 import { GardenScreen } from './screens/Garden';
 import { Plant } from './screens/Plant';
 import { StalkDetail } from './screens/StalkDetail';
-import { useQuery } from './ui/useQuery';
 
 export default function App(): ReactNode {
   useCovePresence();
@@ -18,7 +17,7 @@ export default function App(): ReactNode {
 
 function Routes(): ReactNode {
   const nav = useNav();
-  const query = useQuery();
+  const query = nav.query;
   const item = nav.path === '/' ? query.get('item') : null;
   useEffect(() => {
     if (item) nav.go(`/stalk/${encodeURIComponent(item)}`, { replace: true });

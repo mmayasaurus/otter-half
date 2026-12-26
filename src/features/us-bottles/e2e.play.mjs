@@ -1,11 +1,13 @@
 // Two phones: right away, timed, open-when in private, reply, keep, take back, surprise, stash, capsules.
-export const timeout = 600;
+export const timeout = 900;
 
 export default async function ({ a, b, shot, step, expect, open, goto, reload, allowErrors }) {
   allowErrors(/ERR_INTERNET_DISCONNECTED/, /ERR_NETWORK/, /WebSocket connection/);
   const btn = (p, name, exact = true) => p.getByRole('button', { name, exact });
   const bay = (p, group) => p.locator(`[data-group="${group}"] button[data-note]`);
   const sentRow = (p, label) => p.locator('[data-sent-note]').filter({ hasText: label });
+  /** The question on top. A question about something you lose is an alertdialog. */
+  const asked = (p) => p.locator('[role="dialog"], [role="alertdialog"]').last();
   const names = {};
   for (const [k, p] of [['a', a], ['b', b]]) {
     names[k] = await p.evaluate(async () => (await import('/src/core/sdk/index.ts')).session.get().me.name);
@@ -168,6 +170,8 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await b.getByRole('group', { name: 'Choose a reaction' }).getByRole('button').first().click();
     await open(a, `/note/${whenId}`);
     await expect(a.getByRole('button', { name: ' reaction: ' }).first()).toBeVisible({ timeout: 10_000 });
+    await btn(b, 'Tuck away').click();
+    await expect(b.getByRole('dialog')).toHaveCount(0);
   });
 
   await step('take it back: gone from their bay, whole in my drafts', async () => {
@@ -178,13 +182,12 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await a.waitForTimeout(300);
     await shot('date-and-time');
     await seal(a);
-    await open(b, '/');
     await expect(bay(b, 'onTheWay')).toHaveCount(1, { timeout: 10_000 });
     await shot('bay');
     await open(a, '/sent');
     await a.locator('[data-sent-note] button').first().click();
     await btn(a, 'Take it back').click();
-    await a.getByRole('dialog').last().getByRole('button', { name: 'Take it back' }).click();
+    await asked(a).getByRole('button', { name: 'Take it back' }).click();
     await expect(a.locator('[data-draft]')).toContainText('I take this one back.', { timeout: 10_000 });
     await expect(bay(b, 'onTheWay')).toHaveCount(0, { timeout: 10_000 });
     await a.waitForTimeout(300);
@@ -217,7 +220,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     const count = await b.locator('[data-letter-row]').count();
     await b.locator('[data-letter-row]').last().getByRole('button', { name: 'More for', exact: false }).click();
     await b.getByRole('menuitem', { name: 'Remove from my tin' }).click();
-    await b.getByRole('dialog').last().getByRole('button', { name: 'Remove', exact: true }).click();
+    await asked(b).getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(b.locator('[data-letter-row]')).toHaveCount(count - 1);
     await shot('letter-tin');
     await open(b, '/settings');
@@ -256,7 +259,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await a.getByLabel('Three moments', { exact: false }).fill('The night the tent fell in.');
     await a.getByLabel('A prediction', { exact: false }).fill('We will own a boat.');
     await btn(a, 'Seal my half').click();
-    await a.getByRole('dialog').last().getByRole('button', { name: 'Seal my half' }).click();
+    await asked(a).getByRole('button', { name: 'Seal my half' }).click();
     await expect(a.getByRole('heading', { name: 'Sealed. The wax is still soft.' })).toBeVisible({ timeout: 10_000 });
     season = new URL(a.url()).pathname.split('/').pop();
     await open(b, '/capsules');
@@ -265,7 +268,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await btn(b, 'Open the pages').click();
     await b.getByLabel('Three moments', { exact: false }).fill('Soup in the harbour.');
     await btn(b, 'Seal my half').click();
-    await b.getByRole('dialog').last().getByRole('button', { name: 'Seal my half' }).click();
+    await asked(b).getByRole('button', { name: 'Seal my half' }).click();
     await expect(b.getByRole('heading', { name: 'Sealed. The wax is still soft.' })).toBeVisible({ timeout: 10_000 });
     await expect(b.getByText('the tent fell in', { exact: false })).toHaveCount(0);
     await shot('capsule-sealed');

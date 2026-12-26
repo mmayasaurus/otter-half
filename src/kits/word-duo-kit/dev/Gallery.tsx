@@ -64,22 +64,25 @@ export function Reveal() {
   );
 }
 
-const PHASES = ['waiting', 'partner-in', 'opening', 'closed'] as const;
+const PHASES = ['waiting', 'partner-in', 'opening', 'closed', 'closed-theirs'] as const;
+
+type Phase = SealedPhase | 'alone' | 'closed-theirs';
 
 export function Waiting() {
-  const [phase, setPhase] = useState<SealedPhase | 'alone'>(() => (params.get('phase') as SealedPhase | null) ?? 'waiting');
+  const [phase, setPhase] = useState<Phase>(() => (params.get('phase') as Phase | null) ?? 'waiting');
   const [tease, setTease] = useState<TeaseValue>();
   const [closesAt] = useState(() => new Date().setHours(28, 30, 0, 0));
   const alone = phase === 'alone';
-  const real: SealedPhase = alone ? 'waiting' : phase;
+  const lonely = phase === 'closed-theirs';
+  const real: SealedPhase = phase === 'alone' ? 'waiting' : phase === 'closed-theirs' ? 'closed' : phase;
   const round: SealedRound<unknown> = {
-    id: 'demo-round', sealing: 'casual', loading: false, phase: real, mine: 4, theirs: null, myDone: real !== 'partner-in', theirDone: real === 'opening' || real === 'partner-in',
-    revealed: false, closed: real === 'closed', mineAt: 0, theirsAt: null,
+    id: 'demo-round', sealing: 'casual', loading: false, phase: real, mine: 4, theirs: null, myDone: real !== 'partner-in' && !lonely, theirDone: real === 'opening' || real === 'partner-in' || lonely,
+    revealed: lonely, closed: real === 'closed', mineAt: 0, theirsAt: null,
   };
   return (
     <Members alone={alone}>
       <SealedWaiting
-        round={round} moduleId="word-tide-table" mine={<Rows solved={4} />} closesAt={closesAt}
+        round={round} moduleId="word-tide-table" mine={<Rows solved={4} />} theirs={<Rows solved={3} />} closesAt={closesAt}
         actions={[{ label: 'Practise a tide', icon: '🐚', hint: 'Fresh letters, nobody watching', onPress: () => toast('Practice') }]}
         tease={{ current: tease, onSend: (t) => setTease({ by: robin.id, text: t }) }}
       />

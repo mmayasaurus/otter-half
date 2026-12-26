@@ -4,15 +4,15 @@ import { motion } from 'motion/react';
 import { celebrate, floatText, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { rng } from '@/core/gamekit';
 import { useNav } from '@/core/nav';
-import { db, now, setPresence, useChannel, useConnection, type Json, type Member } from '@/core/sdk';
+import { db, now, setPresence, useChannel, useConnection, type Json, type Member, type OtterLook } from '@/core/sdk';
 import { day } from '@/core/services';
-import { Badge, Button, Card, cx, OtterAvatar, Row, Screen, Skeleton, Stack, type OtterMood } from '@/core/ui';
+import { Badge, Button, Card, DEFAULT_OTTER_LOOK, OtterAvatar, Row, Screen, Skeleton, Stack, type OtterMood } from '@/core/ui';
 import { CARE_CURRENTS, hasMoment, moment, openThanks, RefChip, WaveButton, type LocalDay, type MemberId, type ThanksView } from '@/kits/us-common-kit';
 import { memberOf, OPENINGS, useJar, useSteady } from './context';
 import { CLOSING, COPY } from './content/copy';
-import { Glass } from './Glass';
+import { Glass, GlassArt } from './Glass';
 import { toneOf } from './glass';
-import { JarVessel } from './JarVessel';
+import { GLASS_EDGE, JarVessel } from './JarVessel';
 import { background, FaceDown, FaceUp, spokenText, Turnable } from './PieceCard';
 import { inJar, mineOf } from './pieces';
 import { chimeFor, faceDownCount, nextFor, phaseOf, sinceOf, spillOf, togetherNow, turnedCount, type Handful, type Spill } from './pour';
@@ -213,6 +213,7 @@ export function Pour({ pourDay }: { pourDay: LocalDay }): ReactElement {
       title="Jar day"
       back
       bodyRef={body}
+      bodyClassName={atRim ? 'flex flex-col' : undefined}
       headerExtra={atRim ? undefined : (
         <Row gap={3} justify="center">
           {otters}
@@ -259,10 +260,12 @@ function Rim({ pourDay, partnerHere, online, tipping, theyTipped, otters, onTip 
     : partnerHere ? (later ? COPY.rimLater(name) : COPY.rimBoth)
     : some ? COPY.rimMine : COPY.rimLight;
   return (
-    <div className="flex flex-col items-center gap-4 pt-2 text-center">
-      <JarVessel pieces={pieces} height={250} open rocking={!busy && some} tipping={tipping} />
-      {otters}
-      <p className="font-display text-xl leading-snug text-ink" role="status">{line}</p>
+    <div className="flex flex-1 flex-col items-center gap-4 pt-2 text-center">
+      <div className="my-auto flex flex-col items-center gap-4">
+        <JarVessel pieces={pieces} height={264} open rocking={!busy && some} tipping={tipping} />
+        {otters}
+        <p className="font-display text-xl leading-snug text-ink" role="status">{line}</p>
+      </div>
       <div className="flex w-full flex-col items-center gap-2">
         {partnerHere ? (
           <Button variant="primary" size="lg" block disabled={busy} onClick={onTip}>{COPY.tipTogether}</Button>
@@ -357,7 +360,7 @@ function HandfulCard({ handful, ready, gathering, onGather }: { handful: Handful
         <Stack gap={3} align="center">
           {shut.length ? (
             <>
-              <Cupped chips={shut} />
+              <Cupped chips={shut} look={memberOf(jar, handful.to)?.otter} />
               <p className="font-display text-lg text-ink">{COPY.handful}</p>
               {!mine ? <p className="text-ink-2">{COPY.theirsToGather(memberOf(jar, handful.to)?.name ?? 'your partner')}</p> : ready || gathering ? <Button variant="primary" block disabled={gathering} onClick={() => onGather(shut)}>{COPY.gather}</Button> : null}
             </>
@@ -378,23 +381,35 @@ const giverOf = (me: Member, giver: Member | null, id: MemberId): string => (id 
 function ChipLine({ t, giver }: { t: ThanksView; giver: string }): ReactElement {
   const current = t.current ? CARE_CURRENTS[t.current] : undefined;
   return (
-    <li className="usj-in flex min-w-0 flex-wrap items-center gap-x-2 text-ink">
+    <li className="usj-in flex items-center gap-2 text-ink">
       <Glass seed={t.id} tone={toneOf(t)} size={28} />
-      <span>{giver} saw:</span>
-      {t.about ? <RefChip target={t.about} size="sm" /> : null}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+        <span>{giver} saw:</span>
+        {t.about ? <RefChip target={t.about} size="sm" /> : null}
+      </span>
       {current ? <span role="img" aria-label={current.label}>{current.emoji}</span> : null}
     </li>
   );
 }
 
-/** A few chips in a cupped pair of paws. */
-function Cupped({ chips }: { chips: ThanksView[] }): ReactElement {
+const PAW = 'M6 20C2 44 20 62 52 62H80V46C62 48 40 42 28 18C22 8 9 8 6 20Z';
+
+/** A few chips in the reader's own cupped paws. */
+function Cupped({ chips, look }: { chips: ThanksView[]; look?: OtterLook }): ReactElement {
+  const [fur, pad] = [look?.fur ?? DEFAULT_OTTER_LOOK.fur, look?.belly ?? DEFAULT_OTTER_LOOK.belly];
+  const shown = chips.slice(0, 5);
   return (
-    <span aria-hidden="true" className="relative flex h-16 w-40 items-end justify-center">
-      <span className="absolute bottom-0 h-9 w-32 rounded-b-pill border-2 border-t-0 border-line-strong/50 bg-surface-2" />
-      {chips.slice(0, 5).map((t, i) => (
-        <span key={t.id} className={cx('relative -mx-1', i % 2 ? 'mb-5' : 'mb-3')}><Glass seed={t.id} size={30} frosted /></span>
+    <svg viewBox="0 0 160 68" width="176" height="75" aria-hidden="true" className="block">
+      {shown.map((t, i) => (
+        <g key={t.id} transform={`translate(${80 + (i - (shown.length - 1) / 2) * 17} ${i % 2 ? 24 : 34})`}><GlassArt seed={t.id} radius={14} frosted edge={GLASS_EDGE} /></g>
       ))}
-    </span>
+      {['', 'matrix(-1 0 0 1 160 0)'].map((flip) => (
+        <g key={flip} transform={flip || undefined}>
+          <path d={PAW} fill={fur} stroke="color-mix(in oklab, var(--oh-ink) 45%, transparent)" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M34 47Q48 56 66 55" fill="none" stroke={pad} strokeWidth="5" strokeLinecap="round" />
+          {[[13, 21], [16, 31], [23, 40]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="2.6" fill={pad} />)}
+        </g>
+      ))}
+    </svg>
   );
 }

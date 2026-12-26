@@ -10,7 +10,7 @@ import {
 import { canRemoveThisDevice, deviceKindFromUA, deviceToDrop, normalizeDeviceLabel } from './recovery/device';
 import { PASS_ALPHABET, formatPassCode, isCompletePassCode, normalizePassCode } from './recovery/pass';
 import {
-  checkQuestions, generateWords, keyQrPayload, normalizeWords, resolveWord, sampleIndices, suggestWords, wordsFromFragment,
+  checkQuestions, generateWords, keyQrPayload, normalizeWords, resolveWord, sampleIndices, suggestWords, wordOnEnter, wordsFromFragment,
   wordsToKeyHash,
 } from './recovery/words';
 
@@ -130,6 +130,14 @@ describe('Raft key words', () => {
     expect(some.every((w) => w.startsWith('pe'))).toBe(true);
     for (const w of KEYWORDS) expect(resolveWord(w.slice(0, 4), KEYWORDS)).toBe(w);
     expect(resolveWord('zzzz', KEYWORDS)).toBeNull();
+  });
+
+  it('keeps every whole word as it is on Enter, and finishes a beginning', () => {
+    for (const w of KEYWORDS) expect(wordOnEnter(w, KEYWORDS)).toBe(w); // 'map' is not 'maple'
+    for (const w of KEYWORDS) expect(wordOnEnter(w.slice(0, 4), KEYWORDS)).toBe(w);
+    expect(wordOnEnter('mapl', KEYWORDS)).toBe('maple');
+    expect(wordOnEnter('zzzz', KEYWORDS)).toBe('zzzz');
+    expect(wordOnEnter('', KEYWORDS)).toBe('');
   });
 
   it('puts the words in the fragment and reads them back', () => {

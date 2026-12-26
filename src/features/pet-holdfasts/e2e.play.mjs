@@ -159,7 +159,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await expect(button(b, 'Water before anything, in the canopy, 1 lantern, open details')).toBeVisible();
   });
 
-  await step('both tick without a signal on one phone; the lantern lights when it is back', async () => {
+  await step('B ticks and plants without a signal; A sees both, and the lantern lights, when B is back', async () => {
     await plant(a, 'kind-thank-you');
     const id = await idOf(a, 'One real thank-you');
     await button(b, 'Join in').first().click(slow);
@@ -171,8 +171,16 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await grown(a, id, 1, 0);
     await button(b, 'Tick One real thank-you').click();
     await grown(b, id, 1, 0);
+    // Planting needs no signal either.
+    await button(b, 'Plant a holdfast').click();
+    await b.getByTestId('templates').getByRole('button', { name: /Somewhere new/ }).click(slow);
+    await button(b, 'Plant it').click(slow);
+    await expect(row(b, 'Somewhere new')).toBeVisible(slow);
+    const planted = await idOf(b, 'Somewhere new');
+    await grown(b, planted, 0, 0);
     await shot('offline', { only: 'b' });
     await b.context().setOffline(false);
+    await expect(row(a, 'Somewhere new')).toBeVisible({ timeout: 45_000 });
     for (const page of [a, b]) {
       await expect(stalk(page, id)).toHaveAttribute('data-spans', '2', { timeout: 45_000 });
       await expect(stalk(page, id)).toHaveAttribute('data-lanterns', '1', slow);

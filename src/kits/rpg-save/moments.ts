@@ -9,7 +9,7 @@ import { RpgError } from './errors';
 import { NO_REWARD } from './port';
 import { asRpgError } from './store';
 import { STRINGS, clip, t } from './strings';
-import type { ReceiptDoc, RewardReceipt, RpgMomentsApi } from './types';
+import type { ExpeditionDoc, ReceiptDoc, RewardReceipt, RpgMomentsApi, RunDoc, TimerDoc } from './types';
 
 export const NOTICE_TITLE_MAX = 60;
 export const NOTICE_BODY_MAX = 120;
@@ -50,6 +50,25 @@ export function createMoments(x: Omit<Ctx, 'moments'>) {
     const paid = await port.pairHalf(joint.pairId, joint.moduleId, complete);
     if (joint.claimed[me] === undefined) await store.plain([store.merge('receipts', key, { joint: { claimed: { [me]: env.now() } } })]);
     return paid;
+  }
+
+  /** Is what this notice asked for over? `null`: only whoever sent it can tell. */
+  function isOver(tag: string, { kind, to }: { kind: string; to: MemberId }): boolean | null {
+    if (tag.startsWith('route.')) {
+      const e = store.get<ExpeditionDoc>('expeditions', tag.slice('route.'.length));
+      return !e || e.status !== 'active' || e.openRunId !== null || read.routePick(e.id, e.at ?? null, to) !== undefined;
+    }
+    if (kind === 'two-key') return store.get<TimerDoc>('timers', tag)?.status !== 'running';
+    const run = store.get<RunDoc>('runs', tag);
+    return run ? run.status === 'done' : null;
+  }
+  /** Notices to me that outlived their cause: one sent while the other phone was already moving on. */
+  async function clearSpent(): Promise<void> {
+    const me = read.me();
+    for (const { data: r } of store.list<ReceiptDoc>('receipts')) {
+      const tag = r.key.slice('notice.'.length);
+      if (r.kind === 'notice' && r.notice?.open && r.notice.to === me && isOver(tag, r.notice)) await api.resolved(tag);
+    }
   }
 
   const post: RpgMomentsApi['post'] = async (kind, line, o = {}) => {
@@ -133,6 +152,8 @@ export function createMoments(x: Omit<Ctx, 'moments'>) {
         cls: 'turn', kind: `rpg.${kind}`, moduleId: moduleOf(link), title: clip(STRINGS[`notice.${kind}.title`], NOTICE_TITLE_MAX),
         body: clip(t(`notice.${kind}.body`, { hero }), NOTICE_BODY_MAX), link, tag: `rpg.${tag}`,
       });
+      // they may have opened the way, or finished, while this was being sent
+      if (isOver(tag, { kind, to })) await api.resolved(tag);
     },
     async resolved(tag) {
       if (quiet()) return;
@@ -155,8 +176,10 @@ export function createMoments(x: Omit<Ctx, 'moments'>) {
       if (!(by > 0) || quiet()) return;
       store.plain(counterOps(x, stat, by)).then(() => port.mirrorStat(stat, by)).catch(() => undefined);
     },
-    spendShells: (amount, moduleId, itemRef, key) =>
-      port.spendShells(amount, moduleId, itemRef, key ?? `rpg.${env.newId()}`),
+    async spendShells(amount, moduleId, itemRef, key) {
+      store.assertWritable(); // Shells never go for something this build may not write down
+      return port.spendShells(amount, moduleId, itemRef, key ?? `rpg.${env.newId()}`);
+    },
   };
-  return { api, claimJoint, claimMilestone, heroName };
+  return { api, claimJoint, claimMilestone, clearSpent, heroName };
 }

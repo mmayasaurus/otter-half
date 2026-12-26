@@ -91,7 +91,7 @@ export function TogetherScreen() {
               </Stack>
             )}
           </Section>
-          <Card padded={false}><ListRow leading="🖼️" title="Gallery" subtitle="Everything the two of you have uncovered" chevron onClick={() => nav.go('/gallery')} /></Card>
+          <Card padded={false}><ListRow leading="🖼️" title="Gallery" subtitle="All you two have uncovered" chevron onClick={() => nav.go('/gallery')} /></Card>
         </div>
       </PartnerGate>
       <Sheet open={choosing !== null} onClose={() => setChoosing(null)} label="Who reads the rows?" tone="play">

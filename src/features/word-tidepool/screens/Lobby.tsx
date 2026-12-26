@@ -9,7 +9,7 @@ import { PoolScene } from '../components/art';
 import { Options } from '../components/Options';
 import { Stars } from '../components/StarMeter';
 import { BOARDS, COLL, ID, KEEP_FINISHED_SETS } from '../config';
-import { STYLE_BLURB, STYLE_LABEL } from '../data/copy';
+import { many, STYLE_BLURB, STYLE_LABEL } from '../data/copy';
 import { extra } from '../hooks/boards';
 import { usePartnerPlace } from '../hooks/useHere';
 import { closePool, isExpired } from '../hooks/usePool';
@@ -183,7 +183,7 @@ function Records({ sets }: { sets: Row<SetDoc>[] }) {
   const rows: [string, string][] = [];
   if (partner && h2h.plays > 0) rows.push(['Pools won, you and ' + partner.name, `${h2h.me} – ${h2h.partner}${h2h.draws ? ` · ${h2h.draws} in sync` : ''}`]);
   if (partner && won(me.id) + won(partner.id) > 0) rows.push(['Sets won', `${won(me.id)} – ${won(partner.id)}`]);
-  for (const kind of ['pool', 'lagoon'] as const) if (mine?.bestRaw?.[kind]) rows.push([`Your best ${BOARDS[kind].label.toLowerCase()}`, `${mine.bestRaw[kind]} points`]);
+  for (const kind of ['pool', 'lagoon'] as const) if (mine?.bestRaw?.[kind]) rows.push([`Your best ${BOARDS[kind].label.toLowerCase()}`, many(mine.bestRaw[kind], 'point')]);
   if (mine?.longest) rows.push(['Your longest word', mine.longest.w.toUpperCase()]);
   if (partner && theirs?.longest) rows.push([`${partner.name}'s longest word`, theirs.longest.w.toUpperCase()]);
   if (best((r) => r.mostEchoes)) rows.push(['Most echoes in one pool', String(best((r) => r.mostEchoes))]);

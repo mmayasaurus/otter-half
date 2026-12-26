@@ -10,10 +10,14 @@ export const COLL = {
   flags: 'pet-goods-kit.flags',
 } as const;
 export const PENDING_KEY = 'pet-goods-kit.pending';
+/** device storage: things handed out here that the server has not confirmed yet */
+export const GRANTS_KEY = 'pet-goods-kit.grants';
 
 export interface OwnedDoc {
   itemId: ItemId; owner: MemberId | 'raft'; variant?: string;
   acquiredAt: ServerTime; via: ItemSource | 'gift'; origVia?: ItemSource;
+  /** when it first came aboard, kept when it is given away; the stall counts with it */
+  since?: ServerTime;
   /** idempotency key of the granting event */
   key?: string;
   giftedBy?: MemberId; note?: string;

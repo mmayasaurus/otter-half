@@ -167,11 +167,17 @@ export function createSets(core: Core, cards: CardStore): SetStore {
     async undoBuy(itemId, drawId) {
       const state = db.get(COLL.items, itemId)?.data as ItemState | undefined;
       const draw = state?.draws?.[drawId];
-      const item = registry.item(itemId)?.item;
-      if (!item || draw?.via !== 'bought' || state?.placed !== undefined) return false;
+      const entry = registry.item(itemId);
+      if (!entry || draw?.via !== 'bought' || state?.placed !== undefined) return false;
+      const { item, set: def } = entry;
       // Money first: it needs a signal, and without one the half simply stays.
       if (!(await ports.refund(buyKey(drawId)))) return false;
       await db.merge(COLL.items, itemId, { draws: { [drawId]: null } });
+      // Nothing left to join: the partner's notice about this pair goes too.
+      const twin = twinOf(def, item);
+      if (item.pair !== undefined && !(twin && canJoin(def, item, twin, (id) => core.world()?.item(id)))) {
+        core.fire('a notice', ports.resolveNotice(joinTag(def.id, item.pair)));
+      }
       return true;
     },
     canFind(setId, memberId) {

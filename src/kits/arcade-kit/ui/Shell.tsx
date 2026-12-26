@@ -368,13 +368,14 @@ export function ArcadeShell({
         {liveStatus === 'countdown' && <SyncedCount startAt={link?.startAt} />}
         {away && (
           <HoldingYourSpot
-            status="partner-away" awayReason={link?.awayReason}
+            status="partner-away" awayReason={link?.awayReason} finished={controls?.finished}
             onKeepWaiting={() => {
               if (link?.awayReason === 'round-void') controls?.backToLobby();
             }}
             onContinueSolo={() => {
+              const done = controls?.finished;
               controls?.continueSolo();
-              onContinueSolo?.();
+              if (!done) onContinueSolo?.();
             }}
             onSaveForLater={() => {
               controls?.saveForLater();

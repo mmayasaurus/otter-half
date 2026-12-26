@@ -57,7 +57,8 @@ export const platform: RpgPlatform = {
   async notice(n) {
     await notify.send({ to: 'partner', ...n, actionable: n.cls === 'turn' });
   },
-  resolveNotice: (tag) => notify.resolve(tag, { for: 'me' }),
+  // the one who ends something is rarely the one who was asked: the notice has to go on either phone
+  resolveNotice: (tag) => notify.resolve(tag, { for: 'both' }),
   feed: async (p) => { await feed.post(p); },
   recordPlay: (moduleId, o) => quietly(stats.record(moduleId, { result: 'done', ...o })),
 };

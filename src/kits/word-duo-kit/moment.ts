@@ -2,7 +2,8 @@
 import { FEED_TEXT_MAX, REWARDS } from './config';
 import { realIO, type DuoIO } from './io';
 import { fill, S } from './strings';
-import { markTodayCore, recordBestCore } from './tally';
+import { completedAt } from './sealed';
+import { markDayCore, recordBestCore } from './tally';
 import type { MemberId, MomentPlan, MomentReason, MomentResult, WordEvent } from './types';
 import { checkId, oneLine, warnDev } from './validate';
 
@@ -104,6 +105,10 @@ export async function wordMomentCore(io: DuoIO, moduleId: string, event: WordEve
     io.ledger.add(plan.onceKey);
   }
 
+  // The tally counts the day the round was completed, not the day somebody got round to watching it.
+  const at = plan.tally && 'ref' in event ? event.at ?? completedAt(io, moduleId, event.ref) : null;
+  let pairPaidBefore = false;
+
   await Promise.all([
     ...plan.grants.map((g) =>
       quietly(`grant ${g.reason}`, async () => {
@@ -111,6 +116,7 @@ export async function wordMomentCore(io: DuoIO, moduleId: string, event: WordEve
         total.shells += got.shells;
         total.pearls += got.pearls;
         total.xp += got.xp;
+        if (g.reason === 'pair.play') pairPaidBefore = got.duplicate;
       }),
     ),
     quietly('stats', async () => {
@@ -120,9 +126,11 @@ export async function wordMomentCore(io: DuoIO, moduleId: string, event: WordEve
       if (plan.feed) await io.platform.postFeed(moduleId, plan.feed);
     }),
     quietly('tally', async () => {
-      if (plan.tally) await markTodayCore(io, moduleId);
+      if (plan.tally && at !== null) await markDayCore(io, moduleId, at);
     }),
   ]);
+  // Without a time, "now" is right only for the first report; whoever made that one has counted the day.
+  if (plan.tally && at === null && !pairPaidBefore) await quietly('tally', () => markDayCore(io, moduleId));
   return total;
 }
 

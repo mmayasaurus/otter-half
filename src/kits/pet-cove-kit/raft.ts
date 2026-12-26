@@ -8,7 +8,7 @@ import { COLL, COVE, KIT_ID, PAW_CHANNEL } from './constants';
 import { RAFT, REWARD_REASON, fill } from './content/copy';
 import { useEngine, useLists, useMinute } from './hooks';
 import { inEveningWindow, lastHolder, nightKeyIn, raftState } from './logic/raftMath';
-import { settleNight } from './nights';
+import { raftSoloKey, settleNight } from './nights';
 import { crew, crewOrNull, ensureCove, markId, memberOf, mineOf, myOtterName, nightOf, patchMember, report } from './store';
 import type { LocalDay, PawMsg, RaftUpResult, RaftUpView, ServerTime } from './types';
 
@@ -99,7 +99,7 @@ async function hold(): Promise<RaftUpResult> {
   if (partner) {
     void notify.partner({
       feature: 'pet-cove', kind: 'info', title: fill(RAFT.soloNotifyTitle, { name: myOtterName() }), body: RAFT.soloNotifyBody,
-      link: link('pet-cove'), key: `${KIT_ID}:raftsolo:${night}`,
+      link: link('pet-cove'), key: raftSoloKey(night),
     }).catch((error: unknown) => report('telling my partner', error));
   }
   return { state, pearl: false };

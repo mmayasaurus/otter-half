@@ -8,14 +8,14 @@ import { ConflictError, OfflineError, db, now, session, useConnection, useDoc, u
 import type { Doc, Json, Member } from '@/core/sdk';
 import { activity, day } from '@/core/services';
 import {
-  docFromDraft, fullMoved, isLookOption, isLookValue, isSpecialty, movedOn, pronounPatch, provisionalProfile, readProfile,
-  sameMirror, toDoc, toMemberLook, validateDraft,
+  docFromDraft, draftPatch, finishDoc, fullMoved, isLookOption, isLookValue, isSpecialty, isWhole, leaningPatch, movedOn,
+  needsFinish, pronounPatch, provisionalProfile, readProfile, sameMirror, toDoc, toMemberLook, validateDraft,
 } from './profile.logic';
 import { cleanName, validPronouns } from './pronouns';
 import { STAGES, laterStage, stageFor } from './stages';
 import { applyNudge, duoTitle } from './traits';
 import type {
-  DuoTitle, MemberId, NudgeDoc, OtterDoc, OtterDraft, OtterLook, OtterProfile, OtterStage, OtterWriteErrorCode, Traits,
+  DuoTitle, MemberId, NudgeDoc, OtterDoc, OtterDraft, OtterLook, OtterProfile, OtterStage, OtterWriteErrorCode, TraitId, Traits,
   WearableId, WearSlot,
 } from './types';
 import { WEARABLES, isSlot } from './wearables';
@@ -23,6 +23,9 @@ import { WEARABLES, isSlot } from './wearables';
 export const OTTERS = 'pet-otter-kit.otters';
 export const NUDGES = 'pet-otter-kit.nudges';
 const MIRROR_DELAY_MS = 500;
+/** How long a write waits to hear whether the server already has my otter, before it takes the offline way. */
+const ASK_MS = 4000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const NUDGE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const NUDGES_PER_DAY = 20;
 
@@ -81,13 +84,14 @@ export function useOtterToDraw(memberId: MemberId | undefined): { profile: Otter
   return { profile: profile ?? (memberId ? provisionalOf(memberId) : undefined), loading };
 }
 
-/** My otter. While mounted (and online) it also applies trait nudges my partner left and retries the mirror. */
+/** My otter. While mounted (and online) it also applies waiting trait nudges, finishes a save that was begun offline and
+    retries the mirror. */
 export function useMyOtter(): OtterProfile | undefined {
   const { me } = useSession();
   const { online } = useConnection();
   const id = me?.id;
   const { profile } = useProfile(id);
-  useEffect(() => (id ? keepNudges() : undefined), [id]);
+  useEffect(() => (id ? keepUp() : undefined), [id]);
   useEffect(() => {
     if (!id || !online) return;
     void drainNudges();
@@ -121,34 +125,63 @@ function meOrThrow(memberId?: MemberId): Member {
 
 const navigatorOnline = (): boolean => typeof navigator === 'undefined' || navigator.onLine !== false;
 
+/** What a promise gave, or `fallback` when it fails or takes longer than `ms`. */
+function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(fallback), ms);
+    p.then(resolve, () => resolve(fallback)).finally(() => clearTimeout(t));
+  });
+}
+
+let turn: Promise<unknown> = Promise.resolve();
+/** Changes worked out from the current profile run one after another, so two at once cannot both start from the same values. */
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const run = turn.then(job, job);
+  turn = run.catch(() => undefined);
+  return run;
+}
+
 interface Mine { me: Member; raw: OtterDoc | undefined; profile: OtterProfile }
 
-/**
- * My current profile. A missing document is only trusted after the collection has really been loaded, so a
- * brand-new device never writes defaults over an otter it has not downloaded yet.
- */
+/** My profile as this phone knows it. Without a document it is the provisional one, which may be plain wrong: see loadSure. */
 async function loadMine(memberId?: MemberId): Promise<Mine> {
   const me = meOrThrow(memberId);
-  if (!db.get(OTTERS, me.id)) await db.load(OTTERS);
+  if (!db.get(OTTERS, me.id)) await within(db.load(OTTERS), ASK_MS, undefined);
   const raw = db.get<OtterDoc>(OTTERS, me.id)?.data ?? undefined;
   return { me, raw, profile: raw ? profileOf(raw, me) : provisionalOf(me.id, me.joinedAt) };
 }
 
 /**
- * One change. An existing otter gets the smallest merge patch. A first write stores the whole provisional profile
- * plus the change, but only if the server agrees there is nothing there yet; otherwise (offline on a phone that has
- * never seen the otter, or my other phone was first) the patch alone is merged, which cannot overwrite anything.
+ * The same, plus `sure`: the profile is something the server has confirmed, either my document or that there is none.
+ * On a phone that has never reached the data, the provisional otter may stand in for a Keystone. Nothing worked out
+ * from it (a stage, trait values, a feed line, a whole document) may be written until `sure` is true.
  */
-async function write(mine: Mine, patch: Record<string, unknown>, whole: (p: OtterProfile) => OtterProfile, extra?: Partial<OtterDoc>): Promise<void> {
+async function loadSure(memberId?: MemberId): Promise<Mine & { sure: boolean }> {
+  const mine = await loadMine(memberId);
+  if ((db.get(OTTERS, mine.me.id)?.rev ?? 0) > 0) return { ...mine, sure: true };
+  const sure = navigatorOnline() && (await within(db.refresh(OTTERS), ASK_MS, false));
+  return { ...(await loadMine(memberId)), sure };
+}
+
+const createDoc = (id: MemberId, doc: OtterDoc): Promise<unknown> => db.set<OtterDoc>(OTTERS, id, doc, { ifRev: 0 });
+const mergeDoc = (id: MemberId, patch: Record<string, unknown>): Promise<unknown> => db.merge<OtterDoc>(OTTERS, id, patch as Json as never);
+
+/**
+ * One change that names its own values (a coat, a scarf, a name). An existing otter gets the smallest merge patch. A
+ * first write stores the whole provisional profile plus the change, but only if the server agrees there is nothing there
+ * yet. Otherwise the patch alone is merged: it holds only what was asked for, and `finish` adds the rest if there
+ * turns out to be no otter underneath.
+ */
+async function write(mine: Mine, patch: Record<string, unknown>, whole: (p: OtterProfile) => OtterProfile): Promise<void> {
   if (!mine.raw && navigatorOnline()) {
     try {
-      await db.set<OtterDoc>(OTTERS, mine.me.id, { ...toDoc(whole(mine.profile), now()), ...extra }, { ifRev: 0 });
+      await createDoc(mine.me.id, toDoc(whole(mine.profile), now()));
       return;
     } catch (err) {
       if (!expected(err)) throw err;
     }
   }
-  await db.merge<OtterDoc>(OTTERS, mine.me.id, patch as Json as never);
+  await mergeDoc(mine.me.id, patch);
 }
 
 const expected = (err: unknown): boolean => err instanceof OfflineError || err instanceof ConflictError;
@@ -160,36 +193,65 @@ const quietly = (p: Promise<unknown>): void => {
   });
 };
 
-/** First save from the creator. Running it again keeps growth, wardrobe and birthday. */
+/** The feed line for a new otter: only for one born about when it was made in the creator, never for an old friend. */
+function welcome(doc: Pick<OtterDoc, 'memberId' | 'name' | 'bornAt'>, madeAt: number): void {
+  if (madeAt - doc.bornAt > DAY_MS) return;
+  quietly(activity.post({
+    feature: 'pet-cove', icon: '🦦', text: `welcomed an otter named ${doc.name}`, link: link('pet-cove', '/'), key: `pet-otter-kit:born:${doc.memberId}`,
+  }));
+}
+
+/**
+ * First save from the creator. An otter that already exists keeps its growth, wardrobe and birthday. When the server
+ * cannot be asked, only the choices are queued; `finish` completes and announces the otter once they have arrived.
+ */
 export async function createOtter(draft: OtterDraft): Promise<OtterProfile> {
   const check = validateDraft(draft);
   if (!check.ok) throw new OtterWriteError(check.field === 'name' ? 'bad-name' : 'bad-value', check.message);
-  let mine = await loadMine();
-  let doc = docFromDraft(draft, mine.profile, now());
-  let saved = false;
-  if (!mine.raw && navigatorOnline()) {
-    try {
-      await db.set<OtterDoc>(OTTERS, mine.me.id, doc, { ifRev: 0 });
-      saved = true;
-    } catch (err) {
-      if (!expected(err)) throw err;
-      if (err instanceof ConflictError) {
-        // My other phone was first: keep that otter's growth and clothes, as when the creator runs twice.
-        await db.load(OTTERS);
-        mine = await loadMine();
-        doc = docFromDraft(draft, mine.profile, now());
+  return inTurn(async () => {
+    let mine = await loadSure();
+    const { me } = mine;
+    const at = now();
+    if (mine.sure && !mine.raw) {
+      const doc = docFromDraft(draft, mine.profile, at);
+      try {
+        await createDoc(me.id, doc);
+        welcome(doc, at);
+        scheduleMirror();
+        return readProfile(doc, me.id, me.joinedAt);
+      } catch (err) {
+        if (!expected(err)) throw err;
+        mine = { ...(await loadMine()), sure: err instanceof ConflictError }; // my other phone was first, or no answer
       }
     }
-  }
-  if (!saved) {
-    if (mine.raw?.traitDay) doc.traitDay = mine.raw.traitDay;
-    await db.set<OtterDoc>(OTTERS, mine.me.id, doc);
-  }
-  quietly(activity.post({
-    feature: 'pet-cove', icon: '🦦', text: `welcomed an otter named ${doc.name}`, link: link('pet-cove', '/'), key: `pet-otter-kit:born:${mine.me.id}`,
-  }));
+    if (mine.sure && mine.raw && isWhole(mine.raw)) {
+      await mergeDoc(me.id, { ...draftPatch(draft), ...leaningPatch(mine.profile, draft.leaning) });
+      welcome({ ...mine.profile, name: cleanName(draft.name) ?? mine.profile.name }, at);
+    } else {
+      await mergeDoc(me.id, { ...draftPatch(draft), creating: { at, leaning: draft.leaning ?? null } });
+      quietly(finish());
+    }
+    scheduleMirror();
+    return readProfile(db.get<OtterDoc>(OTTERS, me.id)?.data, me.id, me.joinedAt);
+  });
+}
+
+/** Complete a document that began as an offline patch, once the server has it: see `write` and `createOtter`. */
+async function finish(): Promise<void> {
+  const me = session.get().me;
+  const doc = me ? db.get<OtterDoc>(OTTERS, me.id) : undefined;
+  if (!me || !doc?.data || doc.rev === 0 || !needsFinish(doc.data)) return;
+  let made: { doc: OtterDoc; at: number } | null = null;
+  await db.update<OtterDoc>(OTTERS, me.id, (cur) => {
+    made = null;
+    if (!cur || !needsFinish(cur)) return undefined;
+    const done = finishDoc(cur, me.id, now());
+    if (cur.creating) made = { doc: done, at: cur.creating.at };
+    return done;
+  });
+  const born = made as { doc: OtterDoc; at: number } | null; // set inside the callback, which the compiler cannot see
+  if (born) welcome(born.doc, born.at);
   scheduleMirror();
-  return readProfile(doc, mine.me.id, mine.me.joinedAt);
 }
 
 export async function saveOtter(patch: Partial<Pick<OtterProfile, 'name' | 'pronouns' | 'keepBabyCoat' | 'specialty'>>): Promise<void> {
@@ -250,30 +312,77 @@ export async function equip(slot: WearSlot, id: WearableId | null): Promise<void
   scheduleMirror();
 }
 
-/** Tide days for my own otter. The stage only ever moves forward. */
+/**
+ * Tide days for my own otter. The stage only ever moves forward. While this phone cannot tell what is stored, nothing is
+ * written and `stageChanged` is false: call again later with the same count (the Cove's reconciler does).
+ */
 export async function setGrowth(memberId: MemberId, tideDays: number): Promise<{ stage: OtterStage; stageChanged: boolean }> {
   meOrThrow(memberId);
   if (!Number.isFinite(tideDays) || tideDays < 0) throw new OtterWriteError('bad-value', 'Tide days start at zero.');
-  const mine = await loadMine(memberId);
-  const before = mine.profile.stage;
+  return inTurn(() => grow(memberId, tideDays));
+}
+
+async function grow(memberId: MemberId, tideDays: number, lastTry = false): Promise<{ stage: OtterStage; stageChanged: boolean }> {
+  const { raw, profile, sure } = await loadSure(memberId);
+  const before = profile.stage;
+  if (!sure) return { stage: before, stageChanged: false };
   const stage = laterStage(before, stageFor(tideDays));
   const stageChanged = stage !== before;
-  if (!stageChanged && mine.profile.tideDays === tideDays) return { stage, stageChanged };
+  if (!stageChanged && profile.tideDays === tideDays) return { stage, stageChanged };
   const at = now();
-  await write(
-    mine,
-    stageChanged ? { tideDays, stage, stageAt: { [stage]: at } } : { tideDays },
-    (p) => ({ ...p, tideDays, stage, stageAt: { fluff: at, [stage]: at } }),
-  );
+  if (raw) await mergeDoc(memberId, stageChanged ? { tideDays, stage, stageAt: { [stage]: at } } : { tideDays });
+  else {
+    try {
+      await createDoc(memberId, toDoc({ ...profile, tideDays, stage, stageAt: { fluff: at, [stage]: at } }, at));
+    } catch (err) {
+      if (!expected(err)) throw err;
+      return err instanceof ConflictError && !lastTry ? grow(memberId, tideDays, true) : { stage: before, stageChanged: false };
+    }
+  }
   if (stageChanged) {
     const stageName = STAGES.find((s) => s.id === stage)!.name;
     quietly(activity.post({
-      feature: 'pet-cove', icon: '🌱', text: `watched ${mine.profile.name} grow into a ${stageName}`,
+      feature: 'pet-cove', icon: '🌱', text: `watched ${profile.name} grow into a ${stageName}`,
       link: link('pet-cove', '/'), key: `pet-otter-kit:stage:${memberId}:${stage}`,
     }));
     scheduleMirror();
   }
   return { stage, stageChanged };
+}
+
+const EVEN: Traits = { pluck: 50, wonder: 50, tenderness: 50, mischief: 50, stillness: 50 };
+/** Only the traits that moved, so a change made on my other phone to another trait stays. */
+const movedTraits = (r: ReturnType<typeof applyNudge>): Partial<Traits> => {
+  const out: Partial<Traits> = {};
+  for (const id of Object.keys(r.applied) as TraitId[]) out[id] = r.traits[id];
+  return out;
+};
+
+async function nudgeMine(memberId: MemberId, delta: Partial<Traits>, reason: string, lastTry = false): Promise<Traits> {
+  const { raw, profile, sure } = await loadSure(memberId);
+  const today = day.today();
+  const { moved, fromPartner } = movedOn(raw, today);
+  const r = applyNudge(profile.traits, delta, moved);
+  if (Object.keys(r.applied).length === 0) return r.traits;
+  // Which traits these are added to is not known yet: leave the nudge in the queue, addressed to myself.
+  const later = async (): Promise<Traits> => {
+    await db.add<NudgeDoc>(NUDGES, { to: memberId, delta: applyNudge(EVEN, delta).applied, reason: reason.slice(0, 120), at: now() });
+    return r.traits;
+  };
+  if (!sure) return later();
+  const traitDay = { day: today, moved: fullMoved(r.movedToday), fromPartner };
+  if (raw) {
+    await mergeDoc(memberId, { traits: movedTraits(r), traitDay });
+    return r.traits;
+  }
+  try {
+    await createDoc(memberId, { ...toDoc({ ...profile, traits: r.traits }, now()), traitDay });
+  } catch (err) {
+    if (!expected(err)) throw err;
+    if (lastTry || !(err instanceof ConflictError)) return later();
+    return nudgeMine(memberId, delta, reason, true);
+  }
+  return r.traits;
 }
 
 /**
@@ -283,21 +392,13 @@ export async function setGrowth(memberId: MemberId, tideDays: number): Promise<{
 export async function nudgeTraits(memberId: MemberId, delta: Partial<Traits>, reason: string): Promise<Traits> {
   const { me, partner } = session.get();
   const today = day.today();
-  if (me && memberId === me.id) {
-    const mine = await loadMine(memberId);
-    const { moved, fromPartner } = movedOn(mine.raw, today);
-    const r = applyNudge(mine.profile.traits, delta, moved);
-    if (Object.keys(r.applied).length === 0) return r.traits;
-    const traitDay = { day: today, moved: fullMoved(r.movedToday), fromPartner };
-    await write(mine, { traits: r.traits, traitDay }, (p) => ({ ...p, traits: r.traits }), { traitDay });
-    return r.traits;
-  }
+  if (me && memberId === me.id) return inTurn(() => nudgeMine(memberId, delta, reason));
   if (!me || !partner || memberId !== partner.id) throw new OtterWriteError('not-yours', 'That otter is not in this Raft.');
-  if (!db.get(OTTERS, partner.id)) await db.load(OTTERS);
+  if (!db.get(OTTERS, partner.id)) await within(db.load(OTTERS), ASK_MS, undefined);
   const raw = db.get<OtterDoc>(OTTERS, partner.id)?.data ?? undefined;
   const theirs = raw ? profileOf(raw, partner) : provisionalOf(partner.id, partner.joinedAt);
   // What the nudge itself asks for, after the partner clamp and the trim to six, before their daily cap.
-  const wanted = applyNudge({ pluck: 50, wonder: 50, tenderness: 50, mischief: 50, stillness: 50 }, delta, {}, { fromPartner: true }).applied;
+  const wanted = applyNudge(EVEN, delta, {}, { fromPartner: true }).applied;
   if (Object.keys(wanted).length > 0) {
     await db.add<NudgeDoc>(NUDGES, { to: partner.id, delta: wanted, reason: reason.slice(0, 120), at: now() });
   }
@@ -308,10 +409,11 @@ export async function nudgeTraits(memberId: MemberId, delta: Partial<Traits>, re
 
 let keepers = 0;
 let stopKeeping: (() => void) | null = null;
-/** While any useMyOtter is mounted, look at the queue whenever it changes. */
-function keepNudges(): () => void {
+/** While any useMyOtter is mounted, look after the queue and my own document whenever either changes. */
+function keepUp(): () => void {
   if (keepers++ === 0) {
-    stopKeeping = db.subscribe(NUDGES, () => void drainNudges());
+    const offs = [db.subscribe(NUDGES, () => void drainNudges()), db.subscribe(OTTERS, () => { void drainNudges(); scheduleMirror(); })];
+    stopKeeping = () => offs.forEach((off) => off());
     quietly(db.load(NUDGES));
   }
   return () => {
@@ -324,6 +426,7 @@ function keepNudges(): () => void {
 
 let draining = false;
 let drainAgain = false;
+/** Finish an otter begun offline, then apply the nudges that wait for it. */
 export async function drainNudges(): Promise<void> {
   if (draining) {
     drainAgain = true;
@@ -347,42 +450,41 @@ async function drainOnce(): Promise<void> {
   const me = session.get().me;
   if (!me) return;
   await Promise.all([db.load(NUDGES), db.load(OTTERS)]);
+  await finish();
   const queue = db.list<NudgeDoc>(NUDGES);
-  const stale = queue.filter((n) => now() - (n.data?.at ?? 0) > NUDGE_TTL_MS);
-  for (const nudge of stale) await db.del(NUDGES, nudge.id);
-  for (const nudge of queue) {
-    if (stale.includes(nudge) || nudge.data.to !== me.id || nudge.rev === 0 || !db.get(NUDGES, nudge.id)) continue;
-    if (!(await applyQueued(me, nudge))) return;
-  }
+  const isStale = (n: Doc<NudgeDoc>): boolean => now() - (n.data?.at ?? 0) > NUDGE_TTL_MS;
+  for (const nudge of queue) if (isStale(nudge)) await db.del(NUDGES, nudge.id);
+  const waiting = queue.filter((n) => !isStale(n) && n.data.to === me.id && n.rev > 0);
+  if (waiting.length === 0 || !(await loadSure()).sure) return;
+  for (const nudge of waiting) await inTurn(async () => { if (db.get(NUDGES, nudge.id)) await applyQueued(me, nudge); });
 }
 
-/** False when today's share is used up; the rest waits for tomorrow. */
-async function applyQueued(me: Member, nudge: Doc<NudgeDoc>): Promise<boolean> {
+async function applyQueued(me: Member, nudge: Doc<NudgeDoc>): Promise<void> {
   const today = day.today();
   const raw = db.get<OtterDoc>(OTTERS, me.id)?.data ?? undefined;
   const { moved, fromPartner } = movedOn(raw, today);
-  if (fromPartner >= NUDGES_PER_DAY) return false;
+  const own = nudge.createdBy === me.id; // one of mine that had to wait: my own rules, and not part of my partner's share
+  if (!own && fromPartner >= NUDGES_PER_DAY) return; // today's share is used up; the rest waits for tomorrow
   const current = raw ? profileOf(raw, me) : provisionalOf(me.id, me.joinedAt);
-  const r = applyNudge(current.traits, nudge.data.delta ?? {}, moved, { fromPartner: true });
-  const change = { traits: r.traits, traitDay: { day: today, moved: fullMoved(r.movedToday), fromPartner: fromPartner + 1 } };
+  const r = applyNudge(current.traits, nudge.data.delta ?? {}, moved, { fromPartner: !own });
+  const traitDay = { day: today, moved: fullMoved(r.movedToday), fromPartner: fromPartner + (own ? 0 : 1) };
   try {
-    // The kit's only compare-and-set: the nudge is deleted and applied together, or not at all.
+    // The nudge is deleted and applied together, or not at all.
     await db.batch([
       raw
-        ? { op: 'merge', coll: OTTERS, id: me.id, patch: change as unknown as Json }
-        : { op: 'set', coll: OTTERS, id: me.id, data: { ...toDoc(current, now()), ...change } as unknown as Json, opts: { ifRev: 0 } },
+        ? { op: 'merge', coll: OTTERS, id: me.id, patch: { traits: movedTraits(r), traitDay } as unknown as Json }
+        : { op: 'set', coll: OTTERS, id: me.id, data: { ...toDoc({ ...current, traits: r.traits }, now()), traitDay } as unknown as Json, opts: { ifRev: 0 } },
       { op: 'del', coll: NUDGES, id: nudge.id, opts: { ifRev: nudge.rev } },
     ]);
   } catch (err) {
     if (!(err instanceof ConflictError)) throw err; // another of my devices was first: nothing to do
   }
-  return true;
 }
 
 // ---- the identity mirror --------------------------------------------------------------------------------
 
 let mirrorTimer: ReturnType<typeof setTimeout> | null = null;
-let lastMirrored = '';
+let onItsWay = '';
 /** Best effort: copy the look into the platform identity so the shell can draw a rough otter without this kit. */
 function scheduleMirror(): void {
   if (mirrorTimer) clearTimeout(mirrorTimer);
@@ -390,16 +492,17 @@ function scheduleMirror(): void {
     mirrorTimer = null;
     if (!navigatorOnline()) return; // useMyOtter tries again when the connection returns
     const me = memberOf(session.get().me?.id);
-    const raw = me && db.get<OtterDoc>(OTTERS, me.id)?.data;
-    if (!me || !raw) return;
-    const look = toMemberLook(profileOf(raw, me));
+    const doc = me && db.get<OtterDoc>(OTTERS, me.id);
+    // A document the server has not confirmed may be half of one: its other half is only guessed on this phone.
+    if (!me || !doc?.data || doc.rev === 0) return;
+    const look = toMemberLook(profileOf(doc.data, me));
     const print = `${me.id}${JSON.stringify(look)}`;
-    if (sameMirror(me.otter, look) || print === lastMirrored) return;
-    session.updateMe({ otter: look }).then(
-      () => {
-        lastMirrored = print;
-      },
-      () => undefined, // retried when useMyOtter next mounts or the connection returns
-    );
+    if (sameMirror(me.otter, look) || print === onItsWay) return;
+    onItsWay = print;
+    session.updateMe({ otter: look })
+      .catch(() => undefined) // retried when useMyOtter next mounts, my otter changes or the connection returns
+      .finally(() => {
+        if (onItsWay === print) onItsWay = '';
+      });
   }, MIRROR_DELAY_MS);
 }

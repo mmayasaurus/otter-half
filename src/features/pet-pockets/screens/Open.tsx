@@ -20,7 +20,7 @@ const PAPER_COLLS = [C.parcels, C.opened, C.kept];
 
 const targetOf = (itemId: string): 'pet-wardrobe' | 'pet-holt' | null => {
   const kind = getItem(itemId)?.kind;
-  const id = kind === 'wearable' ? 'pet-wardrobe' : kind === 'decor' ? 'pet-holt' : null;
+  const id = kind === 'wearable' ? 'pet-wardrobe' : kind === 'decor' || kind === 'blanket' ? 'pet-holt' : null;
   return id && getFeature(id) ? id : null;
 };
 
@@ -59,7 +59,8 @@ function GiftOpening({ id }: { id: string }): ReactNode {
   const items = (seen.current?.ownedIds ?? []).flatMap((owned) => getOwned(owned) ?? []);
   const use = (owned: OwnedItem): void => {
     const target = targetOf(owned.itemId);
-    if (target) nav.open(target, `/?item=${encodeURIComponent(target === 'pet-wardrobe' ? owned.itemId : owned.id)}`);
+    // The Holt opens the right room with the piece in paw; its `item=` finds only pieces already on show.
+    if (target) nav.open(target, target === 'pet-wardrobe' ? `/?item=${encodeURIComponent(owned.itemId)}` : `/?place=${encodeURIComponent(owned.id)}`);
   };
   return (
     <GiftReveal giftId={id} open={leave.open && seen.current !== undefined} onClose={leave.close}

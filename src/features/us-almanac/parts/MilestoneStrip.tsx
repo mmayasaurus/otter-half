@@ -18,7 +18,7 @@ export function AheadRow({ m, since, today, dates, highlight, onClick }: { m: Mi
     <MilestoneRow
       m={m}
       subtitle={`${date} · ${note}`}
-      trailing={<span className="nums whitespace-nowrap">in {figure(days)} {plural(days, 'day')}</span>}
+      countdown={`in ${figure(days)} ${plural(days, 'day')}`}
       highlight={highlight}
       onClick={onClick}
     />
@@ -31,11 +31,14 @@ export function MilestoneStrip({ since }: { since: LocalDay }): ReactElement | n
   const dates = useKeyDates();
   const next = useMemo(() => aheadList(since, today).slice(0, 3), [since, today]);
   if (next.length === 0) return null;
+  // Beside the heading, or after the rows when the text is so large that it would squeeze the heading to single letters.
+  const all = <Button size="sm" variant="ghost" onClick={() => nav.go('/milestones')}>{COPY.milestones.all}</Button>;
   return (
-    <Section title={COPY.milestones.section} action={<Button size="sm" variant="ghost" onClick={() => nav.go('/milestones')}>{COPY.milestones.all}</Button>}>
+    <Section title={COPY.milestones.section} action={<span className="hidden @min-[15rem]:inline">{all}</span>}>
       <Card padded={false}>
         {next.map((m) => <AheadRow key={m.id} m={m} since={since} today={today} dates={dates} onClick={() => nav.go(`/milestone/${m.id}`)} />)}
       </Card>
+      <div className="flex justify-center @min-[15rem]:hidden">{all}</div>
     </Section>
   );
 }

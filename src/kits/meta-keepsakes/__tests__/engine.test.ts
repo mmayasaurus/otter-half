@@ -90,6 +90,7 @@ describe('Pearls', () => {
     await settle(a, b);
     expect(raft.pearls()).toBe(2);
     expect(state(a, pair.id)?.pearl).toBeDefined();
+    expect(a.book.engine.waiting(a.book.core.world()!).map((w) => [w.k, w.pearls])).toEqual([['1', 0], ['2', 0], ['3', 2]]);
   });
   it('pays none for an ordinary Moonstone', async () => {
     const raft = new FakeRaft();
@@ -123,8 +124,43 @@ describe('the reveal', () => {
     const a = raft.phone('ann', [own], { ready: false });
     a.book.bumpStat('word-dive.plays', 25);
     await settle(a);
-    expect(state(a, 'meta-keepsakes.play-on')?.at).toBeDefined();
+    expect(state(a, 'meta-keepsakes.play-on')).toBeUndefined();
     expect([raft.grants.size, raft.feed.size]).toEqual([0, 0]);
+    a.ambient({ ready: true });
+    await settle(a);
+    expect(state(a, 'meta-keepsakes.play-on')?.at).toBeDefined();
+  });
+  it('tells the feed about a stone that was only noticed at the next start', async () => {
+    const raft = new FakeRaft();
+    const a = raft.phone('ann', only(stone));
+    await settle(a);
+    a.book.bumpStat('word-dive.plays'); // and the app was closed at once
+    const later = raft.phone('ann', only(stone), { ready: false, open: open(false) });
+    await settle(later);
+    later.ambient({ ready: true, open: open(true) });
+    await settle(later);
+    expect(raft.shells('ann')).toBe(25);
+    expect([...raft.feed.keys()]).toEqual([`meta-keepsakes:ks:${stone.id}:t1`]);
+  });
+  it('gives a stone its own line once the chapter is open for the partner', async () => {
+    const raft = new FakeRaft();
+    const a = raft.phone('ann', only(stone));
+    a.book.bumpStat('word-dive.plays');
+    await settle(a);
+    a.goOffline();
+    const b = raft.phone('bob', only(stone));
+    b.book.bumpStat('word-dive.plays');
+    await settle(b);
+    expect([...raft.feed.keys()]).toContain(`meta-keepsakes:ks:${stone.id}:t2`);
+  });
+  it('counts shared stones and my own apart', async () => {
+    const mine = keystone({ id: 'word-dive.own', scope: 'member', tiers: [1, 2, 3], pace: 1 });
+    const raft = new FakeRaft();
+    const [a, b] = ['ann', 'bob'].map((id) => raft.phone(id, only(stone, mine))) as [Phone, Phone];
+    a.book.bumpStat('word-dive.plays', 2);
+    await settle(a, b);
+    expect(a.book.core.world()!.seen).toMatchObject({ revealCount: 2, revealOwn: 2, revealShells: 150 });
+    expect(b.book.core.world()!.seen).toMatchObject({ revealCount: 2, revealOwn: 0, revealShells: 75 });
   });
 });
 

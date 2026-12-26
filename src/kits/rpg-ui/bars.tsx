@@ -29,6 +29,13 @@ function useBarMemory(value: number, mode: MotionMode): Memory {
 
 const width = (part: number, max: number): string => `${pct(part, max)}%`;
 
+/** The lost piece. After a gain it steps aside, or it would arrive before the fill that is still growing. */
+const Ghost = ({ seen, max }: { seen: Memory; max: number }): JSX.Element => (
+  <span className={cx('rpgu-ghost', seen.dir < 0 && 'rpgu-a-shrink')} style={{ width: width(seen.ghost, max), visibility: seen.dir > 0 ? 'hidden' : undefined }} />
+);
+/** One soft light over a gain. A child of its own, so that the fill stays mounted and can grow. */
+const Glow = ({ seen }: { seen: Memory }): JSX.Element | null => (seen.dir > 0 ? <span key={seen.n} className="rpgu-glow rpgu-a-glow" /> : null);
+
 function BarRow({ size, meter, track, numbers }: { size: 'sm' | 'md'; meter: Record<string, string | number | undefined>; track: ReactNode; numbers: ReactNode }): JSX.Element {
   return (
     <span role="meter" {...meter} className={cx('flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5', size === 'sm' && 'min-h-2')}>
@@ -38,6 +45,17 @@ function BarRow({ size, meter, track, numbers }: { size: 'sm' | 'md'; meter: Rec
       )}
     </span>
   );
+}
+
+/** The bar in words; also part of a pressable HeroCard's name. */
+export function poiseText({ value, max, cover, frazzled, label }: Pick<PoiseBarProps, 'value' | 'max' | 'cover' | 'frazzled' | 'label'>): string {
+  const top = whole(max);
+  const v = whole(value, 0, top);
+  const shield = whole(cover ?? 0);
+  return [
+    label ? say(COPY.poise, { who: label, value: v, max: top }) : say(COPY.poiseBare, { value: v, max: top }),
+    shield > 0 && say(COPY.cover, { n: shield }), (frazzled || v === 0) && say(COPY.frazzled),
+  ].filter(Boolean).join(', ');
 }
 
 export function PoiseBar({ value, max, cover, frazzled, size = 'md', label, showNumbers }: PoiseBarProps): JSX.Element {
@@ -51,10 +69,8 @@ export function PoiseBar({ value, max, cover, frazzled, size = 'md', label, show
   const shownCover = down ? 0 : Math.min(shield, top);
   const fill = pct(v, top);
   const coverPct = pct(shownCover, top);
-  const text = [
-    label ? say(COPY.poise, { who: label, value: v, max: top }) : say(COPY.poiseBare, { value: v, max: top }),
-    shield > 0 && say(COPY.cover, { n: shield }), down && say(COPY.frazzled),
-  ].filter(Boolean).join(', ');
+  const text = poiseText({ value, max, cover, frazzled, label });
+  const grow = seen.dir > 0 && 'rpgu-a-grow';
   const numbers = showNumbers ?? size === 'md';
   return (
     <BarRow
@@ -62,16 +78,11 @@ export function PoiseBar({ value, max, cover, frazzled, size = 'md', label, show
       meter={{ 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': top, 'aria-valuenow': v, 'aria-valuetext': text }}
       track={
         <span className="rpgu-track" data-size={size} data-empty={down || undefined}>
-          {!down && (
-            <>
-              <span className="rpgu-ghost" style={{ width: width(seen.ghost, top), transition: seen.dir < 0 ? 'width 220ms ease-out' : undefined }} />
-              <span
-                key={seen.dir > 0 ? seen.n : 'still'} className={cx('rpgu-fill', low ? 'rpgu-fill--low' : 'rpgu-fill--poise', seen.dir > 0 && 'rpgu-a-glow')}
-                data-testid="poise-fill" style={{ width: width(v, top) }}
-              />
-              {coverPct > 0 && <span className="rpgu-hatch" style={{ width: `${coverPct}%`, left: `${Math.min(fill, 100 - coverPct)}%` }} />}
-            </>
-          )}
+          {!down && <Ghost seen={seen} max={top} />}
+          <span className={cx('rpgu-fill', low ? 'rpgu-fill--low' : 'rpgu-fill--poise', grow)} data-testid="poise-fill" style={{ width: down ? 0 : width(v, top) }}>
+            <Glow seen={seen} />
+          </span>
+          {coverPct > 0 && <span className={cx('rpgu-hatch', grow)} style={{ width: `${coverPct}%`, left: `${Math.min(fill, 100 - coverPct)}%` }} />}
         </span>
       }
       numbers={down
@@ -115,12 +126,13 @@ export function TangleBar({ value, max, settled, size = 'md', label, showNumbers
       size={size} meter={{ 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': top, 'aria-valuenow': v, 'aria-valuetext': text }}
       track={
         <span className="rpgu-track" data-size={size}>
-          <span className="rpgu-ghost" style={{ width: width(seen.ghost, top), transition: seen.dir < 0 ? 'width 220ms ease-out' : undefined }} />
-          <span className="rpgu-fill rpgu-fill--rope" style={{ width: width(v, top) }}>
+          <Ghost seen={seen} max={top} />
+          <span className={cx('rpgu-fill rpgu-fill--rope', seen.dir > 0 && 'rpgu-a-grow')} style={{ width: width(v, top) }}>
             <span
               key={seen.dir < 0 ? seen.n : 'still'} className={cx('rpgu-loops', seen.dir < 0 && 'rpgu-a-unravel')} data-loops={loops}
               style={{ '--loop-w': `${24 / loops}px` } as CSSProperties}
             />
+            <Glow seen={seen} />
           </span>
           {most > 0 && <span className="rpgu-hatch" data-testid="tangle-preview" style={{ ...cut(most), '--hatch': 'var(--oh-ink)' } as CSSProperties} />}
           {least > 0 && <span className="rpgu-hatch rpgu-hatch--dense" style={{ ...cut(least), '--hatch': 'var(--oh-ink)' } as CSSProperties} />}
@@ -159,7 +171,8 @@ export function CostPips({ cost, short }: { cost: number; short: boolean }): JSX
   );
 }
 
-export function FocusPips({ value, preview = 0, max = 3, size = 'md' }: FocusPipsProps): JSX.Element {
+export const MAX_FOCUS = 3;
+export function FocusPips({ value, preview = 0, max = MAX_FOCUS, size = 'md' }: FocusPipsProps): JSX.Element {
   const top = whole(max, 0, 20);
   const v = whole(value, 0, top);
   const cost = Number.isNaN(preview) ? 0 : Math.trunc(preview);

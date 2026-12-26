@@ -28,7 +28,8 @@ export function poolFill(level: number, tiers: readonly [number, number, number]
   const marks = COVE.poolMarkAt;
   if (level <= 0) return 0;
   if (level >= tiers[2]) return 1;
-  const stops: [number, number][] = [[0, 0], [tiers[0], marks[0]], [tiers[1], marks[1]], [tiers[2], marks[2]]];
+  // The very first drop already shows as water: the lowest part of the basin lies behind the rock.
+  const stops: [number, number][] = [[0, COVE.poolFirstAt], [tiers[0], marks[0]], [tiers[1], marks[1]], [tiers[2], marks[2]]];
   for (let k = 1; k < stops.length; k++) {
     const [l0, f0] = stops[k - 1];
     const [l1, f1] = stops[k];

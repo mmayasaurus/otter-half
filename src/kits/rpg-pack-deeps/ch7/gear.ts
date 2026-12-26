@@ -1,6 +1,6 @@
 // Chapter 7: what can be found at Winterline, the two doorknobs, and Barnaby's shelf.
 import type { ItemBaseDef, TraderDef, TwinDef } from '@/kits/rpg-engine';
-import { chapterTables, half, late, trader as barnaby } from '../_kit';
+import { chapterTables, half, late, trader as barnaby, twinGift } from '../_kit';
 
 const L = 18;
 export const items: ItemBaseDef[] = [
@@ -21,6 +21,8 @@ export const items: ItemBaseDef[] = [
 ];
 export const twins: TwinDef[] = [{ id: 'ch7-twin-knobs', name: 'Both Sides of the Door', halves: ['ch7-it-knob-n', 'ch7-it-knob-s'],
   mods: [{ k: 'startTether', n: 1 }], line: 'The door is open. You both start with 1 more Tether.' }];
+
+export const doorknobs = twinGift('ch7', 20, items);
 
 export const lootTables = chapterTables('ch7');
 

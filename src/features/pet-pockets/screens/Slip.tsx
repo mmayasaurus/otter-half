@@ -5,7 +5,7 @@ import { del, get, set } from 'idb-keyval';
 import { haptics, sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { useConnection, useMe, usePartner } from '@/core/sdk';
-import { day } from '@/core/services';
+import { day, useToday } from '@/core/services';
 import { Button, Chip, PartnerGate, Screen, SegmentedControl, TextArea, cx, toast } from '@/core/ui';
 import { DEFAULT_WRAP, ItemArt, findItems, getItem, itemName } from '@/kits/pet-goods-kit';
 import { sendPaper } from '../act/paper';
@@ -18,7 +18,6 @@ import { paperLeftToday } from '../logic/parcels';
 import { cleanText, textLength } from '../logic/text';
 import type { ItemId, PaperKind } from '../types';
 import { Ticket } from '../ui/Ticket';
-import { useQuery } from '../ui/useQuery';
 
 const DRAFT = 'pet-pockets.draft';
 interface Draft { kind: PaperKind; note: string; coupon: string; wrap: ItemId; savedAt: number }
@@ -47,7 +46,7 @@ function ChipRow({ label, items, onPick, disabled = false }: { label: string; it
 
 function Composer({ leave }: { leave(): void }): ReactNode {
   const nav = useNav();
-  const query = useQuery();
+  const { query } = nav;
   const me = useMe();
   const partner = usePartner();
   const { online } = useConnection();
@@ -88,7 +87,7 @@ function Composer({ leave }: { leave(): void }): ReactNode {
   const text = isNote ? note : coupon;
   const setText = (next: string): void => (isNote ? setNote : setCoupon)(clip(next, max));
   const left = max - textLength(text);
-  const full = paperLeftToday(parcels, me.id, day.today(), day.key) === 0;
+  const full = paperLeftToday(parcels, me.id, useToday(), day.key) === 0;
   const name = partner?.name ?? S.aPartner;
 
   const send = (): void => {

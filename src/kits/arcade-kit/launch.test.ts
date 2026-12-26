@@ -14,11 +14,17 @@ const view = (over: Partial<ChallengeView> = {}): ChallengeView => ({
 
 describe('links', () => {
   it('reads one target, challenges first', () => {
-    expect(parseLaunch('')).toEqual({ kind: 'lobby' });
-    expect(parseLaunch('?mode=sprint')).toEqual({ kind: 'mode', value: 'sprint' });
-    expect(parseLaunch('?mode=sprint&daily=2026-12-25&challenge=abc')).toEqual({ kind: 'challenge', value: 'abc' });
-    expect(parseLaunch('?daily=soon&match=m1')).toEqual({ kind: 'match', value: 'm1' });
-    expect(parseLaunch('?challenge=')).toEqual({ kind: 'lobby' });
+    expect(parseLaunch('', '2026-12-25')).toEqual({ kind: 'lobby' });
+    expect(parseLaunch('?mode=sprint', '2026-12-25')).toEqual({ kind: 'mode', value: 'sprint' });
+    expect(parseLaunch('?mode=sprint&daily=2026-12-25&challenge=abc', '2026-12-25')).toEqual({ kind: 'challenge', value: 'abc' });
+    expect(parseLaunch('?daily=soon&match=m1', '2026-12-25')).toEqual({ kind: 'match', value: 'm1' });
+    expect(parseLaunch('?challenge=', '2026-12-25')).toEqual({ kind: 'lobby' });
+  });
+
+  it('opens the plain lobby for a day that does not exist or has not come yet', () => {
+    const at = (day: string) => parseLaunch(`?daily=${day}`, '2026-12-25').kind;
+    expect(['2026-12-25', '2026-12-24', '2024-02-29'].map(at)).toEqual(['daily', 'daily', 'daily']);
+    expect(['2026-12-26', '2027-01-01', '2026-13-45', '2026-02-29', '2026-02-31', '2026-1-1', 'x'].map(at)).toEqual(Array(7).fill('lobby'));
   });
 
   it('checks the challenge before a run may start', () => {

@@ -73,6 +73,33 @@ describe('keeping cards', () => {
     expect(listCards(a.book.core.world()!)).toHaveLength(4);
     expect(await a.book.keepsakes.pinCard('nope', true)).toBe(false);
   });
+  it('settles on three when both phones pin at once, and lets one be swapped', async () => {
+    const raft = new FakeRaft();
+    const [a, b] = [raft.phone('ann', []), raft.phone('bob', [])];
+    const ids: string[] = [];
+    for (let i = 1; i <= 5; i++) ids.push(await a.book.keepsakes.saveCard(card({ id: `w${i}` })));
+    const [one, two, three, four, five] = ids as [string, string, string, string, string];
+    for (const id of [one, two]) {
+      await a.book.keepsakes.pinCard(id, true);
+      raft.clock += 1000;
+    }
+    for (const p of [a, b]) p.goOffline();
+    expect(await a.book.keepsakes.pinCard(three, true)).toBe(true);
+    raft.clock += 1000;
+    expect(await b.book.keepsakes.pinCard(four, true)).toBe(true);
+    for (const p of [a, b]) p.goOnline();
+    const pins = (p: typeof a): string[] => listCards(p.book.core.world()!).filter((c) => c.pinned).map((c) => c.docId).sort();
+    expect(pins(a)).toEqual([two, three, four]);
+    expect(pins(b)).toEqual(pins(a));
+    expect(await a.book.keepsakes.pinCard(five, true)).toBe(false);
+    expect(await a.book.cards.swapPin(two, five)).toBe(true);
+    expect(pins(b)).toEqual([three, four, five]);
+    // The page that had slipped off does not come back when a place becomes free.
+    await b.book.keepsakes.pinCard(four, false);
+    expect(pins(a)).toEqual([three, five]);
+    expect(await b.book.keepsakes.pinCard(one, true)).toBe(true);
+    expect(pins(a)).toEqual([one, three, five]);
+  });
   it('keeps a page for each milestone it jumps past, and says so once', async () => {
     const raft = new FakeRaft();
     const [a, b] = [raft.phone('ann', []), raft.phone('bob', [])];

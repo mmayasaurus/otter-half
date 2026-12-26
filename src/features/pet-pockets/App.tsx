@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useNav } from '@/core/nav';
+import { useCovePresence } from '@/kits/pet-cove-kit';
 import { PocketsProvider } from './context';
 import { Home } from './screens/Home';
 import { Jar } from './screens/Jar';
@@ -24,5 +25,6 @@ function Routes(): ReactNode {
 }
 
 export default function App(): ReactNode {
+  useCovePresence(); // "in the Cove", and nothing finer than that
   return <PocketsProvider><Routes /></PocketsProvider>;
 }

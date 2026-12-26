@@ -20,7 +20,7 @@ export default async function ({ a, shot, step, expect, reload, goto }) {
   });
 
   await step('warm up; the widget offers a trip', async () => {
-    await a.evaluate(() => localStorage.setItem('pet-voyages.fast', '270')); // a Paddle takes 20 seconds
+    await a.evaluate(() => localStorage.setItem('pet-voyages.fast', '135')); // a Paddle takes 40 seconds
     await goto(a, root);
     await reload(a);
     await shot('solo-cold');
@@ -31,6 +31,9 @@ export default async function ({ a, shot, step, expect, reload, goto }) {
     await expect(a.getByRole('dialog')).toBeVisible();
     await shot('solo-settings');
     await a.keyboard.press('Escape');
+    // closing the sheet steps back over its history entry; a page load started before that is done gets cancelled
+    await expect(a.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(() => a.evaluate(() => Boolean(window.history.state?.ohOverlay))).toBe(false);
     await goto(a, `${root}/dev-widget`);
     await expect(id('voyages-widget')).toBeVisible({ timeout: 20_000 });
     await expect(id('voyages-widget')).toContainText('Warm enough for a Paddle');
@@ -44,10 +47,17 @@ export default async function ({ a, shot, step, expect, reload, goto }) {
     await a.getByRole('radio', { name: /Reed Whistle/ }).click();
     await a.getByRole('radio', { name: /Reed Whistle/ }).scrollIntoViewIfNeeded();
     await shot('solo-satchel');
+    // pictures jump to the end of an animation, where the boat has already left: keep it in view
+    await a.addStyleTag({ content: '.pvy-sail { animation: none !important }' });
+    // the scene lasts 2.3 seconds, less than a picture takes on a busy machine: hold it a little longer
+    await a.evaluate(() => {
+      const real = window.setTimeout;
+      window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 2300 ? 9000 : ms, ...rest);
+    });
     await tap(/^Send .* off · 10 Warmth$/);
     await id('send-off').waitFor();
     await shot('solo-send-off');
-    await expect(id('away')).toBeVisible({ timeout: 15_000 });
+    await expect(id('away')).toBeVisible({ timeout: 30_000 });
     await expect(a.getByText(partnerUi)).toHaveCount(0);
     await shot('solo-away');
     await expect(id('homecoming')).toBeVisible({ timeout: 60_000 });

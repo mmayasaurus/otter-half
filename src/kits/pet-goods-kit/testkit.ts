@@ -55,7 +55,11 @@ export interface World {
   cleared: string[];
   feed: ActivityPost[];
   /** runs right before the next spend; throw to simulate a crash or a lost answer */
-  hooks: { beforeSpend?: () => void | Promise<void>; afterSpend?: () => void };
+  hooks: {
+    beforeSpend?: () => void | Promise<void>; afterSpend?: () => void;
+    /** runs after a write has reached the server; throw to lose the answer on its way back */
+    afterWrite?: (ops: readonly BatchOp[]) => void;
+  };
   all(coll: string): { id: string; data: unknown }[];
 }
 
@@ -125,7 +129,7 @@ export function createWorld(opts: { paired?: boolean; shells?: number; pearls?: 
     };
     const write = async (ops: BatchOp[]): Promise<void> => {
       await Promise.resolve();
-      if (online) { commit(ops, me.id); return; }
+      if (online) { commit(ops, me.id); world.hooks.afterWrite?.(ops); return; }
       if (ops.some((op) => 'opts' in op && op.opts?.ifRev !== undefined)) throw named('OfflineError');
       localApply(ops);
       queue.push(copy(ops));
@@ -148,11 +152,12 @@ export function createWorld(opts: { paired?: boolean; shells?: number; pearls?: 
       async set(coll: string, id: string, data: Json, o?: WriteOpts) { await write([{ op: 'set', coll, id, data, ...(o ? { opts: o } : {}) }]); return get(coll, id); },
       async merge(coll: string, id: string, patch: Json) { await write([{ op: 'merge', coll, id, patch }]); return get(coll, id); },
       async del(coll: string, id: string) { await write([{ op: 'del', coll, id }]); },
-      async update(coll: string, id: string, fn: (cur: Json | undefined) => Json | undefined) {
+      async update(coll: string, id: string, fn: (cur: Json | undefined) => Json | null | undefined) {
         if (!online) throw named('OfflineError');
         const cur = get(coll, id);
         const next = fn(cur ? copy(cur.data as Json) : undefined);
-        if (next === undefined) { if (cur) await write([{ op: 'del', coll, id, opts: { ifRev: cur.rev } }]); return undefined; }
+        if (next === undefined) return cur; // leave it alone
+        if (next === null) { if (cur) await write([{ op: 'del', coll, id, opts: { ifRev: cur.rev } }]); return undefined; }
         await write([{ op: 'set', coll, id, data: next, opts: { ifRev: cur?.rev ?? 0 } }]);
         return get(coll, id);
       },

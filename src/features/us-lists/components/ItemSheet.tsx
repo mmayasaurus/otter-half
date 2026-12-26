@@ -6,7 +6,7 @@ import { haptics, sfx } from '@/core/fx';
 import { now } from '@/core/sdk';
 import { Button, Chip, Row, Select, Sheet, Stack, Stepper, Switch, TextArea, TextField, formatDay } from '@/core/ui';
 import { RefChip, WhoChips, canHandoff, handoff } from '@/kits/us-common-kit';
-import { RepeatPicker, describeRepeat, firstOccurrence, useLosingEdit } from '@/kits/us-plan-kit';
+import { RepeatPicker, firstOccurrence, useLosingEdit } from '@/kits/us-plan-kit';
 import { COLL, MAX_NOTE, MAX_TITLE, MAX_UNIT } from '../constants';
 import { nice } from '../content/copy';
 import { useBuys, useListsApp } from '../hooks';
@@ -148,7 +148,7 @@ export function ItemSheet({ list, row, open, onClose, group, onRemove, onFlare, 
               />
               <TextField label="Time" type="time" value={data.time ?? ''} className="w-32" onChange={(time) => act.patchItem(row.id, { time: time || null })} />
             </Row>
-            <Field label={data.repeat ? describeRepeat(data.repeat) : 'Repeat'}>
+            <Field label="Repeat">
               <RepeatPicker
                 value={data.repeat ?? undefined}
                 allowAfterDone

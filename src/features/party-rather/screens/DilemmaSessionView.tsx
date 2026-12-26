@@ -11,7 +11,7 @@ import { CardMenu, useComfort } from '@/kits/party-deck-kit';
 import type { Deck, Topic } from '@/kits/party-deck-kit';
 import { barnacle, notifyPartner, useSealedAll, useSealedStep, useSession } from '@/kits/party-play-kit';
 import { HostLine, SessionShell } from '@/kits/party-stage-kit';
-import { FOLLOW_UPS } from '../content/followups';
+import { FOLLOW_UPS, openerFor } from '../content/followups';
 import { dilemmaDeck } from '../deck';
 import { useFinish } from '../hooks/useFinish';
 import { useLater } from '../hooks/useLater';
@@ -72,6 +72,8 @@ export function DilemmaSessionView({ session }: { session: DilemmaSession }) {
   const [justSealed, setJustSealed] = useState<number[]>([]);
   const [kept, setKept] = useState<number[]>([]);
   const [peek, setPeek] = useState<number | null>(null);
+  /** Reveals I am done with but have not reported yet, because they were the last ones (see `next` below). */
+  const [passed, setPassed] = useState<number[]>([]);
   const [lift, setLift] = useState(0);
   const [skipLine, setSkipLine] = useState<string | null>(null);
 
@@ -83,7 +85,7 @@ export function DilemmaSessionView({ session }: { session: DilemmaSession }) {
     [indexes, hidden, all, answerOf]);
   const input = {
     steps: n, reveal: session.reveal, live: session.pace === 'live' && live.present, mine: mineSteps, theirs,
-    revealed: all.revealedSteps, watched: [...(session.watched[me.id] ?? []), ...skips], finished: view.doc.finishedAt !== undefined,
+    revealed: all.revealedSteps, watched: [...(session.watched[me.id] ?? []), ...passed, ...skips], finished: view.doc.finishedAt !== undefined,
     keptGoing: [...kept, ...skips],
   };
   const latest = useRef(input);
@@ -95,6 +97,13 @@ export function DilemmaSessionView({ session }: { session: DilemmaSession }) {
     if (due) setDue(false);
     if (!shown || !sameView(shown, next)) setShown(next);
   });
+
+  // A step somebody skipped has nothing to pop: tick it off, so the lobby never promises a reveal that is not there.
+  useEffect(() => {
+    if (!loaded || all.allRevealed) return;
+    const empty = skips.filter((i) => all.revealedSteps.includes(i) && !(session.watched[me.id] ?? []).includes(i));
+    if (empty.length) markWatched(empty).catch((err) => console.warn('[party-rather] watched', err));
+  }, [loaded, all, skips, session.watched, me.id, markWatched]);
 
   const again = useCallback(() => { setPeek(null); setDue(true); }, []);
 
@@ -122,10 +131,11 @@ export function DilemmaSessionView({ session }: { session: DilemmaSession }) {
   const atEnd = shown?.kind === 'summary';
   const firstTime = useRef<boolean | null>(null);
   if (atEnd && firstTime.current === null) firstTime.current = view.doc.finishedAt === undefined;
+  const ended = view.doc.finishedAt !== undefined;
   const result = useFinish(session, atEnd ? summary : undefined, view);
   useEffect(() => {
-    if (atEnd) markWatched().catch((err) => console.warn('[party-rather] watched', err));
-  }, [atEnd, markWatched]);
+    if (atEnd && ended) markWatched().catch((err) => console.warn('[party-rather] watched', err));
+  }, [atEnd, ended, markWatched]);
 
   const followUpFor = (i: number) => {
     const step = session.steps[i]!;
@@ -170,18 +180,23 @@ export function DilemmaSessionView({ session }: { session: DilemmaSession }) {
     const their = answerOf(all.partner, i);
     const rest = indexes.filter((k) => k > i && all.revealedSteps.includes(k) && !skips.includes(k) && !(session.watched[me.id] ?? []).includes(k));
     const last = rest.length === 0 && mineSteps.length === n && all.allRevealed;
-    const next = (steps: number[]): void => { void markWatched(steps).then(again, again); haptics.tap(); };
+    // Play-kit lists a session only while something in it is unwatched or it is finished. So the reveal that leads to
+    // the summary is reported after the finish, not before: whoever leaves in between still finds it in the lobby.
+    const next = (steps: number[], toEnd: boolean): void => {
+      haptics.tap();
+      if (toEnd) { setPassed(steps); again(); } else void markWatched(steps).then(again, again);
+    };
     return (
       <SessionShell {...base} step={visible.indexOf(i)} steps={visible.length} footer={(
         <>
-          <Button size="lg" block onClick={() => next([i])}>{last ? 'See the summary' : 'Next'}</Button>
-          {!last && all.allRevealed ? <Button variant="ghost" block className="mt-1" onClick={() => next(all.revealedSteps)}>Skip to the summary</Button> : null}
+          <Button size="lg" block onClick={() => next([i], last)}>{last ? 'See the summary' : 'Next'}</Button>
+          {!last && all.allRevealed ? <Button variant="ghost" block className="mt-1" onClick={() => next(all.revealedSteps, true)}>Skip to the summary</Button> : null}
         </>
       )}>
         {quiet}
         {mine?.answer && their?.answer ? (
-          <DilemmaReveal key={i} step={session.steps[i]!} mine={mine} theirs={their} followUp={summary?.sharpest === i ? followUpFor(i) : undefined}
-            onSeen={() => { markWatched([i]).catch((err) => console.warn('[party-rather] watched', err)); }} />
+          <DilemmaReveal key={i} step={session.steps[i]!} lead={session.steps[i]!.lead ?? openerFor(session.seed, i)} mine={mine} theirs={their} followUp={summary?.sharpest === i ? followUpFor(i) : undefined}
+            onSeen={() => { if (!last) markWatched([i]).catch((err) => console.warn('[party-rather] watched', err)); }} />
         ) : <Skeleton variant="card" height="12rem" />}
       </SessionShell>
     );
@@ -231,7 +246,7 @@ function AnswerStep(p: {
     if (answer === null) { toast('Skip. Plenty more in the sea.', { key: 'rather-skip' }); sfx.play('splash', { volume: 0.5 }); }
     p.onSealed(answer === null);
   };
-  const { body, footer } = useDilemmaAnswer({ sessionId: session.id, index, step, onSeal: send, onUnsealed: p.onUnsealed });
+  const { body, footer } = useDilemmaAnswer({ sessionId: session.id, index, step, lead: step.lead ?? openerFor(session.seed, index), onSeal: send, onUnsealed: p.onUnsealed });
   const pack = step.source !== 'custom';
   return (
     <SessionShell {...p.base} step={p.place} steps={p.count}

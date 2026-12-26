@@ -3,7 +3,7 @@
 // HTML laid over the drawing, so any otter component fits.
 import { useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import '../calm.css';
-import { CREST_Y, RIPPLE_AMP, SCENE_H, SCENE_W, TROUGH_Y, baseY, surfacePath, surfaceTilt, surfaceY, waterPath } from './scene-math';
+import { CREST_Y, RIPPLE_AMP, SCENE_H, SCENE_LEFT, SCENE_RIGHT, SCENE_W, TROUGH_Y, baseY, sceneScale, surfacePath, surfaceTilt, surfaceY, waterPath } from './scene-math';
 
 export interface SwellDraw {
   /** 0..1, already smoothed. */
@@ -108,7 +108,7 @@ export function SwellScene({ ref, label, floaters, fx, still, children, classNam
     back.current?.setAttribute('d', waterPath(base - 11, d.tSec * 0.8 + 2.1, d.amp * 0.8));
     line.current?.setAttribute('d', surface);
     glint.current?.setAttribute('d', surface);
-    glint.current?.setAttribute('stroke-dashoffset', (-((d.tSec * 14) % 760)).toFixed(1));
+    glint.current?.setAttribute('stroke-dashoffset', (-((d.tSec * 14) % 1000)).toFixed(1));
     around.current?.setAttribute('transform', `translate(0 ${base.toFixed(1)})`);
     fronds.current.forEach((g, i) => {
       const sway = d.amp === 0 ? 0 : Math.sin(d.tSec * 0.55 + i * 1.7) * 3.2 + (d.lungs - 0.5) * 5;
@@ -131,7 +131,7 @@ export function SwellScene({ ref, label, floaters, fx, still, children, classNam
     const measure = () => {
       const { clientWidth: w, clientHeight: h } = el;
       if (w === 0 || h === 0) return;
-      const next = Math.min(w / SCENE_W, h / SCENE_H, 1.5);
+      const next = sceneScale(w, h);
       scaleRef.current = next;
       setScale(next);
     };
@@ -161,16 +161,16 @@ export function SwellScene({ ref, label, floaters, fx, still, children, classNam
           <circle cx="288" cy="62" r="40" fill="var(--pck-sun)" opacity="0.35" />
           <circle cx="288" cy="62" r="25" fill="var(--pck-sun)" />
           {/* Far headlands: they run out below the lowest tide, so no edge ever shows. */}
-          <path d="M-120 128C-70 104 -24 112 14 128S66 138 92 154S150 196 214 240V400H-120Z" fill="var(--pck-land)" opacity="0.6" />
-          <path d="M480 138C440 128 400 140 372 156S316 190 236 240V400H480Z" fill="var(--pck-land)" opacity="0.42" />
+          <path d="M-255 119L-120 128C-70 104 -24 112 14 128S66 138 92 154S150 196 214 240V400H-255Z" fill="var(--pck-land)" opacity="0.6" />
+          <path d="M615 147L480 138C440 128 400 140 372 156S316 190 236 240V400H615Z" fill="var(--pck-land)" opacity="0.42" />
           <path ref={back} fill="var(--pck-back)" />
           <path ref={front} fill="url(#pck-front)" />
           <g stroke="var(--pck-guide)" strokeWidth="1.5" strokeDasharray="1 7" strokeLinecap="round">
-            <line x1="-120" x2="480" y1={CREST_Y} y2={CREST_Y} />
-            <line x1="-120" x2="480" y1={TROUGH_Y} y2={TROUGH_Y} />
+            <line x1={SCENE_LEFT} x2={SCENE_RIGHT} y1={CREST_Y} y2={CREST_Y} />
+            <line x1={SCENE_LEFT} x2={SCENE_RIGHT} y1={TROUGH_Y} y2={TROUGH_Y} />
           </g>
           <path ref={line} fill="none" stroke="var(--pck-foam)" strokeWidth="2.5" strokeLinecap="round" opacity="0.6" />
-          <path ref={glint} fill="none" stroke="var(--pck-foam)" strokeWidth="5" strokeLinecap="round" strokeDasharray="46 714" opacity="0.8" />
+          <path ref={glint} fill="none" stroke="var(--pck-foam)" strokeWidth="5" strokeLinecap="round" strokeDasharray="46 954" opacity="0.8" />
           {FRONDS.map((f, i) => (
             <g key={f.x} ref={(g) => { fronds.current[i] = g; }} opacity="0.88">
               <Frond height={f.height} flip={f.flip} />

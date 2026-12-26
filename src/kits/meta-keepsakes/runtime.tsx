@@ -13,9 +13,9 @@ const DAYS_STAMPED = 'meta-rhythm.daysStamped';
 
 /** The Tide Chart hands its Raft counters over a port, and tells about my own stamps by an event (kept private here). */
 function useRhythmFeed(ready: boolean): void {
+  // Never taken away again: the toast host and the Logbook both mount this, and the counters belong to the whole app.
   useEffect(() => {
     configureRhythm({ bumpStat: (name, n, opts) => bumpStat(name, n, opts) });
-    return () => configureRhythm({ bumpStat: undefined });
   }, []);
   useEffect(() => {
     if (!ready) return;

@@ -1,8 +1,8 @@
-// Which decks Comfort can show (spec 4.12). Deck-kit has no registry of defined decks yet (docs/requests/
-// party-sandbar--deck-registry.md): until it does, only the two shared decks are known here and every game is
-// listed under "More packs live inside their games".
+// Which decks Comfort can show (spec 4.12). Deck-kit knows a deck once its game's code has been loaded, so the two
+// shared decks are always here, a game's own decks appear after a visit, and every other game is listed under "More
+// packs live inside their games".
 import { useMemo } from 'react';
-import { surfacingDeck, wildcardDeck, type Deck } from '@/kits/party-deck-kit';
+import { surfacingDeck, useKnownDecks, wildcardDeck, type Deck } from '@/kits/party-deck-kit';
 import { useAvailableGames, type PartyGame } from '@/kits/party-play-kit';
 import type { ModuleId } from '../model/types';
 
@@ -23,9 +23,9 @@ export function arrangeDecks<G extends { id: ModuleId; priority: number }>(share
 }
 
 const SHARED: readonly Deck<unknown>[] = [wildcardDeck as Deck<unknown>, surfacingDeck as Deck<unknown>];
-const REGISTERED: readonly Deck<unknown>[] = [];
 
 export function useSandbarDecks(): { known: KnownDeck[]; elsewhere: PartyGame[] } {
   const games = useAvailableGames();
-  return useMemo(() => arrangeDecks(SHARED, REGISTERED, games), [games]);
+  const registered = useKnownDecks();
+  return useMemo(() => arrangeDecks(SHARED, registered, games), [registered, games]);
 }

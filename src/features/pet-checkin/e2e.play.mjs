@@ -1,5 +1,5 @@
 // Two phones: a shared Fluff-Up, what comes back, a private one that nobody learns about, and a quiet withdrawal.
-export const timeout = 480;
+export const timeout = 720;
 
 const pick = async (page, state) => page.getByRole('radio', { name: new RegExp(`^${state}`) }).tap();
 const save = async (page) => page.getByRole('button', { name: 'Save', exact: true }).tap();
@@ -13,6 +13,13 @@ const entriesOf = (page) => page.evaluate(async () => {
   const [{ db }, { day }] = await Promise.all([import('/src/core/sdk/index.ts'), import('/src/core/services/index.ts')]);
   return (await db.fetch(`pet-checkin.entries.${day.today().slice(0, 7)}`)).map((d) => ({ id: d.id, private: d.private, data: d.data }));
 });
+
+const careOf = (page) => page.evaluate(async () => {
+  const [{ db }, { day }] = await Promise.all([import('/src/core/sdk/index.ts'), import('/src/core/services/index.ts')]);
+  return (await db.fetch(`pet-cove-kit.care.${day.today().slice(0, 7)}`)).map((d) => d.data).filter((d) => d.source === 'pet-checkin').map((d) => ({ refId: d.refId, share: d.share }));
+});
+/** Text cut off inside a card does not make the page scroll, so look at every element that hides its overflow. */
+const cutOff = (page) => page.evaluate(() => [...document.querySelectorAll('main *')].filter((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).overflowX === 'hidden' && el.closest('article, ul')).map((el) => el.className).slice(0, 3));
 
 export default async function ({ a, b, pair, shot, step, expect, goto, reload, allowErrors }) {
   const slow = { timeout: 30_000 };
@@ -76,6 +83,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await shot('fluffed', { only: 'a' });
     await a.getByRole('button', { name: 'Done', exact: true }).tap();
     await expect(a.getByText(/^Your sky shows Sparkling until/)).toBeVisible();
+    await expect(a.getByRole('button', { name: /^Shared/ }).filter({ hasText: 'see of each other' })).toBeVisible();
     await shot('home-with-sky', { only: 'a' });
   });
 
@@ -119,6 +127,36 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await expect(b.getByText(`${A} sent a paw back.`)).toBeVisible();
     await b.getByRole('list', { name: 'You sent' }).scrollIntoViewIfNeeded();
     await shot('partner-answer', { only: 'b' });
+  });
+
+  await step('B changes the question: what A typed stays, and an answer stays with its question', async () => {
+    const asks = b.getByRole('group', { name: 'Questions' }).getByRole('button');
+    const asked = async (i) => /[^\n]*\?/.exec(await asks.nth(i).innerText())[0].trim();
+    await expect(asks).toHaveCount(3);
+    const [q0, q1, q2] = [await asked(0), await asked(1), await asked(2)];
+    const list = a.getByRole('list', { name: `From ${B}` });
+    await asks.nth(1).tap();
+    await expect(list.getByText(q1, { exact: true })).toBeVisible();
+    await expect(list.getByText(`To “${q0}”`)).toBeVisible();
+    const box = list.getByRole('textbox', { name: 'Your answer' });
+    await box.fill('Half a thought');
+    await asks.nth(2).tap();
+    await expect(list.getByText(`${B} changed the question.`)).toBeVisible();
+    await expect(box).toHaveValue('Half a thought');
+    // Both at once: A cannot see the next question yet when the answer goes out.
+    allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket connection/);
+    await a.context().setOffline(true);
+    await asks.nth(1).tap();
+    await expect(b.getByRole('list', { name: 'You sent' }).getByText(q1, { exact: true })).toBeVisible();
+    await b.waitForTimeout(800);
+    await box.fill('Meant for the third');
+    await list.getByRole('button', { name: 'Answer', exact: true }).tap();
+    await a.context().setOffline(false);
+    await expect(b.getByText(`${A}: “Meant for the third”`)).toBeVisible({ timeout: 60_000 });
+    await expect(b.getByText(`To “${q2}”`)).toBeVisible();
+    await expect(list.getByText(`To “${q2}”`)).toBeVisible({ timeout: 60_000 });
+    await b.getByRole('list', { name: 'You sent' }).scrollIntoViewIfNeeded();
+    await shot('question-changed');
   });
 
   await step('A notes a choppy moment, just for herself', async () => {
@@ -225,6 +263,72 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await a.getByRole('button', { name: 'Delete this entry' }).tap();
     await a.getByRole('button', { name: 'Delete', exact: true }).tap();
     await expect.poll(async () => (await entriesOf(a)).length, slow).toBe(2);
+  });
+
+  await step('Done steps back: one Back leaves Fluff-Up, and quick taps save once', async () => {
+    const depth = () => a.evaluate(() => window.history.state?.ohDepth);
+    await goto(a, '/f/pet-checkin');
+    const before = await depth();
+    const had = (await entriesOf(a)).length;
+    await a.getByRole('button', { name: 'Fluff up', exact: true }).tap();
+    await pick(a, 'Still');
+    const at = await a.getByRole('button', { name: 'Save', exact: true }).boundingBox();
+    // Four quick taps on one spot, whatever lies under it by then. Timed in the page: a busy machine would space them out.
+    await a.evaluate(([x, y]) => new Promise((done) => {
+      let n = 0;
+      const tap = () => { document.elementFromPoint(x, y)?.closest('button')?.click(); if (++n < 4) setTimeout(tap, 90); else done(); };
+      tap();
+    }), [at.x + at.width / 2, at.y + at.height / 2]);
+    await expect(a.getByRole('heading', { name: 'Fluffed' })).toBeVisible();
+    await a.getByRole('button', { name: 'Done', exact: true }).tap();
+    await expect(a.getByRole('button', { name: 'Fluff up', exact: true })).toBeVisible();
+    expect(await depth()).toBe(before);
+    await expect.poll(async () => (await entriesOf(a)).length, slow).toBe(had + 1);
+  });
+
+  await step('from a goal B can see: nothing about it reaches B', async () => {
+    const goal = (mode, share) => a.evaluate(async ([owner, m, s]) => {
+      const { saveCareItem } = await import('/src/kits/pet-cove-kit/index.ts');
+      return (await saveCareItem({ owner, mode: m, module: 'pet-goals', title: `Notice my water (${m})`, icon: '🫧', kind: 'checkin', schedule: { kind: 'daily' }, launch: '/f/pet-checkin/new', share: s })).id;
+    }, [pair.a.memberId, mode, share]);
+    const [shown, quiet] = [await goal('mine-flagged', 'full'), await goal('mine', 'me')];
+    for (const item of [shown, quiet]) {
+      await goto(a, `/f/pet-checkin/new?item=${item}&from=pet-goals`);
+      await pick(a, 'Choppy');
+      await save(a);
+      await expect(a.getByRole('heading', { name: 'Fluffed' })).toBeVisible();
+      await expect(a.getByText(/is a goal you share/)).toHaveCount(item === shown ? 1 : 0);
+      await expect.poll(async () => (await entriesOf(a)).filter((e) => e.data.item === item && e.data.careId).length, slow).toBe(1);
+      if (item === shown) await shot('goal-note', { only: 'a' });
+    }
+    const mine = await careOf(a);
+    expect(mine.every((c) => c.share === 'me')).toBe(true);
+    expect(mine.map((c) => c.refId)).toContain(quiet); // a goal of A's alone is ticked
+    expect(mine.map((c) => c.refId)).not.toContain(shown);
+    expect(await careOf(b)).toEqual([]);
+  });
+
+  await step('very long words stay inside their cards on both phones', async () => {
+    await goto(a, '/f/pet-checkin/new');
+    await pick(a, 'Foggy');
+    await a.getByRole('button', { name: /^Add tags or a line/ }).tap();
+    await a.getByRole('textbox', { name: 'One line (optional)' }).fill(`https://example.com/${'averylongaddress'.repeat(6)}`);
+    const dial = a.getByRole('region', { name: 'Who sees this' });
+    await dial.getByText('Shown', { exact: true }).tap();
+    await dial.getByRole('button', { name: 'Help with one thing' }).tap();
+    await a.getByRole('textbox', { name: /The one thing/ }).fill('x'.repeat(60));
+    await expect(dial.getByRole('article')).toContainText('averylongaddress');
+    expect(await cutOff(a)).toEqual([]);
+    await save(a);
+    await expect(a.getByRole('heading', { name: 'Fluffed' })).toBeVisible();
+    const id = /saved\/([^?]+)/.exec(a.url())[1];
+    await goto(b, `/f/pet-checkin/entry/${id}`);
+    await expect(b.getByRole('article')).toContainText('averylongaddress');
+    expect(await cutOff(b)).toEqual([]);
+    await shot('long-words', { only: 'b' });
+    await goto(a, `/f/pet-checkin/entry/${id}`);
+    await expect(a.getByText(/averylongaddress/).first()).toBeVisible();
+    expect(await cutOff(a)).toEqual([]);
   });
 
   await step('delete everything', async () => {

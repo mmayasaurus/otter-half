@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CareEntry, CareItem, CareResult, TodayRow } from '../types';
 import { peekAction, poolWords, sceneFor, warmthWords } from './peek';
-import { launchWith, todayRows } from './today';
+import { withRest } from './due';
+import { launchWith, steadyOrder, todayRows } from './today';
 import type { TodayInput } from './today';
 import { toastText } from './toast';
 
@@ -127,5 +128,23 @@ describe('todayRows', () => {
   it('tells an activity what it is for', () => {
     expect(launchWith('/f/pet-calm?tool=breath', 'i1', '/f/pet-cove')).toBe('/f/pet-calm?tool=breath&item=i1&from=%2Ff%2Fpet-cove');
     expect(launchWith('/f/pet-calm', 'i1', '/')).toBe('/f/pet-calm?item=i1&from=%2F');
+  });
+});
+
+describe('steadyOrder', () => {
+  it('leaves what is on screen where it is and slots new rows in', () => {
+    expect(steadyOrder([], ['a', 'b'])).toEqual(['a', 'b']);
+    expect(steadyOrder(['a', 'b', 'c'], ['b', 'c', 'a'])).toEqual(['a', 'b', 'c']);
+    expect(steadyOrder(['a', 'b', 'c'], ['b', 'x', 'c', 'a'])).toEqual(['a', 'b', 'x', 'c']);
+    expect(steadyOrder(['a', 'b'], ['n', 'b'])).toEqual(['n', 'b']);
+  });
+});
+
+describe('withRest', () => {
+  it('joins periods of one kind that touch, and keeps shown and hidden apart', () => {
+    const old = [{ from: '2026-03-01', to: '2026-03-03' }, { from: '2026-03-06', to: '2026-03-06', visible: true }];
+    expect(withRest(old, { from: '2026-03-04', to: '2026-03-08' })).toEqual([{ from: '2026-03-01', to: '2026-03-08' }, old[1]]);
+    expect(withRest(old, { from: '2026-03-06', to: '2026-03-06', visible: true })).toEqual(old);
+    expect(withRest(old, { from: '2026-03-05', to: '2026-03-05' })).toHaveLength(3);
   });
 });

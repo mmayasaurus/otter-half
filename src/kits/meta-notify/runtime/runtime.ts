@@ -1,9 +1,9 @@
 // The part that lives while ToastHost is mounted (spec 4.5 to 4.10, 4.13): arrivals, launch and resume routing,
 // delivery marks, the end of a quiet tide, the digest-time toast and the daily tidy.
-import { COLL, CORE_INBOX, DEVICE_PREF, NOTIFY_CONFIG, TURN_ICON } from '../config';
+import { COLL, CORE_INBOX, DEVICE_PREF, NOTIFY_CONFIG } from '../config';
 import { arrivalOf } from '../logic/arrival';
 import { pickLaunchTarget, samePlace, takeNoticeParam } from '../logic/launch';
-import { isConsumed, isRead, sealedLine, viewFor } from '../logic/notice';
+import { isConsumed, isRead } from '../logic/notice';
 import { orphanExtras, settledMoments } from '../logic/prune';
 import { dayKeyAt, nextTimeOfDay } from '../logic/time';
 import type { Platform } from '../platform';
@@ -11,7 +11,8 @@ import type { FeedStore } from '../store/feed';
 import type { InboxStore } from '../store/inbox';
 import { t } from '../strings';
 import type { Notice } from '../types';
-import type { ToastItem, ToastQueue } from './toasts';
+import { noticeToast } from './noticeToast';
+import type { ToastQueue } from './toasts';
 
 /** After a return to the app, how long to let the inbox catch up before deciding where to go. */
 const RESUME_SETTLE_MS = 300;
@@ -95,12 +96,16 @@ export class Runtime {
   private async boot(run: number): Promise<void> {
     await this.inbox.load();
     if (run !== this.run) return;
-    if (this.explicit !== null) this.openExplicit();
-    else this.route(null);
+    if (this.explicit !== null) {
+      this.openExplicit();
+      if (this.explicit !== null) this.awaitExplicit(); // also one that a remount of the host cut short
+    } else this.route(null);
     this.booted = true;
-    for (const n of this.inbox.mine()) this.note(n);
+    const late = this.inbox.mine().filter((n) => this.note(n) && this.inbox.landedLate(n));
+    this.guard(this.inbox.markNew(late).then(() => this.readHere()));
     this.flushSoon();
     this.onForeground();
+    this.guard(this.inbox.settleResolved());
     this.later('prune', NOTIFY_CONFIG.prune.delayMs, () => this.guard(this.tidy()));
   }
 
@@ -122,12 +127,15 @@ export class Runtime {
     this.toasts.sweep();
     if (!this.booted) return;
     if (this.explicit !== null) this.openExplicit();
-    const fresh = this.inbox.mine().filter((n) => this.note(n));
+    const fresh = this.inbox.mine().filter((n) => this.note(n)).sort((a, b) => a.at - b.at);
+    const late = fresh.filter((n) => this.inbox.landedLate(n));
     this.flushSoon();
-    for (const n of fresh.sort((a, b) => a.at - b.at)) {
+    const land = (n: Notice): void => {
       if (this.p.foreground()) this.arrive(n);
       else this.hiddenArrivals.push(n);
-    }
+    };
+    for (const n of fresh) if (!late.includes(n)) land(n);
+    if (late.length > 0) this.guard(this.inbox.markNew(late).then(() => late.forEach((n) => land(this.inbox.find(n.id) ?? n))));
     this.watchTide();
     this.watchDigest();
   }
@@ -141,16 +149,7 @@ export class Runtime {
   }
 
   private showToast(n: Notice): void {
-    const view = viewFor(n, 'toast', this.inbox.prefs());
-    const toast: ToastItem = {
-      key: `n:${n.id}`, kind: 'notice', noticeId: n.id, title: view.title ?? sealedLine(n.id), body: view.body,
-      link: n.link, sealed: view.sealed, cls: n.cls, createdAt: this.p.now(),
-    };
-    if (!view.sealed) {
-      if (n.cls === 'partner') toast.from = n.from;
-      toast.icon = n.icon ?? this.p.featureIcon(n.moduleId) ?? (n.cls === 'turn' ? TURN_ICON : undefined);
-    }
-    this.toasts.push(toast);
+    this.toasts.push(noticeToast(this.p, this.inbox, n));
   }
 
   private flushSoon(): void {
@@ -173,7 +172,12 @@ export class Runtime {
       this.openExplicit();
       return;
     }
-    // Arriving at a bottle's own screen reads it.
+    this.readHere();
+  }
+
+  /** Being on a bottle's own screen reads it: by going there, by opening the app there, or by coming back to it. */
+  private readHere(): void {
+    if (this.explicit !== null || !this.p.foreground()) return;
     const state = this.inbox.state();
     const path = this.p.path();
     const here = this.inbox.mine().filter((n) =>
@@ -186,6 +190,11 @@ export class Runtime {
     if (!found) return;
     this.explicit = found.id;
     this.p.go(found.rest, { replace: true });
+    if (this.booted) this.awaitExplicit(); // else `boot` does, once it has looked: a slow start is not a missing bottle
+  }
+
+  /** The bottle may still be on its way. If it does not come, Bottle Post is the place to look. */
+  private awaitExplicit(): void {
     this.later('explicit', NOTIFY_CONFIG.launch.explicitWaitMs, () => {
       if (this.explicit === null) return;
       this.explicit = null;
@@ -241,6 +250,7 @@ export class Runtime {
       this.hiddenArrivals = [];
       if (hiddenMs < NOTIFY_CONFIG.launch.minHiddenMs) for (const n of missed) this.arrive(this.inbox.find(n.id) ?? n);
       else if (this.explicit === null) this.route(hiddenMs);
+      this.readHere();
       this.onForeground();
     });
   }
@@ -298,7 +308,7 @@ export class Runtime {
   }
 
   private localToast(key: string, title: string, link: string, icon: string): void {
-    this.toasts.push({ key, kind: 'local', title, link, icon, createdAt: this.p.now() });
+    this.toasts.push({ key, kind: 'local', announces: true, title, link, icon, createdAt: this.p.now() });
   }
 
   // ---- the daily tidy -----------------------------------------------------------------------------------------------------

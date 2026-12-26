@@ -252,7 +252,7 @@ function Pool() {
           return r.reason === 'repeat' ? 'repeat' : 'bad';
         }}
       />
-      <WordToastHost />
+      <WordToastHost placement="top" />
       <FoundWordList items={mine.map((e, i) => ({ word: words[i], by: e.by, score: TRACE_SCORE(words[i].length) }))} layout="chips" sort="recent" />
       <Button variant="secondary" size="sm" onClick={() => setConcealed((v) => !v)}>{concealed ? 'Show letters' : 'Hide letters'}</Button>
     </div>

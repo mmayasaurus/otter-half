@@ -108,7 +108,7 @@ All under `meta-seasons.*`; ids are deterministic, so both phones may write the 
 | `washed` | `tide.<slug>.<year>` | merge | the tide left something |
 | `yourdays` | random | set, merge | up to six |
 | `raftday` | `<n>.<memberId>` | sealed with `rd-<n>` | the monthly answers |
-| `marks` | see `MARK` | plain set | things said once |
+| `marks` | see `MARK` | plain set | things said once; `raftday.settled.<n>.<memberId>` and `catalog.<tideId>` (below) |
 | `prep`, `mine` | per member | private | plan notes; what this member has seen |
 
 `runner.ts` does everything nobody taps for; every task can run twice and on both phones at once. A claim is written
@@ -116,6 +116,21 @@ first and paid second, and opening never waits for the payment. `claimAll` start
 the payments after its last claim, because writes leave a phone in order. If the app dies in between, `repairClaims` pays it on the next launch of either phone, once.
 A claim that cannot be paid never holds up the others. A finished path saves its keepsake card before its mark, so a
 failed save is tried again.
+
+**Raft Day notices.** The request (`raftday.answer`) and the day's own notice share the tag `raftday.<n>`; the news that both
+answers are in has `raftday.<n>.reveal`. After the reveal each phone clears `raftday.<n>` for both members once
+(`settleRaftDay`), so two people who sealed without knowing of each other are left with nothing waiting. Whoever answered
+second tells the first.
+
+**The catalog.** Once a tide's gift may be sold, a mark says so. `catalogStatus` reads the mark first, so moving the Raft to the
+other hemisphere never takes an item off sale. `saveSettings` and `confirmSeasons` write due marks before they move it.
+
+**Dates.** Month and day of a Your Day are always written together, and a day that does not exist in its month is read as
+that month's last.
+
+**Words not sent yet** (`drafts.ts`) stay on this phone, in the preference `meta-seasons.drafts`, keyed by member: a Raft Day
+answer until it is sealed, a plan until it is saved. If the answers open while one of us is still typing, the unsent words are
+shown until they are let go.
 
 `snap.now`, `yourDays`, `earned` and `settings` keep their identity until something in them changes, so they are safe
 as effect and memo dependencies.
@@ -148,5 +163,12 @@ only in development builds.
 - The `path` variable of a `season-step` suggestion is the bare name ("Greenwater"): the recap's own sentences add "path".
 - The `resolve` port takes a second argument, `'me' | 'both'`: a gift one partner opens clears the notice on both phones.
 - Kind and whose day are chips, not a segmented control: "Anniversary" did not fit at 360 px.
+- `raftday.reveal` has a tag of its own (the spec gives it the tag of the request), because clearing the request on both phones
+  would otherwise clear the news too. It is also sent when both sealed offline.
+- After a switch the path shows only today's steps that are its own and names the path that has the others. `stepsToday` in the
+  public API still counts the day over all paths.
+- Closing a sheet that has an address (`/almanac/days/:id`, `/almanac/tide/:tideId`) is one step back, so it returns to where the
+  link was followed from. A bare `/almanac/tide` goes to `/almanac`.
+- "Earlier" sits in the head of the first month, not in a row of its own.
 - `claim()` and `claimAll()` resolve once the gifts are opened; the wallet may follow a moment later.
 - Nothing from the v1 list or its "cut in this order" list was cut.

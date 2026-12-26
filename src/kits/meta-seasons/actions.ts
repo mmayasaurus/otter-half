@@ -4,11 +4,13 @@ import { validateYourDay, normaliseHonours, YOUR_DAYS_MAX, nextOccurrence } from
 import { ymd } from './calendar/dates';
 import { raftDaysSoFar } from './calendar/raftday';
 import { PATH_STEPS, pathById } from './content/paths';
+import { TIDES } from './content/tides';
 import type { Core } from './core';
 import {
-  COLL, type MineDoc, type PrepDoc, prepId, RAFT_DOC, type RaftDayAnswerDoc, raftAnswerId, raftSealKey, type SettingsDoc,
-  type YourDayDoc,
+  COLL, MARK, type MarkDoc, type MineDoc, type PrepDoc, prepId, RAFT_DOC, RAFT_TAG, type RaftDayAnswerDoc, raftAnswerId, raftSealKey,
+  type SettingsDoc, type YourDayDoc,
 } from './docs';
+import { catalogStatusOn } from './paths/tidegifts';
 import { t } from './strings';
 import type { AlmanacSettings, NoticeInput, YourDay } from './types';
 
@@ -24,6 +26,25 @@ export async function send(core: Core, n: Omit<NoticeInput, 'moduleId'>): Promis
   }
 }
 
+/** Writes a mark unless it is there. True on the phone that wrote it. */
+export async function mark(core: Core, id: string): Promise<boolean> {
+  if (core.snap().marks.has(id)) return false;
+  const doc: MarkDoc = { at: core.ports().now(), by: core.data.people().me?.id ?? '' };
+  await core.data.set(COLL.marks, id, doc);
+  return true;
+}
+
+/** What the catalog may sell stays there (4.13), also when the Raft moves to the other half of the year. */
+export async function markCatalog(core: Core): Promise<void> {
+  const { today, people, settings, marks } = core.snap();
+  if (people.createdAt === null) return;
+  const made = core.ports().localDay(undefined, people.createdAt);
+  for (const { id, gift } of TIDES) {
+    if (marks.has(MARK.catalog(id)) || catalogStatusOn(gift.itemRef, today, made, settings.hemisphere) !== 'catalog') continue;
+    await mark(core, MARK.catalog(id));
+  }
+}
+
 // ----- settings ---------------------------------------------------------------------------------------------
 
 export async function saveSettings(core: Core, patch: Partial<Pick<AlmanacSettings, 'hemisphere' | 'names'>>): Promise<void> {
@@ -31,12 +52,14 @@ export async function saveSettings(core: Core, patch: Partial<Pick<AlmanacSettin
   if (patch.hemisphere) next.hemisphere = patch.hemisphere;
   if (patch.names) next.names = patch.names;
   if (Object.keys(next).length === 0) return;
+  if (next.hemisphere) await markCatalog(core);
   await core.data.merge(COLL.settings, RAFT_DOC, next);
 }
 
 /** The answer to the one question: writes both values and marks them as chosen. */
 export async function confirmSeasons(core: Core, choice: Pick<AlmanacSettings, 'hemisphere' | 'names'>): Promise<void> {
   const me = core.data.people().me;
+  await markCatalog(core);
   await core.data.merge(COLL.settings, RAFT_DOC, {
     hemisphere: choice.hemisphere, names: choice.names, confirmedAt: core.ports().now(), ...(me ? { confirmedBy: me.id } : null),
   });
@@ -90,9 +113,11 @@ export async function updateYourDay(core: Core, id: string, patch: Partial<Omit<
   // a whole replacement would undo the partner's edit of another field, so only what changed is merged
   const doc = cleanDay(next);
   const change: Record<string, unknown> = {};
-  for (const k of ['label', 'month', 'day', 'kind', 'honours', 'year'] as const) {
+  for (const k of ['label', 'kind', 'honours', 'year'] as const) {
     if (doc[k] !== cur[k]) change[k] = doc[k] ?? null;
   }
+  // a date is one value: half of mine and half of the partner's would be a day neither of us chose
+  if (doc.month !== cur.month || doc.day !== cur.day) Object.assign(change, { month: doc.month, day: doc.day });
   if (Object.keys(change).length > 0) await core.data.merge(COLL.yourdays, id, change);
 }
 
@@ -119,6 +144,8 @@ export interface RaftAnswers {
   revealed: boolean;
   /** Which of us wrote first; null until there is an answer. */
   first: 'me' | 'partner' | null;
+  /** When the second answer reached the Raft; null before that. */
+  completedAt: number | null;
 }
 
 export function raftAnswers(core: Core, n: number): RaftAnswers {
@@ -131,8 +158,27 @@ export function raftAnswers(core: Core, n: number): RaftAnswers {
     mine,
     theirs: !theirDoc ? 'none' : theirText === undefined ? 'sealed' : { text: theirText },
     revealed: mine !== null && theirText !== undefined,
-    first: mineDoc && theirDoc ? (mineDoc.createdAt <= theirDoc.createdAt ? 'me' : 'partner') : mineDoc ? 'me' : theirDoc ? 'partner' : null,
+    first: mineDoc && theirDoc
+      ? (mineDoc.createdAt - theirDoc.createdAt || (me!.id < partner!.id ? -1 : 1)) < 0 ? 'me' : 'partner'
+      : mineDoc ? 'me' : theirDoc ? 'partner' : null,
+    completedAt: mineDoc && theirDoc ? Math.max(mineDoc.createdAt, theirDoc.createdAt) : null,
   };
+}
+
+/**
+ * Both answers are in: nothing waits any more, on either phone, and whoever answered first hears that it opened. Each
+ * member's phone does this once. Two people who sealed without knowing of each other have both sent an actionable
+ * notice, and only the sender's phone is sure to clear it after it was sent.
+ */
+export async function settleRaftDay(core: Core, n: number, tell: boolean): Promise<void> {
+  const { me } = core.data.people();
+  if (!me || core.snap().marks.has(MARK.raftSettled(n, me.id))) return;
+  await core.ports().resolve?.(RAFT_TAG.waiting(n), 'both');
+  await mark(core, MARK.raftSettled(n, me.id));
+  if (!tell) return;
+  await send(core, {
+    to: 'partner', cls: 'turn', kind: 'raftday.reveal', title: t('notice.reveal'), link: `/almanac/raft-days/${n}`, tag: RAFT_TAG.reveal(n),
+  });
 }
 
 export async function answerRaftDay(core: Core, n: number, text: string): Promise<void> {
@@ -149,14 +195,13 @@ export async function answerRaftDay(core: Core, n: number, text: string): Promis
   await core.data.set(COLL.raftday, raftAnswerId(n, me.id), doc, { sealed: raftSealKey(n) });
   if (before.mine !== null) return; // an edit: the partner already heard
 
-  const link = `/almanac/raft-days/${n}`;
-  const tag = `raftday.${n}`;
   if (before.theirs === 'none') {
     await send(core, {
-      to: 'partner', cls: 'turn', kind: 'raftday.answer', title: t('notice.answer', { me: me.name }), link, tag, actionable: true,
+      to: 'partner', cls: 'turn', kind: 'raftday.answer', title: t('notice.answer', { me: me.name }), link: `/almanac/raft-days/${n}`,
+      tag: RAFT_TAG.waiting(n), actionable: true,
     });
   } else {
-    await core.ports().resolve?.(tag).catch(() => undefined);
-    await send(core, { to: 'partner', cls: 'turn', kind: 'raftday.reveal', title: t('notice.reveal'), link, tag });
+    // the runner does it again if this fails; the answer itself is in
+    await settleRaftDay(core, n, true).catch((e: unknown) => console.warn('[almanac] the notices of a Raft Day stay for now', e));
   }
 }

@@ -17,7 +17,7 @@ import { WrapAnimation } from '../components/WrapAnimation';
 import { COPY, sentLine } from '../content/copy';
 import { REACTIONS } from '../content/lines';
 import type { Market } from '../hooks/useMarket';
-import { withQuery } from '../hooks/useQuery';
+import { withQuery } from '../logic/query';
 import { wrapGift } from '../hooks/wrap';
 import { actionsFor, availability, partnerHasIt, purchasable } from '../logic/availability';
 import { DAY_MS, GIFT_AT_MAX_DAYS, GIFT_AT_MIN_MIN, MINUTE_MS, NOTE_MAX } from '../logic/constants';
@@ -164,13 +164,16 @@ function Composer({ m, def, partner }: { m: Market; def: ItemDef; partner: Membe
         </div>
         <fieldset className="m-0 min-w-0 border-0 p-0">
           <legend className="mb-2 p-0 font-bold text-ink">{COPY.gift.wrap}</legend>
-          <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-2">
-            {WRAPS.map((w) => (
-              <button key={w.id} type="button" aria-pressed={wrap === w.id} onClick={() => { sfx.play('flip'); setWrap(w.id); }}
-                className={cx('flex w-[84px] shrink-0 snap-start flex-col items-center gap-1 rounded-card border-2 bg-surface p-2 text-center text-xs text-ink transition-transform ease-squish active:scale-95 focus-visible:outline-3 focus-visible:outline-tone', wrap === w.id ? 'border-tone font-bold' : 'border-line')}>
-                <ItemArt itemId={w.id} size={56} decorative />{w.name}
-              </button>
-            ))}
+          <div className="@container -mx-4">
+            {/* one row to swipe; with large text (rem grows, the phone does not) it wraps */}
+            <div className="flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-2 @max-[16rem]:flex-wrap">
+              {WRAPS.map((w) => (
+                <button key={w.id} type="button" aria-pressed={wrap === w.id} onClick={() => { sfx.play('flip'); setWrap(w.id); }}
+                  className={cx('flex w-[5.25rem] shrink-0 snap-start flex-col items-center gap-1 rounded-card border-2 bg-surface p-2 text-center text-xs text-ink transition-transform ease-squish active:scale-95 focus-visible:outline-3 focus-visible:outline-tone', wrap === w.id ? 'border-tone font-bold' : 'border-line')}>
+                  <ItemArt itemId={w.id} size={56} decorative />{w.name}
+                </button>
+              ))}
+            </div>
           </div>
         </fieldset>
         <div className="flex flex-col gap-3">

@@ -149,9 +149,9 @@ export function Ceremony({ from, to, shells, pearls, unlocks, onDone }: Ceremony
           <p className="font-bold text-pearl">{bandFor(to)}</p>
         </div>
         {both && <p className="eco-together rounded-pill bg-cove-soft px-3 py-1 text-sm font-bold text-cove">{t('ceremony.live')}</p>}
-        <p className="max-w-[30ch] text-balance text-lg leading-snug text-ink">{ceremonyLine(to)}</p>
+        <p className="max-w-[30ch] text-balance text-lg leading-snug text-ink">{ceremonyLine(from, to)}</p>
         {band && <p className="max-w-[32ch] text-balance text-ink-2">{band}</p>}
-        <p className="nums rounded-control bg-surface-2 px-4 py-2 font-bold text-ink">
+        <p className="nums text-balance rounded-control bg-surface-2 px-4 py-2 font-bold text-ink">
           {partner ? t('ceremony.rewards.both', { pearls, shells }) : t('ceremony.rewards.one', { shells })}
         </p>
         {unlocks.length > 0 && (

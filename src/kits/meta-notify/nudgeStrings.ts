@@ -23,7 +23,10 @@ export const NUDGE_STRINGS = {
   'toast.quiet': 'While the tide was quiet, {n} {n|bottle|bottles} washed up',
   'toast.daily': "Today's bottle washed up",
   'toast.adrift': 'Set adrift',
+  'toast.adrift.many': '{n} set adrift',
   'toast.tucked': 'Tucked away',
+  'toast.tucked.many': '{n} tucked away',
+  'toast.aside.many': '{n} bottles put aside',
   'wake.react': '{me} left a reaction on the Wake',
   'wake.react.many': '{me} left {n} reactions on the Wake',
 } as const;

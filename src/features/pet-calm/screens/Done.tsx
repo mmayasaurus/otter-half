@@ -18,6 +18,7 @@ import { forgetResult, lullabyRepeated, noteLullabyRepeat, useCareResult, useTak
 import type { PauseId, ToolId, Variant } from '../types';
 import { HandOffRow, useHandOffs } from '../ui/HandOffRows';
 import { Pool } from '../ui/Pool';
+import { useTapGuard } from '../ui/tap';
 import { SettingsSheet } from './SettingsSheet';
 
 function doneLine(tool: string, ref: string, early: boolean, seed: number): string {
@@ -35,6 +36,7 @@ export function Done() {
   const [shareDefault] = useShareDefault('calm');
   const [prefs] = useBreathPrefs();
   const [settings, setSettings] = useState(false);
+  const guard = useTapGuard('done'); // the tool before had a button in the very same place
   const [seed] = useState(() => Math.floor(Math.random() * 1000));
 
   const { tool = '', ref = '' } = query;
@@ -56,11 +58,15 @@ export function Done() {
 
   const finish = () => {
     const target = doneTarget(query, (module) => getFeature(module) !== undefined);
-    if (target.to === 'module') nav.open(target.module, target.path);
+    if (guard.closed()) return;
+    guard.arm(); // stepping back is not instant, and a second tap would step over the menu
+    if (target.to === 'back') nav.back();
+    // In place of this screen, so that Back over there does not lead to a session that is over.
+    else if (target.to === 'module') nav.open(target.module, target.path, { replace: true });
     else nav.go(target.path, { replace: true });
   };
   const again = () => {
-    if (!entry) return;
+    if (!entry || guard.closed()) return;
     if (entry.id === 'lullaby-count') {
       if (lullabyRepeated()) {
         const evenTide = getEntry('even-tide');

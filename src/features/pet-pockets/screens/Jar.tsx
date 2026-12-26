@@ -5,7 +5,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { sfx, haptics, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { getFeature } from '@/core/registry';
-import { useMe, usePartner } from '@/core/sdk';
+import { useConnection, useMe, usePartner } from '@/core/sdk';
 import type { Doc, Member } from '@/core/sdk';
 import { useToday } from '@/core/services';
 import { Button, Card, IconButton, PartnerGate, Screen, Section, TabPanel, Tabs, TextArea, cx, toast } from '@/core/ui';
@@ -23,14 +23,13 @@ import { EMPTY_JAR, canAddLine, drawsLeft, jarLevel } from '../logic/jar';
 import { cleanText, textLength } from '../logic/text';
 import type { JarLineDoc } from '../types';
 import { JarArt } from '../ui/JarArt';
-import { useQuery } from '../ui/useQuery';
 
 const quiet = (e: unknown): void => console.warn('pet-pockets: comfort jar', e);
 const clip = (text: string): string => (textLength(text) > JAR_LINE_MAX ? [...text].slice(0, JAR_LINE_MAX).join('') : text);
 
 export function Jar(): ReactNode {
   const nav = useNav();
-  const tab = useQuery().get('tab') === 'fill' ? 'fill' : 'draw';
+  const tab = nav.query.get('tab') === 'fill' ? 'fill' : 'draw';
   return (
     <Screen title={S.jar.title}
       headerExtra={<Tabs idPrefix="pk-jar" fit label={S.jar.title} value={tab} onChange={(t) => nav.go(`/jar?tab=${t}`, { replace: true })}
@@ -112,6 +111,7 @@ function Draw(): ReactNode {
 
 function Fill({ partner }: { partner: Member }): ReactNode {
   const me = useMe();
+  const { online } = useConnection();
   const { afterSend } = usePockets();
   const all = useJarLines();
   const mine = useMemo(() => all.filter((l) => l.data.by === me.id).sort((a, b) => b.data.at - a.data.at || (a.id < b.id ? 1 : -1)), [all, me.id]);
@@ -128,7 +128,7 @@ function Fill({ partner }: { partner: Member }): ReactNode {
     setDrop((n) => n + 1);
     sfx.play('pop');
     haptics.light();
-    toast(S.jar.dropped, { key: 'pet-pockets.jar' });
+    toast(online ? S.jar.dropped : `${S.jar.dropped} ${S.offlineLine}`, { key: 'pet-pockets.jar' });
     afterSend('jar');
   };
   const remove = (id: string): void => {

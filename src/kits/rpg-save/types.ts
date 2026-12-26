@@ -216,7 +216,8 @@ export interface PlanPayload {
 }
 export interface BattleDriver {
   run: RunDoc | undefined;
-  status: 'loading' | 'starting' | 'plan' | 'resolving' | 'done' | 'needs-update';
+  /** `failed`: this fight cannot go on in this build (its encounter is unknown, say). Offer the way back; opening it again tries again. */
+  status: 'loading' | 'starting' | 'plan' | 'resolving' | 'done' | 'needs-update' | 'failed';
   /** What the next exchange will be, as far as this phone can tell. */
   tempo: Tempo;
   /** 1 in Live, 3 otherwise. */
@@ -243,12 +244,14 @@ export interface BattleDriver {
   missedExchanges: number;
   /** This phone has shown everything up to this round. */
   ackPlayed(round: number): void;
-  /** Both plans are in but this phone cannot reach the server. */
+  /** My plan is safely sealed and the round could be played, but this phone cannot reach the server. */
   waitingOffline: boolean;
 }
 
 // ------------------------------------------------------------------------------------------------ transactions
 
+/** What a route seal holds. `go`: tapped to set off, not only left there for later. */
+export interface RouteVote { nodeId: string; go?: true }
 export type OpenNodeResult =
   | { runId: string; nodeId: string; decidedBy: 'only' | 'agreed' | 'solo' | 'turn' | 'coin'; resumed: boolean }
   | { blocked: 'steps' }

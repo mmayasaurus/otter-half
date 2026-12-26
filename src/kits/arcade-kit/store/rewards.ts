@@ -8,7 +8,13 @@ import { who } from './io';
 
 export interface GrantSpec { key: string; shells?: number; pearls?: number; xp?: number; }
 export interface MomentPlan { mine?: GrantSpec; couple: GrantSpec[]; }
-export interface MomentContext { gameId: ArcadeGameId; key?: string; big?: boolean; }
+export interface MomentContext {
+  gameId: ArcadeGameId; key?: string; big?: boolean;
+  /** The day a once-a-day grant counts for. Default: today on this phone. */
+  today?: string;
+  /** False: the Pearl of the day is known to belong to another duel. */
+  pearl?: boolean;
+}
 
 export const CHALLENGE_SHELLS = 5;
 const COUPLE_XP = 6;
@@ -30,7 +36,10 @@ export function planMoment(moment: ArcadeMoment, ctx: MomentContext, me: string,
     case 'challenge.both-played': return {
       mine: { key: `ak:ch:${key}:${me}`, shells: CHALLENGE_SHELLS },
       // The Pearl of the day carries no XP of its own, so the couple's total is the table's 6.
-      couple: [{ key: `ak:ch:${key}:xp`, xp: COUPLE_XP }, { key: `ak:ch-pearl:${today}`, pearls: 1, xp: 0 }],
+      couple: [
+        { key: `ak:ch:${key}:xp`, xp: COUPLE_XP },
+        ...(ctx.pearl === false ? [] : [{ key: `ak:ch-pearl:${today}`, pearls: 1, xp: 0 }]),
+      ],
     };
     case 'versus.played': return { mine: { key: `ak:vs:${key}:${me}`, shells: 5 }, couple: [] };
     case 'coop.win': return {
@@ -73,7 +82,7 @@ export async function grantMine(moment: ArcadeMoment, ctx: MomentContext): Promi
 
 /** The couple's part of a moment, paid once whichever phone calls first. */
 export async function grantCouple(moment: ArcadeMoment, ctx: MomentContext): Promise<RewardGrant> {
-  const plan = planMoment(moment, ctx, who().me.id, day.today());
+  const plan = planMoment(moment, ctx, who().me.id, ctx.today ?? day.today());
   const receipts: GrantReceipt[] = [];
   for (const spec of plan.couple) receipts.push(await pay(moment, ctx.gameId, spec));
   return sum(moment, receipts);

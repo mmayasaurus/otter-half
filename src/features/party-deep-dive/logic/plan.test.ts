@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDrifted, isQuiet, needsKeep, newPlan, nextWildDue, pickOurs, wildcardDue, withSlot } from './plan';
+import { isDrifted, isQuiet, needsKeep, newPlan, nextWildDue, pickOurs, strandedSlots, wildcardDue, withSlot } from './plan';
 import type { Depth, Plan, Slot } from './plan';
 
 const slot = (cardId: string, depth: Depth = 2, more: Partial<Slot> = {}): Slot => ({ kind: 'prompt', cardId, depth, heat: 0, src: 'pack', ...more });
@@ -38,6 +38,16 @@ describe('isDrifted', () => {
     expect(isDrifted(p, 1, typed('b'), undefined)).toBe(true);
     expect(isDrifted(p, 3, undefined, undefined)).toBe(true);
     expect(isDrifted(p, 4, undefined, undefined)).toBe(false);
+  });
+});
+
+describe('strandedSlots', () => {
+  it('finds my answers whose card was swapped away, once', () => {
+    expect(strandedSlots(base, { 0: typed('a'), 1: typed('old') })).toEqual([1]);
+    expect(strandedSlots(withSlot(base, 1, slot('b', 2, { drifted: true })), { 1: typed('old') })).toEqual([]);
+  });
+  it('leaves skips and slots nobody has dealt here alone', () => {
+    expect(strandedSlots(base, { 0: null, 2: typed('c') })).toEqual([]);
   });
 });
 

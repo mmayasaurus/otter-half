@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { XP_REWARD } from '@/kits/rpg-engine';
 import type { ExpeditionMap, MapNode, NodeKind } from '@/kits/rpg-engine';
-import { COLLECTIONS, FRAY_ID, OFF_PATH_FULL_XP_RUNS, TOGETHER_WAIT_MS } from './constants';
+import { COLLECTIONS, FRAY_ID, OFF_PATH_FULL_XP_RUNS, PRESENCE_GRACE_MS, TOGETHER_WAIT_MS } from './constants';
 import { RpgError } from './errors';
 import { createFakeServer, itemSeed, seedCampaign, settle } from './testing';
 import type { FakeServer, TestKit } from './testing';
@@ -157,8 +157,20 @@ describe('openNode', () => {
     expect(a.read.steps().freeNow).toBe(true);
   });
 
-  it('writes nothing with empty pockets', async () => {
+  it('with empty pockets leaves the pick at the fork, and no Step, run or move', async () => {
     chart([['untangle', 'scene'], ['scene']]);
+    s.put(COLLECTIONS.steps, 'm-a', { v: 1, memberId: 'm-a', banked: 0, day: a.port.today(), spent: 3 });
+    b.client.setOnline(false);
+    const { expeditions, runs, steps } = COLLECTIONS;
+    const before = JSON.stringify([expeditions, runs, steps].map((c) => s.docs(c)));
+    expect(await a.rpg.openNode(EXP, 'n0a')).toEqual({ blocked: 'steps' });
+    await settle();
+    expect(JSON.stringify([expeditions, runs, steps].map((c) => s.docs(c)))).toBe(before);
+    expect(a.read.reachable().myVote).toBe('n0a');
+  });
+
+  it('writes nothing at all with empty pockets where there is one way', async () => {
+    chart([['untangle'], ['scene']]);
     s.put(COLLECTIONS.steps, 'm-a', { v: 1, memberId: 'm-a', banked: 0, day: a.port.today(), spent: 3 });
     b.client.setOnline(false);
     const before = revs();
@@ -195,6 +207,102 @@ describe('openNode', () => {
     const split = await a.rpg.openNode(EXP, 'n1a');
     expect(split).toMatchObject({ decidedBy: 'coin' });
     expect(docs<ExpeditionDoc>('expeditions')[0]!.data.lastRouteWonBy).toBe((split as { nodeId: string }).nodeId === 'n1a' ? 'm-a' : 'm-b');
+  });
+
+  describe('both tap at the same moment', () => {
+    const tap = async (one: string, two: string): Promise<unknown[]> => {
+      const out = await Promise.all([a.rpg.openNode(EXP, one), b.rpg.openNode(EXP, two)]);
+      await settle();
+      return out;
+    };
+    beforeEach(() => {
+      chart([['untangle', 'scene'], ['untangle', 'scene'], ['scene']]);
+      for (const k of [a, b]) k.enter();
+    });
+
+    it.each([['the same way', 'n0b', 'n0b'], ['two ways', 'n0a', 'n0b']])('%s: one run opens, and nobody pays', async (_, one, two) => {
+      await tap(one, two);
+      expect(docs('runs')).toHaveLength(1);
+      const { openRunId, openNodeId, lastRouteWonBy } = docs<ExpeditionDoc>('expeditions')[0]!.data;
+      expect(openRunId).toBe(docs('runs')[0]!.id);
+      expect([one, two]).toContain(openNodeId);
+      expect(lastRouteWonBy).toBe(one === two ? null : openNodeId === one ? 'm-a' : 'm-b');
+      for (const k of [a, b]) {
+        expect(k.read.reachable().openRunId).toBe(openRunId);
+        expect(k.read.steps().banked).toBe(3);
+      }
+    });
+
+    it('also when the two picks only meet later, without another tap', async () => {
+      s = createFakeServer({ autoDeliver: false });
+      ({ a, b } = seedCampaign(s, { expedition: true }));
+      s.deliver();
+      chart([['untangle', 'scene'], ['scene']]);
+      s.deliver();
+      for (const k of [a, b]) k.enter();
+      expect(await tap('n0b', 'n0b')).toMatchObject([{ blocked: 'vote' }, { blocked: 'vote' }]);
+      expect(docs('runs')).toHaveLength(0);
+      s.deliver();
+      await settle();
+      s.deliver();
+      await settle();
+      expect(docs('runs')).toHaveLength(1);
+      for (const k of [a, b]) expect(k.read.reachable().openRunId).toBe(docs('runs')[0]!.id);
+    });
+
+    it('a pick that was only left there never opens anything by itself', async () => {
+      await a.rpg.voteRoute(EXP, null, 'n0a');
+      await b.rpg.voteRoute(EXP, null, 'n0a');
+      await settle();
+      expect(docs('runs')).toHaveLength(0);
+    });
+
+    it('a pick that found no Step goes on once both are here', async () => {
+      for (const id of ['m-a', 'm-b']) s.put(COLLECTIONS.steps, id, { v: 1, memberId: id, banked: 0, day: a.port.today(), spent: 3 });
+      b.client.setOnline(false);
+      s.clock.advance(PRESENCE_GRACE_MS + 1);
+      expect(await a.rpg.openNode(EXP, 'n0a')).toEqual({ blocked: 'steps' });
+      b.client.setOnline(true);
+      await settle();
+      expect(docs('runs')).toHaveLength(0);
+      await b.rpg.voteRoute(EXP, null, 'n0a');
+      await settle();
+      expect(docs<ExpeditionDoc>('expeditions')[0]!.data.openNodeId).toBe('n0a');
+    });
+  });
+
+  it('refuses offline and leaves no pick behind', async () => {
+    chart([['untangle', 'scene'], ['scene']]);
+    b.client.env.presence.set({ rpg: 1 });
+    a.client.setOnline(false);
+    expect(await reason(a.rpg.openNode(EXP, 'n0a'))).toBe('offline');
+    expect(a.read.reachable().myVote).toBeUndefined();
+    expect(a.client.outbox()).toBe(0);
+  });
+
+  it('lets a pick for a fork further on be changed, also when both are in', async () => {
+    chart([['scene'], ['untangle', 'scene'], ['scene']]);
+    await a.rpg.voteRoute(EXP, 'n0a', 'n1a');
+    await b.rpg.voteRoute(EXP, 'n0a', 'n1b');
+    await settle();
+    await a.rpg.voteRoute(EXP, 'n0a', 'n1b');
+    await settle();
+    expect(b.read.routePick(EXP, 'n0a', 'm-a')).toBe('n1b');
+  });
+
+  it('tries the same stop again after a regroup: no new vote, no second Step, and the turn stays as it was', async () => {
+    chart([['untangle', 'scene'], ['scene']]);
+    await b.rpg.voteRoute(EXP, null, 'n0b');
+    b.client.setOnline(false);
+    const first = (await a.rpg.openNode(EXP, 'n0a')) as { runId: string; nodeId: string };
+    const { lastRouteWonBy } = docs<ExpeditionDoc>('expeditions')[0]!.data;
+    s.put(COLLECTIONS.runs, first.runId, { ...docs<RunDoc>('runs')[0]!.data, kind: 'scene' }); // finished without playing the fight out
+    await a.rpg.finishRun(first.runId, { result: 'regroup', bundle: {} });
+    expect(docs('seals')).toEqual([]);
+    const { banked } = a.read.steps();
+    expect(await a.rpg.openNode(EXP, first.nodeId)).toMatchObject({ nodeId: first.nodeId, decidedBy: 'solo', resumed: false });
+    expect(a.read.steps().banked).toBe(banked);
+    expect(docs<ExpeditionDoc>('expeditions')[0]!.data.lastRouteWonBy).toBe(lastRouteWonBy);
   });
 
   it('holds a Together moment for the partner, and lets go when they say so', async () => {
@@ -252,6 +360,46 @@ describe('finishRun', () => {
     expect(docs<ReceiptDoc>('receipts').some((r) => r.id === `joint.run.${runId}`)).toBe(true);
   });
 
+  it('is celebrated once on each phone, whoever wrote it', async () => {
+    chart([['scene'], ['scene']]);
+    b.client.env.presence.set({ rpg: 1 });
+    const runId = await open();
+    await settle();
+    const seen = [a, b].map((k) => {
+      const list: string[] = [];
+      k.onMoment((m) => { if (m.t !== 'partner-arrived') list.push(m.t); });
+      return list;
+    });
+    const leave = b.enterRun(runId);
+    const finish = (k: TestKit): Promise<unknown> => k.rpg.finishRun(runId, { result: 'cleared', bundle: { xp: 5000 }, took: ['m-a', 'm-b'] });
+    await finish(a);
+    await settle();
+    expect(seen).toEqual([['drops', 'level-up'], ['drops', 'level-up']]);
+    await Promise.all([finish(a), finish(b)]);
+    leave();
+    b.enterRun(runId);
+    await settle();
+    expect(seen).toEqual([['drops', 'level-up'], ['drops', 'level-up']]);
+    expect(b.port.of('feed')).toHaveLength(0); // the post is one for the two of them
+  });
+
+  it('is also news to a phone that asked a moment too late, but not days later', async () => {
+    chart([['scene'], ['scene']]);
+    const runId = await open();
+    const seen: string[] = [];
+    b.onMoment((m) => seen.push(m.t));
+    await a.rpg.finishRun(runId, { result: 'cleared', bundle: {} });
+    await settle();
+    expect(seen).toEqual([]);
+    await b.rpg.finishRun(runId, { result: 'cleared', bundle: {} });
+    expect(seen).toEqual(['drops']);
+    const late = ((await a.rpg.openNode(EXP, 'n1a')) as { runId: string }).runId;
+    await a.rpg.finishRun(late, { result: 'cleared', bundle: {} });
+    s.clock.advance(TOGETHER_WAIT_MS);
+    await b.rpg.finishRun(late, { result: 'cleared', bundle: {} });
+    expect(seen).toEqual(['drops']);
+  });
+
   it('derives everything afresh when the campaign moves underneath it', async () => {
     chart([['scene'], ['scene']]);
     const runId = await open();
@@ -299,12 +447,16 @@ describe('finishRun', () => {
 
   it('ties the line with the tie-up scene', async () => {
     const run = await a.rpg.openRun({ kind: 'tieup', defId: 'sc-fx-end', origin: { free: true }, returnTo: '/f/rpg-hub' });
+    await settle();
     const seen: string[] = [];
     a.onMoment((m) => seen.push(m.t));
+    const beside: string[] = [];
+    b.onMoment((m) => beside.push(m.t));
+    b.enterRun(run);
     await a.rpg.finishRun(run, { result: 'cleared', bundle: {} });
     await settle();
     expect(camp()).toMatchObject({ linesTied: ['ch-fx'], phase: 'tending' });
-    expect(seen).toContain('line-tied');
+    for (const list of [seen, beside]) expect(list.filter((m) => m === 'line-tied')).toHaveLength(1);
     expect(docs<YarnDoc>('yarn').filter((y) => y.data.kind === 'line.tied')).toHaveLength(1);
   });
 
@@ -373,7 +525,7 @@ describe('offline and older builds', () => {
     for (const p of [
       a.rpg.openNode(EXP, 'n0a'), a.rpg.grant({ xp: 1 }, 'k'), a.rpg.setFlag('ch-fx', 'f'), a.rpg.say({ by: 'm-a', kind: 'errand', chapterId: 'ch-fx', data: {} }),
       a.rpg.setOrders({ stance: 'steady', rules: [] }), a.seals.lock('plan.x', {}, { actions: [] }), a.rpg.contribute('galley', { mats: {} }, 'p1'),
-      a.rpg.buy({ key: 'b', shells: 5, bundle: {}, moduleId: 'rpg-gear', itemRef: 'x' }),
+      a.rpg.buy({ key: 'b', shells: 5, bundle: {}, moduleId: 'rpg-gear', itemRef: 'x' }), a.rpgMoments.spendShells(5, 'rpg-gear', 'x', 'k'),
     ]) expect(await reason(p)).toBe('needs-update');
     a.rpgMoments.bump('rpg.fish');
     await a.rpgMoments.waiting('plan', 'r1', '/f/rpg-hub');

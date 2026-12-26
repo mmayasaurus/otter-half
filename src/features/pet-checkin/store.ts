@@ -20,6 +20,9 @@ import {
   COLL, answerKey, dueForPrune, keepPrivate, planDelete, planSetShare, planTakeDown, reactKey, reconcile, shareKey,
 } from './share';
 import type { ShareNext } from './share';
+import { replyTarget } from './replies';
+import { NOTHING_SEEN, markSeen } from './seen';
+import type { Seen } from './seen';
 import { SKY_TTL_MS, liveSky } from './sky';
 import { reactionId, trayFor } from './tray';
 import { LIMITS } from './types';
@@ -151,22 +154,21 @@ export function useSkyOf(memberId: MemberId | undefined): Sky | null {
 
 // ---- markers and settings -----------------------------------------------------------------------------------------
 
-export interface Seen { shareId: string; reactAt: number }
 const SEEN = `${ID}.seen`;
-const NOTHING_SEEN: Seen = { shareId: '', reactAt: 0 };
 /** The last week whose gentle summary I have put away. */
 export const useWeeklySeen = (): [string, (v: string) => Promise<void>] => useMySetting(`${ID}.weeklySeen`, '');
 const sayNoMore = (error: unknown): void => console.warn(`[${ID}]`, error);
 
+type SeenNews = { shareId: string } | { entryId: string; at: number };
 /** Private to me. My partner never learns what I have opened. */
-export function useSeen(): [Seen, (patch: Partial<Seen>) => void] {
+export function useSeen(): [Seen, (news: SeenNews) => void] {
   const [seen, set] = useMySetting<Seen>(SEEN, NOTHING_SEEN);
-  const patch = useCallback((p: Partial<Seen>) => {
+  const mark = useCallback((news: SeenNews) => {
     const cur = settings.getMine<Seen>(SEEN, NOTHING_SEEN);
-    const next = { ...cur, ...p, reactAt: Math.max(cur.reactAt, p.reactAt ?? 0) };
-    if (next.shareId !== cur.shareId || next.reactAt !== cur.reactAt) void set(next).catch(sayNoMore);
+    const next = 'entryId' in news ? markSeen(cur, news.entryId, news.at, now()) : news.shareId === cur.shareId ? cur : { ...cur, shareId: news.shareId };
+    if (next !== cur) void set(next).catch(sayNoMore);
   }, [set]);
-  return [seen, patch];
+  return [seen, mark];
 }
 export const useListPad = (): [boolean, (v: boolean) => Promise<void>] => useMySetting(`${ID}.listPad`, false);
 export const useRoughStartsPrivate = (): [boolean, (v: boolean) => Promise<void>] => useMySetting(`${ID}.roughStartsPrivate`, true);
@@ -429,7 +431,10 @@ export async function sendReaction(who: Who, shared: SharedRow, out: Outgoing): 
     v: 1, entryId: shared.id, from: who.me.id, kind: out.kind, at: now(),
     ...(out.gesture ? { gesture: out.gesture } : {}), ...(out.contentId ? { contentId: out.contentId } : {}), ...(text ? { text } : {}),
   };
-  await db.set(COLL.reactions, id, doc as unknown as Json);
+  // Changing my words leaves the reply alone, also one that is still on its way: it belongs to my partner, and it
+  // says which words it answered.
+  if (db.get(COLL.reactions, id)) await db.merge(COLL.reactions, id, { ...doc, contentId: doc.contentId ?? null, text: doc.text ?? null });
+  else await db.set(COLL.reactions, id, doc as unknown as Json);
   if (first && trayFor(shared, shared.id).notifies) {
     void quiet(notify.partner({
       feature: ID, kind: 'info', title: `${who.me.name} sent something back`, link: link(ID, `/entry/${shared.id}`), key: reactKey(shared.id),
@@ -445,7 +450,7 @@ export async function replyTo(who: Who, reaction: ReactionRow, kind: ReplyKind, 
   if (!db.get(COLL.reactions, reaction.id)) return;
   const words = kind === 'answer' ? text?.trim().slice(0, LIMITS.replyText) : undefined;
   if (kind === 'answer' && !words) return;
-  await db.merge(COLL.reactions, reaction.id, { reply: { kind, text: words ?? null, at: now() } });
+  await db.merge(COLL.reactions, reaction.id, { reply: { kind, text: words ?? null, at: now(), ...replyTarget(reaction) } });
   if (kind !== 'answer') return;
   void quiet(notify.partner({
     feature: ID, kind: 'info', title: `${who.me.name} answered your question`, link: link(ID, `/entry/${reaction.entryId}`), key: answerKey(reaction.entryId),
@@ -492,6 +497,9 @@ export async function openJobs(who: Who, online: boolean, inbox: () => readonly 
     me, myEntries: months.flatMap(listEntries), loadedMonths: months, shared: listShared(), reactions: listReactions(), now: at,
     graceMs: SETTLE_MS, settling,
   }));
+  // A reply that met a reaction already taken back leaves a stub holding nothing but the reply.
+  const stubs = db.list<Partial<Reaction>>(COLL.reactions).filter((d) => d.data && d.data.entryId === undefined && !d.pending && at - d.updatedAt > SETTLE_MS);
+  if (stubs.length) await runOps(stubs.map((d) => ({ op: 'del', coll: COLL.reactions, id: d.id })));
 
   await tidyInbox(inbox());
 }

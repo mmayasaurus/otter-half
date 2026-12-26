@@ -31,6 +31,12 @@ export function countDays(masks: MonthMasks | undefined): number {
   for (const mask of Object.values(masks ?? {})) n += popcount(Number(mask) || 0);
   return n;
 }
+/** Days kept as one key each ({ '2026-03': { '09': 1 } }) as month masks. */
+export function masksOf(days: Record<string, Record<string, unknown>> | undefined): MonthMasks {
+  const out: MonthMasks = {};
+  for (const [month, set] of Object.entries(days ?? {})) out[month] = Object.keys(set ?? {}).reduce((mask, dom) => setBit(mask, Number(dom)), 0);
+  return out;
+}
 /** Bitwise OR of several mask maps. */
 export function orMasks(...all: Array<MonthMasks | undefined>): MonthMasks {
   const out: MonthMasks = {};

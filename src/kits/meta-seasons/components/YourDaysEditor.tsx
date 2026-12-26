@@ -1,5 +1,6 @@
 // A4: the list of Your Days, and the sheet that adds or changes one. The Locker embeds the same editor.
 import { type ReactElement, useState } from 'react';
+import { haptics, sfx } from '@/core/fx';
 import { Button, Card, Chip, ChipGroup, confirmDialog, EmptyState, ListRow, Select, Sheet, Switch, TextField, toast } from '@/core/ui';
 import { YOUR_DAY_ICONS } from '../calendar/compose';
 import { longDate, monthName, ymd } from '../calendar/dates';
@@ -41,8 +42,12 @@ function Starters({ onPick }: { onPick(d: Pick<Draft, 'label' | 'kind' | 'honour
 }
 
 export function changesOf(before: Draft, after: Draft): Partial<Draft> {
-  const keys = ['label', 'month', 'day', 'year', 'kind', 'honours'] as const;
-  return Object.fromEntries(keys.filter((k) => before[k] !== after[k]).map((k) => [k, after[k]]));
+  const keys = ['label', 'year', 'kind', 'honours'] as const;
+  return {
+    ...Object.fromEntries(keys.filter((k) => before[k] !== after[k]).map((k) => [k, after[k]])),
+    // the two halves of a date go together
+    ...(before.month !== after.month || before.day !== after.day ? { month: after.month, day: after.day } : null),
+  };
 }
 
 function DayForm({ day, onClose }: { day: YourDay | null; onClose(): void }): ReactElement {
@@ -73,6 +78,8 @@ function DayForm({ day, onClose }: { day: YourDay | null; onClose(): void }): Re
         const r = await add(draft);
         if ('error' in r) return setError(t(r.error === 'full' ? 'days.full' : 'days.invalid'));
       }
+      sfx.play('success');
+      haptics.light();
       toast(t('days.saved'), { tone: 'good' });
       onClose();
     } catch (e) {
@@ -140,7 +147,10 @@ export function DaysList({ editing, onEdit }: { editing: string | null; onEdit(i
         <EmptyState icon={<EmptyArt />} title={t('days.empty.title')} body={t('days.empty.body')} action={<Button onClick={() => onEdit('new')}>{t('days.add')}</Button>} />
       ) : (
         <>
-          <p className="text-ink-2">{t('days.header')}</p>
+          <div className="flex flex-col items-center gap-3">
+            <DayGarland key={days[0].id} kind={days[0].kind} label={days[0].label} width={240} />
+            <p className="self-start text-ink-2">{t('days.header')}</p>
+          </div>
           <Card padded={false}>
             {days.map((d) => {
               const { date, years } = nextOf(d, today);

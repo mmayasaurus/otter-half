@@ -38,6 +38,8 @@ export function Opened({ day, prompt, sides, justOpened, busy, onStar, onTakeBac
   const mineInPerson = sides.mine.body?.form === 'in-person' || effectiveMark(day, me.id)?.inPerson === true;
   const theirsInPerson = sides.theirs.body?.form === 'in-person' || effectiveMark(day, partner?.id)?.inPerson === true;
   const caption = mineInPerson && theirsInPerson ? BOTH_IN_PERSON : swim ? PLAIN_REVEAL : pickLine(`${day.day}:reveal`, REVEAL_CAPTIONS);
+  // The line speaks of the two of us, so it goes when a side has been taken back.
+  const both = !!sides.mine.live && !!sides.theirs.live;
   const starred = day.starred[me.id] === true;
   const talked = async (): Promise<void> => {
     for (const item of talkLater) if (item.target.module === ref.module && item.target.id === day.day) await markTalked(item.id);
@@ -48,7 +50,7 @@ export function Opened({ day, prompt, sides, justOpened, busy, onStar, onTakeBac
     <div className="flex flex-col gap-4">
       <p className="sr-only" aria-live="polite">{said}</p>
       <div className="flex flex-col items-center gap-2 text-center">
-        <p className="font-display text-xl text-balance text-ink">{caption}</p>
+        {both && <p className="font-display text-xl text-balance text-ink">{caption}</p>}
         {day.pearlDay && !swim && (
           <span className="inline-flex items-center gap-2 text-sm font-semibold text-ink-2"><Currency kind="pearls" amount={1} size="sm" />{LINES.sameDay}</span>
         )}

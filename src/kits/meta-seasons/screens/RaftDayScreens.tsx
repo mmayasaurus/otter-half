@@ -8,6 +8,7 @@ import { ANSWER_MAX } from '../actions';
 import { longDate } from '../calendar/dates';
 import { raftDayDate, raftDaysSoFar } from '../calendar/raftday';
 import { COLL } from '../docs';
+import { keepDraft, raftDraft, readDraft } from '../drafts';
 import { useRaftDay, useRaftDays, useSnap } from '../hooks';
 import { almanacCore } from '../store';
 import { t } from '../strings';
@@ -87,8 +88,10 @@ function Answer({ who, children, popped }: { who: 'me' | 'partner'; children: Re
 function Detail({ d }: { d: RaftDayInfo }): ReactElement {
   const { people, today, ready } = useSnap();
   const { online } = useConnection();
-  const [text, setText] = useState(d.mine ?? '');
-  const [dirty, setDirty] = useState(false);
+  const draftId = raftDraft(people.me?.id ?? '', d.n);
+  const [draft] = useState(() => readDraft(draftId));
+  const [text, setText] = useState(draft ?? d.mine ?? '');
+  const [dirty, setDirty] = useState(draft !== null);
   const [folding, setFolding] = useState(false);
   const [error, setError] = useState(false);
   const known = useRef<RaftDayInfo['state'] | null>(null);
@@ -117,6 +120,7 @@ function Detail({ d }: { d: RaftDayInfo }): ReactElement {
     try {
       await d.answer(text);
       setDirty(false);
+      keepDraft(draftId, null);
       sfx.play('whoosh');
       haptics.light();
       if (!online) toast(t('raft.offline'), { icon: '🍾' });
@@ -130,6 +134,11 @@ function Detail({ d }: { d: RaftDayInfo }): ReactElement {
   };
   const clean = text.trim();
   const revealed = d.state === 'revealed' && typeof d.theirs === 'object';
+  const unsent = revealed && dirty && clean.length > 0 && clean !== d.mine;
+  const letGo = () => {
+    keepDraft(draftId, null);
+    setDirty(false);
+  };
   return (
     <Screen
       title={monthWords(d.n)} subtitle={dateWords(d.date, today)} tone="together"
@@ -149,6 +158,14 @@ function Detail({ d }: { d: RaftDayInfo }): ReactElement {
               <Currency kind="pearls" amount={3} signed pill size="lg" showLabel />
               <span className="text-sm text-ink-2">{t('raft.pearls')}</span>
             </Card>
+            {unsent && (
+              <Card as="section" className="flex flex-col gap-3" aria-label={t('raft.unsent')}>
+                <h3 className="font-semibold text-ink">{t('raft.unsent')}</h3>
+                <p className="al-paper text-ink">{clean}</p>
+                <p className="text-sm text-ink-2">{t('raft.unsent.note', { name: people.partner?.name ?? '' })}</p>
+                <Button size="sm" variant="secondary" block onClick={letGo}>{t('raft.unsent.done')}</Button>
+              </Card>
+            )}
           </>
         ) : (
           <>
@@ -158,11 +175,14 @@ function Detail({ d }: { d: RaftDayInfo }): ReactElement {
                 onChange={(v) => {
                   setText(v);
                   setDirty(true);
+                  keepDraft(draftId, v.trim() ? v : null);
                 }} />
             </div>
             <Card variant="flat" className="flex flex-col items-center gap-3 text-center">
-              {d.theirs === 'none' ? <span className="text-3xl" aria-hidden>🌊</span> : <Bottle className="al-bob" />}
-              <p className="text-ink-2">{d.theirs === 'none' ? t('raft.none') : t('raft.sealed', { name: people.partner?.name ?? '' })}</p>
+              {d.state === 'open' ? <span className="text-3xl" aria-hidden>🌊</span> : <Bottle className="al-bob" />}
+              <p className="text-ink-2">
+                {d.state === 'open' ? t('raft.none') : d.state === 'mine-in' ? t('raft.waiting') : t('raft.sealed', { name: people.partner?.name ?? '' })}
+              </p>
             </Card>
           </>
         )}

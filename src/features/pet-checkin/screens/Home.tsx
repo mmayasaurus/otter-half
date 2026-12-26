@@ -11,6 +11,7 @@ import { Otter, OtterAvatar } from '@/kits/pet-otter-kit';
 import { STATES } from '../content/states';
 import { WISH_BY_ID } from '../content/wishes';
 import { wordLabel } from '../content/words';
+import { seenOn } from '../seen';
 import { todayCount, useMyEntries, useReactions, useSeen, useShared, useSkyOf } from '../store';
 import type { Who } from '../store';
 import { LIMITS } from '../types';
@@ -21,7 +22,8 @@ import { Waves } from '../ui/Waves';
 import { WeeklyHomeCard } from '../ui/Weekly';
 import { EntryListRow } from '../ui/rows';
 import { confirmTakeDown } from '../ui/sky';
-import { useLaunch } from '../useLaunch';
+import { useSettled } from '../ui/useSettled';
+import { FROM_HOME, justDone } from '../useLaunch';
 import { PLENTY } from './Flow';
 
 const RECENT_MS = 48 * 60 * 60 * 1000;
@@ -53,7 +55,7 @@ function FromPartner({ who }: { who: Who & { partner: NonNullable<Who['partner']
     <Section className="mt-0" title={`From ${partner.name}`} action={<Button variant="ghost" size="sm" onClick={() => nav.go('/shared')}>Everything shared</Button>}>
       <Stack gap={3}>
         {sky && (
-          <div className={cx('relative flex items-center gap-3 overflow-hidden rounded-card px-3 py-1', STATES[sky.state].soft)}>
+          <div className={cx('relative flex items-center gap-3 overflow-hidden rounded-card px-3 pb-1 pt-2.5', STATES[sky.state].soft)}>
             <Waves height={36} />
             <Otter className="relative" memberId={partner.id} size={92} pose="float" sky={sky.state} animate label={`${partner.name}'s otter, ${STATES[sky.state].name} sky`} />
             {alone
@@ -75,7 +77,7 @@ function BackFrom({ who }: { who: Who & { partner: NonNullable<Who['partner']> }
   const { shared } = useShared();
   const reactions = useReactions();
   const [seen] = useSeen();
-  const mine = shared.filter((s) => s.by === who.me.id && reactions.some((r) => r.entryId === s.id && r.from === who.partner.id && r.at > seen.reactAt));
+  const mine = shared.filter((s) => s.by === who.me.id && reactions.some((r) => r.entryId === s.id && r.from === who.partner.id && r.at > seenOn(seen, s.id)));
   if (!mine.length) return null;
   return (
     <Section className="mt-0" title={`Back from ${who.partner.name}`}>
@@ -93,20 +95,24 @@ function BackFrom({ who }: { who: Who & { partner: NonNullable<Who['partner']> }
 
 export default function Home({ who }: { who: Who }): ReactNode {
   const nav = useNav();
+  const [held] = useState(justDone);
+  const settled = useSettled(held);
   const today = useToday();
-  const { query } = useLaunch();
   const { entries, loading } = useMyEntries();
   const { pendingWrites, online } = useConnection();
   const { gentleDay } = useWarmth();
   const mySky = useSkyOf(who.me.id);
   const mine = entries.filter((e) => e.day === today);
   const full = todayCount(entries, today) >= LIMITS.perDay;
+  const { shared } = useShared();
+  // The page opens on the side that has something to show.
+  const sharedPath = who.partner && !shared.some((s) => s.by === who.partner?.id) && shared.some((s) => s.by === who.me.id) ? '/shared?tab=mine' : '/shared';
   const withPartner = who.partner ? { me: who.me, partner: who.partner } : null;
 
   return (
     <Screen title="Fluff-Up" subtitle="Twenty seconds, tops"
       actions={<><IconButton label="Calendar" icon={<CalendarDays size={22} strokeWidth={2.4} />} onClick={() => nav.go('/calendar')} /><IconButton label="Settings" icon={<Settings2 size={22} strokeWidth={2.4} />} onClick={() => nav.go('/settings')} /></>}
-      footer={full ? <p className="py-2 text-center font-semibold text-ink-2">{PLENTY}</p> : <Button block size="lg" onClick={() => nav.go(`/new${query}`)}>Fluff up</Button>}>
+      footer={full ? <p className="py-2 text-center font-semibold text-ink-2">{PLENTY}</p> : <Button block size="lg" className="disabled:opacity-100" disabled={!settled} onClick={() => nav.go(`/new${FROM_HOME}`)}>Fluff up</Button>}>
       <Stack gap={6}>
         <div className="flex flex-col items-center gap-2 text-center">
           <div className={cx('relative flex w-full justify-center overflow-hidden rounded-card pb-3 pt-3', mySky ? STATES[mySky.state].soft : 'bg-cove-soft')}>
@@ -135,6 +141,7 @@ export default function Home({ who }: { who: Who }): ReactNode {
         <Card padded={false}>
           <ListRow leading="🗓️" title="Calendar" chevron onClick={() => nav.go('/calendar')} />
           <ListRow leading="🔎" title="Insights" chevron onClick={() => nav.go('/insights')} />
+          {who.partner && <ListRow leading="🪟" title="Shared" subtitle="What you two see of each other" chevron onClick={() => nav.go(sharedPath)} />}
         </Card>
       </Stack>
     </Screen>

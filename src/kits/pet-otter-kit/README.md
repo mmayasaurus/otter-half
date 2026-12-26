@@ -42,6 +42,14 @@ defaultDraft(memberId): OtterDraft
 validateDraft(draft): { ok: true } | { ok: false; field: 'name' | 'pronouns'; message }
 ```
 
+**A phone that cannot reach the data** (new, or signed in again) does not know whether your otter exists. It never writes
+anything worked out from the provisional one:
+
+- `createOtter`, `saveOtter`, `saveLook` and `equip` queue only what was chosen. Once that has arrived, the kit fills in
+  whatever is missing, and posts the welcome only if the otter really is new. An existing otter keeps its growth,
+  wardrobe, traits and birthday.
+- `setGrowth` writes nothing and resolves with `stageChanged: false`. Call it again later with the same count.
+
 Refused writes reject with `OtterWriteError`, whose `code` is `not-yours`, `bad-name`, `bad-slot`, `unknown-item` or
 `bad-value`. Nothing has been stored when that happens.
 
@@ -53,6 +61,7 @@ const [draft, setDraft] = useState(() => defaultDraft(me.id));
 
 Trait nudges: at most 3 per trait and 6 in total per call, and 6 per trait per day. A nudge for the partner can only add,
 at most 2 per trait. It waits in a queue until the partner's phone applies it, 20 a day at most, and lapses after 30 days.
+A nudge for your own otter waits in the same queue only while the phone cannot tell what its traits are.
 `applyNudge` is the pure version.
 
 ## Art
@@ -70,6 +79,9 @@ at most 2 per trait. It waits in a queue until the partner's phone applies it, 2
 - Explicit `look`, `stage` and `keepBabyCoat` win over the stored profile.
 - Eight later poses (`dive`, `slide`, `weave` and others) are accepted now and draw a v1 pose instead.
 - `children` of `OtterPair` are drawn inside its SVG, so pass SVG elements centred on (200, 150) in a 400 x 260 box.
+- `OtterPair` is `size` wide, or as wide as a narrower parent. Its tap targets shrink with it.
+- A new coat or stage cross-fades and a new item drops in, in `Otter` and in `OtterPair`, also when the change arrives
+  from the other phone. Reduced motion skips both; the only thing left moving is a slow blink.
 - `breath` and `loft` are written straight onto the drawing. Changing them every frame does not re-render it.
 
 `STAGES[n].blurb` holds pronoun tokens, so pass it through `pronounFill`. Data tables: `STAGES`, `TRAITS`, `COATS`, `WEARABLES`, `OTTER_CALLS`, `PRONOUN_PRESETS`. Pure helpers: `stageFor`,
@@ -85,6 +97,12 @@ pronounFillMany('{a.name} and {b.name}: {b.they} {b.do}', { a, b });
 playOtterCall('chirp', { memberId });   // in that otter's own pitch; silent when sound is off
 ```
 
+The pitch comes from the member id and the stage. When both otters of a pair would sound the same, the second in Raft
+order moves two steps, so the two of you can always be told apart.
+
+Names: 1 to 16 characters after invisible ones are removed, and at least one must be visible. Joiners inside a word or an
+emoji stay.
+
 Tokens: `{name}`, `{they}`, `{them}`, `{their}`, `{theirs}`, `{themself}` (capitalise the first letter for the start of a
 sentence), `{are}`, `{have}`, `{do}`, `{were}`, `{s}`, `{es}` and `{plural|singular}`. Unknown tokens are left as they are.
 
@@ -92,8 +110,8 @@ sentence), `{are}`, `{have}`, `{do}`, `{were}`, `{s}`, `{es}` and `{plural|singu
 
 | Collection | Id | Written by |
 |---|---|---|
-| `pet-otter-kit.otters` | member id | that member's phones only (`OtterDoc`) |
-| `pet-otter-kit.nudges` | generated | the partner's phone (`NudgeDoc`); the owner's phone applies and deletes it |
+| `pet-otter-kit.otters` | member id | that member's phones only (`OtterDoc`); `creating` marks one that still has to be completed |
+| `pet-otter-kit.nudges` | generated | either phone (`NudgeDoc`); the phone of the otter's owner applies and deletes it |
 
 After a change of look or stage the kit also copies a rough version to the member's own identity (`session.updateMe`), for
 shell code that must not load this kit. The profile document is always the truth.
@@ -120,13 +138,16 @@ Paddler" from `setGrowth`. No other module should post them again.
   `@/core/fx`. The fixed low-pass and high-pass filters in the spec's recipes are left to that engine.
 - **Breath** is written as a transform on the few groups it moves, not as a CSS variable on the root: an inherited
   variable restyled every shape in the picture on every frame. `loft` is still a variable (`--ok-l`).
-- **First write**: online, a phone that has not loaded your otter creates it only if the server has none, and otherwise
-  merges just the change. This keeps a new phone from replacing an otter you already have.
+- **First write**: a whole document is only ever stored if the server has none. See "A phone that cannot reach the data".
+- **Stage** is the latest of `stage` and the stages dated in `stageAt`, so a write from a phone that was behind cannot
+  take one back.
 - **Creator**: the pronoun choice uses radio buttons, since `SegmentedControl` takes at most four options. The leaning
   has a "Wait and see" option.
 - **Performance target not yet shown**: the spec asks for a median frame under 20 ms at 4x CPU throttling while a pacer
-  drives `breath`. On a heavily loaded machine that scene measured 66.8 ms, the same as with no pacer (66.6 ms). Measure
-  `?part=perf` again on a quiet machine or a real phone.
+  drives `breath`. On a machine at twelve times its normal load, frame times say nothing (33 to 67 ms, with or without a
+  pacer). The page's own CPU time does: 3.9 ms of main-thread work per frame with the pacer and 2.1 ms without, unthrottled,
+  so about 16 ms at 4x, not counting painting. Measure `?part=perf` on a quiet machine or a real phone. In the browser
+  scripts set `OH_ANIMATE=1`, or the endless animations are paused after 800 ms.
 - `traitDay.fromPartner` was added to the document. It counts the partner nudges applied that day.
 - An otter's description mentions its face only when `face` is passed.
 

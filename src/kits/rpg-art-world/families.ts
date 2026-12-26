@@ -44,7 +44,7 @@ export const FAMILY_ART: Record<FamilyId, FamilyArt> = {
   // Things that got left on a bench, up on their own two feet.
   'left-behinds': {
     float: false, legs: 'M27 42V57H22.500M36 42V57H31.500',
-    eyes: { x1: 27.5, x2: 36.5, y: 28 }, knot: [40, 13], mark: [35, 38], hat: [31, 13],
+    eyes: { x1: 27.5, x2: 36.5, y: 28 }, knot: [40, 13], mark: [35, 38], hat: [27.5, 13],
     variants: {
       sock: [
         { d: 'M23 13H42V31C42 41 36 47 25 47H21C13 47 11 38 17 35C21 33 23 31 23 27Z', k: 'body' },
@@ -118,7 +118,7 @@ export const FAMILY_ART: Record<FamilyId, FamilyArt> = {
   'reruns': {
     float: false,
     legs: 'M26 49V57H21.500M38 49V57H33.500',
-    eyes: { x1: 28, x2: 36, y: 30.5 }, knot: [44, 13], mark: [47, 43], hat: [30, 10.5],
+    eyes: { x1: 28, x2: 36, y: 30.5 }, knot: [44, 13], mark: [47, 43], hat: [27.5, 11.5],
     ...only([
       { d: ring(32, 30.5, 20.5), k: 'body' },
       { d: ring(32, 30.5, 16), k: 'shade' },

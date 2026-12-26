@@ -73,7 +73,7 @@ const howTo = useHowTo('word-tidepool');           // opens by itself on the fir
 
 | Export | Notes |
 |---|---|
-| `<LetterKeyboard onKey onEnter onBackspace keyMarks? dimmed? disabledKeys? layout? enterLabel? enterDisabled? onClear? disabled? captureHardware? />` | `layout` defaults to the member's choice. Heights: QWERTY 180 px, A to Z 230 px, plus the safe area. Physical keys go to the last mounted keyboard and are ignored in fields and behind open sheets. |
+| `<LetterKeyboard onKey onEnter onBackspace keyMarks? dimmed? disabledKeys? layout? enterLabel? enterDisabled? onClear? disabled? captureHardware? />` | `layout` defaults to the member's choice. Heights: QWERTY 180 px, A to Z 230 px, plus the safe area. Physical keys go to the last mounted keyboard and are ignored in fields and behind open sheets. Enter submits, unless the player walked to a button with Tab or the arrows and typed nothing since. |
 | `useRack(letters, random?)` | `{ order, picked, word, pick, unpick, backspace, clear, shuffle }`. Starts over when the letters change. |
 | `<LetterRack letters picked onPick onUnpick onShuffle onSubmit onClear? values? minLength? submitLabel? disabled? shake? />` | Pass `rack.order`, not the puzzle's letters. |
 | `<TraceGrid size cells mode onCommit highlights? dimmed? disabled? minCells? onPathChange? pathTone? concealed? confirmLabel? label? preview? />` | `adjacent` or `line`. `onCommit` gets a legal path and returns `'ok' \| 'repeat' \| 'bad'` for the flash. `preview={false}` drops the 52 px strip for small read-only grids. |
@@ -94,10 +94,10 @@ and draw them as a highlight with `tone: 'live'`.
 | `<RoundTimer endsAt onExpire warnAt? calm? onFinish? totalMs? paused? size? label? />` | Server clock. `onExpire` fires once per `endsAt`, never while `calm` or `paused`. With `totalMs` it fills its container's width. |
 | `useServerCountdown(endsAt, { paused }?)`, `ROUND_GRACE_MS`, `withinRound(endsAt, at)` | |
 | `<FoundWordList items layout sort? emptyText? max? freshWord? onWordPress? />` | `chips` or `columns`. |
-| `<WordToastHost placement? />` | One per screen. `inline` takes no height and floats toasts just above the next sibling: put it right before the keyboard or rack, or right after a `TraceGrid` (the toast then covers the idle strip). As a last child it sits at the bottom of the nearest positioned parent. `top` is fixed under the header. |
-| `useWordToast(): { say(kind, text?, { word, moduleId, silent }?), clear() }` | Kinds: `unknown repeat short rule deep-find nice`. `unknown` with `word` and `moduleId` offers "That's a word!". Without a host, falls back to the platform toast. |
-| `<VouchPrompt word moduleId onDone? compact? />`, `<VouchInbox variant? showEmpty? />`, `useVouchCount()` | Verdicts wait 4 seconds for an Undo, and are saved at once when the screen or app is left. |
-| `<HowToSheet title steps open onClose legend? footer? />`, `useHowTo(moduleId)` | |
+| `<WordToastHost placement? />` | One per screen. `inline` takes no height and floats toasts just above the next sibling: put it right before the keyboard or rack. As a last child it sits at the bottom of the nearest positioned parent. `top` is fixed under the header: use it with a `TraceGrid`, where an inline toast would cover the bottom row at 360 px. |
+| `useWordToast(): { say(kind, text?, { word, moduleId, silent }?), clear() }` | Kinds: `unknown repeat short rule deep-find nice`. `unknown` with `word` and `moduleId` offers "That's a word!", or "Decide" when your partner already asked; leave out the text and it also says why there is nothing to ask. Without a host, falls back to the platform toast. |
+| `<VouchPrompt word moduleId onDone? compact? />`, `<VouchInbox variant? showEmpty? />`, `useVouchCount()` | Verdicts wait 4 seconds for an Undo, and are saved at once when the screen or app is left. If the page dies first, the next `VouchInbox` or `WordToastHost` on this phone finishes the job. The prompt takes a verdict too, when your partner asked first. |
+| `<HowToSheet title steps open onClose legend? footer? />`, `useHowTo(moduleId)` | Opens by itself on the first visit, 400 ms in at the earliest and never before my settings are read, so no wrapper is needed for slow starts. A sheet that opened by itself closes again if the news "already seen" arrives late. |
 | `useWordPrefs()`, `useCalmMode()`, `<WordPrefsSection />` | Keyboard layout, calm mode, confirm before catching. |
 | `wordFx` | `key backspace pick unpick shuffle traceStep accept reject deepFind reveal vouched` |
 
@@ -107,6 +107,7 @@ and draw them as a highlight with `tone: 'live'`.
 |---|---|
 | `word-play-kit.meta/<memberId>` | `{ lastSeenDecisionAt?, traceRounds? }`, plain merges |
 | `word-play-kit.demo/<id>` | the demo page only |
+| `localStorage` `word-play-kit:verdicts:<memberId>` | verdicts still inside their undo time, `{ [word]: { status, at } }` |
 | my settings | `word-play-kit.keyboard`, `.calm`, `.confirmTrace`, `.howto.<moduleId>` |
 
 The lexicon and deep finds belong to `word-kit`; this kit only calls its functions. Notifications, feed posts, Shells,
@@ -132,13 +133,19 @@ Every component's props are exported as `<Component>Props`. Also: `EntryResult`,
 - `TraceGrid` has an extra `preview` prop.
 - `useRack` starts over when the letters change in *content*; a new array with the same letters keeps the picks.
 - `FoundWordList` scrolls a fresh chip into view only inside a small scrolling box, never the whole screen.
+- A verdict inside its undo time is noted in `localStorage`, although the spec keeps nothing on the device: a page that
+  is closing cannot finish a save.
+- The vouch sheet lets you decide on the spot when your partner asked first, instead of pointing at the inbox.
+- Words over ten letters are printed as plain text in the inbox and the vouch sheet; tiles would be too small to read.
+- Done and Undo wake 400 ms after they appear, so a double tap does not press them.
 - `traceRounds` stops counting at 12, when the tip is gone for good, to save writes.
 - An accepted trace hops faster than 40 ms per stone when the word is long, so the flash stays short.
 - Calm mode is stored per member, not per device.
 - `wordFx` does not vibrate before the first touch: browsers block it and log an error. Cues that play by themselves
   (a board washing in after a cold deep link) are then silent to the hand.
 
-QWERTY letter keys (about 31 px wide) and line-mode cells (34 to 43 px) are smaller than 44 px by design; the A to Z
+QWERTY letter keys (about 31 px wide), line-mode cells (34 to 43 px) and, with eight letters, the rack's entry tiles (about
+41 px wide, 44 px tall to the touch) are smaller than 44 px by design; the A to Z
 layout and the two-tap way of marking a line are the full-size alternatives.
 
 ## Later

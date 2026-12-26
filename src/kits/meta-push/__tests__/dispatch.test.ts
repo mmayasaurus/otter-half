@@ -516,6 +516,24 @@ describe('the daily bottle', () => {
     await w.pass(24 * HOUR);
     expect(w.sent).toHaveLength(titles.length + 1);
   });
+  it('tried again: at a late hour I chose myself, but not once quiet hours have begun; with today\'s words, or not at all', async () => {
+    const late = async (digestTime: string, answer: { status: number; retryAfterMs?: number }, meanwhile = () => undefined as void) => {
+      await start();
+      w.prefs('b', { classes: { partner: true, turn: true, app: true }, digestTime });
+      news('1');
+      news('2');
+      w.answers.push(answer);
+      await w.until(at(23, Number(digestTime.slice(0, 2)), Number(digestTime.slice(3)) + 0.5));
+      expect(w.sent).toHaveLength(1);
+      meanwhile();
+      await w.until(at(24, 7));
+      return w.sent.slice(1).map((s) => s.payload.notification.body);
+    };
+    expect(await late('22:30', { status: 500 })).toEqual(['2 bits of news inside.']);
+    expect(await late('21:00', { status: 429, retryAfterMs: HOUR })).toEqual([]);
+    expect(await late('18:30', { status: 500 }, () => w.resolve('2'))).toEqual(['News 1']);
+    expect(await late('18:30', { status: 500 }, () => { w.resolve('1'); w.resolve('2'); })).toEqual([]);
+  });
   it('follows the phone to a new time zone', async () => {
     on();
     await w.subs.put(subRow({ tz: 'America/New_York', updated_at: NOON + 1 }));

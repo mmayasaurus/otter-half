@@ -64,7 +64,8 @@ export interface Reaction {
   contentId?: string;
   text?: string;
   at: number;
-  reply?: { kind: ReplyKind; text?: string; at: number };
+  /** `to` and `toAt` say which words were answered: they may have been replaced since (replies.ts) */
+  reply?: { kind: ReplyKind; text?: string; at: number; to?: string; toAt?: number };
 }
 
 /** In memory every document travels with its id; the id is never written into the document body. */

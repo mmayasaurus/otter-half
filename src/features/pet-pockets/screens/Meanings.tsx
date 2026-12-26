@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Volume2 } from 'lucide-react';
+import { useNav } from '@/core/nav';
 import { useMe } from '@/core/sdk';
 import { Card, Chip, IconButton, Screen, TextField } from '@/core/ui';
 import { useCoveSettings } from '@/kits/pet-cove-kit';
@@ -15,12 +16,12 @@ import { defaultLabel, isCall } from '../logic/chirps';
 import { textLength } from '../logic/text';
 import type { OtterCall } from '../types';
 import { CallGlyph } from '../ui/CallGlyph';
-import { useQuery } from '../ui/useQuery';
 
 export function MeaningsScreen(): ReactNode {
+  const nav = useNav();
   const me = useMe();
   const meanings = useMeanings();
-  const asked = useQuery().get('call');
+  const asked = nav.query.get('call');
   const [cove] = useCoveSettings();
   const [playing, setPlaying] = useState<{ call: OtterCall; n: number } | null>(null);
   return (

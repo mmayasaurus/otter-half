@@ -109,7 +109,8 @@ Device prefs: `hub.minutes`, `hub.surprise` (`{ day, roll, firsts }`), `hub.pinH
   `?theme=dark`, `?real=1` (the repository's own features instead of the examples). It signs itself in to a throwaway Raft.
 - `node scripts/check.mjs meta-hub`: types and unit tests.
 - `node scripts/play.mjs meta-hub`: two phones on the demo page: invites (one way, crossed, at sea), "Not now", private
-  recents, Our shelf, the spicier tier on, off and on again, a quiet tide, Surprise.
+  recents, Our shelf, the spicier tier on, off and on again, a quiet tide, Surprise, a blip in the signal and a real
+  outage.
 
 ## Where this differs from the spec
 

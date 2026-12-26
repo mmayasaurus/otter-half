@@ -44,14 +44,19 @@ function KeystoneRow({ view, big }: { view: KeystoneView; big?: boolean }) {
 function RevealBanner() {
   const world = useWorld();
   const { core, remember } = useLogbook();
-  const n = world?.seen.revealCount ?? 0;
-  if (!world || n === 0 || world.seen.keystonesBannerAt !== undefined) return null;
+  if (!world) return null;
+  const { revealCount: ours = 0, revealOwn: own = 0, revealShells: shells = 0, keystonesBannerAt } = world.seen;
+  if (ours + own === 0 || keystonesBannerAt !== undefined) return null;
+  // The first sentence is the same on both phones; what is in my own pocket is said apart from it.
+  const text = [
+    ours > 0 && t(ours === 1 ? 'banner.one' : 'banner.text', { n: ours }),
+    own > 0 && t(own === 1 ? 'banner.own.one' : 'banner.own', { n: own }),
+    shells > 0 && t('banner.shells', { n: shells }),
+  ].filter(Boolean).join(' ');
   return (
     <Card tone="good" padded="sm">
       <div className="flex items-start gap-2">
-        <p className="flex-1 py-1.5 pl-1 text-[0.95rem] text-ink">
-          {t(n === 1 ? 'banner.one' : 'banner.text', { n, shells: world.seen.revealShells ?? 0 })}
-        </p>
+        <p className="flex-1 py-1.5 pl-1 text-[0.95rem] text-ink">{text}</p>
         <IconButton label={t('dismiss.aria')} icon={X} size="sm" onClick={() => remember({ keystonesBannerAt: core.ports.now() })} />
       </div>
     </Card>
@@ -72,8 +77,9 @@ export function Keystones() {
   const picked = corner !== 'all' && corners.includes(corner) ? corner : 'all';
   const shown = all.filter((v) => picked === 'all' || pillarOf(v.def.moduleId) === picked);
   const near = nearestOf(shown);
+  const waits = (v: KeystoneView): number => (waitsForTwo(v.def, world.who.members.length) ? 1 : 0);
   const going = shown.filter((v) => v.next !== undefined && v !== near)
-    .sort((a, b) => b.fraction - a.fraction || (a.def.title < b.def.title ? -1 : 1));
+    .sort((a, b) => waits(a) - waits(b) || b.fraction - a.fraction || (a.def.title < b.def.title ? -1 : 1));
   const done = shown.filter((v) => v.next === undefined).sort((a, b) => lastRaised(b) - lastRaised(a));
   const earlier = world.states.filter((s) => s.mine === (whose === 'mine') && !registry.keystone(s.id) && s.state.at);
   const out = registry.keystones()

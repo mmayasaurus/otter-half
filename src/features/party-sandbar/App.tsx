@@ -1,7 +1,7 @@
 // The Sandbar: one store around every screen, the routes, and the way to the first-visit welcome.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useNav } from '@/core/nav';
-import { db } from '@/core/sdk';
+import { link, useNav } from '@/core/nav';
+import { db, setPresenceArea } from '@/core/sdk';
 import { settings } from '@/core/services';
 import { Screen, Skeleton } from '@/core/ui';
 import { PartyProviders } from '@/kits/party-play-kit';
@@ -17,6 +17,9 @@ import { BottleProbes } from './store/bottles';
 import { SandbarStoreProvider } from './store/store';
 import { flushTold } from './store/told';
 import { COMMON } from './strings';
+
+/** My partner's phone learns that I am on the Sandbar, never on which of its screens. */
+setPresenceArea([link(HERE)], link(HERE));
 
 /** Where my settings live (docs/api/services.md); only ever loaded here, never written. */
 const MY_SETTINGS = 'core.mysettings';

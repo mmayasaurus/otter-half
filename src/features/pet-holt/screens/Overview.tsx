@@ -1,6 +1,6 @@
 // The den at a glance: both nooks, the commons, whoever is in (spec 3.1).
 import { useState } from 'react';
-import { BookMarked, House, SlidersHorizontal, Users } from 'lucide-react';
+import { BookMarked, House, Package, SlidersHorizontal, Users } from 'lucide-react';
 import { useNav } from '@/core/nav';
 import { getFeature } from '@/core/registry';
 import { Button, EmptyState, IconButton, Screen, cx } from '@/core/ui';
@@ -19,6 +19,7 @@ import { Banner } from '../ui/Banner';
 const CANVAS = { cols: 13, rows: 16.5 };
 const AT: Readonly<Record<RoomKey, { x: number; y: number }>> = { west: { x: 0.25, y: 1.5 }, east: { x: 6.75, y: 1.5 }, commons: { x: 0.5, y: 9 } };
 const MAX_WIDTH = 520;
+const FOOT = 'min-h-12 gap-1.5 px-1.5 whitespace-nowrap';
 
 export function Overview({ scene }: { scene: Scene }) {
   const den = useDen();
@@ -28,9 +29,11 @@ export function Overview({ scene }: { scene: Scene }) {
   const cell = Math.min(size.width, MAX_WIDTH) / CANVAS.cols;
   const open = (room: RoomKey) => nav.go(`/room/${room === 'commons' ? 'commons' : room === den.myNook ? 'mine' : 'theirs'}`);
 
-  const nothing = den.ready && ![...den.state.pieces.values()].some(isPlaced) && !den.crates.mine && !den.crates.raft
-    && drawerPieces(den.state, 'mine', den.me.id).length + drawerPieces(den.state, 'chest', den.me.id).length === 0;
   const partnerRoom: LiveRoom | null = den.partner ? den.live.partnerRoom : null;
+  const loose = { mine: drawerPieces(den.state, 'mine', den.me.id).length, chest: drawerPieces(den.state, 'chest', den.me.id).length };
+  const unopened = den.crates.mine || den.crates.raft;
+  const nothing = den.ready && ![...den.state.pieces.values()].some(isPlaced) && !unopened
+    && loose.mine + loose.chest === 0;
 
   return (
     <Screen
@@ -45,9 +48,9 @@ export function Overview({ scene }: { scene: Scene }) {
       )}
       footer={(
         <div className="grid grid-cols-3 gap-2">
-          <Button size="sm" className="min-h-12" icon={House} onClick={() => open(den.myNook)}>{S.footer.nook}</Button>
-          <Button size="sm" className="min-h-12" variant="secondary" icon={Users} onClick={() => open('commons')}>{S.footer.commons}</Button>
-          <Button size="sm" className="min-h-12" variant="secondary" icon={BookMarked} onClick={() => nav.go('/plans/mine')}>{S.footer.plans}</Button>
+          <Button size="sm" className={FOOT} icon={House} onClick={() => open(den.myNook)}>{S.footer.nook}</Button>
+          <Button size="sm" className={FOOT} variant="secondary" icon={Users} onClick={() => open('commons')}>{S.footer.commons}</Button>
+          <Button size="sm" className={FOOT} variant="secondary" icon={BookMarked} onClick={() => nav.go('/plans/mine')}>{S.footer.plans}</Button>
         </div>
       )}
     >
@@ -69,6 +72,10 @@ export function Overview({ scene }: { scene: Scene }) {
       <div className="flex flex-col items-center gap-2 px-5 pt-3 pb-4 text-center">
         {den.flags.more > 0 && <span className="rounded-pill bg-tone-soft px-3 py-1 text-sm text-ink">{S.moreNew(den.flags.more)}</span>}
         <p className="text-ink-2" data-testid="caption">{scene.caption}</p>
+        {partnerRoom && den.partner && <p className="text-sm font-semibold text-tone">{S.inTheDenToo(den.partner.name)}</p>}
+        {den.ready && !unopened && loose.mine + loose.chest > 0 && (
+          <Button size="sm" variant="ghost" icon={Package} onClick={() => nav.go(`/room/${loose.mine ? 'mine' : 'commons'}?edit=1`)}>{S.waiting(loose.mine + loose.chest)}</Button>
+        )}
         {nothing && (
           <EmptyState compact icon="🪵" title={S.emptyDen.title} body={S.emptyDen.body}
             action={getFeature('pet-market') ? <Button variant="secondary" onClick={() => nav.open('pet-market')}>{S.emptyDen.action}</Button> : undefined} />
@@ -84,10 +91,10 @@ function Plaque({ room, cell, scene, onOpen }: { room: 'west' | 'east'; cell: nu
   const owner = ownerOfRoom(den.state.nooks, room);
   const mine = owner === den.me.id;
   const out = owner ? scene.outLine(owner) : null;
-  const text = !owner ? S.spareNook : out !== null ? (out ? S.out(out) : S.outPlain) : den.otterName(owner);
+  const text = !owner ? S.sparePlaque : out !== null ? (out ? S.out(out) : S.outPlain) : den.otterName(owner);
   return (
     <button
-      type="button" onClick={onOpen} aria-label={owner ? `${roomTitle(den, room)}${out !== null ? `, ${text}` : ''}` : text} data-plaque={room}
+      type="button" onClick={onOpen} aria-label={owner ? `${roomTitle(den, room)}${out !== null ? `, ${text}` : ''}` : S.spareNook} data-plaque={room}
       className={cx('holt-hit holt-abs flex items-center justify-center')}
       style={{ width: ROOMS[room].cols * cell, height: Math.max(44, cell * 1.3), transform: `translate(${AT[room].x * cell}px, ${cell * 0.75 - Math.max(44, cell * 1.3) / 2}px)`, zIndex: 130 }}
     >

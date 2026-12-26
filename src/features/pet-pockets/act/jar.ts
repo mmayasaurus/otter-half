@@ -13,7 +13,7 @@ export interface DrawnLine { keptId: string; text: string; source: 'partner' | '
 
 /** null when today's three are drawn. */
 export async function draw(meId: string, partnerId: string | null): Promise<DrawnLine | null> {
-  await Promise.all([db.get(C.me, meId) ? undefined : db.load(C.me), db.load(C.jar)]);
+  await Promise.all([db.load(C.me), db.load(C.jar)]);
   const state = db.get<MeDoc>(C.me, meId)?.data?.jar ?? EMPTY_JAR;
   const today = day.today();
   if (drawsLeft(state, today) === 0) return null;
@@ -42,9 +42,11 @@ export function editLine(id: string, raw: string): boolean {
   void db.merge<JarLineDoc>(C.jar, id, { text: cleaned.text, editedAt: now() });
   return true;
 }
-/** Returns the way back. */
+/** Returns the way back, which stays shut while the jar is brim-full. */
 export function removeLine(id: string): () => void {
   const line = db.get<JarLineDoc>(C.jar, id)?.data;
   void db.del(C.jar, id);
-  return () => { if (line) void db.set<JarLineDoc>(C.jar, id, line); };
+  return () => {
+    if (line && canAddLine(db.list<JarLineDoc>(C.jar).filter((d) => d.data?.by === line.by).length)) void db.set<JarLineDoc>(C.jar, id, line);
+  };
 }

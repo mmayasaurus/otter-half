@@ -1,6 +1,6 @@
 // The Float: one thumb-scroll that answers "what is here for me today" (spec 3.4).
 import './float.css';
-import { Component, useEffect, useRef } from 'react';
+import { Component, memo, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { LABEL } from '@/core/copy';
 import { Button } from '@/core/ui';
@@ -31,7 +31,10 @@ import { TideSheet } from './sheets/TideSheet';
 import { floatShown } from './touch/stage';
 import { TouchWheel } from './touch/TouchWheel';
 import { useTouchCaption } from './touch/useCaption';
+import type { HomeWiring } from './types';
 import { freezeWiring, homeLinks } from './wiring';
+
+const NO_CARDS: NonNullable<HomeWiring['systemCards']> = [];
 
 class Snag extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -53,6 +56,18 @@ class Snag extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
+/** Reads touch captions and at-sea changes aloud (spec 9). On its own, so that a caption draws nothing else again. */
+function LiveLine() {
+  const seaLine = useSeaLine();
+  const caption = useTouchCaption();
+  return <p className="sr-only" aria-live="polite">{caption ?? seaLine ?? ''}</p>;
+}
+
+// The public three stay plain functions; here they draw again only when the model changes.
+const Otters = memo(OtterPair);
+const Today = memo(TodayRow);
+const DockRow = memo(QuickDock);
+
 /** The screen at '/'. Draws nothing until there is a session. */
 export function HomeScreen() {
   const me = port().useMe();
@@ -61,11 +76,9 @@ export function HomeScreen() {
 
 function Float({ me }: { me: Person }) {
   const p = port();
-  const { systemCards = [] } = freezeWiring();
+  const { systemCards = NO_CARDS } = freezeWiring();
   const model = useBuildHomeModel(me);
   const { features } = p.useFeatures();
-  const seaLine = useSeaLine();
-  const caption = useTouchCaption();
   const top = useRef<HTMLDivElement>(null);
   const { open } = model;
   const paired = model.partner !== null;
@@ -103,22 +116,22 @@ function Float({ me }: { me: Person }) {
       <div ref={top} data-testid="float" data-tucked={model.dimmed ? 'true' : undefined} className="mh-root min-h-full text-ink">
         <div className="mx-auto flex w-full max-w-[34rem] flex-col gap-3 px-4 pb-6 pt-safe-1">
           <h1 className="sr-only">{t('title.float')}</h1>
-          <p className="sr-only" aria-live="polite">{caption ?? seaLine ?? ''}</p>
+          <LiveLine />
           <Header />
-          <AtSeaChip line={seaLine} />
-          <OtterPair />
+          <AtSeaChip />
+          <Otters />
           <Coach id="otters" />
           <Greeting />
           <WelcomeSlot />
           <TouchSection />
           <PawHoldSection />
           <WaitingSection />
-          <TodayRow />
+          <Today />
           <TideSection />
           <CardStack />
           <WakeSection />
           <div className="flex flex-col gap-3 empty:hidden"><Blocks slot="home.bottom" /></div>
-          <QuickDock />
+          <DockRow />
           <footer className="flex justify-center pt-1">
             <button type="button" onClick={() => p.go(homeLinks().settings)} className="min-h-11 rounded-control px-4 font-bold text-ink-2 underline decoration-line-strong underline-offset-4">{t('footer.locker')}</button>
           </footer>

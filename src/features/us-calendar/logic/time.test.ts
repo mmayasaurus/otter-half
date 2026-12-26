@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addClock, apartLine, clockText, dayText, dayWord, defaultStart, instantsOf, rangeText, relativeTag, rowTime, shortWhen, tzOffsetMs, wallAt,
-  whenText, zonedToInstant,
+  addClock, apartLine, clockText, dayText, dayWord, defaultStart, instantsOf, rangeText, relativeTag, rowTime, shortWhen, shownUntil, tzOffsetMs,
+  wallAt, whenText, zonedToInstant,
 } from './time';
 import { occ } from './testkit';
 
@@ -106,5 +106,20 @@ describe('apartLine', () => {
   });
   it('speaks up when this phone is away from the plan’s zone', () => {
     expect(apartLine(dinner, { ...ctx, apartMode: false, deviceTz: 'Europe/Berlin', partner: null }, true)).toBe('1 am for you (next day)');
+  });
+});
+
+describe('an evening that runs late', () => {
+  const late = occ('a', { day: '2026-06-12', endDay: '2026-06-13', start: '23:00', end: '01:00', tz: 'UTC' });
+  it('belongs to its evening', () => {
+    expect(shownUntil(late)).toBe('2026-06-12');
+    expect(rowTime(late, '2026-06-12', true)).toBe('11 pm');
+    expect(whenText(late, '2026-06-01', true)).toBe('Fri 12 June · 11 pm to 1 am');
+  });
+  it('is a two-day plan when it really is one', () => {
+    expect(shownUntil({ ...late, end: '09:00' })).toBe('2026-06-13');
+    expect(shownUntil({ ...late, endDay: '2026-06-14' })).toBe('2026-06-14');
+    expect(shownUntil({ ...late, start: '00:30' })).toBe('2026-06-13');
+    expect(shownUntil({ ...late, allDay: true })).toBe('2026-06-13');
   });
 });

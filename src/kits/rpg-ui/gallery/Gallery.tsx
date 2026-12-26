@@ -93,6 +93,7 @@ function Cards(): JSX.Element {
         <HeroCard compact me build={S.MO} stats={S.STATS_A} level={7} poise={{ value: 62, cover: 10 }} focus={2} onPress={none} />
         <HeroCard compact build={S.JUNIPER} stats={S.STATS_B} level={7} heldByFray poise={{ value: 0, frazzled: true }} focus={0} />
         <HeroCard compact build={S.LONG} stats={S.STATS_B} level={12} me heldByFray />
+        <HeroCard build={{ ...S.MO, name: S.UNBROKEN }} stats={S.STATS_A} level={30} me heldByFray />
       </Part>
       <Part name="SkillCard, dense">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(9.25rem,1fr))] gap-2.5">
@@ -135,6 +136,11 @@ function Rewards(): JSX.Element {
       <Part name="RewardSummary, one hero with nothing, held by Fray">
         <RpgUiProvider party={{ ...S.PARTY, heroes: S.PARTY.heroes.map((h) => ({ ...h, heldByFray: h.memberId === 'm-ju' })) }}>
           <RewardSummary instant bundle={{ ...S.RECEIPT, joint: false, unlocks: [], level: { from: 4, to: 4 }, items: { 'm-mo': ['i-gan'] }, mats: {} }} item={(uid) => S.ITEMS[uid]} receipt={{ shells: 0, pearls: 0, bondXp: 5, resting: true }} onDone={again} />
+        </RpgUiProvider>
+      </Part>
+      <Part name="RewardSummary, the longest names">
+        <RpgUiProvider party={{ ...S.PARTY, heroes: S.PARTY.heroes.map((h) => ({ ...h, name: h.memberId === 'm-ju' ? S.LONG.name : S.UNBROKEN })) }}>
+          <RewardSummary instant bundle={{ ...S.RECEIPT, unlocks: [] }} item={(uid) => S.ITEMS[uid]} onDone={again} />
         </RpgUiProvider>
       </Part>
       <Part name="RewardSummary, an engine bundle"><RewardSummary instant title="From the tide line" bundle={S.BUNDLE} onDone={again} doneLabel="Pocket it" /></Part>
@@ -184,6 +190,17 @@ function Reveal({ style, what, by }: { style: RevealStyle; what: SealWhat; by?: 
     </Part>
   );
 }
+/** Three full cards a side: taller than the phone, and the art and Skip still in sight. */
+function TallReveal(): JSX.Element {
+  const [state, setState] = useState<SealState>('mine-sealed');
+  const cards = (ids: number[]): JSX.Element => <div className="flex flex-col gap-2">{ids.map((i) => <SkillCard key={i} skill={S.SKILLS[i]} />)}</div>;
+  return (
+    <Part name="Tall reveal">
+      <Button size="sm" variant="secondary" onClick={() => setState(state === 'both' ? 'mine-sealed' : 'both')}>{state === 'both' ? 'Close again' : 'Juniper seals'}</Button>
+      <SealedPairPanel state={state} partnerName="Juniper" mine={cards([0, 1, 2])} theirs={cards([1, 2, 3])} />
+    </Part>
+  );
+}
 function Sealed(): JSX.Element {
   const none = (): void => undefined;
   const mine = <Plan lines={['Fair Warning on everyone']} />;
@@ -192,10 +209,12 @@ function Sealed(): JSX.Element {
       <Reveal style="shell" what="plan" by="fray" /><Reveal style="kettle" what="answer" /><Reveal style="envelope" what="ingredient" />
       <Part name="Sealed, offline"><SealedPairPanel state="mine-sealed" partnerName="Juniper" mine={mine} offline onUnseal={none} /></Part>
       <Part name="Split, waiting for a pick"><SealedPairPanel layout="split" state="theirs-sealed" what="vote" partnerName="Juniper" mine={<p className="text-ink-2">Left or right?</p>} canSeal={false} sealHint="Pick a road first" onSeal={none} /></Part>
+      <Part name="A long name without a break"><SealedPairPanel state="theirs-sealed" what="answer" revealStyle="kettle" partnerName={S.UNBROKEN} mine={mine} onSeal={none} /></Part>
+      <TallReveal />
       <Part name="Open table"><SealedPairPanel open partnerActive state="draft" partnerName="Juniper" mine={mine} theirs={<Plan lines={['Step In']} />} onSeal={none} /></Part>
       <Part name="Reveal art, held still">
         <div className="grid gap-2">
-          {(['shell', 'kettle', 'envelope'] as const).flatMap((style) => [100, 700].map((t) => <div key={`${style}${t}`} className="relative h-32 rounded-card bg-surface"><RevealStage style={style} t={t} /></div>))}
+          {(['shell', 'kettle', 'envelope'] as const).flatMap((style) => [100, 700].map((t) => <div key={`${style}${t}`} className="relative h-32 rounded-card bg-surface"><RevealStage style={style} t={t} lively={false} /></div>))}
         </div>
       </Part>
     </>
@@ -245,7 +264,7 @@ function ScreenPage(): JSX.Element {
     <div className="flex flex-col gap-4">
       <div className="relative h-[560px] overflow-hidden rounded-card shadow-card [&_.oh-screen]:h-full" data-part="RpgScreen">
         <RpgScreen
-          title="The Unposted Coast" subtitle="Two stops from the tie-up" regionId={['unposted-coast', 'kettle-reach', undefined][at % 3]} onBack={() => setAt(at + 1)} steps={{ banked: 2, freeNow: free }} party={S.PARTY} names={S.NAMES}
+          title="The Unposted Letter Office" subtitle="Two stops from the tie-up" regionId={['unposted-coast', 'kettle-reach', undefined][at % 3]} onBack={() => setAt(at + 1)} steps={{ banked: 2, freeNow: free }} party={S.PARTY} names={S.NAMES}
           banner={<FrayBanner heroName="Juniper" />} footer={<Button block size="lg" onClick={() => setFree(!free)}>{free ? 'Just me here' : 'Both here'}</Button>}
         >
           <div className="flex flex-col gap-3"><TetherMeter value={3} /><HeroCard compact me build={S.MO} stats={S.STATS_A} level={7} poise={{ value: 62 }} focus={2} /><HeroCard compact build={S.JUNIPER} stats={S.STATS_B} level={7} heldByFray poise={{ value: 90 }} focus={1} /></div>

@@ -72,9 +72,9 @@ export function Drawer({ room, tab, chip, onTab, onChip, onPick, onGrab, onHint,
             const label = [piece.def.name, count > 1 ? `${count} of them` : '', S.chips[piece.def.zone === 'rack' ? 'shelf' : piece.def.zone].toLowerCase(), owner ? `belongs to ${owner.name}` : ''].filter(Boolean).join(', ');
             return (
               <button
-                key={piece.id} type="button" data-tile={piece.id} aria-label={label} aria-pressed={picked === piece.id}
+                key={piece.id} type="button" data-tile={piece.id} data-held={den.live.held.has(piece.id) ? '' : undefined} aria-label={label} aria-pressed={picked === piece.id}
                 className={`holt-tile relative flex flex-col items-center gap-0.5 rounded-control border bg-surface px-1 pt-1.5 pb-1 text-ink select-none ${picked === piece.id ? 'border-tone ring-2 ring-tone' : 'border-line'}`}
-                style={{ opacity: dragging === piece.id && count === 1 ? 0.35 : dim ? 0.55 : 1 }}
+                style={{ ...(den.live.held.has(piece.id) ? { outline: `2.5px dashed ${den.partner?.color ?? 'var(--oh-focus)'}`, outlineOffset: -1 } : {}), opacity: dragging === piece.id && count === 1 ? 0.35 : dim ? 0.55 : 1 }}
                 onPointerDown={(event) => { if (here) onGrab(piece.id, event); }}
                 onContextMenu={(event) => event.preventDefault()}
                 onClick={() => { if (here) onPick(piece); else onHint(ZONE_HOME[piece.def.zone]); }}

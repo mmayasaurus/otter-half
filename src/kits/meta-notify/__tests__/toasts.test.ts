@@ -35,7 +35,7 @@ beforeEach(() => {
         timers = timers.filter((x) => x !== timer);
       };
     },
-    duration: () => 4_500, valid: (x) => !dead.has(x.key), shown: (x) => shown.push(x.key), summaryTitle: (n) => `${n} bottles`,
+    duration: () => 4_500, refresh: (x) => (dead.has(x.key) ? null : x), shown: (x) => shown.push(x.key), summaryTitle: (n) => `${n} bottles`,
   });
 });
 
@@ -54,9 +54,11 @@ describe('the toast queue', () => {
     queue.attach();
     for (const k of ['a', 'b', 'c', 'd', 'e']) queue.push(bottle(k));
     expect(queue.waiting()).toHaveLength(1);
-    expect(queue.waiting()[0]).toMatchObject({ kind: 'summary', title: '4 bottles', link: '/inbox' });
+    expect(queue.waiting()[0]).toMatchObject({ kind: 'summary', title: '4 bottles', link: '/inbox', noticeIds: ['b', 'c', 'd', 'e'] });
     for (const k of ['f', 'g', 'h']) queue.push(bottle(k));
-    expect(queue.waiting()).toEqual([expect.objectContaining({ title: '7 bottles', count: 7 })]);
+    expect(queue.waiting()).toEqual([expect.objectContaining({ title: '7 bottles' })]);
+    queue.push(bottle('c')); // sent again while the summary that stands for it still waits
+    expect(queue.waiting()).toHaveLength(1);
   });
   it('a repeat changes the words in place', () => {
     queue.attach();
@@ -108,5 +110,51 @@ describe('the toast queue', () => {
     expect(queue.current()).toBeNull();
     tick(1_000);
     expect(shown).toEqual(['a']);
+  });
+
+  const undo = (title = 'undo'): ToastItem => ({ key: 'undo', kind: 'local', title, createdAt: now, action: { label: 'Undo', run: () => undefined } });
+  it('Undo shows at once; the bottle it pushed aside comes back for the rest of its time, without a second chime', () => {
+    queue.attach();
+    queue.push(bottle('a'));
+    queue.push(bottle('b'));
+    tick(1_500);
+    queue.urgent(undo());
+    expect(queue.current()?.key).toBe('undo');
+    tick(4_500 + 240);
+    expect(queue.current()?.key).toBe('a');
+    tick(3_000);
+    expect(queue.current()).toBeNull();
+    tick(240);
+    expect(queue.current()?.key).toBe('b');
+    expect(shown).toEqual(['a', 'undo', 'b']);
+  });
+  it('a bottle that was nearly done does not come back', () => {
+    queue.attach();
+    queue.push(bottle('a'));
+    tick(4_000);
+    queue.urgent(undo());
+    tick(4_500 + 240);
+    expect(queue.current()).toBeNull();
+  });
+  it('a toast with a button outlives a crowd and a long hold', () => {
+    queue.attach();
+    const free = queue.hold('calm');
+    queue.urgent(undo());
+    for (const k of ['a', 'b', 'c', 'd', 'e']) queue.push(bottle(k));
+    for (const k of ['x', 'y', 'z']) queue.push({ ...bottle(k), kind: 'local', noticeId: undefined });
+    tick(400_000);
+    free();
+    expect(queue.current()?.key).toBe('undo');
+  });
+  it('new words under a finger wait for the finger', () => {
+    queue.attach();
+    queue.urgent(undo());
+    queue.pause();
+    queue.urgent(undo('2 undone'));
+    tick(60_000);
+    expect(queue.current()?.title).toBe('2 undone');
+    queue.resume();
+    tick(4_500);
+    expect(queue.current()).toBeNull();
   });
 });

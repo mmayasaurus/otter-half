@@ -4,7 +4,7 @@ import { cx } from '@/core/ui';
 import { useReducedMotion } from '@/core/fx';
 import { ItemArt } from '@/kits/pet-goods-kit';
 import type { ItemId } from '@/kits/pet-goods-kit';
-import { COPY } from '../content/copy';
+import { COPY, KEEPER_NAME } from '../content/copy';
 import type { KeeperId } from '../logic/types';
 import './market.css';
 
@@ -103,7 +103,7 @@ export function KeeperSays({ keeper, text, wearing, onTap, sayKey, size = 72 }: 
       ) : portrait}
       <p key={sayKey ?? text} data-testid={`${keeper}-line`} className="tm-fade relative min-w-0 flex-1 rounded-card bg-surface-2 px-3.5 py-2.5 text-sm leading-snug text-ink">
         <span aria-hidden="true" className="absolute top-1/2 -left-1.5 size-3 -translate-y-1/2 rotate-45 bg-surface-2" />
-        <span className="sr-only">{COPY.stall.says(keeper)}: </span>
+        <span className="relative mb-0.5 block text-xs font-bold text-ink-2">{KEEPER_NAME[keeper]}<span className="sr-only">: </span></span>
         <span className="relative">{text}</span>
       </p>
     </div>

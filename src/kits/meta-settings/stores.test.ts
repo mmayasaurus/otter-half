@@ -13,7 +13,7 @@ const fake = vi.hoisted(() => {
     reachable: true,
     keys: { mine: false, theirs: false },
     sent: [] as Record<string, unknown>[],
-    resolved: [] as string[],
+    withdrawn: [] as string[],
     feed: [] as Record<string, unknown>[],
   };
   const patch = (into: Record<string, unknown>, from: Record<string, unknown>): Record<string, unknown> => {
@@ -68,11 +68,11 @@ vi.mock('@/core/services', () => ({
     },
   },
   useMutualOptIn: () => ({}),
+  notify: { clear: async (key: string, o: { who?: string } = {}) => void fake.state.withdrawn.push(`${key} from ${o.who ?? 'both'}`) },
 }));
 vi.mock('@/core/notify', () => ({
   notify: {
     send: async (n: Record<string, unknown>) => void fake.state.sent.push(n),
-    resolve: async (tag: string) => void fake.state.resolved.push(tag),
   },
 }));
 vi.mock('@/core/feed', () => ({ feed: { post: async (p: Record<string, unknown>) => void fake.state.feed.push(p) } }));
@@ -87,7 +87,7 @@ beforeEach(() => {
   state.partner = { id: 'kit', name: 'Kit' };
   state.reachable = true;
   state.keys = { mine: false, theirs: false };
-  state.sent.length = state.resolved.length = state.feed.length = 0;
+  state.sent.length = state.withdrawn.length = state.feed.length = 0;
 });
 
 const levels = (l: Record<string, string>, rev = 1) => state.docs.set('meta-settings.privacy/sam', { data: { v: 1, levels: l }, rev });
@@ -161,6 +161,7 @@ describe('two-key switches', () => {
     expect(consent.isSwitchActive(id)).toBe(true);
     expect(state.sent).toHaveLength(1);
     expect(state.sent[0]).toMatchObject({ kind: 'consent.open', sealed: true, title: 'Spicier cards is open for you both' });
+    expect(state.withdrawn).toEqual(['consent:tier.spicy from me']); // the invitation I took up
   });
 
   it('closes at once and in silence, withdrawing an invitation', async () => {
@@ -168,7 +169,7 @@ describe('two-key switches', () => {
     await turn(false);
     expect(consent.isSwitchActive(id)).toBe(false);
     expect(state.sent).toEqual([]);
-    expect(state.resolved).toEqual(['consent:tier.spicy']);
+    expect(state.withdrawn).toEqual(['consent:tier.spicy from partner']);
   });
 
   it('lets them know once per on-period and at most every 30 days', async () => {

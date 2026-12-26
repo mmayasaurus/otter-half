@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
-import { orderCards, pruneDismissed } from '../logic';
+import { mountedWidgets, orderCards, pruneDismissed } from '../logic';
 import type { HomeCard } from '../types';
 
 const card = (id: string, priority: number, dismissible?: boolean): HomeCard => ({
@@ -48,4 +48,12 @@ describe('pruneDismissed', () => {
     expect(Object.keys(r.kept)).toEqual(['edge', 'fresh']);
     expect(r.dropped).toEqual(['old']);
   });
+});
+
+it('mounts unread first, then recently opened, then registry order, and keeps registry order between them', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+  expect(mountedWidgets(ids, new Set(['e']), ['gone', 'd', 'c'], 4)).toEqual(['a', 'c', 'd', 'e']);
+  expect(mountedWidgets(ids, new Set(), ['f', 'e', 'd'], 2)).toEqual(['e', 'f']);
+  expect(mountedWidgets(ids, new Set(), [], 3)).toEqual(['a', 'b', 'c']);
+  expect(mountedWidgets(ids, new Set(['']), [], 99)).toEqual(ids);
 });

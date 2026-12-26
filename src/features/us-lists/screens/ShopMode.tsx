@@ -193,7 +193,7 @@ function Tiles({ list, run, live, runs, onEnding }: { list: ListRowData; run: Li
         {groups.map((g) => (
           <section key={g.id} aria-labelledby={`aisle-${g.id}`}>
             <BlockHead id={`aisle-${g.id}`} emoji={g.emoji}>{g.label}</BlockHead>
-            <div className={cx('grid gap-3', large ? 'grid-cols-1' : 'grid-cols-2')}>
+            <div className={cx('grid gap-3', large || g.rows.length === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
               {g.rows.map((r) => <Tile key={r.id} row={r} onToggle={() => toggle(r)} call={g.id === 'top' && isLastCallItem(r, run.data)} fresh={isNewDuringRun(r, run.data, me.id)} paws={paired} />)}
             </div>
           </section>

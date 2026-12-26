@@ -26,6 +26,12 @@ catalogue draft draught program programme mustache moustache licorice liquorice 
 ochre mollusk mollusc aluminum aluminium artifact artefact woolen woollen skeptic sceptic disk disc racket racquet
 `.trim().split(/\s+/);
 
+/** Everyday-sounding words that are somebody's brand. Words long since free for everyone (zipper) are fine. */
+const TRADE_NAMES = `
+frisbee jacuzzi thermos velcro kleenex lego sharpie popsicle hoover biro crayola jello segway tupperware styrofoam
+teflon lycra jeep vespa tannoy bobcat stetson pogo
+`.trim().split(/\s+/);
+
 describe('Raft-key word list', () => {
   it('has exactly 1,024 unique words of 3 to 7 letters a-z, sorted', () => {
     expect(KEYWORDS).toHaveLength(1024);
@@ -33,6 +39,10 @@ describe('Raft-key word list', () => {
     expect(KEYWORDS.filter((w) => !/^[a-z]{3,7}$/.test(w))).toEqual([]);
     expect([...KEYWORDS].sort()).toEqual([...KEYWORDS]);
     expect(Object.isFrozen(KEYWORDS)).toBe(true);
+  });
+
+  it('holds no trade names', () => {
+    expect(TRADE_NAMES.filter((w) => KEYWORDS.includes(w))).toEqual([]);
   });
 
   it('is unique in the first four letters', () => {

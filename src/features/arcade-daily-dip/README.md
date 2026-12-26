@@ -32,8 +32,8 @@ back instead of stacking another hub. Without it (a notification, the feed) the 
 
 ## Deviations from the spec
 
-- **Records wall** (spec 4.10 accepts the leak): the partner and Raft bests of a game with an unopened shell read "Under the
-  shell" until I have opened it, whether or not the dip set a new best.
+- **Records wall** (spec 4.10 accepts the leak): the partner and Raft bests of the daily variants of a game with an unopened
+  shell read "Under the shell" until I have opened it, whether or not the dip set a new best.
 - **"Close" lines** (spec 6.2) measure past the ends of the 20..100 scale. Two full bars can hide 12,000 against 60,000.
 - **"Walk the shoreline"** after a reveal is the sand strip itself, which keeps the whole result on a 360 x 740 phone.
 - A milestone reached without a connection is told in the feed when its grant lands, not before.

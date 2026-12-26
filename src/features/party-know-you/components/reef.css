@@ -1,23 +1,29 @@
 /* The Discovery Reef: water, rock, and the few slow movements of the scene. Transforms only. */
 .ky-water {
   --ky-top: #c9eef0; --ky-mid: #8fd3dc; --ky-deep: #5db2c4;
-  --ky-sand: #f2dfb8; --ky-sand-2: #e3c994; --ky-rock: #8d9aa6; --ky-rock-line: #b9c4cd;
+  --ky-sand: #f2dfb8; --ky-sand-2: #e3c994; --ky-rock: #8d9aa6; --ky-rock-line: #b9c4cd; --ky-rock-shade: #76848f;
+  --ky-grass: #4f9a86; --ky-edge: #fff6dc;
   background: linear-gradient(180deg, var(--ky-top), var(--ky-mid) 55%, var(--ky-deep));
 }
 :root[data-theme='dark'] .ky-water {
   --ky-top: #17465a; --ky-mid: #10364a; --ky-deep: #0a2536;
-  --ky-sand: #5d5847; --ky-sand-2: #4a4638; --ky-rock: #4c5a68; --ky-rock-line: #6b7a88;
+  --ky-sand: #5d5847; --ky-sand-2: #4a4638; --ky-rock: #4c5a68; --ky-rock-line: #6b7a88; --ky-rock-shade: #3b4854;
+  --ky-grass: #2f6f66; --ky-edge: #8a8266;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) .ky-water {
     --ky-top: #17465a; --ky-mid: #10364a; --ky-deep: #0a2536;
-    --ky-sand: #5d5847; --ky-sand-2: #4a4638; --ky-rock: #4c5a68; --ky-rock-line: #6b7a88;
+    --ky-sand: #5d5847; --ky-sand-2: #4a4638; --ky-rock: #4c5a68; --ky-rock-line: #6b7a88; --ky-rock-shade: #3b4854;
+  --ky-grass: #2f6f66; --ky-edge: #8a8266;
   }
 }
 .ky-sand { fill: var(--ky-sand); }
 .ky-sand-2 { fill: var(--ky-sand-2); }
 .ky-rock { fill: var(--ky-rock); }
 .ky-rock-line { fill: none; stroke: var(--ky-rock-line); stroke-width: 2; stroke-linecap: round; }
+.ky-rock-shade { fill: var(--ky-rock-shade); }
+.ky-grass { fill: none; stroke: var(--ky-grass); stroke-width: 3.4; stroke-linecap: round; }
+.ky-edge { fill: none; stroke: var(--ky-edge); stroke-width: 1.6; stroke-linecap: round; opacity: 0.55; }
 .ky-ray { fill: #fff; opacity: 0.16; }
 :root[data-theme='dark'] .ky-ray { opacity: 0.05; }
 

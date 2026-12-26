@@ -1,5 +1,9 @@
 # Live kit — `@/core/live`
 
+**New here? Read [FEATURE_GUIDE.md](FEATURE_GUIDE.md) first: the quick start, and what everybody must know.**
+
+**Must know:** a live session stores nothing. Whatever must still exist tomorrow goes into a document.
+
 Realtime sessions for two phones, and durable rooms for games played in rounds on any schedule. Built on the SDK's
 channels, presence, server clock and documents. Working examples of everything here:
 `src/features/meta-demo-live` (route `/f/meta-demo-live`).
@@ -252,6 +256,7 @@ Score inside `nextRound(patch)`: the points and the round change land in one wri
 
 | | |
 | --- | --- |
+| `useLiveNow()`, `isLiveNow(): boolean` | the two of us are in a live session right now (lobby, countdown or playing), on this phone. In code of the first download (Home, a widget) import them from `@/core/live/now`, which does not pull in the kit |
 | `useSyncedClock(hz = 4 \| 'frame', active = true): number` | server time, re-rendering `hz` times a second. For timers, bars |
 | `useSyncedCountdown(startAt, { totalMs?, goMs?, goLabel?, smooth? })` | `SyncedCountdown \| null`; re-renders exactly when the label changes |
 | `syncedCountdown(startAt, now, opts?)` | the same, pure: `{ remainingMs, seconds, label, done, go, progress, beat, nextChangeMs }` |

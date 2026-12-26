@@ -9,9 +9,9 @@ import { tallyId } from './ids';
 import { coastName, currentCoast, numbered } from './lanterns';
 import { clock, today } from './ports';
 import { COLL, RAFT_DOC } from './store';
-import { UNLOCKS, canonicalUnlock, isOpen, latchOf, nextUnlocks, raftDayOf, unlockDef } from './unlocks';
+import { UNLOCKS, canonicalUnlock, isOpen, latchOf, mentionable, nextUnlocks, raftDayOf, unlockDef } from './unlocks';
 import type {
-  BondView, Lantern, LanternsView, LedgerEntry, MemberTally, RaftTally, UnlockDef, UnlockId, UnlocksDoc, UnlockView, WalletView,
+  BondView, Lantern, LanternsView, LedgerEntry, MemberTally, RaftTally, SealDoc, UnlockDef, UnlockId, UnlocksDoc, UnlockView, WalletView,
 } from './types';
 
 /** My day label; re-renders when the day turns over. */
@@ -99,26 +99,38 @@ export function useUnlock(id: UnlockId): UnlockView {
   }, [id, level, raftDay, createdAt, latched]);
 }
 
+/** The ladder as this person may hear of it: what is about Pearls waits until the partner has joined. */
 export function useUnlocks(): { opened: UnlockDef[]; next: UnlockDef[] } {
   const { level, raftDay, latched } = useLadder();
+  const solo = !useSession().partner;
   return useMemo(
-    () => ({ opened: UNLOCKS.filter((def) => isOpen(def, level, raftDay, latched)), next: nextUnlocks(level, raftDay, latched) }),
-    [level, raftDay, latched],
+    () => ({
+      opened: mentionable(UNLOCKS, solo).filter((def) => isOpen(def, level, raftDay, latched)),
+      next: nextUnlocks(level, raftDay, latched, solo),
+    }),
+    [level, raftDay, latched, solo],
   );
 }
+
+/** A pouch for me that is still being paid for, or was taken back before I opened it, never happened to me. */
+const unseenPouch = (entry: LedgerEntry, memberId: string | undefined): boolean =>
+  entry.kind === 'pouch' && entry.giftTo === memberId && (entry.state !== 'done' || Boolean(entry.undoneAt));
 
 /** Receipts I may see, newest first. Gifts the partner bought are private to them and never arrive here. */
 export function useLedger(o?: { moduleId?: string; limit?: number }): LedgerEntry[] {
   const { docs } = useCollection<LedgerEntry>(COLL.ledger);
+  const { docs: seals } = useCollection<SealDoc>(COLL.seals);
+  const memberId = useSession().me?.id;
   const moduleId = o?.moduleId;
   const limit = o?.limit;
   return useMemo(() => {
+    const sealed = new Set(seals.map((doc) => doc.id));
     const all = docs
-      .map((doc) => doc.data)
-      .filter((entry) => entry && entry.state !== 'void' && (!moduleId || entry.moduleId === moduleId))
+      .map((doc) => (doc.data && sealed.has(doc.id) ? { ...doc.data, sealed: true as const } : doc.data))
+      .filter((entry) => entry && entry.state !== 'void' && !unseenPouch(entry, memberId) && (!moduleId || entry.moduleId === moduleId))
       .sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1));
     return limit === undefined ? all : all.slice(0, limit);
-  }, [docs, moduleId, limit]);
+  }, [docs, seals, memberId, moduleId, limit]);
 }
 
 /** Pouches nobody has opened yet: for me, and from me. */

@@ -77,24 +77,28 @@ export function dropWork(memberId: string, key: WorkKey): void {
 }
 
 /**
- * Saves at most every two seconds, and at once when the screen closes or the app is put away.
+ * Saves the first change at once and then at most every two seconds, and whatever is left when the screen closes or
+ * the app is put away: a write that only starts while the page is being torn down may never reach the phone's storage.
  * `save(null)` forgets anything that is still waiting.
  */
 export function useDebouncedSave<T>(write: (value: T) => void): { save: (value: T | null) => void; flush: () => void } {
   const latest = useRef(write);
   useEffect(() => { latest.current = write; });
   const waiting = useRef<{ value: T } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pause = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flush = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
     const job = waiting.current;
     waiting.current = null;
     if (job) latest.current(job.value);
   }, []);
   const save = useCallback((value: T | null) => {
     waiting.current = value === null ? null : { value };
-    if (value !== null) timer.current ??= setTimeout(flush, SAVE_DEBOUNCE_MS);
+    if (value === null || pause.current) return;
+    const turn = (): void => {
+      pause.current = waiting.current ? setTimeout(turn, SAVE_DEBOUNCE_MS) : null;
+      flush();
+    };
+    turn();
   }, [flush]);
   useEffect(() => {
     const hidden = (): void => { if (document.visibilityState === 'hidden') flush(); };
@@ -103,6 +107,8 @@ export function useDebouncedSave<T>(write: (value: T) => void): { save: (value: 
     return () => {
       document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('pagehide', flush);
+      if (pause.current) clearTimeout(pause.current);
+      pause.current = null;
       flush();
     };
   }, [flush]);

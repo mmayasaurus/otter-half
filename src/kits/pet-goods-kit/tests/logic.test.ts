@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOG } from '../catalog';
-import { askLists, askState, nextAskChange } from '../logic/askRules';
+import { askLists, askState, isAnswered, nextAskChange } from '../logic/askRules';
 import { affordable, buyTargets, checkPurchase, shortBy } from '../logic/buyRules';
 import type { BuyCheck } from '../logic/buyRules';
 import { mix } from '../logic/color';
@@ -205,6 +205,9 @@ describe('wishes', () => {
     expect(wishAction(three, 'decor-fog-bell', bell)).toBe('full');
     expect(wishAction(three, 'a', bell)).toBe('remove');
     expect(wishAction([w('a', 1), w('b', 2), w('c', 3, { grantedBy: 'g' })], 'decor-fog-bell', bell)).toBe('add');
+    const granted = [w('decor-fog-bell', 1, { grantedBy: 'g' })];
+    expect(wishAction(granted, 'decor-fog-bell', bell)).toBe('remove');
+    expect(wishAction(granted, 'decor-fog-bell', bell, new Set(['g']))).toBe('add');
     expect(wishAction([], 'keep-echo-shell', CATALOG['keep-echo-shell'])).toBe('not-wishable');
   });
   it('keeps a parcel on its way a secret from the one who wished', () => {
@@ -231,6 +234,16 @@ describe('asks', () => {
     expect(askLists(rows, 'me', T + 25 * 3600_000).outgoing).toEqual([]);
     expect(nextAskChange(rows, T + 1)).toBe(T + DAY_MS + 1);
     expect(nextAskChange([], T)).toBeNull();
+  });
+  it('are answered by the thing itself, when there is only one of it', () => {
+    const ask = (itemId: string, more: Partial<AskDoc> = {}) => a('x', { itemId, ...more }).data;
+    const shelf = [own('1', 'duo-raft-knot', 'raft'), own('2', 'hat-limpet', 'me'), own('3', 'decor-fog-bell', 'you'), own('4', 'blanket-kelp-weave', 'raft')];
+    expect(isAnswered(ask('duo-raft-knot'), shelf, CATALOG)).toBe(true);
+    expect(isAnswered(ask('duo-tandem-float'), shelf, CATALOG)).toBe(false);
+    expect(isAnswered(ask('hat-limpet', { for: 'me' }), shelf, CATALOG)).toBe(false);
+    expect(isAnswered(ask('hat-limpet', { for: 'me', by: 'me' }), shelf, CATALOG)).toBe(true);
+    expect(isAnswered(ask('decor-fog-bell', { for: 'me' }), shelf, CATALOG)).toBe(false);
+    expect(isAnswered(ask('blanket-kelp-weave'), shelf, CATALOG)).toBe(true);
   });
 });
 

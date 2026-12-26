@@ -35,6 +35,14 @@ export function applyTie(camp: Campaign, chapterId: Id, chapters: readonly Chapt
   return next?.available ? { ...tied, chapterId: next.id, phase: 'chapter' } : { ...tied, phase: 'tending' };
 }
 
+/** Pure: a party that was tending the tied lines sets out again once the next chapter is in the build. */
+export function resumeStory(camp: Campaign, chapters: readonly ChapterInfo[]): Campaign | null {
+  if (camp.phase !== 'tending' || !camp.linesTied.includes(camp.chapterId)) return null;
+  const here = chapters.find((c) => c.id === camp.chapterId);
+  const next = here && chapters.find((c) => c.index === here.index + 1);
+  return next?.available ? { ...camp, chapterId: next.id, phase: 'chapter' } : null;
+}
+
 /** The writes that go with a tied line. */
 export const tieOps = (x: Ctx, chapterId: Id, by: MemberId | 'both'): BatchOp[] =>
   [...counterOps(x, 'rpg.chapters', 1), yarnOp(x, { by, kind: 'line.tied', chapterId, data: { chapterId } }).op];

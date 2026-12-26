@@ -15,6 +15,7 @@ export const UNLOCKS: readonly UnlockDef[] = UNLOCK_RULES.flatMap((rule) =>
     line: text(`unlock.${id}.line`),
     icon: UNLOCK_META[id]?.icon ?? '🎁',
     ...(UNLOCK_META[id]?.link ? { link: UNLOCK_META[id].link } : {}),
+    ...(UNLOCK_META[id]?.forTwo ? { forTwo: true as const } : {}),
   })),
 );
 
@@ -32,7 +33,7 @@ export function raftDayOf(createdAt: number, now: number): number {
   return Math.max(0, Math.floor((now - createdAt) / DAY_MS));
 }
 
-export function latchOf(doc: UnlocksDoc | undefined, id: UnlockId): { at: number; by: 'level' | 'day' } | undefined {
+export function latchOf(doc: UnlocksDoc | undefined, id: UnlockId): UnlocksDoc[`o_${string}`] {
   const latch = doc?.[`o_${id}`];
   return latch && typeof latch.at === 'number' ? latch : undefined;
 }
@@ -58,9 +59,13 @@ export function isOpen(def: Pick<UnlockDef, 'id' | 'level' | 'day'>, level: numb
   return Boolean(latchOf(latched, def.id)) || level >= def.level || raftDay >= def.day;
 }
 
+/** What somebody hears about: things for two stay unmentioned until there are two. */
+export const mentionable = (defs: readonly UnlockDef[], solo: boolean): readonly UnlockDef[] => (solo ? defs.filter((def) => !def.forTwo) : defs);
+
 /** The nearest closed rule's rungs (empty once everything is open). */
-export function nextUnlocks(level: number, raftDay: number, latched: UnlocksDoc | undefined): UnlockDef[] {
-  const first = UNLOCKS.find((def) => !isOpen(def, level, raftDay, latched));
+export function nextUnlocks(level: number, raftDay: number, latched: UnlocksDoc | undefined, solo = false): UnlockDef[] {
+  const ladder = mentionable(UNLOCKS, solo);
+  const first = ladder.find((def) => !isOpen(def, level, raftDay, latched));
   if (!first) return [];
-  return UNLOCKS.filter((def) => def.level === first.level && def.day === first.day && !isOpen(def, level, raftDay, latched));
+  return ladder.filter((def) => def.level === first.level && def.day === first.day && !isOpen(def, level, raftDay, latched));
 }

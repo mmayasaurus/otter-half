@@ -6,13 +6,14 @@ import { Button, Card, Checkbox, IconButton, Menu, PartnerGate, Screen, Section,
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { useConnection } from '@/core/sdk';
-import { ReactionRow, Sticker, StickerGrid, ThreadButton, removeKeyDate, restoreKeyDate, saveKeyDate, whoName } from '@/kits/us-common-kit';
+import { ReactionRow, Sticker, StickerGrid, ThreadButton, removeKeyDate, restoreKeyDate, saveKeyDate } from '@/kits/us-common-kit';
 import { SealError, sealErrorMessage, useEnvelope, useEnvelopes } from '@/kits/us-seal-kit';
 import { diffDays } from '@/kits/us-plan-kit';
 import { PREP_MAX, SLOTS, SLOT_TEXT_MAX, TITLE_MAX, dateRef, routes, type LocalDay, type PrepItem, type Row, type SlotBody, type SlotIndex } from '../model';
 import { NOTES, fill } from '../content/copy';
 import { dateEmoji, isDone, shelfCards, turningText, visibleItems, type DateCard } from '../logic/shelf';
 import { dayText } from '../logic/time';
+import { nameOf } from '../logic/face';
 import { background } from '../data/core';
 import { addPrep, editNote, removePrep, setPrepOnly, takeBackNote, tickPrep, tuckNote } from '../data/dates';
 import { useCalendar } from '../data/hooks';
@@ -156,7 +157,7 @@ function NoteSection({ card }: { card: DateCard }): ReactElement {
         <div className="space-y-3">
           {waiting.map((s) => (
             <div key={s.id} data-note="waiting">
-              <p className="mb-2 font-bold">{fill(NOTES.waiting, { name: whoName(s.data.by, c.me, c.partner) })}</p>
+              <p className="mb-2 font-bold">{fill(NOTES.waiting, { name: nameOf(s.data.by, c.me, c.partner) })}</p>
               <NoteCard slot={s} />
             </div>
           ))}

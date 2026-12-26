@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newId, useMe } from '@/core/sdk';
 import { useNav } from '@/core/nav';
+import { useToday } from '@/core/services';
 import { Badge, Button, Card, EmptyState, OtterAvatar, Screen, Skeleton } from '@/core/ui';
 import {
   ArcadeShell, ChallengeBanner, LaunchNotice, ResultsScreen, formatScore, getVariant, newSeed, retryRun, submitRun, useArcadeLaunch, useBests, useChallenge,
@@ -20,13 +21,12 @@ import { PoolPlay } from '../ui/PoolPlay';
 import { RunHud } from '../ui/RunHud';
 import { BoardSettings } from '../ui/Settings';
 import { useTouch } from '../ui/people';
-import { limitFor } from './SoloPool';
+import { comfortToResume, limitFor } from './SoloPool';
 
 const VARIANT = 'solo10';
 /** Long enough to see the blankets go on, short enough not to wait. */
 const END_BEAT_MS = 1100;
-/** A dated dip link reads as 'lobby' for the moment it takes to load the day. */
-const DAILY_LINK = /[?&]daily=\d{4}-\d{2}-\d{2}(&|$)/;
+const RAFT_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 interface Setup {
   id: string;
@@ -40,7 +40,7 @@ function slotOf(context: RunContext): SoloSlot {
   return 'quick';
 }
 
-function Game({ setup, onDone, onQuit, onAgain }: { setup: Setup; onDone: (r: RunResult) => void; onQuit: () => void; onAgain: () => void }) {
+function Game({ setup, onDone, onQuit }: { setup: Setup; onDone: (r: RunResult) => void; onQuit: () => void }) {
   const { context } = setup;
   const me = useMe();
   const touch = useTouch();
@@ -57,12 +57,19 @@ function Game({ setup, onDone, onQuit, onAgain }: { setup: Setup; onDone: (r: Ru
   const save = saved.save && (context.kind === 'free' || saved.save.seed === setup.seed) ? saved.save : undefined;
 
   const go = (): void => {
-    setStarted(touch.comfort);
+    setStarted(save ? comfortToResume(save, touch.comfort) : touch.comfort);
     if (save) run.resume(save);
     else {
       const { first, gen } = quickPool(run.seed);
       run.beginWith(first, gen);
     }
+  };
+
+  /** Free dips only: a new seed, and the unfinished one is let go. */
+  const again = (): void => {
+    run.fresh(newSeed());
+    setStarted(null);
+    setPaused(false);
   };
 
   const sent = useRef(false);
@@ -82,8 +89,8 @@ function Game({ setup, onDone, onQuit, onAgain }: { setup: Setup; onDone: (r: Ru
   return (
     <ArcadeShell
       gameId={GAME} paused={paused} onPausedChange={(next) => setPaused(next && status === 'open')} onQuit={onQuit} howTo={POOL_HOW_TO} context={context} wakeLock
-      onRestart={onAgain}
-      settings={<BoardSettings note={waiting ? undefined : 'This dip is kept as you go, clock and all.'} />}
+      onRestart={again} saved={context.kind === 'free'}
+      settings={<BoardSettings note={waiting ? undefined : 'This dip is kept as you go, clock and all. Comfort changes start with the next one.'} />}
       hud={<RunHud run={run} spec="q" limit={limit} comfort={comfort} paused={paused} />}
     >
       <PoolPlay
@@ -104,7 +111,7 @@ function Game({ setup, onDone, onQuit, onAgain }: { setup: Setup; onDone: (r: Ru
                 <p className="text-ink-2">A 10 × 10 pool with {SPECS.q.urchins} urchins, against the clock. An ouch adds 15 seconds{comfort === 'calm' ? ', a hint 10' : ''}.</p>
                 {context.kind === 'free' && mine && <p className="text-sm font-bold">Your best: {formatScore(scoring, mine.score)}</p>}
                 <Button block size="lg" onClick={go} data-testid="uh-go">{save ? 'Pick it up again' : 'Dip'}</Button>
-                {save && context.kind === 'free' && <Button block variant="ghost" onClick={onAgain}>Start fresh</Button>}
+                {save && context.kind === 'free' && <Button block variant="ghost" onClick={again}>Start fresh</Button>}
               </div>
             )}
           </Card>
@@ -124,15 +131,22 @@ export function QuickDip() {
     setSetup({ id: newId(), seed, context });
   }, []);
 
+  const back = useCallback(() => nav.go('/', { replace: true }), [nav]);
+  const today = useToday();
+  const daily = nav.query.get('daily');
+
   // What the link asks for. Once a run stands, the live launch state (which flips to 'done') no longer matters.
   useEffect(() => {
     if (setup) return;
     if (launch.kind === 'daily' && launch.state === 'play') start({ kind: 'daily', raftDay: launch.daily.raftDay }, launch.daily.seed);
     else if (launch.kind === 'challenge' && launch.state === 'play' && launch.challenge) start({ kind: 'challenge', challengeId: launch.challenge.id }, launch.challenge.seed);
-    else if (launch.kind === 'lobby' && !DAILY_LINK.test(window.location.search)) start({ kind: 'free' }, newSeed());
-  }, [launch, setup, start]);
+    else if (launch.kind === 'lobby') {
+      // A dated link reads as 'lobby' for the moment it takes to load that day. A day that is no day, or has not come yet, never will.
+      if (daily === null) start({ kind: 'free' }, newSeed());
+      else if (!RAFT_DAY.test(daily) || daily > today) back();
+    }
+  }, [launch, setup, start, daily, today, back]);
 
-  const back = useCallback(() => nav.go('/', { replace: true }), [nav]);
   const free = useCallback(() => {
     nav.go('/run', { replace: true });
     start({ kind: 'free' }, newSeed());
@@ -170,7 +184,7 @@ export function QuickDip() {
       />
     );
   }
-  if (setup) return <Game key={setup.id} setup={setup} onDone={finish} onQuit={back} onAgain={free} />;
+  if (setup) return <Game key={setup.id} setup={setup} onDone={finish} onQuit={back} />;
   if (launch.kind === 'challenge' && launch.state === 'closed' && launch.challenge?.closeReason === 'version') {
     return (
       <Screen title="Quick Dip" back={back} tone="play">

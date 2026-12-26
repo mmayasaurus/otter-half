@@ -83,7 +83,7 @@ export function Home({ behind = false }: { behind?: boolean }) {
   const adrift = bottles.mine.filter((c) => c.dealtAt === undefined).length;
 
   return (
-    <Screen title="Deep Dive" subtitle="Go deeper only together. Always come up light."
+    <Screen title="Deep Dive"
       actions={<IconButton label="Comfort settings" icon={SlidersHorizontal} onClick={() => setComfort(true)} />}>
       <div className="flex flex-col gap-5">
         {deck.status === 'error'

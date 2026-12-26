@@ -37,6 +37,9 @@ export interface BedInput {
   now: ServerTime;
 }
 
+/** A paw added after midnight belongs to the day it was asked for, as the kit counts it: my new day stays open. */
+const counted = (e: CareEntry): LocalDay => e.confirmsDay ?? e.day;
+
 export function bedOf({ item, live, entries, me, today, now }: BedInput): Bed {
   const own = entries.filter((e) => e.refId === item.id);
   const joined = (item.acceptedBy ?? []).includes(me);
@@ -44,14 +47,16 @@ export function bedOf({ item, live, entries, me, today, now }: BedInput): Bed {
   const mine = todays.filter((e) => e.by === me).sort((a, b) => a.at - b.at);
   const twin = item.mode === 'parallel';
   const target = twin ? Math.min(COVE.perDayMax, Math.max(1, item.per?.[me]?.perDay ?? item.schedule.perDay ?? 1)) : 1;
-  const paw = item.mode === 'side-by-side' && live.open.some((o) => o.by !== me);
+  const together = own.filter((e) => e.together && counted(e) === today);
+  // One of these a day each: with mine done, an older mark of my partner's settles by itself.
+  const paw = item.mode === 'side-by-side' && live.open.some((o) => o.by !== me) && !together.some((e) => e.by === me);
 
   const state = ((): BedState => {
     if (paw) return 'paw';
     if (!joined) return 'join';
     if (item.mode === 'side-by-side') {
       if (live.open.some((o) => o.by === me && o.day === today)) return 'marked';
-      return todays.some((e) => e.together) ? 'lit' : 'mark';
+      return together.length > 0 ? 'lit' : 'mark';
     }
     return (twin ? mine.length >= target : todays.length > 0) ? 'done' : 'open';
   })();

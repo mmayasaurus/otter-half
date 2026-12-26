@@ -18,7 +18,7 @@ export function NumbersScreen(): ReactElement {
     <Screen title={COPY.numbers.title}>
       {probe}
       {rows.length === 0 && ready ? (
-        <EmptyState icon="🐚" title={COPY.numbers.title} body={COPY.numbers.empty} action={start ? <Button variant="secondary" onClick={() => nav.open(start.feature)}>{start.label}</Button> : undefined} />
+        <EmptyState icon="🐚" title={COPY.numbers.emptyTitle} body={COPY.numbers.empty} action={start ? <Button variant="secondary" onClick={() => nav.open(start.feature)}>{start.label}</Button> : undefined} />
       ) : null}
       {rows.length > 0 ? (
         <Stack gap={4} className="pb-6">

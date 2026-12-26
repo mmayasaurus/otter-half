@@ -23,6 +23,7 @@ export interface RpgPlatform {
   useToday(): DayKey;
   notice(n: { cls: 'turn' | 'partner' | 'app'; kind: string; moduleId: string; title: string; body?: string; link: string;
     tag: string }): Promise<void>;
+  /** Takes the notice away for both partners, whoever it was sent to. */
   resolveNotice(tag: string): Promise<void>;
   feed(p: { kind: string; moduleId: string; line: string; weight: 1 | 2 | 3; dedupeKey: string; link?: string;
     actors: MemberId[] | 'raft' }): Promise<void>;

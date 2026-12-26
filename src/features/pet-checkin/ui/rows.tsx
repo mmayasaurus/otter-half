@@ -18,8 +18,8 @@ export function EntryListRow({ entry, detail = false, onClick }: { entry: EntryR
   const word = wordLabel(entry.word, entry.wordCustom);
   const line = [formatTime(entry.at), word ? state : ''].filter(Boolean).join(' · ');
   return (
-    <ListRow leading={<SeaBadge state={entry.state} size={40} />} title={word || state} chevron clamp={!detail} onClick={onClick}
-      subtitle={detail && (entry.note || entry.tags.length) ? <>{line}{entry.note && <span className="mt-1 block text-ink">“{entry.note}”</span>}<TagRow tags={entry.tags} className="mt-1.5" /></> : line}
+    <ListRow leading={<SeaBadge state={entry.state} size={40} />} title={detail ? <span className="wrap-anywhere">{word || state}</span> : word || state} chevron clamp={!detail} onClick={onClick}
+      subtitle={detail && (entry.note || entry.tags.length) ? <>{line}{entry.note && <span className="mt-1 block wrap-anywhere text-ink">“{entry.note}”</span>}<TagRow tags={entry.tags} className="mt-1.5" /></> : line}
       trailing={<ShareBadge share={entry.share} />} />
   );
 }

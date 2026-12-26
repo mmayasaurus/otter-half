@@ -12,7 +12,7 @@ import type { RouteResult } from './route';
 import { sealCtx } from './sealCtx';
 import type { Seals } from './seals';
 import { stepCost } from './steps';
-import type { Campaign, ExpeditionDoc, ExpeditionPatch, OpenNodeResult, RpgApi, RunDoc, StepsDoc } from './types';
+import type { Campaign, ExpeditionDoc, ExpeditionPatch, OpenNodeResult, RouteVote, RpgApi, RunDoc, StepsDoc } from './types';
 
 const clampInt = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.trunc(Number.isFinite(n) ? n : lo)));
 
@@ -109,14 +109,15 @@ export function expeditionApi(x: Ctx, seals: Seals): Part {
       await store.loadAll();
       const { data: e } = theExpedition(expeditionId);
       if (!forkAfter(e.map, fromNodeId).some((n) => n.id === nodeId)) throw new RpgError('invalid', 'not a way on from there');
-      await seals.lock(routeCtx(expeditionId, fromNodeId), { runId: expeditionId }, { nodeId });
+      await seals.lock<RouteVote>(routeCtx(expeditionId, fromNodeId), { runId: expeditionId, rewrite: true }, { nodeId });
     },
 
     async openNode(expeditionId, nodeId) {
       const me = myId(x);
       await loadContent(x);
-      type Opened = { answer: OpenNodeResult; vote?: true };
-      const opened = await store.tx<Opened>({
+      /** `fork`: nothing opened, and this is where my pick belongs. */
+      type Opened = { answer: OpenNodeResult; fork?: string };
+      const look = (): Promise<Opened> => store.tx<Opened>({
         derive: () => {
           const e = theExpedition(expeditionId);
           const camp = theCampaign(x);
@@ -132,7 +133,10 @@ export function expeditionApi(x: Ctx, seals: Seals): Part {
           const at = env.now();
           const partner = read.partnerHasHero() ? read.partner() : null;
           const row = fork[0]!.row;
-          const way: RouteResult = resolveRoute({
+          const ctx = fork.length > 1 ? { fork: routeCtx(expeditionId, e.data.at ?? null) } : {};
+          // a stop they regrouped at was chosen and paid for: trying it again asks nobody
+          const again = fork.length > 1 && e.data.paid.includes(nodeId);
+          const way: RouteResult = again ? { nodeId, decidedBy: 'solo' } : resolveRoute({
             fork: fork.map((n) => n.id), mine: nodeId, theirs: read.routePick(expeditionId, e.data.at ?? null, partner), me, partner,
             lastWonBy: e.data.lastRouteWonBy ?? null, forkSince: e.data.forkSince, now: at,
             coin: (): MemberId => {
@@ -142,7 +146,7 @@ export function expeditionApi(x: Ctx, seals: Seals): Part {
             },
             waitsForPartner: read.waitsForPartner(camp.data), partnerOnline: x.here.partnerOnline(),
           });
-          if ('blocked' in way) return { ops: [], result: { answer: way, vote: true } };
+          if ('blocked' in way) return { ops: [], result: { answer: way, ...ctx } };
 
           const node = nodeOf(e.data.map, way.nodeId)!;
           const together = isTogether(node);
@@ -152,7 +156,7 @@ export function expeditionApi(x: Ctx, seals: Seals): Part {
           if (cost > 0) {
             const was = store.read<StepsDoc>('steps', me);
             const mine = read.stepsDoc(me);
-            if (mine.banked < cost) return { ops: [], result: { answer: { blocked: 'steps' } } };
+            if (mine.banked < cost) return { ops: [], result: { answer: { blocked: 'steps' }, ...ctx } };
             ops.push(store.cas('steps', me, { ...mine, banked: mine.banked - cost, spent: mine.spent + cost }, was));
           }
           const id = env.newId();
@@ -168,7 +172,7 @@ export function expeditionApi(x: Ctx, seals: Seals): Part {
             lastRouteWonBy: way.wonBy ?? e.data.lastRouteWonBy ?? null,
           };
           ops.push(store.cas('runs', id, run, undefined), store.cas('expeditions', expeditionId, next, e));
-          if (fork.length > 1) ops.push(seals.lockOp(routeCtx(expeditionId, e.data.at ?? null), { runId: expeditionId }, { nodeId }));
+          if (ctx.fork) ops.push(seals.lockOp<RouteVote>(ctx.fork, { runId: expeditionId }, { nodeId, go: true }));
           const result = answer(id, node.id, way.decidedBy, false, run);
           return {
             ops, result: { answer: result },
@@ -179,10 +183,14 @@ export function expeditionApi(x: Ctx, seals: Seals): Part {
           };
         },
       });
-      if (opened.vote) {
-        // my pick is left in the shell; it opens the way when theirs is in, or by itself later
-        await seals.lock(routeCtx(expeditionId, read.expedition(expeditionId)?.at ?? null), { runId: expeditionId }, { nodeId });
-        void x.moments.waiting('vote', `route.${expeditionId}`, x.links.expedition(expeditionId)).catch(() => undefined);
+      let opened = await look();
+      if (opened.fork) {
+        // my pick is left in the shell. Theirs may have come in while mine was on its way, so look once more
+        await seals.lockNow<RouteVote>(opened.fork, { runId: expeditionId }, { nodeId, go: true });
+        if ('blocked' in opened.answer && opened.answer.blocked === 'vote') opened = await look();
+        if ('blocked' in opened.answer && opened.answer.blocked === 'vote') {
+          void x.moments.waiting('vote', `route.${expeditionId}`, x.links.expedition(expeditionId)).catch(() => undefined);
+        }
       }
       return opened.answer;
     },

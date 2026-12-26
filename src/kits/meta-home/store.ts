@@ -6,6 +6,8 @@ export interface Store<T> {
   set(next: T | ((prev: T) => T)): void;
   subscribe(cb: () => void): () => void;
   use(): T;
+  /** Draws again only when this part changes. `pick` must return a stored value, not build one. */
+  usePart<P>(pick: (value: T) => P): P;
 }
 
 export function createStore<T>(initial: T): Store<T> {
@@ -28,5 +30,6 @@ export function createStore<T>(initial: T): Store<T> {
       for (const cb of [...subs]) cb();
     },
     use: () => useSyncExternalStore(subscribe, get, get),
+    usePart: (pick) => useSyncExternalStore(subscribe, () => pick(value), () => pick(value)),
   };
 }

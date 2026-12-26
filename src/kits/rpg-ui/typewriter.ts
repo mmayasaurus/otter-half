@@ -1,12 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { graphemes } from './graphemes';
 
 const PER_SECOND = 45;
-/** Text as the units a reader sees: an emoji with its modifiers is one of them. */
-export function graphemes(text: string): string[] {
-  if (typeof Intl.Segmenter !== 'function') return Array.from(text);
-  return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), (s) => s.segment);
-}
-
 /** When each grapheme shows, in ms: 45 a second, a rest of 180 ms after a sentence and 90 ms after a comma. */
 export function typeTimes(units: readonly string[]): number[] {
   let t = 0;

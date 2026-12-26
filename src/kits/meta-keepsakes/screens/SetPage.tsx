@@ -1,6 +1,7 @@
 // One collection: the tide pool, the album or the shelf, the market, the reward (spec 4.10, 4.16).
 import { useState } from 'react';
 import { go } from '@/core/nav';
+import { OfflineError } from '@/core/sdk';
 import { useWallet } from '@/core/services';
 import { Badge, Button, Card, Currency, Screen, Section, Sheet, Stack, toast } from '@/core/ui';
 import { ItemArt } from '../art';
@@ -16,7 +17,7 @@ import { MissingPage, useDateOf } from './bits';
 import { FreshHalf, JoinPair, Whole, useFresh, useJustCompleted } from './join';
 
 function BuySheet({ item, onClose }: { item: SetItem | null; onClose: () => void }) {
-  const { keepsakes, sets } = useLogbook();
+  const { core, keepsakes, sets } = useLogbook();
   const purse = useWallet().shells;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -41,13 +42,19 @@ function BuySheet({ item, onClose }: { item: SetItem | null; onClose: () => void
               label: t('btn.undo'),
               onClick: () => void sets.undoBuy(item.id, ledgerId).then((back) => {
                 if (back) toast(t('buy.undone', { n: price }), { icon: '🐚' });
-              }, () => toast(t('buy.offline'), { icon: '🐚' })),
+              }, (error: unknown) => {
+                core.ports.report('putting a half back', error);
+                toast(t(error instanceof OfflineError ? 'buy.undo.offline' : 'buy.undo.failed'), { icon: '🐚' });
+              }),
             },
           } : {}),
         });
       } else if (got.reason === 'offline') setNote(t('buy.offline'));
       else if (got.reason === 'insufficient') setNote(t('buy.short', { n: Math.max(1, price - purse) }));
       else setNote(t('buy.gone'));
+    } catch (error) {
+      core.ports.report('a purchase', error);
+      setNote(t('buy.failed'));
     } finally {
       setBusy(false);
     }
@@ -241,7 +248,12 @@ export function SetPage({ id }: { id: string }) {
               })}
           </ul>
         </Section>
-        {reward && <p className="text-center text-[0.95rem] text-ink-2">{reward}</p>}
+        {(view.complete || reward) && (
+          <div className="flex flex-col gap-1 text-center text-[0.95rem] text-ink-2">
+            {view.complete && <p>{t('sets.paid', { n: SET_SHELLS })}</p>}
+            {reward && <p>{reward}</p>}
+          </div>
+        )}
         {def.link && !view.complete && <Button variant="secondary" block onClick={() => go(def.link!)}>{t('sets.more')}</Button>}
       </Stack>
       <FoundSheet item={open} onClose={() => setOpen(null)} />

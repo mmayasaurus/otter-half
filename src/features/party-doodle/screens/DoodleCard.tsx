@@ -6,7 +6,7 @@ import { motion } from 'motion/react';
 import { celebrate, floatText, haptics, prefersReducedMotion, sfx, useReducedMotion } from '@/core/fx';
 import { useConnection, useMe, usePresence } from '@/core/sdk';
 import { Badge, Button, Currency, IconButton, Menu, confirmDialog, formatDate, toast } from '@/core/ui';
-import { DrawingReplay, DrawingThumb, drawingFacts, isBlank, saveDrawing, useStoredDrawingState } from '@/kits/party-canvas-kit';
+import { DrawingThumb, drawingFacts, isBlank, saveDrawing, useStoredDrawingState } from '@/kits/party-canvas-kit';
 import type { Drawing } from '@/kits/party-canvas-kit';
 import { STAMP_LABELS, barnacle, useFinishReceipt } from '@/kits/party-play-kit';
 import { HostLine, StampTray, partySfx } from '@/kits/party-stage-kit';
@@ -22,6 +22,7 @@ import { forgetDeviceDrawing, readDeviceDrawing } from '../store/draft';
 import { addThumb, drawingNow, heartDoodle, rememberDrawing, removeDoodle, stampDoodle } from '../store/gallery';
 import type { GalleryRow } from '../store/gallery';
 import { entryOf, finishForMe } from '../store/settle';
+import { FinishedPage } from '../ui/FinishedPage';
 import { GuessBubbles } from '../ui/GuessBubbles';
 import { ClueCards } from './GuessView';
 
@@ -103,7 +104,7 @@ export function DoodleCard({ round, row: settled, onRemoved, extra }: {
   let page: ReactNode;
   if (row.kind === 'clue') page = <ClueCards words={row.clue ?? []} />;
   else if (drawing) {
-    page = <DrawingReplay drawing={drawing} scrub autoPlay={false} speed={speed} tipColor={drawer.color || undefined}
+    page = <FinishedPage drawing={drawing} scrub speed={speed} color={drawer.color}
       alt={`${drawer.name} drew for ${drawingFacts(drawing).seconds} seconds; the word was ${row.word}.`} />;
   } else if (row.thumb) page = <div className="flex justify-center"><DrawingThumb drawing={row.thumb} size={280} alt={`A small copy; the word was ${row.word}.`} /></div>;
   else {

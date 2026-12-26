@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { loadCore, manifest } from '@/kits/rpg-content';
+import { hasChapter, loadChapter, loadCore, manifest } from '@/kits/rpg-content';
 import { collectIds, gateParty, mergeLocks, validateAll, type IdLock, type LintAllow } from '@/kits/rpg-content/testing';
 import { buildIndex, rollLoot, type Beat, type CallingId, type ChapterPack, type Id, type SceneDef } from '@/kits/rpg-engine';
 import { ART_IDS } from '@/kits/rpg-art';
@@ -58,6 +58,12 @@ const MORE: Record<string, { exchanges: number; plans: number; layouts: number; 
 };
 
 describe.each(rows)('%s', (id, p) => {
+  it('is found by the registry, and stands alone', async () => {
+    expect(hasChapter(id as Parameters<typeof hasChapter>[0])).toBe(true);
+    expect((await loadChapter(id as Parameters<typeof loadChapter>[0])).id).toBe(id);
+    const alone = buildIndex(core, [p]);
+    for (const s of scenesOf(p)) expect(alone.scene(s.id)).toBe(s);
+  });
   it('holds what the spec budgets', () => {
     expect(Object.fromEntries(Object.keys(COUNTS[id]!).map((k) => [k, (p[k] as unknown[]).length]))).toEqual(COUNTS[id]);
     const more = MORE[id]!;
@@ -147,7 +153,7 @@ const FLAGS: Record<string, { writes: string[]; reads: string[]; values: number[
   'ch7:asked-sorrel': { values: [1], writes: ['ch7-s-perfect-hitch'], reads: ['ch7-tieup', 'ch9-tieup'] },
   'ch7:count': { values: [1], writes: ['ch7-s-roll-call'], reads: ['ch7-plan', 'ch7-tend-roll-call'] },
   'ch7:favor-oil': { values: [1], writes: ['ch7-s-oil'], reads: ['ch7-q-stranger'] },
-  'ch7:stranger': { values: [1], writes: ['ch7-q-stranger'], reads: ['ch7-q-stranger', 'ch7-tend-lantern'] },
+  'ch7:stranger': { values: [1, 2], writes: ['ch7-q-stranger'], reads: ['ch7-q-stranger', 'ch7-tend-lantern'] },
   'ch7:way': { values: [1, 2], writes: ['ch7-plan'], reads: ['ch7-tieup', 'ch7-tend-lantern'] },
   'ch8:form': { values: [1, 2], writes: ['ch8-settle'], reads: ['ch8-s-forms', 'ch8-tieup', 'ch8-q-return-counter', 'ch8-q-fray-picks'] },
   'ch8:spoon': { values: [1], writes: ['ch8-s-pigeonholes'], reads: ['ch8-tend-shelves', 'ch8-tieup'] },
@@ -155,11 +161,11 @@ const FLAGS: Record<string, { writes: string[]; reads: string[]; values: number[
   'ch8:boot': { values: [1], writes: ['ch8-s-pigeonholes'], reads: ['ch8-tend-shelves', 'ch8-tieup'] },
   'ch8:dill': { values: [1], writes: ['ch8-s-small-lamp'], reads: ['ch8-plan', 'ch8-tend-shelves'] },
   'ch8:favor-label': { values: [1], writes: ['ch8-s-labels'], reads: ['ch8-q-unclaimed'] },
-  'ch8:unclaimed': { values: [1], writes: ['ch8-q-unclaimed'], reads: ['ch8-q-unclaimed', 'ch8-tend-desk'] },
+  'ch8:unclaimed': { values: [1, 2], writes: ['ch8-q-unclaimed'], reads: ['ch8-q-unclaimed', 'ch8-tend-desk'] },
   'ch8:way': { values: [1, 2], writes: ['ch8-plan'], reads: ['ch8-tieup'] },
   'ch9:hale-word': { values: [1, 2, 3], writes: ['ch9-hale'], reads: ['ch9-word-back', 'ch9-tieup', 'ch9-far-light', 'ch9-q-spare-chair'] },
   'ch9:hartley-word': { values: [1, 2, 3], writes: ['ch9-far-light'], reads: ['ch9-word-back', 'ch9-tieup'] },
-  'ch9:chair': { values: [1], writes: ['ch9-q-spare-chair'], reads: ['ch9-q-spare-chair', 'ch9-tend-porch'] },
+  'ch9:chair': { values: [1, 2], writes: ['ch9-q-spare-chair'], reads: ['ch9-q-spare-chair', 'ch9-tend-porch'] },
   'ch9:way': { values: [1, 2], writes: ['ch9-word-back'], reads: ['ch9-tieup', 'ch9-tend-porch'] },
 };
 describe('flags', () => {
@@ -178,7 +184,58 @@ describe('flags', () => {
   });
 });
 
+/** One scene, played by each partner on a day of their own, or by both in one sitting. */
+const HALVES = [
+  ['ch7', 'ch7-q-stranger', 'stranger', 'leave', 'light', 'ch7-tend-lantern'],
+  ['ch8', 'ch8-q-unclaimed', 'unclaimed', 'leave', 'second', 'ch8-tend-desk'],
+  ['ch9', 'ch9-q-spare-chair', 'chair', 'leave', 'second', 'ch9-tend-porch'],
+] as const;
+describe.each(HALVES)('%s: a job in two halves, %s', (ch, id, flag, first, second, visit) => {
+  const s = scenesOf(chapter(ch)).find((x) => x.id === id)!;
+  const inside = (p: Path, section: string) => s.sections.find((x) => x.id === section)!.beats.some((b) => p.beats.includes(b));
+  /** What the run leaves behind, and which halves it went through. */
+  const told = (facts: Record<string, number>) => walk(s, facts).map((p) => ({
+    leaves: p.beats.flatMap((b) => (b.k === 'give' ? [b.bundle.flags?.[flag]] : [])), halves: [inside(p, first), inside(p, second)],
+    asks: p.beats.filter((b) => b.k === 'choice').length,
+  }));
+  const all = <T>(list: T[], want: T) => { expect(list.length).toBeGreaterThan(0); for (const x of list) expect(x).toEqual(want); };
+  it('stops after the first half when the other partner is not about', () => all(told({}), { leaves: [1], halves: [true, false], asks: 1 }));
+  it('gives whoever comes next the second half, together or not', () => {
+    all(told({ [flag]: 1 }), { leaves: [2], halves: [false, true], asks: 1 });
+    all(told({ [flag]: 1, 'sys-both-here': 1 }), { leaves: [2], halves: [false, true], asks: 1 });
+  });
+  it('plays both halves for two who are here together', () => all(told({ 'sys-both-here': 1 }), { leaves: [2], halves: [true, true], asks: 2 }));
+  it('still has a half for a partner who was about, and did not join in', () => all(told({ [flag]: 2 }), { leaves: [2], halves: [false, true], asks: 1 }));
+  it('opens the second half with one line that fits', () => {
+    const openers = s.sections.find((x) => x.id === second)!.beats.filter((b) => b.if);
+    expect(openers.map((b) => b.if)).toEqual([[{ flag, op: 'unset' }], [{ flag, op: 'eq', n: 1 }], [{ flag, op: 'eq', n: 2 }]]);
+  });
+  it('is remembered on a visit once both halves are done, and not before', () => {
+    const later = scenesOf(chapter(ch)).find((x) => x.id === visit)!, lines = (n: number) => walk(later, { [flag]: n, way: 1 }).map((p) => p.beats.length);
+    expect(lines(1)).toEqual(lines(0));
+    expect(lines(2)).toEqual(lines(0).map((n) => n + 1));
+  });
+});
+
 describe('rewards', () => {
+  it.each(['ch7', 'ch8'] as const)('%s hands over its Twin in the tie-up, once, one half to each hero', (id) => {
+    const p = chapter(id), pair = p.twins![0]!, tie = scenesOf(p).find((s) => s.id === `${id}-tieup`)!;
+    const gifts = packs.flatMap((x) => scenesOf(x)).flatMap((s) => beatsOf(s).flatMap((b) => (b.k === 'give' && b.bundle.items ? [[s.id, b.bundle.items] as const] : [])));
+    const mine = gifts.filter(([sid]) => sid.startsWith(id));
+    expect(mine.map(([sid]) => sid)).toEqual([tie.id]);
+    const items = mine[0]![1], snarl = p.encounters.find((e) => e.snarl)!;
+    expect(items.map((i) => i.baseId)).toEqual(pair.halves);
+    for (const i of items) {
+      const base = p.items!.find((x) => x.id === i.baseId)!;
+      expect([i.twinKey, i.ilvl, i.rarity, i.plus]).toEqual([`twin.${id}`, snarl.level, 1, 0]);
+      // The same stat line as a roll of the engine's would have.
+      expect(i.stat).toEqual({ id: base.stat, value: index.tuning.rarityBase[1] + Math.floor(i.ilvl / index.tuning.ilvlDiv) });
+    }
+    // After the pull, so that it is part of the festival. Every way through the tie-up meets it.
+    const kinds = beatsOf(tie).map((b) => b.k);
+    expect(kinds.filter((k) => ['pull', 'name', 'give'].includes(k))).toEqual(['pull', 'name', 'give']);
+    for (const way of [1, 2]) for (const x of walk(tie, { way })) expect(x.beats.filter((b) => b.k === 'give')).toHaveLength(1);
+  });
   it('never name a currency', () => {
     for (const p of packs) for (const { path, text } of strings({ q: p.quests, l: p.lootTables, r: p.recipes, s: p.scenes, i: p.items }))
       expect(/\b(shells|pearls)\b/i.test(text), `${path}: ${text}`).toBe(false);

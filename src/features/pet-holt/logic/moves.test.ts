@@ -225,3 +225,16 @@ describe('where things effectively are', () => {
     expect(pieceDef({ ...item, kind: 'blanket' })).toMatchObject({ zone: 'rack' });
   });
 });
+
+describe('undoing my own "put away"', () => {
+  const old = { by: YOU, at: T0 - 5_000 };
+  const back: Action = { do: 'put', to: 'commons', spot: { zone: 'floor', x: 5, depth: 0 }, restore: true };
+  it('is not an arrival: the earlier one stays, whoever made it', () => {
+    const r = run({ at: 'chest', owner: 'raft', extra: { arrived: old } }, back);
+    expect(r.ok && r.write.next).toMatchObject({ room: 'commons', x: 5, arrived: old });
+  });
+  it('does not invent one either', () => {
+    const r = run({ at: 'chest', owner: 'raft' }, back);
+    expect(r.ok && 'arrived' in r.write.next).toBe(false);
+  });
+});

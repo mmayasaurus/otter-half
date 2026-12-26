@@ -1,6 +1,7 @@
 // Acceptance 19 on two phones: a round sealed while the other phone is away, a second one banked, the reveal on each
-// side in its own time, one payment each, the same reef on both phones; then a live round and a question set aside.
-export const timeout = 560;
+// side in its own time, one payment each, the same reef on both phones; then a live round, a question set aside, a topic
+// left out, and a stage of an evening.
+export const timeout = 800;
 
 const visibleText = (page) => page.locator('main').last().innerText();
 const next = (page) => page.getByRole('button', { name: 'Next', exact: true });
@@ -185,6 +186,55 @@ export default async function ({ a, b, shot, step, expect, open, reload, allowEr
     await shot('live-done');
     expect((await docs(a, 'party-know-you.coral')).filter((c) => c.subject === 'us').length).toBe(1);
   });
+  await step('B leaves a topic out; the next round on the other phone is dealt without it', async () => {
+    await open(b, '/');
+    await b.getByRole('button', { name: 'Game settings' }).click();
+    await b.getByRole('menuitem', { name: 'Comfort' }).click();
+    await b.getByRole('button', { name: /^Topics to leave out/ }).click();
+    for (const name of ['Family', 'Health, body and mind', 'Work']) await b.getByRole('button', { name, exact: true }).click();
+    await b.waitForTimeout(1500);
+    const before = new Set((await docs(a, 'party-play-kit.sessions')).map((s) => s.id));
+    await open(a, '/');
+    await a.getByRole('radio', { name: 'Round (5)' }).click();
+    await start(a, 'both-ways');
+    await expect(a.locator('[data-part="mine"]')).toBeVisible({ timeout: 30000 });
+    const [dealt] = (await docs(a, 'party-play-kit.sessions')).filter((s) => !before.has(s.id));
+    const topics = await a.evaluate(async (ids) => {
+      const { ME_CARDS } = await import('/src/features/party-know-you/content/me.ts');
+      return ids.map((id) => ME_CARDS.find((c) => c.id === id)?.topics ?? []);
+    }, dealt.steps.map((s) => s.cardId));
+    expect(topics.length).toBe(5);
+    for (const t of topics) for (const fenced of ['family', 'health', 'work']) expect(t).not.toContain(fenced);
+  });
+
+  await step('a stage of an evening: no lobby, one session for both, and a one-line result to take back', async () => {
+    const path = await a.evaluate(async () => {
+      const { encodeEntry } = await import('/src/kits/party-play-kit/entry-codec.ts');
+      return `/go/${encodeEntry({ launch: { playlistId: 'evening1', stepIndex: 0, returnTo: '/f/party-know-you/reef', mode: 'both-ways', rounds: 2 } })}`;
+    });
+    await Promise.all([open(a, path), open(b, path)]);
+    for (const p of [a, b]) await expect(p.locator('[data-part="mine"]')).toBeVisible({ timeout: 40000 });
+    expect(new URL(a.url()).pathname).toBe(new URL(b.url()).pathname);
+    for (const p of [a, b]) await answer(p, { mine: 0, guess: 0, seal: true });
+    // Whoever sealed first is on the next question already; the other phone goes straight to the pop.
+    await a.getByRole('button', { name: 'Bubble ready' }).click({ timeout: 30000 });
+    await Promise.all([a, b].map((p) => watch(p, 2)));
+    for (const p of [a, b]) await answer(p, { mine: 1, guess: 1, seal: true });
+    await Promise.all([a, b].map((p) => watch(p, 2)));
+    for (const p of [a, b]) {
+      const on = p.getByRole('button', { name: 'See what grew' });
+      await expect(on.or(p.getByText('Into the reef'))).toBeVisible({ timeout: 30000 });
+      if (await on.count()) await on.click();
+      await expect(p.getByRole('button', { name: 'Back to the evening' })).toBeVisible();
+      await expect(p.locator('[data-rewards]')).toBeVisible({ timeout: 30000 });
+    }
+    const [result] = await docs(a, 'party-play-kit.handoffs');
+    expect(result.summaryLine).toContain('4 in sync');
+    await shot('evening');
+    await a.getByRole('button', { name: 'Back to the evening' }).click();
+    await expect(a.locator('[data-reef-totals]')).toBeVisible();
+  });
+
   async function watchOne(page) {
     await expect(next(page)).toBeEnabled({ timeout: 40000 });
     const text = await page.locator('[data-reveal-live]').innerText();

@@ -1,5 +1,5 @@
 // Days until the things you are looking forward to: the Home strip, the hero and the shelf rows (spec 3.6).
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { ChevronRight, Hourglass } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Button, Card, OtterAvatar, cx } from '@/core/ui';
@@ -92,6 +92,12 @@ export function CountdownStrip(): ReactElement {
   const { coming, profile, today, loading } = useCalendar();
   const nav = useNav();
   const cards = stripCards(coming, profile.apartMode);
+  // A nearer day that arrives while the strip is open would sit out of sight: the browser keeps the old first card in place.
+  const strip = useRef<HTMLUListElement>(null);
+  const first = cards[0]?.date.id;
+  useLayoutEffect(() => {
+    if (strip.current) strip.current.scrollLeft = 0;
+  }, [first, loading]);
   if (loading) return <div className="h-12" />;
   if (cards.length === 0) {
     return (
@@ -99,7 +105,7 @@ export function CountdownStrip(): ReactElement {
     );
   }
   return (
-    <ul aria-label="Countdowns" className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pt-0.5 pb-1.5">
+    <ul ref={strip} aria-label="Countdowns" className="scrollbar-none -mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pt-0.5 pb-1.5">
       {cards.map((c) => (
         <li key={c.date.id} className="snap-start">
           <button

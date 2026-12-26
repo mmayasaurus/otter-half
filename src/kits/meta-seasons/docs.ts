@@ -72,11 +72,19 @@ export const washedId = (tideId: string, year: number): string => `${tideId}.${y
 export const raftAnswerId = (n: number, memberId: MemberId): string => `${n}.${memberId}`;
 export const raftSealKey = (n: number): string => `rd-${n}`;
 export const prepId = (memberId: MemberId, yourDayId: string, year: number): string => `${memberId}.${yourDayId}.${year}`;
+/** The notice about a Raft Day that has not been answered by both, and the one that says it has. */
+export const RAFT_TAG = {
+  waiting: (n: number) => `raftday.${n}`,
+  reveal: (n: number) => `raftday.${n}.reveal`,
+} as const;
 export const MARK = {
   season: (key: string) => `season.${key}`,
   tide: (tideId: string, year: number) => `${tideId}.${year}`,
   raftDay: (n: number) => `raftday.${n}`,
   raftRevealed: (n: number) => `raftday.revealed.${n}`,
+  /** One per member: this phone has cleared the notices of a revealed Raft Day. */
+  raftSettled: (n: number, memberId: MemberId) => `raftday.settled.${n}.${memberId}`,
+  catalog: (tideId: string) => `catalog.${tideId}`,
   yours: (id: string, year: number) => `yours.${id}.${year}`,
   gift: (pathId: string, n: number) => `path.gift.${pathId}.${n}`,
   headline: (pathId: string) => `path.headline.${pathId}`,

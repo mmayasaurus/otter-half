@@ -5,8 +5,8 @@ import { HomeScreen } from '../HomeScreen';
 
 export default function FloatRoute() {
   return (
-    <div className="h-full overflow-x-hidden overflow-y-auto overscroll-contain" data-screen="home">
+    <main className="h-full overflow-x-hidden overflow-y-auto overscroll-contain" data-screen="home">
       <HomeScreen />
-    </div>
+    </main>
   );
 }

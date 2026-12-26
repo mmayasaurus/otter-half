@@ -25,8 +25,9 @@ view until "Next card" or until it pops.
 
 - **`depthForSlot` answers `'S'` before it looks at the limit**, and the ahead limit does not apply once `surfaceNow` is
   set. Otherwise "Surface now" could not reach the closing card before both picks were in.
-- **`db.update` writers never return `undefined`** (that deletes a document in this SDK). A change that is no longer
-  called for aborts the compare-and-set instead (`changePlan` in `data.ts`).
+- **`changePlan` in `data.ts`** aborts a compare-and-set that is no longer called for instead of returning `undefined`, so
+  that the caller learns whether its change was the one that counted.
+- **The tagline sits in the picture on Home**, not in the header, where it would be cut off on a phone.
 - **Entries are `{ k, c }`**; the `null` for a skip is the play kit's own `answer: null`.
 - **Drafts carry `c`, the card id**, so words written for a swapped card never turn up under the new one.
 - **A bottle deeper than the slot allows floats back** (`deck.skip`): nobody is taken deeper than they said by a bottle.

@@ -1,7 +1,7 @@
 // The ten corals, drawn in code. Every piece stands on (0, 0) and grows upwards; a cluster places up to 24 of them.
 // Raw colours live only here and in reef.css: this is the picture, not the interface.
 import type { CSSProperties, JSX } from 'react';
-import { stageOf } from '../areas';
+import { AREA_IDS, stageOf } from '../areas';
 import { SLOTS, fishFor, slotsFor } from '../reef';
 import type { Slot } from '../reef';
 import type { AreaId } from '../types';
@@ -122,14 +122,36 @@ function paint(area: AreaId, slot: Slot, colors: ReefColors | undefined): [strin
   return [t[slot.tint], t[3]];
 }
 
+/** Three rocks, so that no two neighbours are alike: outline, light on top, and a tuft of seagrass beside or behind. */
+const ROCKS = [
+  { body: 'M-50 5 C-49 -7 -36 -10 -24 -8 C-12 -14 12 -13 22 -8 C36 -11 49 -6 50 5 C38 12 -38 12 -50 5Z', light: 'M-34 -3 q7 -4 15 -2 M10 -6 q9 -3 17 1', grass: -45, pebble: 41 },
+  { body: 'M-45 5 C-50 -4 -40 -12 -28 -9 C-22 -18 -2 -18 6 -10 C16 -15 32 -12 36 -6 C47 -6 50 2 45 5 C34 12 -34 12 -45 5Z', light: 'M-22 -10 q8 -5 17 -2 M17 -7 q6 -3 12 0', grass: 42, pebble: -44 },
+  { body: 'M-49 5 C-50 -3 -43 -8 -35 -7 C-26 -13 -10 -11 -3 -8 C8 -18 26 -16 32 -8 C45 -9 52 0 47 5 C36 12 -36 12 -49 5Z', light: 'M-31 -4 q6 -4 13 -2 M9 -10 q7 -4 14 0', grass: -36, pebble: 46 },
+] as const;
+
+function Rock({ area }: { area: AreaId }): JSX.Element {
+  const at = AREA_IDS.indexOf(area);
+  const rock = ROCKS[(at + Math.floor(at / 3)) % ROCKS.length]!; // shifted by one per row of the scene
+  return (
+    <>
+      <g transform={`translate(${rock.grass} 4)`}>
+        <path d="M-5 0 Q-9 -9 -6 -18 M0 0 Q3 -13 -1 -26 M5 0 Q10 -8 8 -15" className="ky-grass ky-sway" />
+      </g>
+      <path d={rock.body} className="ky-rock" />
+      <path d="M-42 5 C-26 1 26 1 42 5 C30 11 -30 11 -42 5Z" className="ky-rock-shade" />
+      <path d={rock.light} className="ky-rock-line" />
+      <ellipse cx={rock.pebble} cy="8" rx="6.5" ry="3.6" className="ky-rock" />
+    </>
+  );
+}
+
 /** One area at its size. `fresh` = how many of the newest pieces sprout on arrival. */
 export function CoralCluster({ area, pieces, fresh = 0, colors }: { area: AreaId; pieces: number; fresh?: number; colors?: ReefColors }): JSX.Element {
   const shown = Math.min(pieces, SLOTS);
   const slots = slotsFor(area).slice(0, shown).map((s, i) => ({ s, i })).sort((a, b) => a.s.y - b.s.y);
   return (
     <g data-cluster={area} data-pieces={pieces}>
-      <path d="M-50 5 C-49 -7 -36 -10 -24 -8 C-12 -14 12 -13 22 -8 C36 -11 49 -6 50 5 C38 12 -38 12 -50 5Z" className="ky-rock" />
-      <path d="M-34 -3 q7 -4 15 -2 M10 -6 q9 -3 17 1" className="ky-rock-line" />
+      <Rock area={area} />
       <g className="ky-sway">
         {slots.map(({ s, i }) => {
           const [fill, shade] = paint(area, s, colors);

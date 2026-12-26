@@ -1,33 +1,19 @@
 // Six numbered boxes with suggestions; pasting all six into any of them fills the rest (spec 3.7).
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { str } from '../strings';
-import { KEY_WORD_COUNT, normalizeWords, resolveWord, suggestWords } from './words';
+import { KEYWORDS } from '../content/keywords';
+import { KEY_WORD_COUNT, normalizeWords, resolveWord, suggestWords, wordOnEnter } from './words';
 
 export const NO_WORDS: readonly string[] = Object.freeze(Array.from({ length: KEY_WORD_COUNT }, () => ''));
 
-/** The list is only needed here and when a key is made, so it stays out of the first load. */
-export function useKeywords(): readonly string[] | null {
-  const [list, setList] = useState<readonly string[] | null>(null);
-  useEffect(() => {
-    let here = true;
-    void import('../content/keywords').then((m) => here && setList(m.KEYWORDS));
-    return () => {
-      here = false;
-    };
-  }, []);
-  return list;
-}
-
 /** The six whole words, or null while any box is empty or unknown. A unique beginning counts as its word. */
-export function completeWords(typed: readonly string[], list: readonly string[] | null): string[] | null {
-  if (!list) return null;
-  const words = typed.map((w) => resolveWord(w, list));
+export function completeWords(typed: readonly string[]): string[] | null {
+  const words = typed.map((w) => resolveWord(w, KEYWORDS));
   return words.every((w) => w !== null) ? words : null;
 }
 
 export function WordInputs({ value, onChange, disabled }: { value: readonly string[]; onChange(v: string[]): void; disabled?: boolean }): ReactElement {
-  const list = useKeywords();
   const id = useId();
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
   const [at, setAt] = useState<number | null>(null);
@@ -51,8 +37,8 @@ export function WordInputs({ value, onChange, disabled }: { value: readonly stri
     put(i, word);
     boxes.current[Math.min(i + 1, KEY_WORD_COUNT - 1)]?.focus();
   };
-  const offers = at !== null && list ? suggestWords(value[at], list).filter((w) => w !== value[at]) : [];
-  const odd = list ? value.findIndex((w, i) => i !== at && w !== '' && resolveWord(w, list) === null) : -1;
+  const offers = at !== null ? suggestWords(value[at], KEYWORDS).filter((w) => w !== value[at]) : [];
+  const odd = value.findIndex((w, i) => i !== at && w !== '' && resolveWord(w, KEYWORDS) === null);
   return (
     <div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3">
@@ -74,8 +60,10 @@ export function WordInputs({ value, onChange, disabled }: { value: readonly stri
               onKeyDown={(e) => {
                 if (e.key !== 'Enter') return;
                 e.preventDefault();
-                if (offers.length > 0) pick(i, offers[0]);
-                else boxes.current[i + 1]?.focus();
+                const whole = wordOnEnter(word, KEYWORDS);
+                if (whole !== word) pick(i, whole);
+                else if (i < KEY_WORD_COUNT - 1) boxes.current[i + 1]?.focus();
+                else e.currentTarget.form?.requestSubmit();
               }}
             />
           </label>

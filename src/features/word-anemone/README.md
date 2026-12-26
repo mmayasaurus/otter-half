@@ -42,8 +42,6 @@ Data: `word-anemone.daily` (rings, by the duo kit), `word-anemone.found.<ringKey
 - The archive begins at the founding day or the first stored ring, whichever is earlier: a Raft that changes its time
   zone may have played a day "before" it was founded.
 - The day card shows the rank the day closed with, even if the Raft's members change later.
-- `hooks/useGuide.ts` wraps the play kit's `useHowTo`, which can open the sheet again for a returning player on a slow
-  start (`docs/requests/word-tide-table--howto-reopens-on-slow-start.md`). It can go once the kit waits by itself.
 - A day is best-of material only once summarised, and only days from the last 30 are closed late.
 
 ## Checking it
@@ -56,7 +54,7 @@ node scripts/play.mjs word-anemone --unpaired   # alone up to Spring Tide
 node scripts/play.mjs word-anemone --file src/features/word-anemone/e2e.rings.play.mjs
 ```
 
-In development the play screen exposes `window.__anemone` (`letters`, `words(n)`, `bloom`, `deep`, `max`, `day`), and
+In development the play screen exposes `window.__anemone` (`letters`, `words(n)`, `bloom`, `deep(n)`, `max`, `day`), and
 `/day/<today>?preview=1` shows the card of the open day.
 
 ## Known gaps

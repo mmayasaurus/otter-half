@@ -88,6 +88,15 @@ describe('bed rows', () => {
     expect(bed({ ...it, acceptedBy: ['b'] }, [e('b', { together: true })])).toMatchObject({ state: 'paw', joined: false });
     expect(bed(it, [e('b', { together: true }), e('a', { id: 'ez', together: true, confirms: 'eb' })]).state).toBe('lit');
   });
+  it('Side by side: a paw for last night leaves today open, and one a day is enough', () => {
+    const it = item({ mode: 'side-by-side', schedule: { kind: 'daily' } });
+    const last = e('b', { id: 'e1', at: now - 15 * 3_600_000, day: '2026-05-05', together: true });
+    const late = e('a', { id: 'e2', together: true, confirms: 'e1', confirmsDay: '2026-05-05' });
+    expect(bed(it, [last])).toMatchObject({ state: 'paw', rank: 0 });
+    expect(bed(it, [last, late])).toMatchObject({ state: 'mark', rank: 1, undo: 'e2' });
+    const again = e('b', { id: 'e2', at: now - 3_600_000, together: true });
+    expect(bed(it, [last, again, e('a', { id: 'e3', together: true, confirms: 'e2' })]).state).toBe('lit');
+  });
   it('orders paws, due, the rest, then done; and offers joining', () => {
     const join = bed(item({ id: 'i1', acceptedBy: ['b'] }), []);
     expect(join).toMatchObject({ state: 'join', rank: 2 });

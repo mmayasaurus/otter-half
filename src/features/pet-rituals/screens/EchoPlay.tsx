@@ -30,6 +30,8 @@ import { quietly, useOnce, useOtterCall } from './shared';
 const RESUME = 'pet-rituals.echo';
 const AHEAD_MS = 80;
 const FRESH_MS = 300;
+/** Begin, Pause and Resume share one spot: the second half of a double tap presses nothing. */
+const TAP_GUARD_MS = 500;
 
 export function EchoPlay({ echoId }: { echoId: string }): ReactNode {
   const { toastCare } = useRitual();
@@ -134,6 +136,12 @@ function Along({ echo, beats, share, alive, onAgain }: { echo: Echo; beats: numb
   useEffect(() => { if (state === 'paused') closeStretch(); }); // closeStretch does nothing the second time
   useEffect(() => { if (state === 'done') calmCue('done', reading.current.cues); }, [state]);
 
+  const swapped = useRef(performance.now());
+  const swap = (press: () => void) => (): void => {
+    if (performance.now() - swapped.current < TAP_GUARD_MS) return;
+    swapped.current = performance.now();
+    press();
+  };
   const resume = (): void => {
     const t = time.current;
     const at = Math.max(t.floor, clockMs());
@@ -197,8 +205,8 @@ function Along({ echo, beats, share, alive, onAgain }: { echo: Echo; beats: numb
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-3">
               {state === 'paused'
-                ? <Button block size="lg" icon={Play} onClick={resume}>{BREATH_COPY.resume}</Button>
-                : <Button block size="lg" variant="secondary" icon={Pause} onClick={session.pause}>{BREATH_COPY.pause}</Button>}
+                ? <Button block size="lg" icon={Play} onClick={swap(resume)}>{BREATH_COPY.resume}</Button>
+                : <Button block size="lg" variant="secondary" icon={Pause} onClick={swap(session.pause)}>{BREATH_COPY.pause}</Button>}
               <IconButton label={BREATH_COPY.cues} icon={SlidersHorizontal} variant="soft" size="lg" onClick={() => setCueSheet(true)} />
             </div>
             <Button block variant="ghost" onClick={session.stop}>{BREATH_COPY.finish}</Button>

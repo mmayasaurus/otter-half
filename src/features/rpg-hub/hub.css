@@ -1,0 +1,17 @@
+/* rpg-hub: the few movements the UI kit has no word for. The theme's reduced-motion rule stills all of them. */
+.hub-breathe { animation: hub-breathe 8s ease-in-out infinite; }
+.hub-breathe:active { animation: hub-tug 0.28s ease-out; }
+.hub-unroll { animation: hub-unroll 0.3s cubic-bezier(0.2, 0.8, 0.3, 1) both; transform-origin: top; }
+.hub-pop { animation: hub-pop 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.hub-rise { animation: hub-rise 0.34s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+.hub-map { transition: height 0.25s ease; }
+.hub-map > div { transition: transform 0.25s ease; }
+
+@keyframes hub-breathe { 0%, 88%, 100% { transform: scale(1); } 94% { transform: scale(1.02); } }
+@keyframes hub-tug { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-0.8deg) translateX(-2px); } 65% { transform: rotate(0.6deg) translateX(2px); } }
+@keyframes hub-unroll { from { clip-path: inset(0 0 100% 0 round 1rem); transform: translateY(-10px); opacity: 0.4; } to { clip-path: inset(-1rem -1rem -2rem -1rem round 1rem); transform: none; opacity: 1; } }
+@keyframes hub-pop { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes hub-rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* two columns while there is room for two; with large text or a narrow phone, one */
+.hub-tiles { display: grid; gap: 0.625rem; grid-template-columns: repeat(auto-fit, minmax(max(9.5rem, 34%), 1fr)); }

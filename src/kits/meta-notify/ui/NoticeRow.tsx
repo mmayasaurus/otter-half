@@ -40,34 +40,39 @@ export interface NoticeRowProps {
   onAway(): void;
   /** A link pointed here. */
   highlight?: boolean;
+  /** Say the day too: for groups whose heading spans several. */
+  dated?: boolean;
 }
 
-export function NoticeRow({ notice, onOpen, onAway, highlight = false }: NoticeRowProps) {
+export function NoticeRow({ notice, onOpen, onAway, highlight = false, dated = false }: NoticeRowProps) {
   const { platform } = useKit();
   const { title, body, sealed } = useNoticeWords(notice, 'row');
   const ref = useScrollTo(highlight);
   const done = notice.resolvedAt !== undefined;
   const unread = notice.readAt === undefined && !done;
+  const tall = Boolean(body) || done || dated;
   return (
     <li ref={ref} className="relative border-b border-line last:border-b-0" data-notice={notice.id}>
       <SwipeAway onAway={onAway} label={t('inbox.row.tuck')}>
-        <div className="flex items-start">
-          <button type="button" onClick={onOpen} className="flex min-h-14 min-w-0 flex-1 items-start gap-3 py-3 pl-3 text-left">
+        <div className={cx('flex', tall ? 'items-start' : 'items-center')}>
+          <button type="button" onClick={onOpen} className={cx('flex min-h-16 min-w-0 flex-1 gap-3 py-3 pl-3 text-left', tall ? 'items-start' : 'items-center')}>
             <NoticePicture notice={notice} sealed={sealed} />
             <span className="min-w-0 flex-1">
-              <span className={cx('line-clamp-2 leading-snug break-words text-ink', unread ? 'font-extrabold' : 'font-semibold')}>
+              <span className={cx('line-clamp-2 leading-snug text-pretty break-words text-ink', unread ? 'font-extrabold' : 'font-semibold')}>
                 {unread && <span className="mr-2 inline-block size-2 rounded-full bg-accent align-middle"><span className="sr-only">{t('inbox.unread')}</span></span>}
                 {title}
                 {!sealed && notice.count > 1 && notice.titleMany === undefined && <Times n={notice.count} />}
               </span>
               {body && <span className="mt-0.5 line-clamp-2 text-sm leading-snug break-words text-ink-2">{body}</span>}
-              <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-3">
-                {done && <><Check aria-hidden="true" size={15} strokeWidth={3} className="text-good" /><span>{t('inbox.done')} ·</span></>}
-                {softDate(platform, notice.at)}
-              </span>
+              {(done || dated) && (
+                <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-3">
+                  {done && <Check aria-hidden="true" size={15} strokeWidth={3} className="text-good" />}
+                  <span>{[done && t('inbox.done'), dated && softDate(platform, notice.at)].filter(Boolean).join(' · ')}</span>
+                </span>
+              )}
             </span>
           </button>
-          <div className="pt-1.5 pr-1">
+          <div className={cx('pr-1', tall && 'pt-1.5')}>
             <Menu label={t('inbox.row.menu')} items={[{ label: t('inbox.row.tuck'), onSelect: onAway }]} />
           </div>
         </div>
@@ -87,8 +92,11 @@ export function WaitingCard({ notice, onOpen, onAway, highlight = false }: Notic
         <div className="flex items-start gap-3 p-3.5">
           <NoticePicture notice={notice} sealed={sealed} size={44} />
           <div className="min-w-0 flex-1">
-            <h3 className="line-clamp-2 pt-0.5 leading-snug font-extrabold break-words text-ink">{title}</h3>
-            {body && <p className="mt-0.5 line-clamp-2 text-sm leading-snug break-words text-ink-2">{body}</p>}
+            {/* A convenience for thumbs that aim at the words; the button is the real control. */}
+            <div onClick={onOpen}>
+              <h3 className="line-clamp-2 pt-0.5 leading-snug font-extrabold break-words text-ink">{title}</h3>
+              {body && <p className="mt-0.5 line-clamp-2 text-sm leading-snug break-words text-ink-2">{body}</p>}
+            </div>
             <Button size="sm" className="mt-2.5" onClick={onOpen} aria-label={`${LABEL.open}: ${title}`}>{LABEL.open}</Button>
           </div>
           <div className="-mt-1.5 -mr-1.5">

@@ -3,6 +3,7 @@ import {
   canJoin, drawIdFor, findable, isOpenHalf, joinablePairs, lostDraws, pickMissing, sameDayFinds, setView, sideOf, winnerOf,
   type SetContext,
 } from '../sets';
+import type { LogbookNews } from '../engine';
 import type { Draw, ItemState } from '../types';
 import { halfSet, wholeSet } from './fixtures';
 import { DAY, FakeRaft, T0 } from '../dev/fakeRaft';
@@ -126,7 +127,9 @@ describe('one shell, two paws', () => {
     a.goOnline();
     b.goOnline();
     const told: number[] = [];
-    b.book.engine.onCollision((n) => told.push(n));
+    b.book.engine.onNews((news) => {
+      if (news.kind === 'collision') told.push(news.shells);
+    });
     for (const p of [a, b, b, a]) await p.book.engine.run();
     expect(told).toEqual([10]);
     expect(raft.grants.has(`meta-keepsakes:spare:${rb.drawId}:bob`)).toBe(true);
@@ -163,7 +166,10 @@ describe('joining', () => {
     expect(await a.book.keepsakes.trade(l.id, set.items[3]!.id)).toBe(false);
     expect(await a.book.keepsakes.trade(set.items[2]!.id, set.items[3]!.id)).toBe(true);
     expect(await b.book.keepsakes.trade(set.items[5]!.id, set.items[4]!.id)).toBe(true);
+    const told: LogbookNews[] = [];
+    a.book.engine.onNews((news) => told.push(news));
     for (const p of [a, b, a, b]) await p.book.engine.run();
+    expect(told).toEqual([{ kind: 'shelves', sets: [expect.objectContaining({ id: set.id })], shells: 60 }]);
     expect(a.book.core.world()!.setView(set)).toMatchObject({ complete: true });
     expect([raft.shells('ann'), raft.shells('bob')]).toEqual([60, 60]);
     expect([...raft.feed.keys()]).toEqual(['meta-keepsakes:join:2027-01-04', `meta-keepsakes:set:${set.id}`]);
@@ -203,6 +209,20 @@ describe('the market', () => {
     expect(await a.book.sets.undoBuy(open[0]!, bought.ledgerId!)).toBe(false);
     expect(a.purse).toBe(100);
     expect(a.book.core.world()!.setView(set).open).toContain(open[0]);
+  });
+  it('takes the notice about a pair back with the half', async () => {
+    const raft = new FakeRaft();
+    const [a, b] = [raft.phone('ann', [{ sets: [set] }]), raft.phone('bob', [{ sets: [set] }])];
+    await a.book.keepsakes.collect(set.id, { seed: 'x' });
+    raft.clock += 8 * DAY;
+    const found = a.book.core.world()!.setView(set).pool[0]!;
+    const twin = found.endsWith('-l') ? found.replace(/-l$/, '-r') : found.replace(/-r$/, '-l');
+    const bought = await a.book.keepsakes.buyHalf(twin);
+    if (!bought.ok) throw new Error('unreachable');
+    expect([a.notices.length, a.resolved]).toEqual([1, []]);
+    expect(await a.book.sets.undoBuy(twin, bought.ledgerId!)).toBe(true);
+    expect(a.resolved).toEqual([a.notices[0]!.tag]);
+    expect(b.book.core.world()!.setView(set).pool).toEqual([found]);
   });
   it('gives the price back once when the same half was already found elsewhere, also after an undo', async () => {
     const raft = new FakeRaft(['ann']);

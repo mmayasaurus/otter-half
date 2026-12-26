@@ -25,9 +25,9 @@ function Replace({ to }: { to: string }) {
 
 function Front() {
   const launch = useArcadeLaunch(GAME, RULES_VERSION);
-  const params = new URLSearchParams(window.location.search);
+  const { query } = useNav();
   for (const kind of ['challenge', 'daily'] as const) {
-    const value = params.get(kind);
+    const value = query.get(kind);
     if (value) return <Replace to={`/run?${kind}=${encodeURIComponent(value)}`} />;
   }
   if (launch.kind === 'match') return <Replace to={`/hunt/m/${encodeURIComponent(launch.matchId)}`} />;

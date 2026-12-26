@@ -1,10 +1,10 @@
 // Compare-and-set with retries, reported as a value instead of an exception.
-import { ConflictError, OfflineError, db } from './platform';
+import { ApiError, ConflictError, OfflineError, db } from './platform';
 import { RHYTHM } from './config';
 
 export type CasResult<T> =
   | { ok: true; changed: boolean; value: T | undefined }
-  | { ok: false; reason: 'conflict' | 'offline' };
+  | { ok: false; reason: 'conflict' | 'offline' | 'refused' };
 
 /** Thrown inside the updater to leave the document alone. */
 class Unchanged extends Error {}
@@ -29,6 +29,10 @@ export async function casUpdate<T>(coll: string, id: string, fn: (cur: T | undef
     if (err instanceof Unchanged) return { ok: true, changed: false, value: current };
     if (err instanceof ConflictError) return { ok: false, reason: 'conflict' };
     if (err instanceof OfflineError) return { ok: false, reason: 'offline' };
+    if (err instanceof ApiError) {
+      console.warn(`[meta-rhythm] ${coll}/${id} was refused; it will be tried again`, err);
+      return { ok: false, reason: 'refused' };
+    }
     throw err;
   }
 }

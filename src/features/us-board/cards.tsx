@@ -98,12 +98,13 @@ export function WrappedFace({ width, from, untying = false }: { width: number; f
       <span className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2">
         <Bow size={width * 0.52} className="usb-bow block" />
       </span>
-      <span
+      {/* On the strip's small parcel the tag has no room to be read; the button's name says who it is from. */}
+      {width >= 90 && <span
         className="absolute bottom-[9%] left-1/2 max-w-[84%] -translate-x-1/2 -rotate-2 truncate rounded-[4px] bg-surface font-display italic text-ink shadow-card"
         style={{ fontSize: Math.max(11, width * 0.1), padding: `${width * 0.02}px ${width * 0.06}px` }}
       >
         from {from}
-      </span>
+      </span>}
     </span>
   );
 }

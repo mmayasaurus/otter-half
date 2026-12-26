@@ -11,6 +11,7 @@ import { CLEAR_LINES, CLEAR_WITH_OUCH_LINES, TEXT, WASH_CHOPPY_LINES, WASH_LINES
 import { POOL_HOW_TO } from '../content/howto';
 import { GAME, RECORDS, soloRecordId, type RecordDoc } from '../data/docs';
 import { useSoloRun } from '../data/useSoloRun';
+import type { SoloSave } from '../data/useSoloSave';
 import { fillLine, pickLine, poolName } from '../logic/names';
 import { ouchCount } from '../logic/pool';
 import { OUCH_LIMIT, SIZE_NAMES, SPECS, type PoolSize } from '../logic/spec';
@@ -21,6 +22,11 @@ import { useTouch } from '../ui/people';
 
 export function limitFor(comfort: ComfortLevel): number {
   return comfort === 'choppy' ? 1 : OUCH_LIMIT;
+}
+
+/** A dip with an ouch in it was not a choppy one: it goes on under the usual limit instead of ending at once. */
+export function comfortToResume(save: SoloSave, comfort: ComfortLevel): ComfortLevel {
+  return comfort === 'choppy' && save.ouchCells.length > 0 ? 'rolling' : comfort;
 }
 
 export function endLine(cleared: boolean, ouches: number, limit: number, seed: number): string {
@@ -57,8 +63,10 @@ export function SoloPool({ size }: { size: PoolSize }) {
   useEffect(() => {
     if (!ready || looked.current) return;
     looked.current = true;
-    if (saved.save) resume(saved.save);
-  }, [ready, saved.save, resume]);
+    if (!saved.save) return;
+    setStarted(comfortToResume(saved.save, touch.comfort));
+    resume(saved.save);
+  }, [ready, saved.save, resume, touch.comfort]);
   const begun = state !== null;
 
   const [end, setEnd] = useState<{ key: string; ms: number; ouches: number; best?: boolean; before?: number; rewards: RewardGrant[] } | null>(null);
@@ -92,8 +100,8 @@ export function SoloPool({ size }: { size: PoolSize }) {
 
   return (
     <ArcadeShell
-      gameId={GAME} paused={paused} onPausedChange={(next) => setPaused(next && status === 'open')} onQuit={back} howTo={POOL_HOW_TO} onRestart={again} wakeLock
-      settings={<BoardSettings note={begun ? 'This pool is kept as you go. Leave whenever, it will be here.' : undefined} />}
+      gameId={GAME} paused={paused} onPausedChange={(next) => setPaused(next && status === 'open')} onQuit={back} howTo={POOL_HOW_TO} onRestart={again} wakeLock saved
+      settings={<BoardSettings note={begun ? 'This pool is kept as you go. Leave whenever, it will be here. A new ouch limit starts with the next one.' : undefined} />}
       hud={<RunHud run={run} spec={size} limit={limit} comfort={comfort} paused={paused} />}
     >
       {ready && (

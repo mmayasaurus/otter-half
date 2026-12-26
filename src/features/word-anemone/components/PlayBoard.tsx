@@ -6,12 +6,11 @@ import { useConnection } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
 import { Badge, Card, IconButton, Menu, Screen } from '@/core/ui';
 import type { MenuItem } from '@/core/ui';
-import { wordFx } from '@/kits/word-play-kit';
+import { useHowTo, wordFx } from '@/kits/word-play-kit';
 import { MIN_WORD, MODULE } from '../config';
 import { copy } from '../data/copy';
 import { rankName } from '../data/ranks';
 import type { Board } from '../hooks/useBoard';
-import { useGuide } from '../hooks/useGuide';
 import { usePetals } from '../hooks/useRing';
 import { chatterLine, rankLine } from '../logic/lines';
 import { AnemoneRing } from './AnemoneRing';
@@ -50,7 +49,7 @@ export function PlayBoard({ board, subtitle, solo, partnerHere, sheet, onSheet, 
   const { input, entry, tide, finds, submit } = board;
   const { letters, ringKey, people, store, words, solved } = input;
   const { online } = useConnection();
-  const howTo = useGuide();
+  const howTo = useHowTo(MODULE);
   const [swayWhenIdle] = useMySetting(`${MODULE}.sway`, true);
   const { order, sway } = usePetals(ringKey, letters);
   const [swirl, setSwirl] = useState(0);
@@ -175,7 +174,7 @@ function useKeys(keys: { letters: string; type: (ch: string) => void; backspace:
 declare global {
   interface Window {
     /** Development builds only: lets the end-to-end script play without a word list of its own. */
-    __anemone?: { letters(): string; words(n: number): string[]; bloom(): string | null; deep(): string | null; max(): number; day(): string };
+    __anemone?: { letters(): string; words(n: number): string[]; bloom(): string | null; deep(n: number): string[]; max(): number; day(): string };
   }
 }
 
@@ -189,7 +188,7 @@ function useDevHook(board: Board): void {
       letters: () => letters,
       words: (n) => left(solved?.required ?? []).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).slice(0, n),
       bloom: () => left(solved?.fullBlooms ?? []).find((w) => solved?.everyday.has(w)) ?? null,
-      deep: () => left(solved?.bonus ?? [])[0] ?? null,
+      deep: (n) => left(solved?.bonus ?? []).slice(0, n),
       max: () => max,
       day: () => ringKey.slice(2),
     };

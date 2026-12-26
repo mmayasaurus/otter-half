@@ -2,11 +2,12 @@
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { getPref, setPref } from '@/core/prefs';
-import { useConnection, useDoc, useSpace } from '@/core/sdk';
-import { toast } from '@/core/ui';
+import { session, useConnection, useDoc, useMe, usePartner, useSpace } from '@/core/sdk';
+import { MEMBER_COLORS, toast } from '@/core/ui';
 import { loadSwitches } from '../consent/store';
 import { PERSIST_ASKED_PREF, noteSync } from '../data/health';
 import { LIFE, LIFE_ID } from '../data/life';
+import { colourToWear, sameColour, wearing, type Worn } from '../platform/colour';
 import { ErrorBoundary } from '../platform/ErrorBoundary';
 import { ensurePrivacyDoc } from '../privacy/store';
 import { forgetWordsWhenSignedOut } from '../recovery/words-store';
@@ -34,10 +35,35 @@ function useRenameToast(): void {
   }, [name]);
 }
 
+/**
+ * Each of us can take the same free colour in the same moment, and the server lets both. The one who came aboard later
+ * then goes back to the colour they had. Two who were alike from the start are left alone: the welcome asks about that.
+ */
+function useOwnColour(): void {
+  const me = useMe();
+  const partner = usePartner();
+  const worn = useRef<Worn | null>(null);
+  useEffect(() => {
+    if (!me || !partner) {
+      worn.current = null;
+      return;
+    }
+    worn.current = wearing(worn.current, me, partner);
+    const next = colourToWear(worn.current, me, partner, MEMBER_COLORS.map((c) => c.color));
+    if (next === null) return;
+    const name = MEMBER_COLORS.find((c) => sameColour(c.color, next))?.name ?? '';
+    session.updateMe({ color: next }).then(
+      () => toast(str('toast.colour', { colour: name })),
+      (err: unknown) => console.warn('[meta-settings] same colours', err), // the You page still says so
+    );
+  }, [me, partner]);
+}
+
 export function LockerRuntime(): ReactElement {
   const { online, syncing, pendingWrites } = useConnection();
   useDoc(LIFE, LIFE_ID); // keeps the life state on this phone and current
   useRenameToast();
+  useOwnColour();
 
   useEffect(() => {
     void ensurePrivacyDoc();

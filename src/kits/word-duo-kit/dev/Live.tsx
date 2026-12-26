@@ -4,7 +4,7 @@ import { newId, useSession } from '@/core/sdk';
 import { useInbox } from '@/core/services';
 import { Badge, Button, Card, EmptyState, Section, SegmentedControl, toast } from '@/core/ui';
 import {
-  dayKeyAt, duoLine, GhostBar, HintGiftSheet, MailList, PuzzleShimmer, raftDayClose, saveGhost, SealedRevealCard, SealedWaiting, TeaseBanner,
+  dayKeyAt, DuoSettings, duoLine, GhostBar, HintGiftSheet, MailList, PuzzleShimmer, raftDayClose, saveGhost, SealedRevealCard, SealedWaiting, TeaseBanner,
   useBothPlayedTally, useGhost, useGhostRecorder, useHintGifts, usePuzzle, usePuzzleMail, useRaftDay, useSealedRound, wordMoment, type Sealing,
 } from '../index';
 
@@ -67,12 +67,11 @@ function Round({ dayKey, tease, setTease }: { dayKey: string; tease?: { by: stri
       {(round.phase === 'waiting' || round.phase === 'closed') && (
         <>
           <SealedWaiting
-            round={round} moduleId={M} closesAt={closesAt} mine={show(round.mine)}
+            round={round} moduleId={M} closesAt={closesAt} mine={show(round.mine)} theirs={show(round.theirs)}
             actions={[{ label: 'Practise', icon: '🐚', onPress: () => toast('Practice') }, { label: 'Send a hint', icon: '🌿' }, { label: 'Make some mail', icon: '✉️' }]}
             tease={{ current: tease, onSend: (t) => void setTease(t) }}
           />
           {round.phase === 'waiting' && <Button variant="ghost" onClick={() => void forceReveal()}>Close the round now</Button>}
-          {round.phase === 'closed' && round.theirs && <Card>{show(round.theirs)}</Card>}
         </>
       )}
       {(round.phase === 'opening' || round.phase === 'ready' || round.phase === 'seen') && (
@@ -173,6 +172,7 @@ export function Live() {
       <Hints dayKey={day.dayKey} />
       <Mail />
       <Ghosts dayKey={day.dayKey} />
+      <Section title="Settings"><DuoSettings /></Section>
     </>
   );
 }

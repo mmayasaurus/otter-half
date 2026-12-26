@@ -3,7 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { useCollection } from '@/core/sdk';
 import type { Doc } from '@/core/sdk';
 import { cached, realIO, type DuoIO } from './io';
-import { currentConfig, dayKeyAt, useRaftDay } from './raft-day';
+import { currentConfig, pastDayKey, useRaftDay } from './raft-day';
 import type { BothPlayedTally, DayKey, MemberId } from './types';
 import { checkId, isRecord } from './validate';
 
@@ -21,9 +21,10 @@ export function readTally(docs: readonly Doc<unknown>[], today: DayKey): { days:
   return { days, today: hasToday };
 }
 
-export async function markTodayCore(io: DuoIO, moduleId: string): Promise<void> {
-  const today = dayKeyAt(io.now(), currentConfig(io));
-  await io.db.merge(tallyColl(moduleId), `y${today.slice(0, 4)}`, { d: { [today.slice(5)]: 1 } });
+/** Count the Raft day that `at` belongs to; today when it is left out. Counting a day twice changes nothing. */
+export async function markDayCore(io: DuoIO, moduleId: string, at = io.now()): Promise<void> {
+  const day = pastDayKey(at, io.now(), currentConfig(io));
+  await io.db.merge(tallyColl(moduleId), `y${day.slice(0, 4)}`, { d: { [day.slice(5)]: 1 } });
 }
 
 /**
@@ -47,6 +48,6 @@ export function useBothPlayedTally(moduleId: string): BothPlayedTally {
   const { docs } = useCollection<unknown>(tallyColl(moduleId));
   const { dayKey } = useRaftDay();
   const { days, today } = useMemo(() => readTally(docs, dayKey), [docs, dayKey]);
-  const markToday = useCallback(async () => markTodayCore(realIO(), moduleId), [moduleId]);
+  const markToday = useCallback(async () => markDayCore(realIO(), moduleId), [moduleId]);
   return useMemo(() => ({ days, today, markToday }), [days, today, markToday]);
 }

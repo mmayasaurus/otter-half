@@ -120,8 +120,11 @@ export interface DayRecord {
   bothPlayed?: true;
   combined?: number;
   tide?: TideId;
-  /** The once-only calls for a day you both played have been made. */
+  /** The day has its tide. Written once; `count` is the tally with this day in it, when the day moves it. */
   settled?: true;
+  count?: number;
+  /** The rewards and posts for the day have gone out. Missing on a settled day: the app was closed in between. */
+  paid?: true;
   /** Pearls the day paid, so both reveals can show them. */
   pearls?: number;
 }

@@ -105,6 +105,17 @@ describe('selectors', () => {
     const list = [app('new', NOON), app('week', NOON - 8 * DAY), app('mid', NOON - HOUR), notice({ id: 'p' }), { ...app('gone', NOON), resolvedAt: NOON }];
     expect(selectBottle(list, state, NOON).map((n) => n.id)).toEqual(['new', 'mid']);
     expect(selectBottle(list, { ...state, bottleCorkedAt: NOON - HOUR }, NOON).map((n) => n.id)).toEqual(['new']);
+    // A look round the inbox does not empty it; opening a line does.
+    expect(selectBottle(list, { ...state, seenThrough: NOON }, NOON).map((n) => n.id)).toEqual(['new', 'mid']);
+    expect(selectBottle([{ ...app('new', NOON), readAt: NOON }], state, NOON)).toEqual([]);
+  });
+  it('a bottle that landed late is new in spite of `seenThrough`, until it is read', () => {
+    const late = { ...state, seenThrough: NOON + HOUR, marks: { n1: { a: NOON, u: 1 as const } } };
+    expect(countUnread([notice()], late)).toBe(1);
+    expect(staleMarks([notice()], late)).toEqual([]);
+    expect(countUnread([notice({ readAt: NOON + 1 })], late)).toBe(0);
+    expect(staleMarks([notice({ readAt: NOON + 1 })], late)).toEqual(['n1']);
+    expect(countUnread([notice()], { ...late, marks: { n1: { a: NOON, u: 1, r: NOON + 1 } } })).toBe(0);
   });
 });
 

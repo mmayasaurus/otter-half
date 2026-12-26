@@ -9,7 +9,7 @@ import { LOW_TIDE, WISH_CHIPS, fill, wishLine } from './content/copy';
 import { CoveError } from './errors';
 import { useEngine, useLists, useMinute } from './hooks';
 import { addDays, isLocalDay, weekOf } from './logic/dates';
-import { restDaySet } from './logic/due';
+import { restDaySet, withRest } from './logic/due';
 import { clampWarmth } from './logic/warmthMath';
 import { poolOf } from './pool';
 import { crew, ensureCove, entriesOn, memberOf, mineOf, myOtterName, patchMember, patchMine, report } from './store';
@@ -23,7 +23,7 @@ function closed(m: MemberState, today: LocalDay): Record<string, unknown> {
   const lt = m.lowTide;
   if (!lt) return {};
   const to = lt.until && lt.until < today ? lt.until : today;
-  const rests = lt.since <= to ? [...(m.rests ?? []), { from: lt.since, to, ...(lt.visible ? { visible: true } : {}) }].slice(-COVE.restsKept) : m.rests;
+  const rests = lt.since <= to ? withRest(m.rests ?? [], { from: lt.since, to, ...(lt.visible ? { visible: true } : {}) }).slice(-COVE.restsKept) : m.rests;
   return { lowTide: { on: false, until: null, wish: null }, rests };
 }
 
@@ -89,8 +89,13 @@ export function useVisibleRestDays(memberId: MemberId): ReadonlySet<LocalDay> {
   }, [memberId, mine, today, lists]);
 }
 
+let squeezing: Promise<CareResult> | null = null;
 /** One-tap minimum presence while resting or sheltering. Once a day; a second call returns the first entry. */
-export async function squeeze(): Promise<CareResult> {
+export function squeeze(): Promise<CareResult> {
+  squeezing ??= squeezeOnce().finally(() => { squeezing = null; });
+  return squeezing;
+}
+async function squeezeOnce(): Promise<CareResult> {
   await ensureCove();
   const { me } = crew();
   const t = now();

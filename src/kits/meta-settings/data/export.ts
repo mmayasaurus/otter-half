@@ -1,5 +1,5 @@
 // Export, the pure half (spec 4.7, steps 2, 3 and 6): what goes into the file and what never does. No I/O.
-import type { BuildExportInput, ExportDoc, ExportFile, ExportRule, MemberId } from '../types';
+import type { BuildExportInput, DayKey, ExportDoc, ExportFile, ExportRule, MemberId } from '../types';
 import { str } from '../strings';
 
 /** Where the platform keeps each member's side of a two-key switch; see README, "One store of record". */
@@ -147,9 +147,10 @@ export function exportFileName(raftName: string, day: string, ext: 'json' | 'zip
 }
 
 /** README.txt inside the archive (spec 6.7): plain text, no marketing. */
-export function exportReadme(json: ExportFile): string {
+/** `day` is the day on this phone, the same one the file is named after. */
+export function exportReadme(json: ExportFile, day: DayKey): string {
   const lines = [
-    `This is a copy of the Raft "${json.raft.name}", saved from Otter Half on ${json.exportedAt.slice(0, 10)}.`,
+    `This is a copy of the Raft "${json.raft.name}", saved from Otter Half on ${day}.`,
     '',
     'raft.json holds every shared collection, plus the private pages of the person who made this file',
     `(${json.exportedBy.name || json.exportedBy.id}). It holds nobody else's private pages. Sealed things that had not been opened`,

@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useState, type CSSProperties, type JSX } from 'react';
 import { celebrate, sfx } from '@/core/fx';
 import { RewardChips } from '@/core/rewards';
 import { Button, Currency, cx } from '@/core/ui';
@@ -8,7 +8,7 @@ import { Tag } from './chips';
 import { useRpgUi } from './context';
 import { COPY, say, sayTitle } from './copy';
 import { cleanName } from './fmt';
-import { RopeEnd, SparkGlyph } from './glyphs';
+import { Keep, RopeEnd, SparkGlyph } from './glyphs';
 import { ItemRow } from './ItemCard';
 import { useMotionMode, useTimeline, type Beat } from './motion';
 import { pct, whole } from './num';
@@ -52,22 +52,24 @@ const orderOf = (c: number, i: number, columns: number): number => i * columns +
 
 function Column({ hero, c, columns, two, t, lively }: { hero: RewardHeroView; c: number; columns: number; two: boolean; t: number; lively: boolean }): JSX.Element {
   const name = cleanName(hero.name) || say(COPY.tender);
+  const known = name !== say(COPY.tender); // "in Tender's Kitbag" would name nobody
   const rows = [
     ...hero.items.map((x) => <ItemRow key={x.item.uid} item={x.item} name={x.name} art={x.art} tight />),
     ...hero.mats.map((m) => (
-      <span key={m.id} className="flex min-h-10 items-center gap-2 text-sm leading-tight font-semibold"><MaterialIcon id={m.id} size={28} /><span className="min-w-0 wrap-anywhere">{sayTitle(COPY.matCount, { n: m.n, name: m.name })}</span></span>
+      <span key={m.id} className="flex min-h-10 items-center gap-2 text-sm leading-tight font-semibold"><Keep><MaterialIcon id={m.id} size={28} /></Keep><span className="min-w-0 wrap-anywhere">{sayTitle(COPY.matCount, { n: m.n, name: m.name })}</span></span>
     )),
     ...(hero.wrapped ? [<span key="wrapped" className="flex min-h-10 items-center gap-2 text-sm font-semibold"><Parcel />{say(COPY.wrapped)}</span>] : []),
   ];
   return (
-    <div className="min-w-[150px] flex-[1_1_150px] rounded-card bg-surface p-3 shadow-card" data-testid="reward-column">
+    <div className="min-w-[min(100%,10.3125rem)] flex-[1_1_10.3125rem] rounded-card bg-surface p-3 shadow-card" data-testid="reward-column">
       <div className="mb-1.5 flex items-center gap-2">
-        {hero.look && <HeroPortrait look={hero.look} size={32} title={name} />}
-        <span className="min-w-0 font-display leading-tight font-semibold wrap-anywhere">{name}</span>
+        {hero.look && <Keep><HeroPortrait look={hero.look} size={32} expression="grin" title={name} /></Keep>}
+        <span className="min-w-0 font-display leading-tight font-semibold wrap-break-word">{name}</span>
       </div>
-      {(two || hero.heldByFray) && (
+      {((two && (hero.me || known)) || hero.heldByFray) && (
         <div className="mb-1.5 flex flex-wrap gap-1">
-          {hero.me ? <Tag tone="me">{say(COPY.you)}</Tag> : <Tag tone="partner">{say(COPY.inKitbag, { name: hero.name })}</Tag>}
+          {two && hero.me && <Tag tone="me">{say(COPY.you)}</Tag>}
+          {two && !hero.me && known && <Tag tone="partner" wrap>{say(COPY.inKitbag, { name: hero.name })}</Tag>}
           {hero.heldByFray && <Tag><RopeEnd size={14} />{say(COPY.heldByFray)}</Tag>}
         </div>
       )}
@@ -163,7 +165,12 @@ export function RewardSummary(p: RewardSummaryProps): JSX.Element {
           <span className="flex items-center justify-center gap-1.5 font-display font-semibold">{leveled && <SparkGlyph size={16} className="text-shell" />}{say(COPY.levelWord, { n: level.to })}</span>
           {showLevel && (
             <span role="img" aria-label={say(COPY.xpToNext, { into: level.into, next: level.toNext })} className="rpgu-track block w-full" data-size="md" style={{ flex: 'none' }}>
-              <span className={cx('rpgu-fill bg-adventure', leveled && lively && t >= LEVEL_AT && 'rpgu-a-glow')} style={{ width: `${Math.min(100, pct(level.into, level.toNext))}%` }} />
+              <span
+                className={cx('rpgu-fill bg-adventure', lively && line.playing && 'rpgu-a-fill')}
+                style={{ '--from': `${leveled ? 0 : Math.min(100, pct(Math.max(0, level.into - xp), level.toNext))}%`, 'width': `${Math.min(100, pct(level.into, level.toNext))}%` } as CSSProperties}
+              >
+                {leveled && lively && t >= LEVEL_AT && <span className="rpgu-glow rpgu-a-glow" />}
+              </span>
             </span>
           )}
         </div>

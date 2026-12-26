@@ -186,9 +186,9 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, g
     await b.getByRole('radio', { name: /^Wade\./ }).click();
     await tap(b, 'Dive in');
     await at(b, 'answer', 0);
-    await open(a, `/s/${second}`);
-    await at(a, 'waiting');
     await seal(b, 'Mine for the second dive.');
+    // Only now: with both picks in, a phone in the dive would already have dealt the next card at the gentler depth.
+    await open(a, `/s/${second}`);
     await Promise.all([at(a, 'reveal', 0), at(b, 'reveal', 0)]);
     for (const p of [a, b]) await p.getByRole('button', { name: /^Go deeper/ }).click();
     for (const p of [a, b]) await expect(p.getByText('Going a little deeper.')).toBeVisible();

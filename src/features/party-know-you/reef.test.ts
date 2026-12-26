@@ -72,6 +72,11 @@ describe('the reef', () => {
   it('counts pieces from the last ten minutes', () => {
     expect(freshPieces([row('1', { at: 1000 }), row('2', { at: 400_000 })], 600_999 + 100)).toEqual({ food: 1 });
   });
+  it('counts older pieces as fresh when their reveal has only just been watched', () => {
+    const old = [row('1', { at: 1000 }), row('2', { at: 1000, sessionId: 's2' })];
+    expect(freshPieces(old, 9_000_000, new Map([['s2', 8_900_000]]))).toEqual({ food: 1 });
+    expect(freshPieces(old, 9_000_000, new Map([['s2', 1_000_000]]))).toEqual({});
+  });
   it('grows in stages', () => {
     expect([0, 1, 3, 4, 8, 9, 15, 16, 24, 25, 90].map(stageOf)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
     expect(stageName(16)).toBe('thriving');

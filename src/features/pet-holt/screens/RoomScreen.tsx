@@ -1,5 +1,5 @@
 // One room up close, and the arranging view with its drawer (spec 3.2, 3.3).
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { BookMarked, Check, List, PencilRuler } from 'lucide-react';
 import { sfx } from '@/core/fx';
@@ -14,7 +14,8 @@ import { roomIsFull, useDen } from '../store/den';
 import type { RoomKey, SpotReason } from '../types';
 import { Drawer, type ZoneChip } from '../ui/Drawer';
 import { Earth } from '../ui/RoomArt';
-import { landHere, PieceArt } from '../ui/Piece';
+import { landHere } from '../store/gestures';
+import { PieceArt } from '../ui/Piece';
 import { PawBar, PieceBar } from '../ui/PieceBar';
 import { PiecesList } from '../ui/PiecesList';
 import { Room, roomTitle } from '../ui/Room';
@@ -76,6 +77,13 @@ export function RoomScreen({ which, scene }: { which: Which; scene: Scene }) {
     if (den.partner && selectedPiece?.doc?.moved.by === den.partner.id) toast(S.partnerMoved(den.partner.name), { key: 'pet-holt' });
   }, [selectedId, selected, selectedPiece, den.partner]);
 
+  // the piece in my paws found a place without me
+  useEffect(() => {
+    if (!pawId || paw) return;
+    setPaw(null);
+    if (den.partner && pawPiece?.doc?.moved.by === den.partner.id) toast(S.conflictFirst(den.partner.name), { key: 'pet-holt', tone: 'warn' });
+  }, [pawId, paw, pawPiece, den.partner]);
+
   /* ---- an arranging session ends when the view does ---- */
   const wrapUp = useRef(den.wrapUp);
   useLayoutEffect(() => { wrapUp.current = den.wrapUp; });
@@ -134,11 +142,18 @@ export function RoomScreen({ which, scene }: { which: Which; scene: Scene }) {
     },
     onAway(piece) {
       setSelected(null);
-      return actions.away(piece);
+      return actions.away(piece, floatRef.current?.firstElementChild ?? null);
+    },
+    onTaken(piece) {
+      if (!den.partner || den.state.pieces.get(piece.id)?.doc?.moved.by !== den.partner.id) return;
+      const text = isPlaced(piece) ? S.conflictMoved(den.partner.name) : S.conflictFirst(den.partner.name);
+      toast(text, { key: 'pet-holt', tone: 'warn' });
+      den.announce(text);
     },
     onEnd: () => den.live.hold(null),
   });
-  const { view } = drag;
+  const { view, grab } = drag;
+  const grabInRoom = useCallback((id: string, event: PointerEvent<HTMLElement>) => grab(id, 'room', event), [grab]);
   const dragged = view ? den.state.pieces.get(view.id) : undefined;
   const complaint: SpotReason | undefined = view?.snap && !view.snap.ok ? view.snap.reason : undefined;
 
@@ -200,7 +215,7 @@ export function RoomScreen({ which, scene }: { which: Which; scene: Scene }) {
               {...(edit ? {
                 selected: selected?.id ?? null, dragging: view?.id ?? null,
                 lookAt: view?.snap?.spot && dragged ? (snapBox ? snapBox.x + snapBox.w / 2 : null) : selected ? columnOf(selected) : null,
-                onGrab: (id, event) => drag.grab(id, 'room', event),
+                onGrab: grabInRoom,
                 onPieceTap: (id, at) => {
                   if (drag.justDragged()) return;
                   if (paw) { placeAt(at); return; }
@@ -250,7 +265,7 @@ export function RoomScreen({ which, scene }: { which: Which; scene: Scene }) {
                 : (
                   <Drawer
                     room={room} tab={tab} chip={chip} onTab={setTab} onChip={setChip} onHint={setHint} picked={pawId} dragging={view?.id ?? null}
-                    onGrab={(id, event) => drag.grab(id, 'drawer', event)}
+                    onGrab={(id, event) => grab(id, 'drawer', event)}
                     onPick={(piece) => {
                       if (drag.justDragged()) return;
                       const full = isLane(piece.def.zone) && roomIsFull(den.state, room);

@@ -31,7 +31,7 @@ const TINY = member('gallery-c', 'Miso', '#8D6BB0', { coat: 'sand', eyes: 'brigh
 const OLD = member('gallery-d', 'Fathom', '#C08A2E', { coat: 'cocoa' }, 'keystone');
 
 const Grid = ({ title, children }: { title: string; children: ReactNode }): ReactNode => (
-  <section className="grid gap-2"><h2 className="font-display text-xl">{title}</h2><div className="flex flex-wrap">{children}</div></section>
+  <section className="grid gap-2"><h2 className="font-display text-xl">{title}</h2><div className="flex flex-wrap gap-x-2">{children}</div></section>
 );
 const Cell = ({ name, children }: { name: string; children: ReactNode }): ReactNode => (
   <figure className="m-0 grid justify-items-center"><div>{children}</div><figcaption className="text-xs text-ink-2">{name}</figcaption></figure>

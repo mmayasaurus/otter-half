@@ -3,13 +3,21 @@
 //   node scripts/play.mjs word-kelp-code --file src/features/word-kelp-code/edges.play.mjs --theme dark --w 360 --h 640
 export const timeout = 600;
 
-export default async function ({ a, b, pair, shot, step, expect, open, goto, log, allowErrors }) {
+export default async function ({ a, b, pair, shot, step, expect, open, goto, allowErrors }) {
   const nameA = pair.a.name, nameB = pair.b.name;
   const button = (p, name) => p.getByRole('button', { name });
   const type = (p, w) => p.keyboard.type(w, { delay: 40 });
   /** Enter rests until the dictionary is there, which takes a while on a busy machine. */
   const dictionary = (p) => expect(p.getByText('Fetching the dictionary…')).toHaveCount(0, { timeout: 30000 });
-  const guess = async (p, w) => { await dictionary(p); await type(p, w); await p.keyboard.press('Enter'); await p.waitForTimeout(900); };
+  /** On a starved machine the rules can open again before the "seen" mark has been read. */
+  const settle = async (p) => {
+    await p.waitForTimeout(1200);
+    if (!(await button(p, 'Got it').isVisible())) return;
+    await button(p, 'Got it').tap();
+    await expect(button(p, 'Got it')).toHaveCount(0); // the sheet keeps the keys until it is gone
+    await p.waitForTimeout(300);
+  };
+  const guess = async (p, w) => { await dictionary(p); await settle(p); await type(p, w); await p.keyboard.press('Enter'); await p.waitForTimeout(900); };
   const clear = async (p) => { for (let i = 0; i < 6; i++) await p.keyboard.press('Backspace'); };
   const hide = async (p, word, sub = '/new') => { await open(p, sub); await expect(button(p, 'Tie it in kelp')).toBeEnabled({ timeout: 30000 }); await type(p, word); };
   /** The rules open by themselves on somebody's first board, a moment after the screen. */
@@ -164,6 +172,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, log
     await b.waitForTimeout(600);
     await guess(b, 'candle');
     await open(a, `/m/${(await b.evaluate(() => location.pathname)).split('/').pop()}`);
+    await settle(a);
     await button(a, 'More').tap();
     await a.getByRole('menuitem', { name: 'Call it off' }).tap();
     await shot('call-off-ask');
@@ -190,31 +199,42 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, log
     for (const w of ['orange', 'silver', 'pocket']) if (!(await b.getByText(/Cracked in/).isVisible())) await guess(b, w);
     await expect(b.getByText(/Your half is in|Sealed|Cracked in/).first()).toBeVisible();
     await b.waitForTimeout(2500);
+    // A closes last. Any ending that A's phone tries to write is held back, so B's phone writes it from the lobby.
+    const isEnding = (message) => String(message).includes('word-kelp-code.matches') && String(message).includes('"finished"');
+    let written = 0;
+    b.on('websocket', (ws) => ws.on('framesent', ({ payload }) => { if (isEnding(payload)) written += 1; }));
     await open(b, '/');
-    // A closes last, but A's own write of the ending is held back until B's phone has written it.
-    const answers = [];
-    await a.route('**/api/docs**', async (route) => {
-      const body = route.request().postData() ?? '';
-      if (!body.includes('word-kelp-code.matches') || !body.includes('"finished"')) return route.continue();
-      await new Promise((resolve) => setTimeout(resolve, 6000));
-      const response = await route.fetch();
-      answers.push(`${response.status()} ${(await response.text()).slice(0, 160)}`);
-      return route.fulfill({ response });
+    await a.routeWebSocket(/.*/, (phone) => {
+      const server = phone.connectToServer();
+      phone.onMessage((message) => {
+        if (isEnding(message)) setTimeout(() => server.send(message), 6000);
+        else server.send(message);
+      });
     });
     await open(a, `/m/${id}`);
     await guess(a, 'market');
     await expect(b.getByText('The reveal is ready').first()).toBeVisible({ timeout: 30000 });
     await b.waitForTimeout(8000);
-    await a.unrouteAll({ behavior: 'wait' });
-    log(`held back: ${JSON.stringify(answers)}`);
-    if (answers.length === 0) throw new Error('nothing was held back, so this proved nothing');
+    if (written === 0) throw new Error("B's phone did not write the ending, so this proved nothing");
     await goto(b, '/inbox');
     await expect(b.getByText('The reveal is ready').first()).toBeVisible({ timeout: 20000 });
     await shot('inbox-first-finisher', { only: 'b' });
   });
   await step('the card on Home', async () => {
-    await goto(a, '/');
-    await a.getByText('Your words are waiting').or(a.getByText('hid a word for you')).or(a.getByText('to crack')).or(a.getByText(`Hide a word for ${nameB}`)).first().scrollIntoViewIfNeeded();
-    await shot('home-card', { only: 'a' });
+    await goto(b, '/');
+    const card = b.locator('[data-card="widget:word-kelp-code"], [data-widget="word-kelp-code"]');
+    await expect(card).toHaveCount(1, { timeout: 30000 });
+    await b.waitForTimeout(1500);
+    const more = button(b, /^Show \d+ more/);
+    if (!(await card.isVisible()) && (await more.count()) > 0) await more.first().tap();
+    await expect(card.getByText('The reveal is ready')).toBeVisible({ timeout: 15000 });
+    await card.scrollIntoViewIfNeeded();
+    await shot('home-card', { only: 'b' });
+    await card.getByText('The reveal is ready').tap();
+    await b.waitForURL(/\/f\/word-kelp-code\/m\//, { timeout: 25000 });
+    await expect(button(b, /^Rematch/)).toBeVisible({ timeout: 30000 });
+    await b.waitForTimeout(800);
+    await shot('reveal-from-home', { only: 'b' });
+    if (await wide(b) > 0) throw new Error('reveal overflows');
   });
 }

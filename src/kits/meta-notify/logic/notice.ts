@@ -180,7 +180,8 @@ export function markOf(n: Pick<Notice, 'id' | 'at'>, state: MarkState): NoticeMa
 }
 
 export function isRead(n: Notice, state: MarkState): boolean {
-  return n.readAt !== undefined || n.at <= state.seenThrough || markOf(n, state)?.r !== undefined;
+  const mark = markOf(n, state);
+  return n.readAt !== undefined || mark?.r !== undefined || (n.at <= state.seenThrough && mark?.u !== 1);
 }
 
 export function isConsumed(n: Notice, state: MarkState): boolean {
@@ -224,10 +225,13 @@ export function selectItems(all: readonly Notice[], state: MarkState, now: numbe
     .slice(0, maxRows);
 }
 
-/** Today's bottle: app news that is not read, corked, retired or more than a week old. */
+/**
+ * Today's bottle: app news that is not opened, corked, retired or more than a week old. Having looked round the inbox
+ * (`seenThrough`) does not empty it: the card shows five lines, and the rest would be gone before anybody saw them.
+ */
 export function selectBottle(all: readonly Notice[], state: MarkState, now: number): Notice[] {
   return all
-    .filter((n) => n.cls === 'app' && n.resolvedAt === undefined && !isRead(n, state) && !isHidden(n, state)
+    .filter((n) => n.cls === 'app' && n.resolvedAt === undefined && n.readAt === undefined && !isHidden(n, state)
       && n.at > state.bottleCorkedAt && now - n.at <= NOTIFY_CONFIG.bottle.maxAgeDays * DAY)
     .sort(newestFirst);
 }
@@ -245,7 +249,8 @@ export function staleMarks(all: readonly Notice[], state: MarkState): string[] {
     const notice = byId.get(id);
     if (!notice || mark.a !== notice.at) return true;
     const opened = notice.sealed && mark.r !== undefined; // forgetting it would seal the bottle again
-    return mark.a <= state.seenThrough && mark.h === undefined && !opened;
+    const late = mark.u === 1 && mark.r === undefined && notice.readAt === undefined;
+    return mark.a <= state.seenThrough && mark.h === undefined && !opened && !late;
   });
 }
 

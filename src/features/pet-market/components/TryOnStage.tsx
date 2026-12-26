@@ -28,6 +28,16 @@ export function TryOnStage(props: TryOnStageProps): ReactNode {
 
 const nameOf = (otter: { name: string } | undefined, member: Member | null): string => otter?.name || `${member?.name ?? ''}'s otter`;
 
+/** Two quiet waves for the otter to stand in. */
+function Water(): ReactNode {
+  return (
+    <svg viewBox="0 0 360 90" preserveAspectRatio="none" aria-hidden="true" focusable="false" className="absolute inset-x-0 bottom-0 h-24 w-full text-cove">
+      <path d="M0 22c30-14 60-14 90 0s60 14 90 0 60-14 90 0 60 14 90 0v68H0Z" fill="currentColor" opacity="0.16" />
+      <path d="M0 44c22 12 45 12 67 0s46-12 68 0 45 12 67 0 46-12 68 0 60 12 90 0v46H0Z" fill="currentColor" opacity="0.16" />
+    </svg>
+  );
+}
+
 function WearStage({ def, variant, me, partner, who, onWho }: TryOnStageProps): ReactNode {
   const reduced = useReducedMotion();
   const mine = nameOf(useOtter(me.id), me);
@@ -52,10 +62,11 @@ function WearStage({ def, variant, me, partner, who, onWho }: TryOnStageProps): 
   return (
     <div className="flex flex-col gap-3">
       <div className="relative flex h-[220px] items-center justify-center overflow-hidden rounded-card bg-surface-2">
+        <Water />
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={active} initial={reduced ? { opacity: 0 } : { x: slide, opacity: 0 }} animate={{ x: 0, opacity: 1 }}
             exit={reduced ? { opacity: 0 } : { x: -slide, opacity: 0 }} transition={{ duration: reduced ? 0.15 : 0.18 }}>
-            <Otter memberId={active === 'partner' && partner ? partner.id : me.id} pose="float" face={glad ? 'delighted' : 'curious'} size={180} onTap={toggle}
+            <Otter memberId={active === 'partner' && partner ? partner.id : me.id} pose="float" face={glad ? 'delighted' : 'curious'} size={230} onTap={toggle}
               label={COPY.item.compareLabel(otterName)} {...(on && slot ? { preview: { [slot]: def.wearable?.wearableId } } : {})} />
           </motion.div>
         </AnimatePresence>
@@ -76,7 +87,8 @@ function DuoStage({ def, me, partner }: TryOnStageProps & { partner: Member }): 
   const theirs = nameOf(useOtter(partner.id), partner);
   const preview = def.wearable ? { [def.wearable.slot]: def.wearable.wearableId } : {};
   return (
-    <div className="flex h-[220px] items-center justify-center rounded-card bg-surface-2">
+    <div className="relative flex h-[220px] items-center justify-center overflow-hidden rounded-card bg-surface-2">
+      <Water />
       <Otter memberId={me.id} pose="float" face="happy" size={130} facing="right" preview={preview} label={COPY.item.wearing(mine, def.name)} />
       <Otter memberId={partner.id} pose="float" face="happy" size={130} facing="left" preview={preview} label={COPY.item.wearing(theirs, def.name)} />
     </div>

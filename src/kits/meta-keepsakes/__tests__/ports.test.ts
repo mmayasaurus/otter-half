@@ -10,10 +10,10 @@ afterEach(() => {
 describe('the real payments', () => {
   const receipt = { shells: 25, pearls: 0, xp: 0, duplicate: false, capped: false, queued: false, levelUp: null };
 
-  it('are keyed, outside the daily caps, and never carry Bond XP', async () => {
+  it('are keyed, outside the daily caps, told by the Logbook alone, and never carry Bond XP', async () => {
     const grant = vi.spyOn(rewards, 'grant').mockResolvedValue(receipt);
     expect(await appPorts.pay({ key: 'meta-keepsakes:k', reason: 'A stone', shells: 25 })).toEqual({ shells: 25, duplicate: false });
-    expect(grant).toHaveBeenCalledWith({ feature: 'meta-keepsakes', reason: 'A stone', key: 'meta-keepsakes:k', uncapped: true, xp: 0, shells: 25 });
+    expect(grant).toHaveBeenCalledWith({ feature: 'meta-keepsakes', reason: 'A stone', key: 'meta-keepsakes:k', uncapped: true, quiet: true, xp: 0, shells: 25 });
   });
 
   it('buy with a key and tell a short purse from a missing signal', async () => {

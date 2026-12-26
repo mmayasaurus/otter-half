@@ -147,6 +147,12 @@ describe('names and descriptions', () => {
     expect(cleanName('🦦'.repeat(16))).toBe('🦦'.repeat(16));
     expect(cleanName('🦦'.repeat(17))).toBeNull();
     expect(cleanName(' \t ')).toBeNull();
+    for (const unseen of ['\u200B\u200B', '\u2060\u200D', '\u202E', '\u00AD', '\u3164', '\u2800', '\uFE0F']) expect(cleanName(unseen)).toBeNull();
+    expect(cleanName('Ko\u0000m\u200Bbu\u202E')).toBe('Kombu');
+    expect(cleanName('\u200DKombu\u200C')).toBe('Kombu');
+    // Joiners that do something stay: a family, a Persian word.
+    for (const real of ['👩‍👧', '❤️‍🔥', 'می‌روم', 'حسن', "O'Pip", '7']) expect(cleanName(real)).toBe(real);
+    expect(validPronouns({ subject: '\u3164', object: 'xem', possessive: 'xyr' })).toBe(false);
     expect(new Set(NAMES).size).toBe(48);
     for (const n of NAMES) expect(cleanName(n)).toBe(n);
   });

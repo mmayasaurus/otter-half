@@ -3,7 +3,7 @@ import { sdkData, type AlmanacData } from './data';
 import { createCore, type Core } from './core';
 import { onPortsChange, ports } from './ports';
 import { rankSeasonal } from './pick';
-import { catalogStatusOn } from './paths/tidegifts';
+import { catalogStatusFor } from './paths/tidegifts';
 import type { AlmanacEntry, AlmanacNow, DayKey, EventId, SeasonalOpts } from './types';
 
 let core: Core = createCore(sdkData, ports);
@@ -65,6 +65,5 @@ export function hasEarned(itemRef: string): boolean {
 /** 'catalog' = the goods kit may sell it; 'gift-only' = the Almanac alone gives it. */
 export function catalogStatus(itemRef: string, day?: DayKey): 'gift-only' | 'catalog' | 'not-almanac' {
   const s = core.snap();
-  const made = s.people.createdAt === null ? null : ports().localDay(undefined, s.people.createdAt);
-  return catalogStatusOn(itemRef, day ?? s.today, made, s.settings.hemisphere);
+  return catalogStatusFor(core, itemRef, day ?? s.today);
 }

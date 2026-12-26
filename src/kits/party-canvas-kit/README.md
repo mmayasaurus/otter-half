@@ -180,6 +180,6 @@ Reading a drawing loads its whole collection. Use `inkShard` and keep the collec
 Measured only in software-rendered Chromium on a very busy machine, never on a real phone or in Safari:
 
 - **Full redraw of the heaviest page** (300 lines, 11,000 points): the target is under 8 ms on an idle desktop; the best
-  measured was 28 ms. The kit's own part of that, issuing the drawing commands, took about 1 ms; the rest is the browser
-  filling pixels without a graphics card. Handler time per touch sample was 0.02 to 0.20 ms (target: under 1 ms).
+  measured was 27 ms. The kit's own part of that, issuing the drawing commands, took about 1 ms; the rest is the browser
+  filling pixels without a graphics card. Handler time per touch sample was 0.02 to 0.24 ms (target: under 1 ms).
 - **60 frames a second** while drawing on a mid-range phone.

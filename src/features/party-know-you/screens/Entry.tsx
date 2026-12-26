@@ -4,7 +4,7 @@ import type { JSX } from 'react';
 import { useNav } from '@/core/nav';
 import { usePartner } from '@/core/sdk';
 import { Button, EmptyState, Screen, Skeleton } from '@/core/ui';
-import { leaveTo, useModuleSessions, usePartyEntry } from '@/kits/party-play-kit';
+import { leaveTo, useModuleSessions, usePartyEntry, useSession } from '@/kits/party-play-kit';
 import { FULL_LENGTH, MODULE_ID } from '../types';
 import { useStart } from '../useStart';
 
@@ -14,12 +14,14 @@ export function Entry(): JSX.Element {
   const partner = usePartner();
   const { start, join, loading, broken, retry } = useStart();
   const { toReveal, forMe, resumable, canBank } = useModuleSessions(MODULE_ID);
+  // The lists above are empty until the rounds have been read. Asking for a round that cannot exist tells when they have.
+  const reading = useSession('none').status === 'loading';
   const [dry, setDry] = useState(false);
   const begun = useRef(false);
   const launch = entry?.launch;
   const failed = broken(launch?.mode === 'about-us' || entry?.mode === 'about-us' ? 'about-us' : 'both-ways');
   useEffect(() => {
-    if (begun.current || loading || failed) return;
+    if (begun.current || loading || reading || failed) return;
     const to = (path: string) => nav.go(path, { replace: true });
     if (!entry || !partner) { begun.current = true; to('/'); return; }
     begun.current = true;
@@ -34,7 +36,7 @@ export function Entry(): JSX.Element {
       else if (r === 'dry' && launch) setDry(true);
       else to('/');
     });
-  }, [entry, partner, launch, loading, failed, toReveal, forMe, resumable, canBank, start, join, nav]);
+  }, [entry, partner, launch, loading, reading, failed, toReveal, forMe, resumable, canBank, start, join, nav]);
   if (failed) {
     return <Screen title="Know Your Otter"><EmptyState icon="🃏" title="The question deck didn't open." body="Try again, or come back in a moment." action={<Button onClick={retry}>Try again</Button>} /></Screen>;
   }

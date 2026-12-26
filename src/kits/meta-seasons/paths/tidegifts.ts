@@ -3,8 +3,8 @@ import { ITEM_BY_REF } from '../content/paths';
 import { TIDES } from '../content/tides';
 import { addDays, ymd } from '../calendar/dates';
 import { tideWindow } from '../calendar/tides';
-import type { ClaimDoc, WashedDoc } from '../docs';
-import { tideClaimId } from '../docs';
+import type { Core } from '../core';
+import { type ClaimDoc, COLL, MARK, type MarkDoc, tideClaimId, type WashedDoc } from '../docs';
 import type { DayKey, Hemisphere, RewardKey, TideDef } from '../types';
 
 export const TIDE_RETURN_KEY = 'milestone.both.shells-30' as const;
@@ -65,4 +65,14 @@ export function catalogStatusOn(
   if (item.source !== 'tide' || !raftCreatedDay) return 'gift-only';
   const tide = TIDES.find((t) => t.gift.itemRef === itemRef)!;
   return day >= addDays(firstWindowFor(tide.id, raftCreatedDay, hemisphere).end, CATALOG_AFTER_DAYS) ? 'catalog' : 'gift-only';
+}
+
+/** The same for a Raft: once an item was on sale (its mark), another hemisphere never takes it off again. */
+export function catalogStatusFor(core: Core, itemRef: string, day: DayKey): ReturnType<typeof catalogStatusOn> {
+  const { people, settings } = core.snap();
+  const { localDay } = core.ports();
+  const tide = TIDES.find((d) => d.gift.itemRef === itemRef);
+  const mark = tide && core.data.get<MarkDoc>(COLL.marks, MARK.catalog(tide.id))?.data;
+  if (mark && localDay(undefined, mark.at) <= day) return 'catalog';
+  return catalogStatusOn(itemRef, day, people.createdAt === null ? null : localDay(undefined, people.createdAt), settings.hemisphere);
 }

@@ -17,6 +17,7 @@ import {
 import { CAMP } from './CampScene';
 import { WorldArtGallery } from './Gallery';
 import { REGION_IDS } from './geom';
+import { HIT_R } from './rig';
 import { CAST_IDS, FAMILY_IDS, FOLK_IDS, SNARL_IDS, STATION_IDS, WEATHER_IDS } from './ids';
 import type { FrayMood, KnotView, LooseEndMood, NpcExpression, WorldMapIsland, WorldMapLine } from './types';
 
@@ -337,7 +338,7 @@ describe('WorldMap', () => {
     expect(buttons.map((b) => b.getAttribute('aria-label')).slice(0, 4)).toEqual([
       'Pebble Harbor, tied, flag up', 'Greenhush, you are here', 'The Mutterings, within reach', 'Tin Whistle Cliffs, far off',
     ]);
-    for (const hit of all('[data-hit]')) expect(Number(hit.getAttribute('r'))).toBeGreaterThanOrEqual(22);
+    for (const hit of all('[data-hit]')) expect(Number(hit.getAttribute('r'))).toBeGreaterThanOrEqual(HIT_R);
     act(() => void buttons[3]!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     act(() => void buttons[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     act(() => void buttons[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })));

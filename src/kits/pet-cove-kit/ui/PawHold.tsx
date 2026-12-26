@@ -63,7 +63,8 @@ export function RaftResult({ state, pearl, width }: { state: RaftState; pearl: b
   const rafted = state === 'rafted';
   return (
     <div className="flex w-full flex-col items-center text-center">
-      <OtterPair scene={rafted ? 'raft-up' : 'kelp-solo'} size={width} />
+      {/* The kelp line runs out of the picture, so the picture ends before the words do. */}
+      <div className="mb-1.5 overflow-hidden"><OtterPair scene={rafted ? 'raft-up' : 'kelp-solo'} size={width} /></div>
       <p className="font-display text-lg text-ink">{rafted ? RAFT.rafted : state === 'anchored' ? RAFT.anchored : RAFT.kelpSolo}</p>
       {rafted && pearl && <p className="text-sm font-bold text-pearl">{RAFT.pearl}</p>}
     </div>

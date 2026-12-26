@@ -20,7 +20,7 @@ function BottleLine({ notice }: { notice: Notice }) {
     <li>
       <button type="button" onClick={() => runtime.open(notice)} className="flex min-h-11 w-full items-center gap-3 rounded-2xl py-1 text-left">
         <NoticePicture notice={notice} sealed={sealed} size={34} />
-        <span className="line-clamp-2 min-w-0 flex-1 leading-snug font-semibold break-words text-ink">{title}</span>
+        <span className="line-clamp-2 min-w-0 flex-1 leading-snug font-semibold text-pretty break-words text-ink">{title}</span>
       </button>
     </li>
   );

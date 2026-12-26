@@ -3,7 +3,7 @@ import { dateLabel, joinList } from '@/core/copy';
 import { DAY_MS, REWARDS } from '../../config';
 import type { RepeatableDef } from '../../config';
 import { isRepeatable } from '../../payout';
-import { STRINGS, t } from '../../strings';
+import { STRINGS, midSentence, t } from '../../strings';
 import type { GrantDoc, LedgerEntry, PairDoc, UnlockDef } from '../../types';
 
 export const FAMILIES: readonly RepeatableDef['family'][] = ['care', 'ritual', 'play', 'tool', 'quest'];
@@ -30,8 +30,6 @@ export function pearlNouns(pairs: readonly PairDoc[], day: string): string[] {
   return out;
 }
 
-const midSentence = (title: string): string => (/^(A|An|The|More|Another|Matching|Collections|Table|Grown)\b/.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title);
-
 /** "A Pearl shelf, the weekly Tide Goal and the Cove dock open at Bond 5, or on Friday 2 January." */
 export function comingUp(next: readonly UnlockDef[], createdAt: number, introduced: boolean): string {
   const first = next[0];
@@ -51,6 +49,7 @@ export function ledgerVerb(entry: LedgerEntry, memberId: string): string {
     return entry.giftTo === memberId ? STRINGS['ledger.verb.pouch.waiting'] : STRINGS['ledger.verb.pouch.sent'];
   }
   if (entry.kind === 'lantern') return STRINGS['ledger.verb.lantern'];
+  if (entry.kind === 'gift' && entry.by !== memberId) return STRINGS['ledger.verb.surprise'];
   return entry.kind === 'gift' ? STRINGS['ledger.verb.gift'] : STRINGS['ledger.verb.spend'];
 }
 

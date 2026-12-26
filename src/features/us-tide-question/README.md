@@ -16,7 +16,6 @@ Spec: `docs/specs/us/us-tide-question.md`.
 | `Caretaker.tsx` | Settles days after offline collisions, sets displaced answers aside, pairs days up |
 | `DayPanel.tsx`, `phases/` | One day's question in each phase. Hands back content and footer, so Home and the day screen share it |
 | `Home`, `Shore`, `History`, `Settings`, `Widget` | The screens and the Home card |
-| `today.ts` | The line in Home's "Today" row. Part of the manifest, so it stays tiny |
 
 Data: `us-tide-question.days` (shared), `.answers` (only through `us-seal-kit`), `.drafts` (private to its author).
 
@@ -40,16 +39,16 @@ Data: `us-tide-question.days` (shared), `.answers` (only through `us-seal-kit`),
 - Today's question can be set adrift, but it stays on Home until midnight with "Bring it back" beside it.
 - An answer is thanked for once per question even if it is taken back and written again on another day
   (`paid` in the private draft).
-- **Home's Today row** (`todayItem`) and the "Today's question" shortcut are not in this module's spec. Home's own
-  contract (`docs/specs/meta/meta-home.md` 3.2) names them, and Home folds widgets away when there are many cards.
-  With the invitation switched off the row only appears once I have answered.
+- The "Today's question" shortcut (`quickActions`) is not in this module's spec; Home's contract asks for it.
 - Rewards go through `moment()` in `us-common-kit`, which uses the platform's services.
 
 ## Later
 
 Guess-first, Ask Jar and echoes (phase 2, spec 4.11 to 4.13). Photo and pick-many answers, a synced opening when
 both phones are on the same day, the daily invitation as a push
-(`docs/requests/us-tide-question--self-notification.md`), sharding by year.
+(`docs/requests/us-tide-question--self-notification.md`), a line in Home's
+Today row (it would tuck Home in for the day while it is the only one: `docs/requests/us-tide-question--today-row.md`),
+sharding by year.
 
 ## Checks
 

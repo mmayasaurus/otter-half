@@ -37,8 +37,11 @@ Rules worth knowing before a change:
 - **Shared pools have their own frame** instead of `ArcadeShell`. The shell's pause and its "your score won't be kept"
   question do not fit a pool that persists and has no pause.
 - **`settled` documents are not written.** Section 12 of the spec makes them optional; the kit's keys do the job.
-- **Lobby title of the timed variant** comes from the kit catalog, which still says "Ten-urchin pool"
-  (`docs/requests/arcade-urchin-hunt--catalog.md`).
+- **Lobby icon**: the kit catalog still shows 🔎 where the spec says 🌊 (`docs/requests/arcade-urchin-hunt--catalog.md`).
+- **Leaving a solo pool or a free Quick Dip asks nothing**: both are saved, so the shell's "won't be kept" would be untrue.
+- **A saved dip with an ouch in it goes on under three ouches**, even if comfort was switched to choppy meanwhile;
+  otherwise it would end the moment it is opened.
+- **On phones narrower than 380 px** the HUD leaves out the comfort badge at the default level (rolling).
 
 ## Known gaps
 

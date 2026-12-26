@@ -227,14 +227,16 @@ Handles for tests and scenarios: `[data-tb-board]`, `button[data-tb-cell="12"]`,
 - **Pebbles** stay inside the rim, so a full store is a narrower heap than the formula gives.
 - **Arrow keys** measure long cells from their nearest part. With centres only, the stores could not be reached.
 - **The height of a tall stack** is 60 units on a plain face instead of 40 on the rings: about 15 px on a 360 px phone instead of 10.
+  The last-move diamond of such a stack stands just beyond it, so it never covers the number.
 - **Taps on a board that can be dragged or has the loupe:** browsers sometimes send no click for a touch that follows a flick. If no
   click has come 120 ms after a finger lifted on the cell it touched, the kit reports the tap itself, once.
 - **`run` right after a run** continues from the held frame, so a chain never flashes the old position.
 - **`edgeHitPx(5)`** is 42, not 43: 60.7 / √2 rounded down. Dots have a radius of 10.
 - **`touch-action: none`** applies to the whole board while dragging or the loupe is possible, so a page cannot be scrolled from there.
 - **Coordinates** hide under 9 px. The outer lines of `EdgeGrid` are named "below row 5, box 2" and "right of row 1, box 5".
-- **Files:** `places.ts` says where every piece is drawn and `journey.ts` how a group of steps travels between those places. `looks.tsx` is `board-looks.tsx`, `drag.ts` and the loupe's pointer code share `riders/press.ts`. The bench's two tabs are two
-  linked pages, and it uses no request note for commit sounds because `layout.ownSounds` already covers them.
+- **Files:** `places.ts` says where every piece is drawn and `journey.ts` how a group of steps travels between those
+  places. `looks.tsx` is `board-looks.tsx`, `drag.ts` and the loupe's pointer code share `riders/press.ts`. The bench's two tabs are
+  two linked pages, and it uses no request note for commit sounds because `layout.ownSounds` already covers them.
 - **Not supported:** server rendering.
 
 ## Later
@@ -248,5 +250,8 @@ pieces, a time-lapse of a finished match, territory shading.
 two phones (a move with the other otter's paw, a reload, two moves at once, an offline move, personal looks). Both ran in Chromium only:
 nobody has looked at the kit on an iPhone yet.
 
+The kit was also played inside a real `table-shell-kit` match on two phones (a tap, a drag, the partner's view), with a throwaway game.
+
 Not proven: 50 fps with a hundred stones under 4× throttling (checklist 20). The shared build machine was too busy for a frame rate.
 Placing one stone cost about 100 ms of processor time over the whole animation, in a development build. Measure it on a real phone.
+Timers are the truth: when the page stalls for longer than a step lasts, that step is not seen travelling, and the board is still right.

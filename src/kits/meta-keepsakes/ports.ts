@@ -50,9 +50,9 @@ export const appPorts: Ports = {
   dayOf: (ms) => localDay(undefined, ms),
   newId,
   async pay({ key, reason, shells, pearls }) {
-    // Keystones and collections pay no Bond XP; without `xp` the service would add its usual share.
+    // No Bond XP: without `xp` the service would add its usual share. Quiet: the Logbook tells its own news.
     const receipt = await rewards.grant({
-      feature: KIT, reason, key, uncapped: true, xp: 0, ...(shells ? { shells } : {}), ...(pearls ? { pearls } : {}),
+      feature: KIT, reason, key, uncapped: true, quiet: true, xp: 0, ...(shells ? { shells } : {}), ...(pearls ? { pearls } : {}),
     });
     return { shells: receipt.shells, duplicate: receipt.duplicate };
   },

@@ -1,6 +1,6 @@
 // node scripts/play.mjs arcade-sand-sketches
 // Two phones: a picture alone (with a reload), a shared grid (live, crossing strokes, offline, completion),
-// a drawn gift with a repair, Half the Clues with a ping, and a timed Tide Pattern answered as a blind challenge.
+// a drawn gift with a repair, Half the Clues with a ping, and a timed Tide Pattern sent on sealed and answered.
 export const timeout = 900;
 
 export default async function ({ a, b, pair, shot, step, expect, reload, baseUrl }) {
@@ -219,6 +219,22 @@ export default async function ({ a, b, pair, shot, step, expect, reload, baseUrl
     await expect(id(a, 'ak-results')).toBeVisible();
     await expect(id(a, 'ss-pattern-card')).toBeVisible();
     await shot('results');
+  });
+  await step('A seals the same pattern for B, and neither sees a time until both have uncovered it', async () => {
+    await expect(id(a, 'ak-challenge')).toHaveCount(0);
+    await id(a, 'ss-seal').tap();
+    await expect(id(a, 'ss-sealed')).toContainText(pair.b.name);
+    await open(b);
+    await expect(id(b, 'ak-challenges')).toBeVisible({ timeout: 15_000 });
+    await shot('sealed');
+    await id(b, 'ak-challenges').getByRole('button').first().tap();
+    await expect(id(b, 'ss-cover')).toBeVisible({ timeout: 15_000 });
+    await shot('sealed dip');
+    await id(b, 'ss-cover').tap();
+    await fill(b);
+    await expect(id(b, 'ak-results')).toBeVisible();
+    await expect(id(b, 'ss-seal')).toHaveCount(0);
+    await shot('sealed, both in');
   });
   await step('dipping again starts at once', async () => {
     await id(a, 'ak-retry').tap();

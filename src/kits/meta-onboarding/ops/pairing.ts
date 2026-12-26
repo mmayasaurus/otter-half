@@ -2,8 +2,9 @@
 // idempotent, and finishJoin() can be run again on the next launch to repair a join that was cut short.
 import {
   COLL, FIRST_SEAL, JOURNEY_ID, PENDING_CODE_MS, PREFS,
-  type ConfirmIntent, type JourneyDoc, type PendingCode, type PlanksDoc, type WelcomeDraft,
+  type ConfirmIntent, type JoinAttempt, type JourneyDoc, type PendingCode, type PlanksDoc, type WelcomeDraft,
 } from '../docs';
+import { lintCopy } from '@/core/copy';
 import { groupCode, joinUrl } from '../codes';
 import { meIn, partnerIn, pairStateOf } from '../logic/pairing';
 import { ok, no, type CodeTicket, type Env, type MemberSetup, type RaftInfo, type Res } from '../ports';
@@ -14,7 +15,10 @@ import { answerDoc, journeyDoc, loadAll, markTiming, mergeMine, myDoc, quietly, 
 
 export const TAG = {
   confirm: 'meta-onboarding:confirm',
+  /** "They left you a first answer." */
   firstq: 'meta-onboarding:firstq',
+  /** "Both are open." Its own tag, so clearing the one above never takes this one along. */
+  reveal: 'meta-onboarding:firstq-open',
   basket: 'meta-onboarding:basket',
 } as const;
 
@@ -39,11 +43,17 @@ export async function launchRaft(env: Env, i: { raftName: string; me: MemberSetu
   if (raft) {
     await ensureLaunched(env, raft);
     await env.docs.merge(COLL.planks, raft.me, { otter: true } satisfies PlanksDoc);
-    await quietly('otter reward', () => env.money.grant('milestone.otter-made', raft.me));
+    await payOtter(env, raft.me);
   }
   env.prefs.set(PREFS.pendingCode, null);
   await env.identity.mintCode(); // without a code the invite screen simply asks again
   return ok(undefined);
+}
+
+/** Once per member; the mark is written after it went through. */
+export async function payOtter(env: Env, me: string): Promise<void> {
+  if (myDoc(env, me).joinSteps?.starter) return;
+  if (await quietly('otter reward', () => env.money.grant('milestone.otter-made', me))) await mergeMine(env, me, { joinSteps: { starter: true } });
 }
 
 // ---- join --------------------------------------------------------------------------------------------------
@@ -58,11 +68,23 @@ export function readPendingCode(env: Env): string | undefined {
   return env.device.now() - p.at <= PENDING_CODE_MS ? p.code : undefined;
 }
 
-export async function joinRaft(env: Env, i: { code: string; me: MemberSetup; attemptId: string }): Promise<Res<void, JoinFailure>> {
-  const res = await env.identity.joinByCode(i);
+/** The answer may still come: the seat could already be mine, so the attempt is kept and sent again. */
+export const isUnsettled = (reason: JoinFailure): boolean => reason === 'offline' || reason === 'slow-down';
+/** This phone asked for a seat with that code and never heard back. */
+export const hasAttempt = (env: Env, code: string): boolean => env.prefs.get<JoinAttempt | null>(PREFS.attempt, null)?.code === code;
+
+export async function joinRaft(env: Env, i: { code: string; me: MemberSetup; attemptId?: string }): Promise<Res<void, JoinFailure>> {
+  const { code, me } = i;
+  // Both are stored before the first try, so a lost answer can be asked for again, also after a restart.
+  const kept = env.prefs.get<JoinAttempt | null>(PREFS.attempt, null);
+  const attemptId = i.attemptId ?? (kept?.code === code ? kept.id : env.device.newId());
+  env.prefs.set<JoinAttempt>(PREFS.attempt, { code, id: attemptId });
+  savePendingCode(env, code);
+  const res = await env.identity.joinByCode({ code, me, attemptId });
+  if (!res.ok && isUnsettled(res.reason)) return res;
+  env.prefs.set(PREFS.attempt, null);
   if (!res.ok) {
-    if (res.reason === 'offline') savePendingCode(env, i.code);
-    else env.prefs.set(PREFS.pendingCode, null);
+    env.prefs.set(PREFS.pendingCode, null);
     return res;
   }
   env.prefs.set(PREFS.pendingCode, null);
@@ -81,10 +103,7 @@ export async function finishJoin(env: Env): Promise<void> {
     await env.docs.merge(COLL.planks, raft.me, { otter: true } satisfies PlanksDoc);
     await mergeMine(env, raft.me, { joinSteps: { planks: true } });
   }
-  if (!done.starter) {
-    await quietly('otter reward', () => env.money.grant('milestone.otter-made', raft.me));
-    await mergeMine(env, raft.me, { joinSteps: { starter: true } });
-  }
+  await payOtter(env, raft.me);
   if (!done.notice) {
     if (pairStateOf(raft) === 'awaiting-confirm') {
       await quietly('aboard notice', () => env.news.send({
@@ -108,7 +127,6 @@ export async function switchRaft(env: Env, draft: WelcomeDraft): Promise<Res<voi
   return joinRaft(env, {
     code: joining.code,
     me: { name: draft.name, color: draft.color, otter: draft.otter },
-    attemptId: joining.attemptId ?? env.device.newId(),
   });
 }
 
@@ -138,6 +156,17 @@ export async function shareInvite(env: Env, code: string): Promise<ShareOutcome 
 
 // ---- confirm and decline --------------------------------------------------------------------------------------
 
+/**
+ * The Wake checks a line's words, and a couple may call their Raft anything ("LOVE BOAT", "Mr and Mrs Otter"). When
+ * the name would sink the line, or make it too long, the line does without it.
+ */
+export function pairedLine(raft: string, a: string, b: string): string {
+  const line = news('feed.paired', { raft, a, b });
+  const fits = Array.from(line).length <= FEED_LINE_MAX && lintCopy({ line }, { names: [a, b] }).length === 0;
+  return fits ? line : news('feed.paired.plain', { a, b });
+}
+const FEED_LINE_MAX = 90;
+
 export type ConfirmOutcome = { kind: 'done'; receipt: RewardReceipt | null } | { kind: 'saved' } | { kind: 'gone' };
 
 /** "Yes, that's my person." Offline the tap is kept and OnboardingHost makes it official later. */
@@ -163,7 +192,7 @@ export async function confirmYes(env: Env): Promise<ConfirmOutcome> {
   });
   await quietly('pairing feed line', () => env.news.post({
     kind: 'raft.paired', weight: 3, icon: '🪢', link: '/', sourceId: 'paired',
-    line: news('feed.paired', { raft: raft.name, a: meIn(raft).name, b: partner.name }),
+    line: pairedLine(raft.name, meIn(raft).name, partner.name),
   }));
   await quietly('confirm notice', () => env.news.resolve(TAG.confirm));
   return { kind: 'done', receipt };
@@ -201,6 +230,7 @@ export async function declinePartner(env: Env): Promise<Res<void, 'already-confi
     await continueRestart(env);
     return ok(undefined);
   }
+  await env.docs.merge(COLL.journey, JOURNEY_ID, { firstOpened: null, bothOpened: null });
   const theirs = answerDoc(env, partner.id);
   if (theirs) await env.docs.del(COLL.firstq, partner.id);
   for (const kind of ['note', 'gift'] as const) if (packed[kind]?.openedAt) await env.docs.merge(COLL.basket, kind, { openedAt: null });

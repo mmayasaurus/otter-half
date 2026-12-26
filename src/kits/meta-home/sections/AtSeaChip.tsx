@@ -27,7 +27,8 @@ export function useSeaLine(): string | null {
   return state === null ? null : t(`sea.${state}`, { n: pending });
 }
 
-export function AtSeaChip({ line }: { line: string | null }) {
+export function AtSeaChip() {
+  const line = useSeaLine();
   if (line === null) return null;
   return (
     <p className="flex items-center gap-2 self-start rounded-pill bg-cove-soft px-3.5 py-1.5 text-[0.9rem] font-bold text-ink">

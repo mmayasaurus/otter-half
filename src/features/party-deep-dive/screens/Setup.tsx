@@ -49,7 +49,7 @@ export function Setup({ preset }: { preset: string | undefined }) {
   };
 
   return (
-    <Sheet open onClose={() => nav.go('/', { replace: true })} title="Start a dive"
+    <Sheet open onClose={() => (preset === undefined ? nav.back() : nav.go('/', { replace: true }))} title="Start a dive"
       footer={(
         <div>
           <Button size="lg" block loading={busy} disabled={pick === null || !canBank || !ready} onClick={() => void go()}>Dive in</Button>

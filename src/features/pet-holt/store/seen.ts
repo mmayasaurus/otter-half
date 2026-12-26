@@ -1,6 +1,6 @@
 // When I was last in the den, in a private document, and the stretches I was away for (spec 4.8).
 import { useEffect, useState } from 'react';
-import { db, now } from '@/core/sdk';
+import { connection, db, now } from '@/core/sdk';
 import { entryGap, type Away } from '../logic/flags';
 import type { MeDoc, MemberId } from '../types';
 
@@ -13,6 +13,18 @@ const remember = (me: MemberId) => {
   void db.merge(MINE, me, { seenAt: now() }, { private: true }).catch((error: unknown) => console.warn('[pet-holt] the visit was not noted', error));
 };
 
+/**
+ * When I was last here, 0 for a first visit, or null while nobody can tell: a phone that has never opened the den and
+ * is at sea has an empty cache, which is not the same thing.
+ */
+async function lastSeen(me: MemberId): Promise<number | null> {
+  await db.load(MINE);
+  const read = () => db.get<MeDoc>(MINE, me)?.data?.seenAt;
+  const seen = read();
+  if (seen !== undefined) return seen;
+  return await db.refresh(MINE) ? read() ?? 0 : null;
+}
+
 export function useAway(me: MemberId): readonly Away[] {
   const [gaps, setGaps] = useState<readonly Away[]>(visit?.of === me ? visit.gaps : []);
   useEffect(() => {
@@ -21,11 +33,20 @@ export function useAway(me: MemberId): readonly Away[] {
     if (visit?.ending) { clearTimeout(visit.ending); visit.ending = null; }
     if (visit?.of !== me) visit = null;
     // Nothing is written before the first read: an empty answer that only means "not loaded" would swallow every flag.
-    void (visit ? Promise.resolve() : db.load(MINE)).then(() => {
-      if (!alive) return;
-      visit ??= { of: me, gaps: [entryGap(db.get<MeDoc>(MINE, me)?.data.seenAt ?? 0, started)], ending: null };
-      setGaps(visit.gaps);
-    }, (error: unknown) => console.warn('[pet-holt] the last visit is not readable yet', error));
+    let asking = false;
+    const ask = () => {
+      if (visit) { setGaps(visit.gaps); return; }
+      if (asking) return;
+      asking = true;
+      void lastSeen(me).then((seen) => {
+        asking = false;
+        if (!alive || seen === null) return;
+        visit ??= { of: me, gaps: [entryGap(seen, started)], ending: null };
+        setGaps(visit.gaps);
+      }, (error: unknown) => { asking = false; console.warn('[pet-holt] the last visit is not readable yet', error); });
+    };
+    ask();
+    const offConnection = connection.subscribe(() => { if (alive && !visit && connection.get().online) ask(); });
 
     let hiddenAt = 0;
     const onVisibility = () => {
@@ -42,6 +63,7 @@ export function useAway(me: MemberId): readonly Away[] {
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       alive = false;
+      offConnection();
       document.removeEventListener('visibilitychange', onVisibility);
       const current = visit;
       if (current) current.ending = setTimeout(() => { if (visit === current) visit = null; remember(me); }, 60);

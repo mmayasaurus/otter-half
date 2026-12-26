@@ -13,7 +13,7 @@ import { coopScore, isCleared, poolFinal, spentOf, starText } from '../logic/coo
 import { dimmedCells, wordCellMask } from '../logic/trace';
 import type { BoardPayload, CloseReason, DipDoc, FoundDoc, PoolDoc, RecordsDoc } from '../logic/types';
 import { dipIsOver } from '../logic/views';
-import { boardOpts, claimReport, extra, poolBoardKey, saveRecords } from './boards';
+import { boardOpts, claimReport, extra, isReported, poolBoardKey, saveRecords } from './boards';
 import { readPending, writeLocal } from './local';
 
 const dipId = (poolId: string, member: string): string => `${poolId}.${member}`;
@@ -227,7 +227,7 @@ export async function reportPool(poolId: string, pool: PoolDoc, meId: string, pa
   const { final } = pool;
   const mine = final?.by[meId];
   if (!final || !mine || mine.count === 0) return;
-  if (!(await claimReport(COLL.dips, dipId(poolId, meId)))) return;
+  if (isReported(COLL.dips, dipId(poolId, meId))) return;
   const bothSwam = partnerId !== null && (final.by[partnerId]?.count ?? 0) > 0;
   // A clear pays the pair, so stars earned by one of us alone are reported without an outcome.
   const outcome = final.stars === 0 ? 'miss' : bothSwam ? 'clear' : undefined;
@@ -236,6 +236,7 @@ export async function reportPool(poolId: string, pool: PoolDoc, meId: string, pa
   if (final.stars === 3 || final.cleared) {
     await wordMoment(ID, { type: 'milestone', key: `coop:${poolId}`, feedText: `cleared ${pool.name} together ${starText(final.stars)}`, link: link(ID, `/coop/${poolId}/result`), icon: '🌊', together: true });
   }
+  if (!(await claimReport(COLL.dips, dipId(poolId, meId)))) return;
   const seat = final.members.indexOf(meId);
   const words = final.words.filter(([, who]) => who === seat).map(([w]) => w);
   const old = db.get<RecordsDoc>(COLL.records, meId)?.data?.coopPct?.[pool.board] ?? 0;

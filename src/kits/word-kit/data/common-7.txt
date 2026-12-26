@@ -470,7 +470,6 @@ giggler
 giraffe
 glacial
 glacier
-glamour
 glimmer
 glimpse
 glisten
@@ -572,7 +571,6 @@ inquire
 insight
 inspect
 inspire
-install
 instant
 instead
 integer

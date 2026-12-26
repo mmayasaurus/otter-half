@@ -14,7 +14,6 @@ import { COPY, shortDate } from '../content/copy';
 import { useHearts } from '../hooks/useHearts';
 import { MARKET_CTX } from '../hooks/useMarket';
 import type { Market } from '../hooks/useMarket';
-import { useQuery } from '../hooks/useQuery';
 import { PEEK, WRAPPED } from '../hooks/wrap';
 import { fingerprint } from '../logic/availability';
 import { MAX_WISHES } from '../logic/constants';
@@ -25,7 +24,7 @@ type Who = 'me' | 'partner';
 
 export function Wishes({ m }: { m: Market }): ReactNode {
   const nav = useNav();
-  const who: Who = useQuery().get('who') === 'partner' ? 'partner' : 'me';
+  const who: Who = nav.query.get('who') === 'partner' ? 'partner' : 'me';
   const { partner, ready } = m;
   return (
     <Screen title={COPY.wishes.title} actions={<WalletPill />} headerExtra={(

@@ -1,5 +1,5 @@
 // "On deck" (spec 4.1): features' widgets, system cards and the cards other kits contribute.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentType } from 'react';
 import { motion } from 'motion/react';
 import { ChevronRight, X } from 'lucide-react';
@@ -7,12 +7,13 @@ import { LABEL } from '@/core/copy';
 import { useReducedMotion } from '@/core/fx';
 import { cx, toast } from '@/core/ui';
 import { HOME } from '../config';
-import { orderCards, pruneDismissed, t } from '../logic';
+import { mountedWidgets, orderCards, pruneDismissed, t } from '../logic';
 import { useFilled } from '../model/useFilled';
 import { useHomeModel } from '../model/useHomeModel';
 import type { HomeModel } from '../model/useHomeModel';
 import { Isolate, systemCardProbes } from '../model/probes';
 import { patchMe, readMe } from '../model/useMe';
+import { useStable } from '../model/useStable';
 import type { Feature } from '../port';
 import { port } from '../port';
 import type { HomeCard, Pillar } from '../types';
@@ -44,19 +45,26 @@ const PILLAR_SOFT: Record<Pillar | 'system', string> = {
 
 /** Widgets as cards, in the order of the features (spec 4.10). */
 function useWidgetCards(dismissed: Readonly<Record<string, string>>): Card[] {
-  const { features } = port().useFeatures();
-  return useMemo(
+  const p = port();
+  const { features } = p.useFeatures();
+  const recent = p.useRecentFeatures();
+  const { items } = p.useInbox();
+  const unread = [...new Set(items.filter((n) => n.unread).map((n) => n.moduleId))].sort().join(' ');
+  const all = useMemo(
     () =>
       features
         .filter((f) => typeof f.widget === 'function' && f.status !== 'hidden')
         .map((f, i): Card => {
           const Widget = lazyOf(f.widget!);
           return { id: `widget:${f.id}`, priority: Math.max(10, 60 - i), feature: f, render: () => <Widget /> };
-        })
-        .filter((c) => !(c.id in dismissed))
-        .slice(0, MOUNTED_MAX),
-    [features, dismissed],
+        }),
+    [features],
   );
+  return useMemo(() => {
+    const open = all.filter((c) => !(c.id in dismissed));
+    const mounted = new Set(mountedWidgets(open.map((c) => c.feature!.id), new Set(unread.split(' ')), recent, MOUNTED_MAX));
+    return open.filter((c) => mounted.has(c.feature!.id));
+  }, [all, dismissed, unread, recent]);
 }
 
 function dismiss(id: string, day: string): void {
@@ -65,7 +73,7 @@ function dismiss(id: string, day: string): void {
   toast(t('cards.dismissed'), { duration: HOME.UNDO_MS, key: 'meta-home-card', action: { label: LABEL.undo, onClick: () => patchMe({ dismissed: { [id]: null } }) } });
 }
 
-function Frame({ card, shown, day, onFilled }: { card: Card; shown: boolean; day: string; onFilled(id: string, filled: boolean): void }) {
+const Frame = memo(function Frame({ card, shown, day, onFilled }: { card: Card; shown: boolean; day: string; onFilled(id: string, filled: boolean): void }) {
   const still = useReducedMotion();
   const [leaving, setLeaving] = useState(false);
   const [body, filled] = useFilled<HTMLDivElement>();
@@ -122,7 +130,7 @@ function Frame({ card, shown, day, onFilled }: { card: Card; shown: boolean; day
       </div>
     </motion.article>
   );
-}
+});
 
 function CloseButton({ onClick }: { onClick(): void }) {
   return (
@@ -132,14 +140,14 @@ function CloseButton({ onClick }: { onClick(): void }) {
   );
 }
 
-export function CardStack() {
+export const CardStack = memo(function CardStack() {
   const model = useHomeModel();
   return model?.ready ? <Stack model={model} /> : null;
-}
+});
 
 function Stack({ model }: { model: HomeModel }) {
   const { Blocks } = port().ui;
-  const { dismissed } = model.meDoc;
+  const dismissed = useStable(model.meDoc.dismissed); // the same cards while only other notes changed
   const widgets = useWidgetCards(dismissed);
   const system = systemCardProbes.use();
   const [filled, setFilled] = useState<ReadonlySet<string>>(new Set());

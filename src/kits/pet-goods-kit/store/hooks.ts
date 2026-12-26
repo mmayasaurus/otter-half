@@ -4,7 +4,7 @@ import { now, useCollection, useSession } from '@/core/sdk';
 import { day, useSpaceSetting, useToday } from '@/core/services';
 import { useMyOtter } from '@/kits/pet-otter-kit';
 import { CATALOG, SETS } from '../catalog';
-import { askLists, nextAskChange } from '../logic/askRules';
+import { askLists, isAnswered, nextAskChange } from '../logic/askRules';
 import { COLL } from '../logic/docs';
 import type { OwnedDoc, PocketDoc, Row } from '../logic/docs';
 import {
@@ -14,7 +14,7 @@ import { makeRng } from '../logic/random';
 import { computeStall, ownershipIndex, stallCutoff } from '../logic/stall';
 import { hasCopy, inventory, isOwnedDoc, ownership, toOwnedItem, visibleRows } from '../logic/visibility';
 import type { InventoryFilter } from '../logic/visibility';
-import { isWishDoc, shownWishes } from '../logic/wishRules';
+import { isWishDoc, openWishes, shownWishes } from '../logic/wishRules';
 import type { Ask, Gift, ItemId, LocalDay, MemberId, OwnedItem, OwnershipIndex, PearlMode, ServerTime, SetDef, StallSlot } from '../types';
 import { isAskDoc, openedIds, pocketMap, rowsOf } from './cache';
 import { PEARL_SETTING, asPearlMode, goods } from './live';
@@ -35,10 +35,14 @@ export function useGoodsReady(): boolean {
   return useSyncExternalStore(goods.boot.subscribe, goods.boot.isReady, goods.boot.isReady);
 }
 
+const useHeld = (): ReturnType<typeof goods.held.list> => useSyncExternalStore(goods.held.subscribe, goods.held.list, goods.held.list);
+
 function useOwnedRows(): Row<OwnedDoc>[] {
   useWarmStart();
   const { docs } = useCollection(COLL.owned);
-  return useMemo(() => rowsOf(docs, isOwnedDoc), [docs]);
+  // a new list means something was handed out here, or has arrived
+  const waiting = useHeld();
+  return useMemo(() => (waiting.length ? goods.held.over(rowsOf(docs, isOwnedDoc)) : rowsOf(docs, isOwnedDoc)), [docs, waiting]);
 }
 function usePockets(): Map<string, PocketDoc> {
   const { docs } = useCollection(COLL.pocket);
@@ -108,7 +112,15 @@ export function useAsks(): { incoming: Ask[]; outgoing: Ask[] } {
   const { me } = useSession();
   useWarmStart();
   const { docs } = useCollection(COLL.asks);
-  const rows = useMemo(() => rowsOf(docs, isAskDoc), [docs]);
+  const owned = useOwnedRows();
+  const opened = useOpened();
+  const id = me?.id;
+  const rows = useMemo(() => {
+    const all = rowsOf(docs, isAskDoc);
+    if (!id || !all.length) return all;
+    const shelf = visibleRows(owned, id, opened);
+    return all.filter((r) => !isAnswered(r.data, shelf, CATALOG));
+  }, [docs, owned, opened, id]);
   const time = useClockAt((t) => nextAskChange(rows, t), rows);
   return useMemo(() => (me ? askLists(rows, me.id, Math.max(time, now())) : { incoming: [], outgoing: [] }), [rows, me, time]);
 }
@@ -118,6 +130,7 @@ export interface Wrappable { item: OwnedItem; worn: boolean; stash: boolean }
 export function useWrappable(): Wrappable[] {
   const { me } = useSession();
   const rows = useOwnedRows();
+  const waiting = useHeld();
   const otter = useMyOtter();
   const worn = otter?.look.worn;
   return useMemo(() => {
@@ -125,7 +138,8 @@ export function useWrappable(): Wrappable[] {
     const on = new Set<string>(Object.values(worn ?? {}).filter((x): x is string => typeof x === 'string'));
     const seen = new Set<string>();
     return rows
-      .filter((r) => giftableReason(r, me.id, CATALOG) === null)
+      // what has not reached the server yet cannot change hands
+      .filter((r) => giftableReason(r, me.id, CATALOG) === null && !waiting.some((g) => g.id === r.id))
       .sort((a, b) => Number(Boolean(b.data.stash)) - Number(Boolean(a.data.stash)) || b.data.acquiredAt - a.data.acquiredAt || (a.id < b.id ? -1 : 1))
       .map((r) => {
         const wearable = CATALOG[r.data.itemId]?.wearable?.wearableId;
@@ -134,7 +148,7 @@ export function useWrappable(): Wrappable[] {
         if (isWorn) seen.add(wearable);
         return { item: toOwnedItem(r), worn: isWorn, stash: Boolean(r.data.stash) };
       });
-  }, [rows, me, worn]);
+  }, [rows, waiting, me, worn]);
 }
 export function useGiftable(): OwnedItem[] {
   const all = useWrappable();
@@ -217,6 +231,13 @@ export function useWishes(who: MemberId): ItemId[] {
   const { docs } = useCollection(COLL.wishes);
   const opened = useOpened();
   return useMemo(() => (me ? shownWishes(rowsOf(docs, isWishDoc), who, me.id, opened) : []), [docs, who, me, opened]);
+}
+
+/** What I could take off to make room. A wish that is granted already would not make any, and says nothing about it. */
+export function useSwappableWishes(): ItemId[] {
+  const { me } = useSession();
+  const { docs } = useCollection(COLL.wishes);
+  return useMemo(() => (me ? openWishes(rowsOf(docs, isWishDoc), me.id).map((w) => w.data.itemId) : []), [docs, me]);
 }
 
 export function dailyStall(dayKey: LocalDay, raftSeed: string, opts?: { reshuffle?: number; owned?: OwnershipIndex }): StallSlot[] {

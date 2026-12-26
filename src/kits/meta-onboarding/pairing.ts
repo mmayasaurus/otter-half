@@ -34,9 +34,8 @@ export function usePairing(): Pairing {
   const join = useCallback(async (raw: string): Promise<JoinResult> => {
     const code = parseCode(raw);
     if (!code || !draft.name || !draft.color) return { ok: false, reason: 'unknown' };
-    const attemptId = draft.joining?.attemptId ?? env.device.newId();
-    env.prefs.set(PREFS.draft, { ...draft, joining: { code, peek: draft.joining?.peek ?? null, attemptId } });
-    const res = await joinRaft(env, { code, attemptId, me: { name: draft.name, color: draft.color, otter: draft.otter } });
+    env.prefs.set(PREFS.draft, { ...draft, joining: { code, peek: draft.joining?.peek ?? null } });
+    const res = await joinRaft(env, { code, me: { name: draft.name, color: draft.color, otter: draft.otter } });
     return res.ok ? { ok: true } : res;
   }, [env, draft]);
 

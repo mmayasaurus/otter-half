@@ -110,6 +110,7 @@ export const S = {
   done: 'Done',
 
   mineLabel: 'Your result',
+  theirsLabel: "{p}'s result",
   teaseSend: 'Send tease',
   teaseSent: 'You left a tease',
   teaseCount: '{n} of {max}',
@@ -144,6 +145,7 @@ export const S = {
   settingsLocal: 'That is {time} on this phone.',
   settingsUseZone: "Use this phone's time zone",
   settingsConfirm: "Today's puzzles stay as they are; tomorrow follows the new clock.",
+  settingsConfirmEnds: "Today's puzzles close early, and a new day starts for both of you now.",
   settingsYes: 'Use it',
   settingsNo: 'Keep as is',
   settingsMoved: 'Done. The new clock takes over from here.',

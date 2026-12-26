@@ -39,6 +39,8 @@ Links: `/list/:id`, `/item/:id`, `/done/:id`, `/run/:id`, and `/list/groceries` 
 ## Known gaps
 
 - Safari has no scroll anchoring, so `components/keepPlace.ts` does it by hand. It has not been tried on a real iPhone.
+- Text at 200% (one tile per row in shop mode), the screen wake lock and dragging rows by touch are not covered by the
+  scenario.
 
 ## Later
 

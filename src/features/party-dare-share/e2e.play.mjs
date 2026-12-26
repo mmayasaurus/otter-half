@@ -7,8 +7,8 @@ import { tools } from './scenarios/tools.mjs';
 export const timeout = 600;
 
 export default async function (ctx) {
-  const { a, b, shot, step, expect, open, reload, pair } = ctx;
-  const { btn, cardId, gameId, hold, docs, wallet, fits, waiting, quickTurn } = tools(ctx);
+  const { a, b, shot, step, expect, open, reload } = ctx;
+  const { btn, chip, feed, cardId, gameId, hold, docs, wallet, fits, waiting, quickTurn } = tools(ctx);
   const passed = [];
   let first;
   let second;
@@ -33,7 +33,7 @@ export default async function (ctx) {
     const sheet = a.getByRole('dialog');
     await expect(sheet.getByText('Who starts?')).toBeVisible();
     await expect(sheet.getByText('Warm deck')).toHaveCount(0);
-    await sheet.getByRole('button', { name: 'Apart' }).click();
+    await chip(sheet, 'Apart').click();
     await shot('new-game', { only: 'a' });
     await btn(sheet, 'Deal').click();
     await expect(a.getByRole('radio', { name: /^Share/ })).toBeVisible();
@@ -183,27 +183,29 @@ export default async function (ctx) {
     await a.waitForTimeout(1500);
     expect(await wallet(a)).toBe(after.a);
     expect(await wallet(b)).toBe(after.b);
-    const plays = (await docs(b, 'party-play-kit.finishes')).filter((d) => d.id.includes(first));
-    ctx.log('finish documents', plays.length);
+    const plays = (await docs(b, 'party-play-kit.finishes')).filter((d) => d.data.moduleId === 'party-dare-share');
+    expect(plays).toHaveLength(1); // one receipt for the game, with both of us on it
+    expect(Object.keys(plays[0].data.members)).toHaveLength(2);
+    expect(await feed(b)).toHaveLength(1); // the first game of its kind is worth a line; a Warm one never is (warm.play.mjs)
   });
 
   await step('nothing B can read has a trace of the two passes', async () => {
     const seen = await b.evaluate(async () => {
       const { db } = await import('/src/core/sdk/index.ts');
-      const names = ['match.party-dare-share', 'party-dare-share.match', 'party-dare-share.drafts', 'party-dare-share.signals', 'party-dare-share.extras',
+      const names = ['party-dare-share.drafts', 'party-dare-share.signals', 'party-dare-share.extras',
         'party-deck-kit.seen', 'party-deck-kit.cycles', 'party-deck-kit.marks', 'party-deck-kit.custom', 'party-deck-kit.raft'];
       const out = {};
-      for (const name of names) { try { await db.load(name); out[name] = db.list(name); } catch { out[name] = 'none'; } }
-      const { default: feature } = await import('/src/features/party-dare-share/game.ts').then((m) => ({ default: m.game }));
-      await db.load(feature.collection);
-      out[feature.collection] = db.list(feature.collection);
-      return out;
+      const { game } = await import('/src/features/party-dare-share/game.ts');
+      for (const name of [game.collection, ...names]) { await db.load(name); out[name] = db.list(name); }
+      return { all: out, turns: out[game.collection].length };
     });
-    for (const [name, value] of Object.entries(seen)) {
+    expect(seen.turns).toBe(2); // the check below does look at real games
+    for (const [name, value] of Object.entries(seen.all)) {
       const text = JSON.stringify(value);
       for (const id of passed) expect(text.includes(id), `${id} in ${name}`).toBe(false);
     }
-    expect(seen['party-dare-share.drafts'].filter?.((d) => d.id.endsWith(pair.a.member?.id ?? '?') && d.data) ?? []).toHaveLength(0);
+    expect(await docs(a, 'party-dare-share.drafts')).toHaveLength(0); // and the card in hand left nothing behind on A either
+    expect(await docs(b, 'party-dare-share.drafts')).toHaveLength(0);
   });
 
   await step('the lobby shows the one game left', async () => {

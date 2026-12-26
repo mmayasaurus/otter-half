@@ -3,7 +3,7 @@ import * as insightCopy from './content/insightCopy';
 import { INTENTS } from './content/intents';
 import { SAVED_LINES, savedLine } from './content/lines';
 import {
-  GESTURES, LINES, OFFERS_DISTRACT, OFFERS_HELP, PROMPTS_GENERAL, PROMPTS_STATE, PROMPTS_TAG, allContentIds, contentText,
+  GESTURES, LINES, OFFERS_DISTRACT, OFFERS_HELP, PROMPTS_GENERAL, PROMPTS_ROUGH, PROMPTS_STATE, PROMPTS_TAG, allContentIds, contentText,
 } from './content/reactions';
 import { STATES, STATE_LIST } from './content/states';
 import { TAGS, TAG_GROUPS } from './content/tags';
@@ -37,7 +37,7 @@ describe('content banks', () => {
     for (const l of Object.values(SAVED_LINES).flat()) expect(l.length, l).toBeLessThanOrEqual(80);
   });
   it('ask open questions and never "why"; the listening bank asks nothing', () => {
-    for (const p of [...PROMPTS_GENERAL, ...Object.values(PROMPTS_STATE).flat(), ...Object.values(PROMPTS_TAG).flat()]) {
+    for (const p of [...PROMPTS_GENERAL, ...PROMPTS_ROUGH, ...Object.values(PROMPTS_STATE).flat(), ...Object.values(PROMPTS_TAG).flat()]) {
       expect(p?.text).toMatch(/\?$/);
       expect(p?.text).not.toMatch(/\bwhy\b/i);
     }

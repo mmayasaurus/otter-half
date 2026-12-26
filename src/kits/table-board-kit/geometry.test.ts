@@ -176,6 +176,15 @@ describe('pointsBoard', () => {
     expect(markSpot('legal', point, 3, true)).toEqual([0, 200 - 3 * 92]);
     expect(markSpot('last-to', point, 0, false)).toEqual([0, -200]);
   });
+  it('keeps the last-move diamond clear of a tall stack and inside its triangle', () => {
+    const point = g.cells[0] as (typeof g.cells)[number];
+    for (const [atBottom, out] of [[true, -1], [false, 1]] as const) {
+      const [, top] = markSpot('selected', point, 9, atBottom);
+      const [, mark] = markSpot('last-to', point, 9, atBottom);
+      expect((mark - top) * out).toBeGreaterThan(point.r + 17); // 15 units of diamond and 2 of its edge
+      expect(Math.abs(mark) + 17).toBeLessThan((point.h as number) / 2);
+    }
+  });
 });
 
 describe('hexRhombus', () => {

@@ -1,0 +1,23 @@
+/* Motion of the rack. The View adds these classes only when motion is wanted; the media query is the second lock. */
+@keyframes four-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes four-tilt-r { 0% { transform: rotate(0); } 40% { transform: rotate(2deg); } 100% { transform: rotate(0); } }
+@keyframes four-tilt-l { 0% { transform: rotate(0); } 40% { transform: rotate(-2deg); } 100% { transform: rotate(0); } }
+@keyframes four-hover { 0% { opacity: 0; transform: translateY(-10px) rotate(0); } 35% { opacity: 1; transform: translateY(0) rotate(-6deg); } 70% { transform: rotate(5deg); } 100% { transform: rotate(0); } }
+@keyframes four-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes four-shimmer { from { transform: translateX(-60%); } to { transform: translateX(120%); } }
+@keyframes four-lift { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-100px); } }
+
+.four-slide { transition: transform 90ms ease-out; }
+.four-bob { animation: four-bob 1.6s ease-in-out infinite; }
+.four-tilt-r { animation: four-tilt-r 140ms ease-out; }
+.four-tilt-l { animation: four-tilt-l 140ms ease-out; }
+.four-hover { animation: four-hover var(--four-ms, 300ms) ease-out both; }
+.four-draw { stroke-dasharray: 1 1; animation: four-draw var(--four-ms, 300ms) ease-out both; }
+.four-shimmer { animation: four-shimmer var(--four-ms, 600ms) ease-in-out both; }
+.four-lift { animation: four-lift 150ms ease-in both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .four-bob, .four-tilt-r, .four-tilt-l, .four-hover, .four-draw { animation: none; }
+  .four-slide { transition: none; }
+  .four-shimmer, .four-lift { display: none; }
+}

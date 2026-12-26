@@ -4,6 +4,7 @@ import { pulse } from '@/core/fx';
 import { usePartner, usePresence } from '@/core/sdk';
 import { Avatar } from '@/core/ui';
 import { GhostBar, type GhostRun } from '@/kits/word-duo-kit';
+import { many } from '../data/copy';
 import { useTick } from '../hooks/useTick';
 
 export function LiveChip({ raw, count, done }: { raw: number; count: number; done: boolean }) {
@@ -16,11 +17,11 @@ export function LiveChip({ raw, count, done }: { raw: number; count: number; don
   if (!partner) return null;
   if (!online && !done) return <p className="text-xs leading-tight text-ink-2" role="status">{partner.name} slipped out of sight. The clock keeps going.</p>;
   return (
-    <div ref={box} className="flex items-center justify-end gap-2" data-testid="live-chip" aria-label={`${partner.name}: ${raw} points, ${count} words`}>
+    <div ref={box} className="flex items-center justify-end gap-2" data-testid="live-chip" aria-label={`${partner.name}: ${many(raw, 'point')}, ${many(count, 'word')}`}>
       <Avatar member={partner} size={36} decorative />
       <p aria-hidden="true">
         <span className="nums block font-display text-xl leading-none font-bold" data-testid="their-raw">{raw}</span>
-        <span className="text-xs text-ink-2">{done ? 'surfaced' : `${count} ${count === 1 ? 'word' : 'words'}`}</span>
+        <span className="text-xs text-ink-2">{done ? 'surfaced' : many(count, 'word')}</span>
       </p>
     </div>
   );

@@ -39,6 +39,7 @@ export function Tide() {
   const [wave, setWave] = useState(0);
   const [line, setLine] = useState('');
   const hadText = useRef(false);
+  const gone = useRef(false);
   const words = useRef(text);
   words.current = text;
 
@@ -92,7 +93,10 @@ export function Tide() {
   };
   const leave = () => {
     const target = doneTarget(query, () => false);
-    nav.go(target.path, { replace: true });
+    if (gone.current) return;
+    gone.current = true; // Back is not instant, and a second tap would step over the shelf
+    if (target.to === 'inside') nav.go(target.path, { replace: true });
+    else nav.back();
   };
 
   return (
@@ -139,7 +143,7 @@ export function Tide() {
         <div className="relative -mx-4 overflow-hidden">
           <WaterLine height={64} />
           {wave > 0 && !reduced && (
-            <span key={wave} aria-hidden="true" className="pcl-wave absolute inset-y-0 left-0 w-2/3">
+            <span key={wave} aria-hidden="true" onAnimationEnd={() => setWave(0)} className="pcl-wave absolute inset-y-0 left-0 w-2/3">
               <svg viewBox="0 0 200 64" preserveAspectRatio="none" className="h-full w-full">
                 <path d="M0 64C40 60 60 8 104 8c30 0 34 26 58 30-14 4-26 0-34-6 4 18 26 30 72 32Z" fill="var(--oh-cove)" opacity="0.55" />
               </svg>

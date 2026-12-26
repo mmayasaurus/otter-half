@@ -11,6 +11,7 @@ import { almanacCore } from '../store';
 import { t } from '../strings';
 import type { PathStep, TideDef } from '../types';
 import { haulOf } from '../words';
+import { OpenedBox } from './art';
 import { pathTone } from './tones';
 
 export interface OpenedGift {
@@ -52,7 +53,7 @@ export function giftOfStep(pathId: string, n: number, by: 'me' | 'partner', repl
   const step = path.steps[n - 1];
   return {
     title: step.name ?? t('node.sheet.title', { n }), icon: step.icon, blurb: step.blurb, reward: step.reward,
-    kicker: n === PATH_HEADLINE_STEP ? t('open.headline') : n === PATH_STEPS ? t('open.finish') : t('open.step', { n, path: path.title }),
+    kicker: n === PATH_HEADLINE_STEP ? t('open.headline') : n === PATH_STEPS ? t('open.finish') : step.name ? t('open.step', { n, path: path.title }) : path.title,
     tone: pathTone(pathId), headline: n === PATH_HEADLINE_STEP || n === PATH_STEPS, by, replay,
   };
 }
@@ -82,7 +83,9 @@ function Medallion({ gift }: { gift: OpenedGift }): ReactNode {
   const { me, partner } = useSnap().people;
   const reduced = useReducedMotion();
   const size = gift.headline ? 148 : 112;
-  if (!gift.icon) return null;
+  if (!gift.icon) {
+    return <span className="al-pop grid size-28 place-items-center rounded-full bg-tone-soft"><OpenedBox size={88} pearl={!gift.reward.shells} /></span>;
+  }
   return (
     <span className="relative grid place-items-center" style={{ width: size + 40, height: size + (gift.headline ? 40 : 12) }}>
       {gift.headline && (

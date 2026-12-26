@@ -13,15 +13,16 @@ export const add = async (page, word) => {
   await spell(page, word);
   await page.getByTestId('add').click();
 };
-/** Many words quickly: a hardware keyboard plays too. */
+/** Many words, faster than any player: a hardware keyboard plays too. Done once the server has confirmed the last one. */
 export const addAll = async (page, words) => {
   for (const word of words) {
     await page.keyboard.type(word);
     await page.keyboard.press('Enter');
   }
+  await page.waitForFunction(() => !document.querySelector('.wan-chip[data-waiting]'), null, { timeout: 120_000 });
 };
 export const dev = (page, fn, arg) => page.evaluate(([f, x]) => window.__anemone[f](x), [fn, arg]);
-/** The ring and its words are there, and no sheet is in the way (on a slow start the how-to can show for a moment). */
+/** The ring and its words are there, and no sheet is in the way. */
 export const playable = async (page) => {
   await page.waitForFunction(() => (window.__anemone?.words(1).length ?? 0) > 0, null, { timeout: 90_000 });
   await page.waitForTimeout(600);

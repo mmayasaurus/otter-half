@@ -8,7 +8,7 @@ import { cards as silly } from './dilemmas.silly';
 import { cards as cozy } from './dilemmas.cozy';
 import { cards as thorny } from './dilemmas.thorny';
 import { cards as whatif } from './dilemmas.whatif';
-import { ALL_MATCHED, FOLLOW_UPS, NO_SPLITS } from './followups';
+import { ALL_MATCHED, FOLLOW_UPS, NO_SPLITS, OPENERS, openerFor } from './followups';
 import { POOLS } from './pools';
 
 const PACKS: Record<Tone, { cards: DilemmaCard[]; count: number; depth: [number, number] }> = {
@@ -101,8 +101,16 @@ describe('small banks and tone', () => {
     expect(new Set(FOLLOW_UPS).size).toBe(12);
     for (const f of [...FOLLOW_UPS, ALL_MATCHED, NO_SPLITS]) expect(len(f), f).toBeLessThanOrEqual(80);
   });
+  it('opens seven cards in a row with seven different short lines, the same on both phones', () => {
+    expect(OPENERS.filter((o) => len(o) > 40)).toEqual([]);
+    for (const seed of ['a', 'b', 'c', 'd']) {
+      const lines = Array.from({ length: 7 }, (_, i) => openerFor(seed, i));
+      expect(new Set(lines).size).toBe(7);
+      expect(lines).toEqual(Array.from({ length: 7 }, (_, i) => openerFor(seed, i)));
+    }
+  });
   it('uses no banned word anywhere', () => {
-    const words = [...ALL.flatMap((c) => [textOf(c), ...(c.followUps ?? [])]), ...POOLS.flatMap((p) => [p.title, p.talk, ...p.items]), ...FOLLOW_UPS, ALL_MATCHED, NO_SPLITS];
+    const words = [...ALL.flatMap((c) => [textOf(c), ...(c.followUps ?? [])]), ...POOLS.flatMap((p) => [p.title, p.talk, ...p.items]), ...FOLLOW_UPS, ...OPENERS, ALL_MATCHED, NO_SPLITS];
     expect(words.filter((w) => BANNED.test(w))).toEqual([]);
   });
 });

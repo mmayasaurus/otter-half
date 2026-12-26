@@ -11,6 +11,7 @@ import { Avatar, Button, Card, OtterAvatar, PartnerGate, Screen, cx } from '@/co
 import type { OtterMood } from '@/core/ui';
 import { findVariant, getGame } from '../catalog';
 import { MODEL_BADGE, copy } from '../copy';
+import { formatScore } from '../logic/scores';
 import { controlsOf } from '../store/linkEngine';
 import { viewClock } from '../store/signal';
 import type { LiveLobbyProps, PartnerPaneProps, SeriesScoreProps, SplitScreenProps, VersusLink } from '../types';
@@ -90,6 +91,8 @@ export function LiveLobby({ link, onSolo }: LiveLobbyProps) {
   const theirReady = counting || !!controls?.partnerReady;
   const line = link.status === 'ended' ? endLine(link, me?.id ?? '', name) : null;
   const here = presence.online;
+  const kept = !ready && controls?.kept !== undefined && variant ? copy.live.kept(formatScore(variant.score, controls.kept)) : null;
+  const finishing = controls?.partnerFinishing ? copy.live.finishing(name) : null;
 
   useEffect(() => {
     if (theirReady && !counting) sfx.play('pop', { volume: 0.6 });
@@ -132,7 +135,7 @@ export function LiveLobby({ link, onSolo }: LiveLobbyProps) {
           </div>
           {(link.rounds.length > 0 || line) && me && partner && <SeriesScore rounds={link.rounds} me={me} partner={partner} />}
           <p className="text-balance text-center font-display text-xl" role="status">
-            {controls?.versionsDiffer ? copy.live.version : line ?? (ready ? copy.live.waiting(name) : theirReady ? copy.live.theyReady(name) : copy.live.prompt)}
+            {controls?.versionsDiffer ? copy.live.version : line ?? kept ?? finishing ?? (ready ? copy.live.waiting(name) : theirReady ? copy.live.theyReady(name) : copy.live.prompt)}
           </p>
           {!here && !theirReady && (
             <Card variant="inset" className="flex flex-col gap-3 text-center">

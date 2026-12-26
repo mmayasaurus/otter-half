@@ -104,7 +104,7 @@ export async function setMine(id: MutualSwitchId, on: boolean, o: { letThemKnow?
   if (on && !before.mine) writes.push(db.merge<ConsentDoc>(CONSENT, id, { v: 1, onAt: { [me.id]: now() } }));
   await Promise.all(writes);
   if (!on) {
-    if (before.mine) await withdrawNotice(tagOf(id));
+    if (before.mine) await withdrawNotice(tagOf(id), 'partner'); // an invitation, or news that it is open
     return;
   }
   const { active } = keysNow(id);
@@ -118,6 +118,7 @@ export async function setMine(id: MutualSwitchId, on: boolean, o: { letThemKnow?
       sealed: def?.sealed ?? true,
       icon: def?.icon,
     });
+    await withdrawNotice(tagOf(id), 'me'); // an invitation I have just taken up
   } else if (!active && o.letThemKnow) {
     await letThemKnow(id);
   }

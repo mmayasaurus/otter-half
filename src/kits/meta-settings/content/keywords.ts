@@ -24,12 +24,12 @@ drama drawer dream dress drizzle drum duck duet dune dusk duvet dwell eagle earr
 eddy egg elastic elderly elk elm ember emblem emerald emu engine eraser eyelet fabric falafel falcon fancy farm
 fashion fawn feast fence fennel ferry festive fiddle fidget field fig film finch firefly fish fizz flame flannel
 flare flax fleece flight flint flock floor flower flurry flute fly foam fog foil folder folk fork forum fossil
-fox frame fresh fringe frisbee frog front frost fry fudge funnel gable gadget gala gallery garage garden garland
+fox frame fresh fringe frog front frost fry fudge funnel gable gadget gala gallery garage garden garland
 garnet gate gazebo gecko gelato gem gentle gerbil geyser gift giggle gingham giraffe glacier glass glaze gleam
 glide glimmer glitter globe glossy glove glow glue goggles golf gondola gong gopher gosling gourd grain granite
 graph grass gravel green griddle grin grocery groove grotto grouse grove guava guide guitar gull gumdrop gusto
 gypsum haiku hail hall hammock hamper hamster handle hare harness harvest hat hatch haven hawk hay hearth hedge
-helix helmet hen herb hexagon hickory hike hill history hobby hockey honey hoop horizon hornet horse hotel house
+helix helmet hen herb heron hexagon hickory hike hill history hobby hockey honey hoop horizon hornet horse hotel house
 huddle hum hurdle hut hydrant ice icicle icing igloo iguana indigo inkwell inlet inn insect island ivory jacket
 jam jar jazz jeans jelly jetty jigsaw jingle jolly journal jubilee jug juggle juice jumble kale karate kayak
 kelp kennel kernel kestrel ketchup kettle kiln kilt kimono kiosk kitchen kite knit knoll knot koala label lace

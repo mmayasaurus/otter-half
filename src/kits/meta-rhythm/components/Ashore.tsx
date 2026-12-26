@@ -1,11 +1,12 @@
 // Going ashore: a break from the shared loops, no reason asked (spec 4.8).
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button, ChipGroup, Dialog, Sheet, Stepper } from '@/core/ui';
 import { useSession } from '@/core/sdk';
 import { LABEL, dateLabel, shortName } from '@/core/copy';
 import { RHYTHM } from '../config';
 import { addDays } from '../daykey';
 import { useAshore, useLocalDay } from '../hooks';
+import { longerBy } from '../marks';
 import { t } from '../strings';
 import type { DayKey, MemberId } from '../types';
 import { Suitcase } from './art';
@@ -47,13 +48,23 @@ export function AshoreChip({ until, color, title }: { until: DayKey; color?: str
 const PRESETS = RHYTHM.ashore.presets.map((n) => ({ value: n, label: t(`ashore.preset.${n}`) }));
 
 export function AshoreSheet({ open, onClose }: { open: boolean; onClose(): void }) {
-  const { ashore, until, set } = useAshore();
+  const { ashore, until, length, set } = useAshore();
   const today = useLocalDay();
   const [days, setDays] = useState<number>(RHYTHM.ashore.presets[0]);
   const [longer, setLonger] = useState(false);
-  useEffect(() => {
-    if (!open) setLonger(false);
-  }, [open]);
+  // Every opening starts afresh; while closing, the sheet keeps what it showed.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setLonger(false);
+      setDays(RHYTHM.ashore.presets[0]);
+    }
+  }
+  const stayLonger = (): void => {
+    setDays(longerBy(length ?? 1));
+    setLonger(true);
+  };
 
   const choosing = !ashore || longer;
   const choose = (n: number | null): void => {
@@ -71,7 +82,7 @@ export function AshoreSheet({ open, onClose }: { open: boolean; onClose(): void 
           </div>
         ) : (
           <div className="flex gap-3">
-            <Button block variant="secondary" onClick={() => setLonger(true)}>{t('btn.stayLonger')}</Button>
+            <Button block variant="secondary" onClick={stayLonger}>{t('btn.stayLonger')}</Button>
             <Button block onClick={() => choose(null)}>{t('btn.imBack')}</Button>
           </div>
         )

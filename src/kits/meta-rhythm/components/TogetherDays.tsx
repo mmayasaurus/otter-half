@@ -44,12 +44,12 @@ export function DaysCount({ size, n: togetherDays, next: nextMilestone, paired: 
   if (size === 'sm') {
     return (
       <span
-        className="inline-flex w-fit items-center gap-2 rounded-pill bg-shell-soft py-1.5 pl-2.5 pr-3.5 text-[0.95rem] text-ink"
+        className="inline-flex w-fit max-w-full items-center gap-2 rounded-pill bg-shell-soft py-1.5 pl-2.5 pr-3.5 text-[0.95rem] text-ink"
         role="img" aria-label={t('days.aria', { n: togetherDays })}
       >
         <ShellMark mark="both" size={20} />
         <span className="text-lg leading-none">{number}</span>
-        <span className="font-semibold">{t('days.label', { n: togetherDays })}</span>
+        <span className="min-w-0 font-semibold leading-tight">{t('days.label', { n: togetherDays })}</span>
       </span>
     );
   }

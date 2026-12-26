@@ -1,7 +1,8 @@
 // Which asks are alive and who sees them (spec 4.6). Pure.
-import type { Ask, ItemId, MemberId } from '../types';
+import type { Ask, ItemDef, ItemId, MemberId } from '../types';
 import { ASK_LAPSE, ASK_LATER_SHOWN, HOLD_TTL } from './docs';
-import type { AskDoc, Row } from './docs';
+import type { AskDoc, OwnedDoc, Row } from './docs';
+import { hasCopy } from './visibility';
 
 /** An approval that was cut short counts as open again after ten minutes; an old open ask lapses. */
 export function askState(a: AskDoc, now: number): Ask['state'] | 'approving' | 'lapsed' {
@@ -18,6 +19,18 @@ export function toAsk(row: Row<AskDoc>, now: number): Ask {
   };
   if (a.variant) out.variant = a.variant;
   return out;
+}
+
+/**
+ * An ask for a thing there is only one of, which is here already: it was bought some other way, so nobody has to
+ * answer it any more. `shelf` is visible ownership.
+ */
+export function isAnswered(a: AskDoc, shelf: readonly Row<OwnedDoc>[], catalog: Readonly<Record<ItemId, ItemDef>>): boolean {
+  const def = catalog[a.itemId];
+  if (def?.duo) return hasCopy(shelf, a.itemId, 'either');
+  if (def?.kind !== 'wearable' && def?.kind !== 'blanket') return false;
+  const form = a.variant ?? null;
+  return hasCopy(shelf, a.itemId, a.by, form) || (def.kind === 'blanket' && hasCopy(shelf, a.itemId, 'raft', form));
 }
 
 export const openAsks = (rows: readonly Row<AskDoc>[], now: number): Row<AskDoc>[] =>

@@ -22,9 +22,17 @@ export function canWish(def: ItemDef | undefined): boolean {
 
 export type WishAction = 'remove' | 'full' | 'add' | 'not-wishable';
 
-/** What a tap on the heart does. The cap counts only wishes nobody has granted yet. */
-export function wishAction(mine: readonly Row<WishDoc>[], itemId: ItemId, def: ItemDef | undefined): WishAction {
-  if (mine.some((w) => w.data.itemId === itemId)) return 'remove';
+/** Wishes nobody has granted yet: the ones the cap counts. */
+export const openWishes = (wishes: readonly Row<WishDoc>[], who: MemberId): Row<WishDoc>[] => wishesBy(wishes, who).filter((w) => !w.data.grantedBy);
+
+/**
+ * What a tap on the heart does. The cap counts only wishes nobody has granted yet. One whose parcel I have opened is
+ * over: its heart is empty, so a tap wishes anew.
+ */
+export function wishAction(
+  mine: readonly Row<WishDoc>[], itemId: ItemId, def: ItemDef | undefined, openedGiftIds: ReadonlySet<string> = new Set(),
+): WishAction {
+  if (mine.some((w) => w.data.itemId === itemId && !(w.data.grantedBy && openedGiftIds.has(w.data.grantedBy)))) return 'remove';
   if (!canWish(def)) return 'not-wishable';
   return mine.filter((w) => !w.data.grantedBy).length >= MAX_WISHES ? 'full' : 'add';
 }

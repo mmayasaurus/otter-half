@@ -80,6 +80,15 @@ function covered(a: Pt, sa: Box, b: Pt, sb: Box): number {
   return x <= 0 || y <= 0 ? 0 : (x * y) / Math.min(sa.w * sa.h, sb.w * sb.h);
 }
 
+/** The whole pin on the board, with a little wood around it. Only a finger hangs a pin over the edge. */
+const MARGIN = 24;
+function inside(p: Pt, { w, h }: Box, height: number): Pt {
+  return {
+    x: Math.round(clamp(p.x, w / 2 + MARGIN, Math.max(w / 2 + MARGIN, BOARD_W - w / 2 - MARGIN))),
+    y: Math.round(clamp(p.y, h / 2 + MARGIN, Math.max(h / 2 + MARGIN, height - h / 2 - MARGIN))),
+  };
+}
+
 /**
  * A free place near the target: same id and board → same place, on any phone. Of the candidates that keep their
  * distance, the one that hides least of what already hangs there; the first of them when none hides anything.
@@ -88,7 +97,7 @@ export function findSpot(id: string, target: Pt, others: readonly (Pt | Item)[],
   const r = rng(id).fork('spot');
   const candidates: Pt[] = [{ x: target.x + r.int(-140, 140), y: target.y + r.int(-60, 60) }];
   const start = r.int(0, 359);
-  for (const radius of [190, 380]) {
+  for (const radius of size ? [190, 380, 570] : [190, 380]) {
     for (let i = 0; i < 6; i++) {
       const a = ((start + i * 60) * Math.PI) / 180;
       candidates.push({ x: target.x + radius * Math.cos(a), y: target.y + radius * Math.sin(a) });
@@ -99,7 +108,7 @@ export function findSpot(id: string, target: Pt, others: readonly (Pt | Item)[],
   let best: Pt | null = null;
   let bestGap = -1;
   for (const c of candidates) {
-    const at = clampPos({ x: Math.round(c.x), y: Math.round(c.y) }, height);
+    const at = clampPos(size ? inside(c, size, height) : { x: Math.round(c.x), y: Math.round(c.y) }, height);
     let gap = Infinity;
     for (const o of others) gap = Math.min(gap, Math.hypot(o.x - at.x, o.y - at.y));
     if (gap >= CLEARANCE) {

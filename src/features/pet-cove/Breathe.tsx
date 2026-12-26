@@ -60,7 +60,7 @@ export function BreathPacer({ autoStart = false, onEnd }: { autoStart?: boolean;
           <circle r={74} fill="none" stroke="var(--oh-line)" strokeWidth={5} />
           <circle r={74} fill="none" stroke="var(--oh-cove)" strokeWidth={5} strokeLinecap="round" strokeDasharray={`${ROUND * Math.min(1, elapsed / BREATH_TOTAL_MS)} ${ROUND}`} opacity={elapsed > 0 ? 1 : 0} />
         </svg>
-        <Otter memberId={me.id} pose="breathe" breath={f.lungs} size={150} label="" />
+        <div className="relative"><Otter memberId={me.id} pose="breathe" breath={f.lungs} size={150} label="" /></div>
       </div>
       <p role="status" className="m-0 min-h-9 font-display text-2xl text-ink">{!running ? S.brReady : f.phase === 'in' ? S.brIn : S.brOut}</p>
       <p className="m-0 min-h-5 text-sm text-ink-2">{running ? S.brCycle(f.cycle + 1) : ''}</p>

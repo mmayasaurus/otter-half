@@ -411,7 +411,7 @@ export class Stage {
     const order = this.drawOrder();
     for (let i = order.length - 1; i >= 0; i--) {
       const g = order[i];
-      if (g.placed) continue;
+      if (g.placed || this.hidden.has(g.id)) continue;
       for (const p of g.pieces) {
         const lx = at.x - this.ox[p];
         const ly = at.y - this.oy[p];
@@ -611,7 +611,7 @@ export class Stage {
       this.mode = 'idle';
       if (cancelled) this.letGo(true);
       else if (this.held) {
-        this.held.age = LIFT_S;
+        // Exactly where it is drawn, even when it is let go before the lift has finished.
         this.follow();
         this.drop(this.held.at);
       }

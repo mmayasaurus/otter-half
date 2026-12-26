@@ -959,7 +959,6 @@ poach
 point
 poise
 polar
-polio
 polka
 poppy
 porch

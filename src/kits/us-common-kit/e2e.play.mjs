@@ -179,7 +179,7 @@ export default async function ({ a, b, shot, step, expect, log }) {
     const scale = (p, size) => p.evaluate((s) => { document.documentElement.style.fontSize = s; }, size);
     for (const p of [a, b]) await scale(p, '200%');
     const field = await b.getByRole('dialog').getByLabel('Together since').boundingBox();
-    expect(field.width).toBeGreaterThan(240);
+    expect(field.width).toBeGreaterThan(200); // the whole date and the picker's icon, at 360 px
     await a.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
     await expect(a.getByRole('dialog')).toHaveCount(0);
     await thread(a, 2).click();

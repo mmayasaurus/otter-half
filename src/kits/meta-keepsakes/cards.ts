@@ -52,17 +52,33 @@ function patchTo(from: unknown, to: unknown): unknown {
   return out;
 }
 
-export function storedCard(docId: string, card: CardDoc): StoredCard {
-  return { ...card, docId, pinned: card.pinned === true, tucked: card.tucked === true };
+type CardRow = World['cards'][number];
+
+/** The recap kit's own first-season card replaces the plain one everywhere. */
+function pagesOf(rows: readonly CardRow[]): CardRow[] {
+  const recap = rows.some(({ card }) => card.kind === 'recap.first-season');
+  return rows.filter(({ card }) => !(recap && card.kind === 'first-season'));
 }
 
-/** All cards to show, newest first. The recap kit's own first-season card replaces the plain one. */
+/** What sits on the cover: the newest pins that fit. Two phones pinning at once see the same three without a repair. */
+export function coverPins(rows: readonly CardRow[]): string[] {
+  return pagesOf(rows)
+    .filter(({ card }) => card.pinned && !card.tucked)
+    .sort((a, b) => (b.card.pinnedAt ?? 0) - (a.card.pinnedAt ?? 0) || (a.docId < b.docId ? -1 : 1))
+    .slice(0, PIN_MAX)
+    .map(({ docId }) => docId);
+}
+
+export function storedCard(world: World, docId: string, card: CardDoc): StoredCard {
+  return { ...card, docId, pinned: coverPins(world.cards).includes(docId), tucked: card.tucked === true };
+}
+
+/** All cards to show, newest first. */
 export function listCards(world: World, f: { kind?: string; includeTucked?: boolean } = {}): StoredCard[] {
-  const recap = world.cards.some((c) => c.card.kind === 'recap.first-season');
-  return world.cards
-    .filter(({ card }) => !(recap && card.kind === 'first-season'))
+  const pins = new Set(coverPins(world.cards));
+  return pagesOf(world.cards)
     .filter(({ card }) => (f.kind === undefined || card.kind === f.kind) && (f.includeTucked || !card.tucked))
-    .map(({ docId, card }) => storedCard(docId, card))
+    .map(({ docId, card }) => ({ ...card, docId, pinned: pins.has(docId), tucked: card.tucked === true }))
     .sort((a, b) => (a.day === b.day ? b.at - a.at : a.day < b.day ? 1 : -1));
 }
 
@@ -76,6 +92,8 @@ export function togetherMilestones(days: number): number[] {
 export interface CardStore {
   save(card: KeepsakeCard): Promise<string>;
   pin(docId: string, on: boolean): Promise<boolean>;
+  /** Takes one page off the cover and puts another there, in one write. */
+  swapPin(off: string, on: string): Promise<boolean>;
   tuck(docId: string, away: boolean): Promise<void>;
   /** Milestones that are due and have no page yet. Returns the new ones. */
   keepDue(world: World): Promise<KeepsakeCard[]>;
@@ -105,6 +123,21 @@ export function createCards(core: Core): CardStore {
     return docId;
   }
 
+  /**
+   * Rewrites the cover in one go. Pins that had already slipped off it (both phones pinned at once) are let go, so that
+   * a page never comes back to the cover by itself.
+   */
+  async function setCover(next: readonly string[], fresh?: string): Promise<void> {
+    const ops: { coll: string; id: string; patch: Record<string, unknown> }[] = db.list(COLL.cards)
+      .filter((doc) => (doc.data as CardDoc | null)?.pinned && !next.includes(doc.id))
+      .map((doc) => ({ coll: COLL.cards, id: doc.id, patch: { pinned: false } }));
+    if (fresh !== undefined) {
+      ops.push({ coll: COLL.cards, id: fresh, patch: { pinned: true, pinnedAt: ports.now(), tucked: false } });
+    }
+    if (ops.length > 0) await db.mergeAll(ops);
+  }
+  const cover = (): string[] => coverPins(core.world()?.cards ?? []);
+
   const people = (world: World): string => {
     const [a, b] = world.who.members.map((id) => world.who.names[id] ?? '');
     return b ? t('card.days.names', { a, b }) : t('card.days.names.solo', { a });
@@ -115,9 +148,19 @@ export function createCards(core: Core): CardStore {
     async pin(docId, on) {
       await core.load();
       if (!read(docId)) return false;
-      const pinned = db.list(COLL.cards).filter((doc) => doc.id !== docId && (doc.data as CardDoc | null)?.pinned);
-      if (on && pinned.length >= PIN_MAX) return false;
-      await db.merge(COLL.cards, docId, on ? { pinned: true, tucked: false } : { pinned: false });
+      const now = cover();
+      if (on && now.includes(docId)) return true;
+      const others = now.filter((id) => id !== docId);
+      if (on && others.length >= PIN_MAX) return false;
+      await setCover(on ? [...others, docId] : others, on ? docId : undefined);
+      return true;
+    },
+    async swapPin(off, on) {
+      await core.load();
+      if (!read(on)) return false;
+      const others = cover().filter((id) => id !== off && id !== on);
+      if (others.length >= PIN_MAX) return false;
+      await setCover([...others, on], on);
       return true;
     },
     async tuck(docId, away) {

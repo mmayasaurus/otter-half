@@ -18,7 +18,7 @@ export function makeWishes(d: GoodsDeps, cache: Cache, boot: () => Boot) {
       if (!me) return { wished: false };
       const def = Object.prototype.hasOwnProperty.call(d.catalog, itemId) ? d.catalog[itemId] : undefined;
       const id = wishDocId(me, itemId);
-      switch (wishAction(wishesBy(cache.wishes(), me), itemId, def)) {
+      switch (wishAction(wishesBy(cache.wishes(), me), itemId, def, cache.opened())) {
         case 'remove':
           await d.db.del(COLL.wishes, id);
           return { wished: false };

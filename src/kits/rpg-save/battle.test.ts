@@ -8,7 +8,7 @@ import { RpgError } from './errors';
 import { DEFAULT_ORDERS } from './party';
 import { createFakeServer, seedCampaign, settle, testContent } from './testing';
 import type { FakeServer, TestKit } from './testing';
-import type { AssistsDoc, OrdersDoc, RunDoc } from './types';
+import type { AssistsDoc, OrdersDoc, ReceiptDoc, RunDoc } from './types';
 
 let s: FakeServer;
 let a: TestKit;
@@ -198,6 +198,99 @@ describe('Fray holds the other end', () => {
     await da.unbankAssist(tokens[0]!.id);
     await da.unbankAssist(tokens[0]!.id);
     expect(a.read.assists('m-a').tokens).toEqual([]);
+  });
+});
+
+describe('a plan sealed offline with Fray on the other end', () => {
+  const sealOffline = async (): Promise<void> => {
+    a.client.setOnline(false);
+    await da.lock({ actions: [basic()] });
+    await settle();
+    expect(da.view()).toMatchObject({ waitingOffline: true, status: 'plan', plan: { status: 'mine-sealed' } });
+    expect(run().battle!.exchanges).toBe(0);
+  };
+  const played = async (n = 1): Promise<void> => {
+    await settle();
+    s.clock.advance(RESOLVE_YIELD_MS);
+    await settle();
+    expect(run().battle!.exchanges).toBe(n);
+  };
+
+  it('is played when the signal is back', async () => {
+    await fight({ heroes: 1, bDrives: false });
+    await sealOffline();
+    a.client.setOnline(true);
+    await played();
+    expect(da.view().waitingOffline).toBe(false);
+  });
+
+  it('is played when the fight is opened again after the plan had been delivered', async () => {
+    await fight({ heroes: 1, bDrives: false });
+    await sealOffline();
+    da.stop();
+    a.client.setOnline(true);
+    await settle();
+    expect(run().battle!.exchanges).toBe(0);
+    da.start();
+    await played();
+  });
+
+  it('is played for two as well, while Fray stands in', async () => {
+    await fight({ online: false, bDrives: false });
+    da.setFrayMode(true);
+    await sealOffline();
+    a.client.setOnline(true);
+    await played();
+    expect(run().battle!.real).toEqual(['m-a']);
+  });
+
+  it('waits for the partner when nobody asked Fray', async () => {
+    await fight({ online: false, bDrives: false });
+    await da.lock({ actions: [basic()] });
+    await played(0);
+    da.setFrayMode(true);
+    await played();
+  });
+});
+
+describe('a fight this build does not know', () => {
+  it('gives up after a few tries, says so once, and tries again when it is opened again', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await fight({ defId: 'nope', bDrives: false });
+    for (let i = 0; i < 20; i++) { s.clock.advance(6000); await settle(); }
+    expect(da.view().status).toBe('failed');
+    expect(error).toHaveBeenCalledTimes(1);
+    s.put(COLLECTIONS.runs, runId, { ...run(), defId: 'fx-old-grudge' });
+    da.stop();
+    da.start();
+    await settle();
+    expect(da.view().status).toBe('plan');
+    error.mockRestore();
+  });
+});
+
+describe('notices about a fight', () => {
+  it('"yours opens it" goes when the round is played; an invitation stays until they come', async () => {
+    await fight();
+    const open = (): boolean | undefined => a.read.receipts({ kinds: ['notice'] }).length > 0
+      ? (s.docs(COLLECTIONS.receipts).find((d) => d.id === `notice.${runId}`)!.data as ReceiptDoc).notice!.open : undefined;
+    await a.rpgMoments.waiting('plan', runId, '/f/rpg-hub');
+    await da.lock({ actions: [guard('a')] });
+    await settle();
+    await db.lock({ actions: [guard('b')] });
+    await settle();
+    expect(run().battle!.exchanges).toBe(1);
+    expect(open()).toBe(false);
+    expect([a.port.of('resolveNotice').length, b.port.of('resolveNotice').length]).toEqual([0, 1]);
+    await a.rpgMoments.waiting('together', runId, '/f/rpg-hub');
+    da.setFrayMode(true);
+    await da.lock({ actions: [guard('a')] });
+    await settle();
+    expect(run().battle!.exchanges).toBe(2);
+    expect(open()).toBe(true);
+    b.enterRun(runId);
+    await settle();
+    expect(open()).toBe(false);
   });
 });
 

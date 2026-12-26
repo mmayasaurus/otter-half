@@ -1,6 +1,7 @@
 // Chapter 8, the story: six fixed scenes and eleven that can turn up anywhere in Belowdecks.
 import type { FlagCond, SceneDef } from '@/kits/rpg-engine';
-import { at, banter, by, check, choice, cross, goto, is, mats, note, opt, pull, say, scene, set, spotlight, star, toast, unsaid } from '../_kit';
+import { at, banter, by, check, choice, cross, give, goto, is, mats, note, opt, pull, say, scene, set, spotlight, star, toast, unsaid } from '../_kit';
+import { labels } from './gear';
 
 const beat = scene('belowdecks', 'beat'), pool = scene('belowdecks', 'node'), tie = scene('belowdecks', 'tieup');
 const comfrey = by('ch8-comfrey'), nettle = by('ch8-nettle'), dill = by('ch8-dill');
@@ -147,6 +148,8 @@ export const story: SceneDef[] = [
     star(),
     nettle('I have your form here. Under "Lost" you put "nothing". I have crossed out nothing. It seemed the least I could do.', is('form', 1)),
     nettle('You never did fill in that form. I have put you down as Found.', is('form', 2)),
+    'Nettle has written out two more labels, and gives you one each. One says "Lost" and one says "Found". Nettle will not say how it was decided.',
+    give(labels),
     'Somebody puts on a kettle. It is a bad kettle. They have one cup each, and then they have another.')),
 
   pool('ch8-s-pigeonholes', 'Browsing', { est: 90,

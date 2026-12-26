@@ -1,9 +1,9 @@
 // The reaction tray is built from what the sharer asked for (spec 4.10). Pure.
 import { rng } from '@/core/gamekit';
 import {
-  OFFERS_DISTRACT, OFFERS_HELP, PROMPTS_GENERAL, PROMPTS_STATE, PROMPTS_TAG,
+  OFFERS_DISTRACT, OFFERS_HELP, PROMPTS_GENERAL, PROMPTS_ROUGH, PROMPTS_STATE, PROMPTS_TAG,
 } from './content/reactions';
-import type { GestureId, LineBank } from './content/reactions';
+import type { GestureId, LineBank, Prompt } from './content/reactions';
 import { WISH_BY_ID } from './content/wishes';
 import { isPleasant } from './pad';
 import type { SharedEntry, WishChip } from './types';
@@ -36,16 +36,19 @@ const MATRIX: Record<WishChip, Row> = {
 
 /**
  * Three tell-me-more prompts, the same on both phones for the same entry: one for the first tag (in tag-id
- * order) that has prompts, one for the state, one general; empty slots are filled from the general pool.
+ * order) that has prompts, one for the state, one general; empty slots are filled from the general pool. The general
+ * questions suit a good day, so rough water draws on questions of its own instead.
  */
 export function pickAsks(shared: Pick<SharedEntry, 'state' | 'tags'>, entryId: string): string[] {
   const r = rng(entryId);
   const out: string[] = [];
-  const tag = [...shared.tags].sort().find((t) => PROMPTS_TAG[t]?.length);
-  if (tag) out.push(r.pick(PROMPTS_TAG[tag]).id);
+  const pleasant = isPleasant(shared.state);
+  const forTag = (t: string): Prompt[] => (PROMPTS_TAG[t] ?? []).filter((p) => pleasant || !p.good);
+  const tag = [...shared.tags].sort().find((t) => forTag(t).length);
+  if (tag) out.push(r.pick(forTag(tag)).id);
   const forState = PROMPTS_STATE[shared.state];
   if (forState?.length) out.push(r.pick(forState).id);
-  for (const p of r.shuffle(PROMPTS_GENERAL)) {
+  for (const p of r.shuffle(pleasant ? PROMPTS_GENERAL : PROMPTS_ROUGH)) {
     if (out.length >= 3) break;
     if (!out.includes(p.id)) out.push(p.id);
   }

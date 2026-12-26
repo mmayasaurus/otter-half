@@ -15,6 +15,7 @@ import { holdView, nextView, pickSurprise } from '../rules';
 import type { View } from '../rules';
 import { MODULE_ID } from '../types';
 import type { KyDraft } from '../types';
+import { noteWatched } from '../useReef';
 import { useQuietAside, useRound, useSeals } from '../useRound';
 import type { RoundData } from '../useRound';
 import { useStart } from '../useStart';
@@ -201,7 +202,7 @@ function Playing({ round }: { round: RoundData }): JSX.Element {
     case 'review':
       return <ReviewView round={round} partner={partner} onExit={exit} onEdit={(step) => setHeld({ kind: 'answer', step })} onSeal={() => { void sealAll(); }} />;
     case 'reveal':
-      return <RevealView key={`reveal.${view.step}`} round={round} step={view.step} partner={partner} onExit={exit} onWatched={(step) => { setPopped(true); setAsked(false); watch([step]); advance(); }} />;
+      return <RevealView key={`reveal.${view.step}`} round={round} step={view.step} partner={partner} onExit={exit} onWatched={(step) => { noteWatched(id); setPopped(true); setAsked(false); watch([step]); advance(); }} />;
     case 'sealed':
       return <SealedView round={round} partner={partner} ready={ready && !state.perStep} busy={opening} onExit={exit} onPop={advance} onChange={!round.partnerTouched && !state.perStep ? () => { void change(); } : undefined} />;
     case 'summary': {

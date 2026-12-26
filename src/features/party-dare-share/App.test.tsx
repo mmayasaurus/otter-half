@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 // The real screens, kits and services over one Raft in memory, looked at from both phones in turn.
+import { MotionGlobalConfig } from 'motion/react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,9 @@ vi.mock('@/core/registry', () => ({
   useShellRoute: () => ({ match: null, loading: false }),
 }));
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// The test DOM trips over cancelled browser animations and never finishes an exit; what counts here is where things end up.
+MotionGlobalConfig.skipAnimations = true;
 
 const HOME = '/f/party-dare-share';
 const DRAFTS = 'party-dare-share.drafts';
@@ -44,12 +48,18 @@ async function open(who: typeof A | 'solo', sub = ''): Promise<void> {
   await act(async () => root?.render(<><App /><UiRoot /></>));
   await settle();
 }
-const nameOf = (el: Element): string => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
+/** As a screen reader has it: decoration is not part of a name. */
+function nameOf(el: Element): string {
+  const said = el.cloneNode(true) as Element;
+  said.querySelectorAll('[aria-hidden=true]').forEach((deco) => deco.remove());
+  return (el.getAttribute('aria-label') ?? said.textContent ?? '').trim();
+}
 const buttons = (name: string | RegExp): HTMLButtonElement[] =>
   [...document.querySelectorAll<HTMLButtonElement>('button, [role=radio]')].filter((b) => (typeof name === 'string' ? nameOf(b) === name : name.test(nameOf(b))));
+const usable = (b: HTMLButtonElement): boolean => !b.disabled && b.getAttribute('aria-disabled') !== 'true';
 async function tap(name: string | RegExp): Promise<void> {
-  await until(() => buttons(name).some((b) => !b.disabled));
-  await act(async () => buttons(name).find((b) => !b.disabled)?.click());
+  await until(() => buttons(name).some(usable));
+  await act(async () => buttons(name).find(usable)?.click());
   await settle();
 }
 async function write(value: string): Promise<void> {
@@ -65,6 +75,8 @@ const cardId = (): string | null => [...document.querySelectorAll('[data-card]')
 const heldCard = async (): Promise<string> => { await until(cardId); return cardId()!; };
 const hold = (who: typeof A, game: string, card: Record<string, unknown>) =>
   act(async () => { await sdk.db.set(DRAFTS, `${game}.${who.id}`, { v: 1, bottle: false, setting: 'apart', ...card }, { private: true }); });
+/** Whose finish has been paid and written down, over all games. */
+const paid = (): string[] => raft.all('party-play-kit.finishes').flatMap((d) => Object.keys((d.data as { members: object }).members)).sort();
 const matchId = (): string => /\/m\/([^/]+)/.exec(path())?.[1] ?? '';
 const waiting = 'Card played. Nothing more to do here.';
 
@@ -132,13 +144,15 @@ describe('the table', () => {
     await sees(waiting);
     await tap("That's enough");
     await sees('2 cards: 2 dares.');
-    await until(() => raft.all('party-play-kit.finishes').length > 0);
+    await until(() => paid().includes(B.id));
+    expect(paid()).toEqual([B.id]);
     const wallet = JSON.stringify(raft.all('core.wallet'));
 
     await open(A, `/m/${game}`);
     await sees('Cards down.');
     expect(document.querySelectorAll('[data-review]')).toHaveLength(2);
-    await until(() => raft.all('party-play-kit.finishes').length > 1);
+    await until(() => paid().includes(A.id));
+    expect(raft.all('party-play-kit.finishes')).toHaveLength(1); // one receipt for the game, with both of us on it
     await settle(200);
     const both = JSON.stringify(raft.all('core.wallet'));
     expect(both).not.toBe(wallet);

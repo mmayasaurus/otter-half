@@ -105,3 +105,11 @@ export const SWEEP_OUTRO_LINES: string[] = [
   'Feet, floor, here.',
   'Good sweeping. The room held still for you.',
 ];
+
+/** When every tray was left empty: no praise for what did not happen, and no comment on it either. */
+export const SWEEP_EMPTY_LINES: string[] = [
+  'The trays will keep. So will the room.',
+  'Some rooms keep to themselves. Fair enough.',
+  'A look around is a look around.',
+  'Nothing had to land today.',
+];

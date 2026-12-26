@@ -16,6 +16,8 @@ const build = (memberId: string, name: string, calling: HeroBuild['calling'], l:
 export const MO = build('m-mo', 'Mo', 'weatherhand', LOOK_A);
 export const JUNIPER = build('m-ju', 'Juniper', 'breakwater', LOOK_B);
 export const LONG = build('m-long', 'Bartholomew Quillfeather of the Outer Reef', 'lightkeeper', LOOK_B);
+/** 24 letters and nowhere to break. */
+export const UNBROKEN = 'Willowwhistlewaterwagons';
 export const STATS_A: HeroStats = { maxPoise: 88, power: 41, ward: 27, traits: { brawn: 1, finesse: 3, wits: 2, heart: 0 } };
 export const STATS_B: HeroStats = { maxPoise: 124, power: 33, ward: 46, traits: { brawn: 4, finesse: 0, wits: 1, heart: 3 } };
 

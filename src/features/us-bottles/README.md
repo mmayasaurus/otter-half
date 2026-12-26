@@ -41,6 +41,9 @@ No label or letter text goes into a notification, feed line or log.
   is not shown after a week. The second rule wins: "Now" then says this year's half is sealed.
 - **Year Capsule, the last day before it opens.** Too late to add a half, not open yet: the card says when it opens.
 - **The "Open when" stem.** "Open when" is the field's label rather than text inside the field.
+- **Tags on ready bottles take two lines**, not one: at three to a row, one line cut "For the tea break" to "For the tea…".
+- **The bay asks the seal kit what is open** (`envelope.state`) instead of comparing times itself. The kit's clock ignores
+  a phone clock moved by hand, so the bay never shows a bottle as ready that the opening sheet would refuse.
 - **"Tell {name}" inside the opening sheet** is the seal kit's own button. On `/note/:id` it is ours.
 
 ## Known gaps

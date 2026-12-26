@@ -24,9 +24,10 @@ export const DOC_V: Record<CollectionKey, number> = {
 };
 
 /** The largest a document may be, as JSON bytes (spec section 5; tested on a simulated year of play).
- * `expeditions` is 3 KB, not the spec's 2: a real story map alone takes up to 2,045 bytes. */
+ * `expeditions` is 3 KB, not the spec's 2: a real story map alone takes up to 2,045 bytes. `items` is 1 KB, not 300 bytes:
+ * a gift note holds 140 characters, and an emoji takes four bytes or more. */
 export const DOC_CAP: Record<CollectionKey, number> = {
-  campaign: 2048, heroes: 1024, orders: 600, assists: 300, items: 300, mats: 120, steps: 200, expeditions: 3072,
+  campaign: 2048, heroes: 1024, orders: 600, assists: 300, items: 1024, mats: 120, steps: 200, expeditions: 3072,
   runs: 8192, seals: 2560, flags: 2048, quests: 600, stations: 300, plaques: 250, timers: 1024, yarn: 400, codex: 150,
   receipts: 700,
 };

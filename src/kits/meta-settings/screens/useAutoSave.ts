@@ -1,6 +1,5 @@
 // Text fields save by themselves: on leaving the field or 600 ms after the last key (spec 4.8).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { OfflineError } from '@/core/sdk';
 import { checkName, countCharacters, tidy } from '../platform/text';
 
 const PAUSE_MS = 600;
@@ -9,11 +8,12 @@ const TICK_MS = 1_500;
 export interface AutoSave {
   draft: string;
   setDraft(v: string): void;
-  /** Save now: on blur and on Enter. */
+  /** Save now: on blur, on Enter, and to try a failed save again. */
   flush(): void;
   why: 'empty' | 'long' | null;
   left: number;
-  state: 'idle' | 'saved' | 'offline' | 'failed';
+  /** After 'failed' the field still holds what was typed. */
+  state: 'idle' | 'saved' | 'failed';
 }
 
 export function useAutoSave(value: string, max: number, write: (name: string) => Promise<unknown>): AutoSave {
@@ -34,14 +34,15 @@ export function useAutoSave(value: string, max: number, write: (name: string) =>
     if (!checked.ok) return;
     editing.current = false;
     if (checked.name === now.value) {
+      setState('idle');
       setText(checked.name);
       return;
     }
     now.write(checked.name).then(
       () => setState('saved'),
-      (err: unknown) => {
-        setState(err instanceof OfflineError ? 'offline' : 'failed');
-        setText(latest.current.value);
+      () => {
+        editing.current = true; // nothing typed is thrown away, whatever arrives from the other phone meanwhile
+        setState('failed');
       },
     );
   }, [max]);

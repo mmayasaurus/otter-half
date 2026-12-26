@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROMPTS_GENERAL, PROMPTS_STATE, PROMPTS_TAG } from './content/reactions';
+import { PROMPTS_GENERAL, PROMPTS_ROUGH, PROMPTS_STATE, PROMPTS_TAG } from './content/reactions';
 import { pickAsks, reactionId, trayFor } from './tray';
 import type { SharedEntry, WishChip } from './types';
 
@@ -61,9 +61,20 @@ describe('pickAsks', () => {
     expect(PROMPTS_STATE.still?.map((p) => p.id)).toContain(asks[1]);
     expect(PROMPTS_GENERAL.map((p) => p.id)).toContain(asks[2]);
   });
-  it('fills with general prompts when there is no tag or state prompt', () => {
+  it('fills with general prompts when no tag has any', () => {
     const general = PROMPTS_GENERAL.map((p) => p.id);
-    expect(pickAsks(share('cheer', { state: 'foggy', tags: ['chores'] }), 'abc').every((id) => general.includes(id))).toBe(true);
+    expect(pickAsks(share('cheer', { state: 'still', tags: ['chores'] }), 'abc').slice(1).every((id) => general.includes(id))).toBe(true);
+  });
+  it('never asks a good-day question on rough water', () => {
+    const goodDay = new Set([...PROMPTS_GENERAL, ...Object.values(PROMPTS_STATE).flat(), ...Object.values(PROMPTS_TAG).flat().filter((p) => p.good)].map((p) => p?.id));
+    const rough = PROMPTS_ROUGH.map((p) => p.id);
+    for (let i = 0; i < 100; i++) {
+      const asks = pickAsks(share('cheer', { state: i % 2 ? 'choppy' : 'foggy', tags: i % 3 ? ['us-time', 'work'] : ['work'] }), `entry-${i}`);
+      expect(asks.filter((id) => goodDay.has(id))).toEqual([]);
+      expect(new Set(asks).size).toBe(3);
+      // "work" only has good-day questions, so it is passed over
+      expect(asks.filter((id) => rough.includes(id))).toHaveLength(i % 3 ? 2 : 3);
+    }
   });
 });
 

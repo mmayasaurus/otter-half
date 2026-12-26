@@ -24,6 +24,7 @@ import { useBoardPeople, useTouch } from '../ui/people';
 
 /** Device memory: the last recap this phone has played, so a reload does not repeat it. */
 const RECAP_PREF = 'arcade-urchin-hunt.recap';
+const FOUND = 'Found one! Dip again.';
 const EMPTY = new Uint8Array(HUNT_SPEC.cols * HUNT_SPEC.rows);
 
 function Bucket({ count, color, mirrored }: { count: number; color: string; mirrored: boolean }) {
@@ -78,21 +79,19 @@ export function HuntBoard({ matchId }: { matchId: string }) {
   const fresh = !!state && active && myTurn && state.passes > 0 && state.recap.seat !== seat;
   const splashed = !!state && state.passes === 1 && state.starter !== seat && state.splash.length > 0;
   const [dry, setDry] = useState(true);
-  const played = useRef('');
   useEffect(() => {
-    if (!state || !fresh || played.current === token) return undefined;
-    played.current = token;
-    const seen = getPref<string>(RECAP_PREF, '') === token;
-    if (seen) {
+    if (!state || !fresh) return undefined;
+    if (getPref<string>(RECAP_PREF, '') === token) {
       setDry(false);
       return undefined;
     }
-    setPref(RECAP_PREF, token);
+    setDry(true);
     const cells = state.recap.dips.map((d) => d.c);
     const phrase = `${opponent.name} ${recapPhrase(state)}.`;
     setSaid(phrase);
     setLive(phrase);
     const timers = [setTimeout(() => {
+      setPref(RECAP_PREF, token);
       const ms = board.current?.recap(cells) ?? 0;
       if (!splashed) return;
       timers.push(setTimeout(() => {
@@ -240,7 +239,7 @@ export function HuntBoard({ matchId }: { matchId: string }) {
     if (active && myTurn) {
       const run = state.recap.seat === seat ? readRecap(state) : { found: 0, opened: null };
       const rolling = run.found > 0 && run.opened === null;
-      return { ...standard, tone: 'you', title: rolling ? 'Found one! Dip again.' : 'Your dip.', detail: said ?? undefined };
+      return { ...standard, tone: 'you', title: rolling ? FOUND : 'Your dip.', detail: said && said !== FOUND ? said : undefined };
     }
     if (active) {
       const mine = state.recap.seat === seat;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { allowed, dealCap, effectiveDepth, isHeavy, jointOn, topicsOn } from './consent';
 import { firstWeekEnd } from './dealer';
 import { addDays } from './days';
@@ -43,16 +43,14 @@ describe('depth', () => {
     expect(dealCap({ seed: 's', kind: 'deck', maxDepth: 3 }, week)).toBe(3);
   });
   it('counts the first week in one time zone, whatever the phone is set to', () => {
-    const was = process.env.TZ;
     try {
       const ends = ['Pacific/Auckland', 'Europe/Berlin', 'America/Los_Angeles'].map((tz) => {
-        process.env.TZ = tz;
+        vi.stubEnv('TZ', tz);
         return firstWeekEnd([Date.UTC(2026, 11, 20, 23, 30)]);
       });
       expect(ends).toEqual(Array(3).fill(addDays('2026-12-20', 7)));
     } finally {
-      if (was === undefined) delete process.env.TZ;
-      else process.env.TZ = was;
+      vi.unstubAllEnvs();
     }
     expect(firstWeekEnd([])).toBeUndefined();
   });

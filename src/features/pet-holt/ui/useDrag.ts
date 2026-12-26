@@ -26,6 +26,8 @@ export interface DragOptions {
   /** true = it is on its way */
   onDrop(piece: DenPiece, spot: Spot): boolean;
   onAway(piece: DenPiece): boolean;
+  /** my partner moved this very piece while it was under my finger; the drag is off */
+  onTaken(piece: DenPiece): void;
   onEnd(): void;
 }
 
@@ -64,8 +66,12 @@ export function useDrag(options: DragOptions): Drag {
       setView(next);
     };
 
+    // compare with the piece as it was when I lifted it: dropping it now would carry off what my partner just placed
+    const taken = () => piece !== undefined && latest.current.state.pieces.get(id)?.doc?.moved.at !== piece.doc?.moved.at;
+
     const frame = (time: number) => {
       raf = requestAnimationFrame(frame);
+      if (taken()) { finish(false); return; }
       const { room, cell, state, roomRef, stripRef, drawerRef, floatRef } = latest.current;
       const roomEl = roomRef.current;
       if (!roomEl || !piece) return;
@@ -104,7 +110,10 @@ export function useDrag(options: DragOptions): Drag {
       if (e.pointerId !== pointer) return;
       at.x = e.clientX;
       at.y = e.clientY;
-      if (!piece && Math.hypot(at.x - start.x, at.y - start.y) >= START_PX) begin();
+      if (piece || Math.hypot(at.x - start.x, at.y - start.y) < START_PX) return;
+      // a sideways swipe over the tiles scrolls the drawer; only lifting takes a piece out
+      if (from === 'drawer' && e.pointerType === 'touch' && Math.abs(at.x - start.x) > Math.abs(at.y - start.y)) return;
+      begin();
     };
     const up = (e: PointerEvent) => { if (e.pointerId === pointer) finish(true); };
     const cancel = (e?: Event) => { if (!(e instanceof PointerEvent) || e.pointerId === pointer) finish(false); };
@@ -125,13 +134,14 @@ export function useDrag(options: DragOptions): Drag {
       const dragged = piece;
       if (!dragged || !current) { setView(null); return; }
       endedAt.current = performance.now();
-      const { onDrop, onAway, onEnd, floatRef } = latest.current;
+      const { onDrop, onAway, onTaken, onEnd, floatRef } = latest.current;
       let done = false;
-      if (released && current.away) done = onAway(dragged);
+      if (taken()) onTaken(dragged);
+      else if (released && current.away) done = onAway(dragged);
       else if (released && current.snap?.ok && current.snap.spot) done = onDrop(dragged, current.snap.spot);
       onEnd();
       const float = floatRef.current;
-      if (done || !float || prefersReducedMotion() || typeof float.animate !== 'function') { requestAnimationFrame(() => setView(null)); return; }
+      if (done || !float || !source.isConnected || prefersReducedMotion() || typeof float.animate !== 'function') { requestAnimationFrame(() => setView(null)); return; }
       // spring back to where it came from
       const home = source.getBoundingClientRect();
       const box = float.getBoundingClientRect();

@@ -63,7 +63,7 @@ export function DepthDialView({ mine, together, me, splashUntil, onPick }: {
               )}
             </span>
             <span className="pk-stop__words">
-              <span className="font-display text-xl leading-tight">{DEPTHS[d].label}{mine === d && <> <span className="ml-1 whitespace-nowrap align-middle font-body text-sm font-bold">my stop</span></>}</span>
+              <span className="font-display text-xl leading-tight">{DEPTHS[d].label}{mine === d && <> <span className="whitespace-nowrap align-middle font-body text-sm font-bold">my stop</span></>}</span>
               <span className="pk-stop__blurb text-sm">{DEPTHS[d].blurb}</span>
               {together === d && <span className="pk-buoy"><Buoy /><span className="min-w-0">{"Together you're at: "}{DEPTHS[d].label}</span></span>}
             </span>

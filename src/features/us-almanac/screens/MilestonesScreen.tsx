@@ -1,7 +1,7 @@
 // Every milestone: ahead and behind. `/milestone/:id` opens here with that one in view.
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useReducedMotion } from '@/core/fx';
-import { Button, Card, Chip, EmptyState, Screen, Section, Stack, TabPanel, Tabs } from '@/core/ui';
+import { Button, Card, Chip, cx, EmptyState, Screen, Section, Stack, TabPanel, Tabs } from '@/core/ui';
 import { useKeyDates, useUs, type LocalDay } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
 import { diff } from '../days';
@@ -9,6 +9,7 @@ import { useSeenMilestones } from '../hooks';
 import { aheadList, behindList, dueList } from '../milestoneView';
 import { CelebrationCard } from '../parts/CelebrationCard';
 import { AheadRow } from '../parts/MilestoneStrip';
+import { BESIDE, BESIDE_ROW, HOLDER } from '../parts/narrow';
 import { MilestoneRow } from '../parts/rows';
 import { SinceSheet } from '../parts/SinceSheet';
 import { figure, plural, weekdayDate } from '../words';
@@ -58,7 +59,7 @@ function Lists({ since, focus }: { since: LocalDay; focus?: string }): ReactElem
       title={T.title}
       headerExtra={<Tabs<Side> fit label={T.title} idPrefix="us-milestones" value={side} onChange={setSide} tabs={[{ value: 'ahead', label: T.ahead }, { value: 'behind', label: T.behind }]} />}
     >
-      <Stack gap={4} className="pb-6">
+      <Stack gap={4} className={cx(HOLDER, 'pb-6')}>
         <div ref={top}><CelebrationCard since={since} onCheer={() => undefined} /></div>
         {side === 'ahead' ? (
           <TabPanel idPrefix="us-milestones" value="ahead">
@@ -82,12 +83,15 @@ function Lists({ since, focus }: { since: LocalDay; focus?: string }): ReactElem
                   const ago = diff(m.day, today);
                   const toCelebrate = seen.ready && due.has(m.id) && !seen.has(m);
                   return wrap(m.id, (
-                    <MilestoneRow
-                      m={m}
-                      highlight={m.id === focus}
-                      subtitle={`${weekdayDate(m.day, today)} · ${ago === 0 ? 'today' : `${figure(ago)} ${plural(ago, 'day')} ago`}`}
-                      trailing={toCelebrate ? <Chip size="sm" onClick={() => top.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })}>{COPY.card.celebrate}</Chip> : null}
-                    />
+                    <div className={BESIDE}>
+                      <MilestoneRow
+                        className={BESIDE_ROW}
+                        m={m}
+                        highlight={m.id === focus}
+                        subtitle={`${weekdayDate(m.day, today)} · ${ago === 0 ? 'today' : `${figure(ago)} ${plural(ago, 'day')} ago`}`}
+                      />
+                      {toCelebrate ? <span className="pb-2 pr-4 @min-[15rem]:pb-0"><Chip size="sm" onClick={() => top.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })}>{COPY.card.celebrate}</Chip></span> : null}
+                    </div>
                   ));
                 })}
               </Card>

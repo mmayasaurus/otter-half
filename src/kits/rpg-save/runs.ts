@@ -11,10 +11,11 @@ import type { Ctx } from './ctx';
 import { RpgError } from './errors';
 import { chapterOf, patchedExpedition, pawsMax } from './expedition';
 import { buildOf } from './party';
+import { sealCtx } from './sealCtx';
 import type { Seals } from './seals';
 import { offPathPct, offPathToday } from './steps';
 import { checkKey } from './store';
-import type { Campaign, Counter, ExpeditionDoc, GrantReceipt, QuestDoc, RpgApi, RunDoc, RunScene } from './types';
+import type { Campaign, Counter, ExpeditionDoc, GrantReceipt, QuestDoc, RpgApi, RunDoc, RunScene, SealDoc } from './types';
 import { YARN_RUN_KINDS } from './yarnKinds';
 
 const HISTORY_MAX = 40;
@@ -162,6 +163,11 @@ export function runsApi(x: Ctx, seals: Seals): Part {
                 }
               }
               ops.push(store.cas('expeditions', expeditionId, to, e));
+              // back at the same fork: the old picks are done with, and both may choose afresh
+              if (!advances) {
+                const ctx = sealCtx('route', expeditionId, e.data.at ?? 'start');
+                ops.push(...store.list<SealDoc>('seals').filter((seal) => seal.data.ctx === ctx).map((seal) => store.del('seals', seal.id)));
+              }
             }
           } else if ('questId' in r.origin && store.get<QuestDoc>('quests', r.origin.questId)?.runId === runId) {
             ops.push(store.merge('quests', r.origin.questId, { runId: null }));

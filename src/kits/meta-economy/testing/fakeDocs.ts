@@ -123,6 +123,8 @@ export function createFakeRaft(options: FakeRaftOptions = {}) {
     let online = true;
     let pumping = false;
     let loseAnswers = 0;
+    let deafNext = false;
+    let deaf = false;
     let beforeGuarded: (() => void) | null = null;
 
     const makeSession = () => ({
@@ -177,6 +179,8 @@ export function createFakeRaft(options: FakeRaftOptions = {}) {
           if (item.guarded) {
             beforeGuarded?.();
             beforeGuarded = null;
+            if (loseAnswers > 0 && deafNext) deaf = true;
+            deafNext = false;
           }
           let error: Error | null = null;
           try {
@@ -190,7 +194,7 @@ export function createFakeRaft(options: FakeRaftOptions = {}) {
           }
           outbox.splice(outbox.indexOf(item), 1);
           new Set(item.ops.map((op) => op.coll)).forEach((coll) => {
-            item.ops.filter((op) => op.coll === coll).forEach((op) => pull(coll, op.id));
+            if (!deaf) item.ops.filter((op) => op.coll === coll).forEach((op) => pull(coll, op.id));
             changed(coll);
           });
           if (error) item.reject(error);
@@ -228,6 +232,14 @@ export function createFakeRaft(options: FakeRaftOptions = {}) {
         return list as NonNullable<ReturnType<typeof view>>[];
       },
       async load(): Promise<void> {},
+      /** Everything the server has now. False: no answer. */
+      async refresh(coll: string): Promise<boolean> {
+        await ticks(8);
+        if (!online || deaf) return false;
+        new Set([...(server.get(coll)?.keys() ?? []), ...(replica.get(coll)?.keys() ?? [])]).forEach((id) => pull(coll, id));
+        changed(coll);
+        return true;
+      },
       isLoading: (): boolean => false,
       async fetch(coll: string) {
         return db.list(coll);
@@ -308,9 +320,17 @@ export function createFakeRaft(options: FakeRaftOptions = {}) {
         listeners.clear();
         sessionListeners.clear();
       },
-      /** The server will do what the next guarded write asks, but its answer never arrives. */
-      loseNextAnswer(): void {
+      /**
+       * The server will do what the next guarded write asks, but its answer never arrives. With `deaf`, nothing else
+       * from the server does either, until hearAgain(): the line looks open and is dead.
+       */
+      loseNextAnswer(o?: { deaf?: boolean }): void {
         loseAnswers += 1;
+        deafNext = Boolean(o?.deaf);
+      },
+      hearAgain(): void {
+        deaf = false;
+        pullAll();
       },
       /** Runs on the server just before this phone's next compare-and-set is looked at. */
       beforeNextClaim(fn: () => void): void {
@@ -322,7 +342,7 @@ export function createFakeRaft(options: FakeRaftOptions = {}) {
       all: <T = any,>(coll: string): { id: string; data: T }[] => db.list(coll).map((d) => ({ id: d.id, data: d.data as T })),
       queued: (): number => outbox.length,
       _hear(ops: Op[]): void {
-        if (!online) return;
+        if (!online || deaf) return;
         const colls = new Set(ops.map((op) => op.coll));
         ops.forEach((op) => pull(op.coll, op.id));
         colls.forEach(changed);

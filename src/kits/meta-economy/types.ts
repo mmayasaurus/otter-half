@@ -79,6 +79,15 @@ export type SpendResult =
   | { ok: true; ledgerId: string; undoUntil: number }
   | { ok: false; reason: 'insufficient' | 'ask-first-pending' | 'offline' };
 
+export interface GiftResult {
+  /** This call opened it. */
+  ok: boolean;
+  amount: number;
+  note?: string;
+  /** Why not: no answer (try again), taken back by the sender, or already open (amount and note are then filled in). */
+  reason?: 'offline' | 'taken-back' | 'already-open';
+}
+
 export type PouchAmount = 10 | 25 | 50 | 100;
 
 export interface Preview {
@@ -157,7 +166,8 @@ export interface PairDoc {
 
 /** unlocks/raft — merge only. */
 export interface UnlocksDoc {
-  [latch: `o_${string}`]: { at: number; by: 'level' | 'day' } | undefined;
+  /** `tell`: the feed has not heard of it yet. */
+  [latch: `o_${string}`]: { at: number; by: 'level' | 'day'; tell?: true } | undefined;
 }
 
 export type LedgerKind = 'spend' | 'gift' | 'pouch' | 'lantern';
@@ -178,14 +188,26 @@ export interface LedgerEntry {
   note?: string;
   state: 'pending' | 'done' | 'void';
   undoUntil: number;
+  /** Asked again after an answer got lost: when. The purse line may be this much younger than the receipt. */
+  triedAt?: number;
   undoneAt?: number;
   refunded?: true;
+  /** Set on my own receipts, and by useLedger() for a seal from the other phone (see SealDoc). */
   sealed?: true;
   /** Pouch only. */
   pouch?: 'sent' | 'opened';
   applied?: true;
   /** Feed line posted (Pearl spends and lanterns). */
   fed?: true;
+}
+
+/**
+ * seals/{ledgerId} — the other partner's "this can no longer be taken back". A gift's receipt is private to its buyer,
+ * so whoever opens the gift leaves this shared mark instead.
+ */
+export interface SealDoc {
+  at: number;
+  by: MemberId;
 }
 
 /** lanterns/{id}. */
@@ -201,7 +223,12 @@ export interface Lantern {
 /** seen/{memberId} — private to that member. */
 export interface SeenDoc {
   level?: number;
+  /** The latest settlement I have heard of. Pairs settled long before it are old news. */
   pairAt?: number;
+  /** Nothing settled before this was ever news to me. */
+  toldFrom?: number;
+  /** Pairs from around `pairAt` that I have heard of: pair document id -> settled at. */
+  told?: Record<string, number>;
   restDay?: string;
   [unlock: `u_${string}`]: true | number | string | undefined;
 }
@@ -218,6 +245,8 @@ export interface UnlockDef {
   line: string;
   icon: IconSpec;
   link?: DeepLink;
+  /** About something only two people have (Pearls): nobody hears of it before the partner has joined. */
+  forTwo?: true;
 }
 
 // ----- events ----------------------------------------------------------------------------------------------
@@ -230,7 +259,10 @@ export interface RewardEvents {
   level: { from: number; to: number };
   unlock: { id: UnlockId; by: 'level' | 'day' };
   spend: { entry: LedgerEntry };
-  /** Features take the item back when they see this. */
+  /**
+   * Features take the item back when they see this. It can come later than the tap (an answer that got lost, an app
+   * that was closed half-way) and, rarely, twice for one entry.
+   */
   undo: { entry: LedgerEntry };
   gift: { entry: LedgerEntry; phase: 'sent' | 'opened' };
 }
@@ -279,14 +311,14 @@ export interface RewardsApi {
   preview(key: RewardKey | PairKey): Preview;
 
   spend(req: SpendRequest): Promise<SpendResult>;
-  /** Mine, within 10 minutes, not sealed, online. */
+  /** Mine, within 10 minutes, not sealed, online. False also when no answer came; `undo` then follows if it worked after all. */
   undoSpend(ledgerId: string): Promise<boolean>;
-  /** The purchase can no longer be taken back (gift opened, item consumed). */
+  /** The purchase can no longer be taken back (gift opened, item consumed). Either partner may say so. */
   sealSpend(ledgerId: string): Promise<void>;
 
   /** A pouch for the partner. */
   giftShells(req: { amount: PouchAmount; note?: string }): Promise<SpendResult>;
-  openGift(ledgerId: string): Promise<{ ok: boolean; amount: number; note?: string }>;
+  openGift(ledgerId: string): Promise<GiftResult>;
 
   lightLantern(req: { line?: string }): Promise<SpendResult & { lanternId?: string }>;
   /** Author only. */

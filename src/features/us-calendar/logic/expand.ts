@@ -6,6 +6,7 @@ import {
   EXPAND_CAP, exceptionId, type CalEvent, type CalException, type EventFields, type LocalDay, type Occ, type OccPatch, type OccState,
   type Row, type Rule,
 } from '../model';
+import { shownUntil } from './time';
 
 /** Does the rule itself produce this day? */
 export function isOccurrence(rule: Rule, day: LocalDay): boolean {
@@ -71,7 +72,7 @@ export function buildOcc(ev: Row<CalEvent>, occDay: LocalDay | null, exc?: Row<C
 /** Day; all-day and multi-day before timed; start clock; title; key. */
 export function compareOcc(a: Occ, b: Occ): number {
   if (a.day !== b.day) return a.day < b.day ? -1 : 1;
-  const wide = (o: Occ): number => (o.allDay || o.endDay !== o.day ? 0 : 1);
+  const wide = (o: Occ): number => (o.allDay || shownUntil(o) !== o.day ? 0 : 1);
   if (wide(a) !== wide(b)) return wide(a) - wide(b);
   const sa = a.start ?? '';
   const sb = b.start ?? '';

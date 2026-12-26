@@ -17,6 +17,8 @@ import type {
 } from '../types';
 
 const HOUR = 3_600_000;
+/** Undo shows for five seconds; several in a row can stretch that. */
+const UNDO_REACH_MS = 30_000;
 const INPUTS = [CORE_INBOX, COLL.notices, COLL.state, COLL.prefs, COLL.acks] as const;
 
 /** What the screens read. Rebuilt only when a document changes. */
@@ -269,6 +271,11 @@ export class InboxStore {
 
   /** `resolvedAt` on the kit's document, and read on the item so its tile badge goes out. */
   async markResolved(n: Notice): Promise<void> {
+    await this.writeResolved(n);
+    await this.p.markItemRead(n.id);
+  }
+
+  private async writeResolved(n: Notice): Promise<void> {
     const item = this.model().items.get(n.id);
     if (!item) return;
     const id = extraIdFor(item.to, item.key ?? item.id);
@@ -279,11 +286,36 @@ export class InboxStore {
     } else {
       await this.p.set(COLL.notices, id, { v: 1, id, to: item.to, key: item.key ?? item.id, at: item.at, adopted: true, resolvedAt });
     }
-    await this.p.markItemRead(n.id);
+  }
+
+  /**
+   * "Set adrift" by hand. The service cannot take back a read mark, and it deletes read items after a week, so that mark
+   * waits until Undo is out of reach: a bottle that is brought back is as good as new.
+   */
+  adrift(id: string): Promise<void> {
+    return this.inOrder(async () => {
+      const n = this.find(id);
+      if (!n || n.resolvedAt !== undefined) return;
+      await this.writeResolved(n);
+      this.p.later(() => {
+        this.settleResolved().catch((error: unknown) => console.warn('[meta-notify]', error));
+      }, UNDO_REACH_MS + 1_000);
+    });
+  }
+
+  /** Read marks for my resolved bottles that have been left alone for a while. Also run at every start. */
+  async settleResolved(): Promise<void> {
+    const before = this.p.now() - UNDO_REACH_MS;
+    const done = this.model().mine.filter((n) => n.resolvedAt !== undefined && n.resolvedAt <= before && n.readAt === undefined);
+    for (const n of done) await this.p.markItemRead(n.id);
   }
 
   /** Undo of "set adrift". */
-  async unresolve(id: string): Promise<void> {
+  unresolve(id: string): Promise<void> {
+    return this.inOrder(() => this.takeBackResolve(id));
+  }
+
+  private async takeBackResolve(id: string): Promise<void> {
     const item = this.model().items.get(id);
     if (item) await this.p.merge(COLL.notices, extraIdFor(item.to, item.key ?? item.id), { resolvedAt: null });
   }
@@ -309,7 +341,7 @@ export class InboxStore {
     const old = this.state().marks;
     const marks: Record<string, object> = {};
     for (const n of notices) {
-      marks[n.id] = { ...(old[n.id]?.a === n.at ? old[n.id] : { r: null, c: null, h: null }), a: n.at, ...add };
+      marks[n.id] = { ...(old[n.id]?.a === n.at ? old[n.id] : { r: null, c: null, h: null, u: null }), a: n.at, ...add };
       // Read is always later than sent, so that a tap never looks like a mere glance (see viewFor).
       if (add.r !== undefined) marks[n.id] = { ...marks[n.id], r: Math.max(add.r, n.at + 1) };
     }
@@ -341,15 +373,46 @@ export class InboxStore {
   }
 
   /**
-   * Everything on this phone has been looked at. The line is drawn at the newest bottle here, never at the clock: one
-   * sent this very second, or from a phone whose clock runs a little behind, is still on its way and still new. Nor
-   * past the clock: a bottle dated tomorrow must not swallow today's.
+   * It was sent before the newest bottle I have looked at, but no phone of mine has had it before: it was written at
+   * sea. My delivery marks remember the newest forty, so about anything older than those nothing is said.
    */
+  landedLate(n: Notice): boolean {
+    const me = this.p.me()?.id;
+    const state = this.state();
+    if (n.cls === 'app' || n.from === n.to || n.resolvedAt !== undefined || n.at > state.seenThrough) return false;
+    if (markOf(n, state) !== undefined || this.model().items.get(n.id)?.readAt != null) return false;
+    const got = (me ? this.p.get<AcksDoc>(COLL.acks, me)?.data?.got : undefined) ?? {};
+    const known = Object.values(got);
+    return got[n.id] !== n.at && (known.length < NOTIFY_CONFIG.acks.keep || n.at > Math.min(...known));
+  }
+
+  /** `seenThrough` does not speak for these: they are new to me. */
+  async markNew(notices: readonly Notice[]): Promise<void> {
+    await this.mark(notices, { u: 1 });
+  }
+
+  /** "Mark everything as seen": a look round, and the cork on today's bottle. */
   async markAllRead(): Promise<void> {
+    await this.glance();
+    await this.cork();
+  }
+
+  /**
+   * Leaving Bottle Post: everything on this phone has been looked at. The line is drawn at the newest bottle here, never at the clock: one
+   * sent this very second, or from a phone whose clock runs a little behind, is still on its way and still new. Nor
+   * past the clock: a bottle dated tomorrow must not swallow today's. Today's bottle of app news keeps its lines: they
+   * have no dot to settle, and only a tap or the cork is done with them.
+   */
+  async glance(): Promise<void> {
     const { mine } = this.model();
-    const unread = mine.filter((n) => !(n.actionable && n.resolvedAt === undefined) && n.readAt === undefined);
-    const seenThrough = Math.min(newestAt(mine), this.p.now());
-    if (seenThrough > this.state().seenThrough) await this.patchState({ seenThrough });
+    const state = this.state();
+    const kept = new Set(selectBottle(mine, state, this.p.now()).map((n) => n.id));
+    const unread = mine.filter((n) => !(n.actionable && n.resolvedAt === undefined) && n.readAt === undefined && !kept.has(n.id));
+    const seenThrough = Math.max(state.seenThrough, Math.min(newestAt(mine), this.p.now()));
+    const late = Object.keys(state.marks).filter((id) => state.marks[id]?.u === 1);
+    if (seenThrough > state.seenThrough || late.length > 0) {
+      await this.patchState({ seenThrough, marks: Object.fromEntries(late.map((id) => [id, { u: null }])) });
+    }
     for (const n of unread) await this.p.markItemRead(n.id);
   }
 

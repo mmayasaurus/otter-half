@@ -15,7 +15,8 @@ import { useRatherSessions } from '../hooks/useRatherSessions';
 export function startedId(r: Started | null): string | null {
   if (!r) return null;
   if ('id' in r) return r.id;
-  toast(r.problem === 'full' ? 'Three are already floating.' : r.problem === 'empty' ? 'Those tones are resting.' : 'That got tangled. Try once more.',
+  toast(r.problem === 'full' ? 'Three are already floating.' : r.problem === 'empty' ? 'Those tones are resting.'
+    : r.problem === 'offline' ? 'Starting this one together needs a connection. Try again in a moment.' : 'That got tangled. Try once more.',
     { tone: 'warn' });
   return null;
 }

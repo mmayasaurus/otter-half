@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { HOME } from '../config';
 import { t } from '../logic';
 import { useHomeModel } from '../model/useHomeModel';
@@ -5,7 +6,7 @@ import { port } from '../port';
 import { homeLinks } from '../wiring';
 import { Block, TextButton } from './parts';
 
-export function WakeSection() {
+export const WakeSection = memo(function WakeSection() {
   const p = port();
   const model = useHomeModel();
   const days = model?.welcome.active ? 1 : HOME.WAKE_DAYS;
@@ -18,4 +19,4 @@ export function WakeSection() {
       <TextButton onClick={() => p.go(homeLinks().wake)}>{t('wake.all')}</TextButton>
     </Block>
   );
-}
+});

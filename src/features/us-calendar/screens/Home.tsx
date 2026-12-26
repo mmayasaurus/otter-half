@@ -1,10 +1,10 @@
 // Home: countdowns, the month or the agenda, what the chosen day holds, and one line to add anything (spec 3.1–3.3).
-import { useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { Hourglass, Plus, Settings2 } from 'lucide-react';
 import { Button, IconButton, Screen, SegmentedControl, TabPanel, Tabs, toast } from '@/core/ui';
-import { haptics, sfx } from '@/core/fx';
+import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { useConnection } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
@@ -54,6 +54,14 @@ export function Home({ state, onState, forceMonth }: { state: HomeState; onState
     nav.go(routes.create({ day, someday: id }));
   };
 
+  // The day's plans sit under the grid: choosing a day brings the first of them into view, and no more than that.
+  const peek = useRef<HTMLSpanElement>(null);
+  const reduced = useReducedMotion();
+  const [picked, setPicked] = useState(0);
+  useEffect(() => {
+    if (picked > 0) peek.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+  }, [picked, reduced]);
+
   const add = (results: QuickAddResult[]): void => {
     const made: { id: string; when: string; edit: string }[] = [];
     let ideas = 0;
@@ -73,7 +81,10 @@ export function Home({ state, onState, forceMonth }: { state: HomeState; onState
       } : out.data;
       const id = createEvent(data, idea?.id);
       made.push({ id, edit: data.repeat ? routes.edit(id, data.day, 'all') : routes.edit(id), when: shortWhen({ ...data, endDay: data.endDay ?? data.day, start: data.start ?? undefined, end: undefined }, c.today) });
-      if (view === 'month') onState({ selected: data.day, month: data.day, tab: 'day' });
+      if (view === 'month') {
+        onState({ selected: data.day, month: data.day, tab: 'day' });
+        setPicked((n) => n + 1);
+      }
     }
     // Nothing usable: the bar keeps the text and shakes.
     if (made.length + ideas === 0) throw new Error('nothing to add');
@@ -136,7 +147,7 @@ export function Home({ state, onState, forceMonth }: { state: HomeState; onState
           >
             <MonthGrid
               month={month} selected={selected} hovered={hovered} onMonth={(m) => onState({ month: m })}
-              onSelect={(d) => onState({ selected: d, month: d, ...(dragging ? {} : { tab: 'day' as const }) })} onAdd={(day) => nav.go(routes.create({ day }))}
+              onSelect={(d) => onState({ selected: d, month: d, ...(dragging ? {} : { tab: 'day' as const }) })} onPicked={() => setPicked((n) => n + 1)} onAdd={(day) => nav.go(routes.create({ day }))}
             />
             <Tabs<'day' | 'someday'>
               label="Under the month" idPrefix="us-cal-panel" fit value={tab} onChange={(t) => onState({ tab: t })}
@@ -144,13 +155,14 @@ export function Home({ state, onState, forceMonth }: { state: HomeState; onState
             />
             <TabPanel idPrefix="us-cal-panel" value={tab}>
               {tab === 'day' ? (
-                <>
+                <div className="relative">
+                  <span ref={peek} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-28 scroll-mb-4" />
                   <div className="mb-1 flex min-h-11 items-center justify-between gap-2">
                     <h3 className="font-display text-lg" aria-label={dayLong(selected)}>{dayText(selected, c.today)}</h3>
                     <Button size="sm" variant="secondary" icon={<Plus />} onClick={() => nav.go(routes.create({ day: selected }))}>Add</Button>
                   </div>
                   <DayList day={selected} />
-                </>
+                </div>
               ) : <SomedayPanel dragging={dragging} />}
             </TabPanel>
             {/* On the page body: a transformed ancestor would shift what follows the finger. */}

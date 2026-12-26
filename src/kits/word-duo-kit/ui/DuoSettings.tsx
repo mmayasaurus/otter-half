@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { usePref } from '@/core/prefs';
-import { OfflineError } from '@/core/sdk';
+import { now, OfflineError } from '@/core/sdk';
 import { Button, Card, confirmDialog, formatTime, Switch, toast } from '@/core/ui';
 import { ROLLOVER_HOUR } from '../config';
+import { realIO } from '../io';
 import { deviceZone } from '../platform';
-import { offsetMinutes, useRaftDay } from '../raft-day';
+import { currentConfig, offsetMinutes, useRaftDay, zoneEndsDay } from '../raft-day';
 import { fill, S } from '../strings';
 import { warnDev } from '../validate';
 import { QUICK_REVEAL_PREF } from './SealedRevealCard';
@@ -24,7 +25,11 @@ export function DuoSettings() {
   const elsewhere = ready && offsetMinutes(here, nextRolloverAt) !== offsetMinutes(zone, nextRolloverAt);
 
   const move = async (): Promise<void> => {
-    const yes = await confirmDialog({ title: `${S.settingsUseZone}?`, body: S.settingsConfirm, confirmLabel: S.settingsYes, cancelLabel: S.settingsNo });
+    const ends = zoneEndsDay(here, now(), currentConfig(realIO()));
+    const yes = await confirmDialog({
+      title: `${S.settingsUseZone}?`, body: ends ? S.settingsConfirmEnds : S.settingsConfirm,
+      confirmLabel: S.settingsYes, cancelLabel: S.settingsNo,
+    });
     if (!yes) return;
     setBusy(true);
     try {

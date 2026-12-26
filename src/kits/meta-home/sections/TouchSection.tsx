@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Button, Currency } from '@/core/ui';
 import { t } from '../logic';
 import { port } from '../port';
@@ -20,10 +21,10 @@ function Invite() {
   return <Button variant="secondary" block onClick={() => p.go(homeLinks().invite)}>{t('invite.button')}</Button>;
 }
 
-export function TouchSection() {
+export const TouchSection = memo(function TouchSection() {
   const model = useHomeModel();
   const caption = useTouchCaption();
-  const { earned } = stage.use();
+  const earned = stage.usePart((s) => s.earned);
   if (!model) return null;
   const solo = model.partner === null;
   return (
@@ -39,4 +40,4 @@ export function TouchSection() {
       </Block>
     </>
   );
-}
+});

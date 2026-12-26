@@ -1,6 +1,6 @@
 // Reading stored documents defensively: a half-written or older document must never break a screen. Pure.
 import type { Doc } from '@/core/sdk';
-import type { CareDoc, CareItem, DayMark, MemberState, MineState, NightDoc, PearlDoc, RaftSettings, WeekDoc } from '../types';
+import type { CareDoc, CareItem, DayMark, ItemDoc, MemberState, MineState, NightDoc, PearlDoc, RaftSettings, WeekDoc } from '../types';
 import { isLocalDay } from './dates';
 import { isCareKind, isShareLevel } from './share';
 
@@ -29,7 +29,18 @@ export function toMark(doc: Doc<DayMark>): DayMark | null {
 export function toItem(doc: Doc<CareItem>): CareItem | null {
   const d = dataOf(doc);
   if (!d || typeof d.owner !== 'string' || typeof d.title !== 'string' || !isObj(d.schedule) || !isCareKind(d.kind)) return null;
-  return { ...d, id: doc.id, createdAt: num(d.createdAt, doc.createdAt) };
+  const { seats, ...item } = d as ItemDoc;
+  return { ...item, id: doc.id, createdAt: num(d.createdAt, doc.createdAt), ...(d.owner === 'raft' ? seated(item, seats) : {}) };
+}
+
+/** Who has a shared item now: the list it was made with, overlaid with each member's own seat. */
+function seated(item: CareItem, seats: ItemDoc['seats']): Pick<CareItem, 'acceptedBy' | 'archivedAt'> {
+  const own = Object.entries(isObj(seats) ? seats : {}).filter(([, s]) => isObj(s));
+  const made = Array.isArray(item.acceptedBy) ? item.acceptedBy : [];
+  const acceptedBy = [...made.filter((id) => !own.some(([m, s]) => m === id && !s.in)), ...own.filter(([m, s]) => s.in && !made.includes(m)).map(([m]) => m)];
+  const away = own.flatMap(([, s]) => (!s.in && typeof s.away === 'number' ? [s.away] : []));
+  const archivedAt = item.archivedAt ?? (acceptedBy.length === 0 && away.length > 0 ? Math.max(...away) : undefined);
+  return { acceptedBy, ...(archivedAt === undefined ? {} : { archivedAt }) };
 }
 
 export function toNight(doc: Doc<NightDoc>): NightDoc | null {

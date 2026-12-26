@@ -1,36 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OpenTurn } from '@/core/match';
 import type { Deck } from '@/kits/party-deck-kit';
 import { game, sess } from '../model/fixtures';
 import { createSandbarStore } from './core';
 import { arrangeDecks } from './decks';
 import { prefsOf } from './notifyPrefs';
 import { flushTold, tellSoon, undoTold, UNDO_MS } from './told';
-import { turnRefsFromInbox, type InboxLike } from './turns';
+import { turnGamesOf, turnRefsFrom } from './turns';
 
-const notice = (over: Partial<InboxLike>): InboxLike => ({ id: 'i', kind: 'turn', feature: 'party-yarn', link: '/f/party-yarn/m/m1', key: 'turn:m1', at: 10, ...over });
+const turn = (over: Partial<OpenTurn>): OpenTurn => ({ gameId: 'party-yarn', feature: 'party-yarn', matchId: 'm1', at: 10, link: '/f/party-yarn/m/m1', ...over });
 
-describe('turnRefsFromInbox', () => {
-  it('keeps my moves in party turn games only', () => {
-    const refs = turnRefsFromInbox([
-      notice({}), notice({ id: 'b', kind: 'gift', key: 'x', link: '/f/party-yarn/m/m2' }),
-      notice({ id: 'c', feature: 'table-chess', key: 'y', link: '/f/table-chess/m/m3' }), notice({ id: 'd', key: 'z', link: null }),
-    ], {});
-    expect(refs).toEqual({ 'party-yarn': [{ id: 'm1', at: 10, link: '/f/party-yarn/m/m1' }] });
+describe('turns', () => {
+  it('asks only about games that are here, by the ids the Match kit knows them under', () => {
+    expect(turnGamesOf([{ id: 'party-trivia' }, { id: 'party-yarn' }, { id: 'party-rather' }])).toEqual(['party-yarn', 'party-trivia.climb']);
+    expect(turnGamesOf([])).toEqual([]);
   });
-  it('counts a match once, by key and by link, newest notice first', () => {
-    const refs = turnRefsFromInbox([notice({ at: 1 }), notice({ id: 'b', at: 9 }), notice({ id: 'c', key: null, at: 5 })], {});
-    expect(refs['party-yarn']).toEqual([{ id: 'm1', at: 9, link: '/f/party-yarn/m/m1' }]);
+  it('files each match under its module, with the link the kit gave', () => {
+    const climb = turn({ gameId: 'party-trivia.climb', feature: 'party-trivia', matchId: 'c', at: 3, link: '/f/party-trivia/climb/m/c' });
+    expect(turnRefsFrom([climb, turn({}), turn({ matchId: 'm2', at: 12, link: '/f/party-yarn/m/m2' })], {})).toEqual({
+      'party-trivia': [{ id: 'c', at: 3, link: '/f/party-trivia/climb/m/c' }],
+      'party-yarn': [{ id: 'm1', at: 10, link: '/f/party-yarn/m/m1' }, { id: 'm2', at: 12, link: '/f/party-yarn/m/m2' }],
+    });
   });
-  it('drops a notice about a session that is already in the stack', () => {
-    const s = notice({ feature: 'party-fishy', key: 'k', link: '/f/party-fishy/s/s1' });
-    expect(turnRefsFromInbox([s], { 'party-fishy': ['s1'] })).toEqual({});
-    expect(turnRefsFromInbox([{ ...s, link: '/f/party-fishy/m/s12' }], { 'party-fishy': ['s1'] })['party-fishy']).toHaveLength(1);
-  });
-  it('lets a notice without a match stand for the game only when nothing else does', () => {
-    const lobby = notice({ id: 'l', key: 'party:party-yarn:me', link: '/f/party-yarn', at: 20 });
-    expect(turnRefsFromInbox([lobby], {})['party-yarn']).toEqual([{ id: 'party:party-yarn:me', at: 20, link: '/f/party-yarn' }]);
-    expect(turnRefsFromInbox([lobby, notice({})], {})['party-yarn']!.map((t) => t.id)).toEqual(['m1']);
-    expect(turnRefsFromInbox([lobby], { 'party-yarn': ['s'] })).toEqual({});
+  it('counts a match once, also when it is in the stack as a session', () => {
+    expect(turnRefsFrom([turn({}), turn({})], {})['party-yarn']).toHaveLength(1);
+    expect(turnRefsFrom([turn({})], { 'party-yarn': ['m1'] })).toEqual({});
+    expect(turnRefsFrom([turn({})], { 'party-yarn': ['m12'] })['party-yarn']).toHaveLength(1);
   });
 });
 

@@ -48,9 +48,28 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
       await expect(page.getByRole('button', { name: /^Keystone · Sandstone\. .*Skipping Stones/ })).toBeVisible({ timeout: 30_000 });
     }
     await shot('toast');
+    // Said once: the app's own Shell toast stays out of it.
+    for (const page of both) await expect(page.getByText(/\+\d+ Shells/)).toHaveCount(0);
     await expect.poll(async () => stoneKeys(await paid(a)).length, { timeout: 30_000 }).toBe(2);
     expect(new Set(stoneKeys(await paid(a))).size).toBe(2);
     await expect.poll(async () => (await purse(a)) === (await purse(b))).toBe(true);
+  });
+
+  await step('Paw Holds still count after the Logbook has been closed', async () => {
+    const holds = () => a.evaluate(() => window.__otterKeepsakes.world().read('meta-rhythm.pawHolds').r);
+    const hold = () => a.evaluate(async () => {
+      const { port } = await import('/src/kits/meta-rhythm/ports.ts');
+      port('bumpStat', 'meta-rhythm.pawHolds', 1, { for: 'raft' });
+    });
+    const before = await holds();
+    await hold();
+    await expect.poll(holds).toBe(before + 1);
+    await to(a, '/');
+    await expect(heading(a, 'The Logbook')).toHaveCount(0);
+    await hold();
+    await expect.poll(holds).toBe(before + 2);
+    await to(a, '/logbook');
+    await expect(heading(a, 'The Logbook')).toBeVisible();
   });
 
   await step('each phone found a half; a matching pair is joined on B and closes on A', async () => {
@@ -144,6 +163,24 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
     await shot('card');
     await to(b, '/logbook');
     await expect(b.getByText('On the cover', { exact: true })).toBeVisible();
+  });
+
+  await step('both pin at the same moment and see the same three', async () => {
+    for (const n of [1, 2, 3]) {
+      await kit(a, 'saveCard', { kind: 'recap.week', id: `pin${n}`, day: `2027-02-0${n}`, title: `Page ${n}`, art: '🐟', lines: ['Kept.'] });
+    }
+    await kit(a, 'pinCard', 'recap.week.pin1', true);
+    for (const [page, id] of [[a, 'pin2'], [b, 'pin3']]) {
+      await to(page, `/logbook/cards/recap.week.${id}`);
+      await expect(page.getByRole('switch', { name: /Pin to the cover/ })).not.toBeChecked();
+    }
+    for (const page of both) await page.context().setOffline(true);
+    for (const page of both) await page.getByRole('switch', { name: /Pin to the cover/ }).click();
+    for (const page of both) await page.context().setOffline(false);
+    for (const page of both) await to(page, '/logbook');
+    const cover = (page) => page.locator('section', { hasText: 'On the cover' }).last().getByRole('button').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')).sort().join(' | '));
+    await expect.poll(async () => [(await cover(a)) === (await cover(b)), (await cover(a)).split(' | ').length], { timeout: 45_000 }).toEqual([true, 3]);
+    await shot('pins');
   });
 
   await step('the numbers agree on both phones', async () => {

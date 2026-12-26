@@ -24,7 +24,8 @@ those documents say so; `Settler` then hands it to the match, which keeps it sea
   partner is done, and it leaves too little room for the board at 360 x 640. "Call it off" in the menu resigns.
 - **Notices** for a new duel and for the reveal are the Match kit's own items in our words (`notice` in `game.ts`), so
   nothing names the winner or tells that a partner is done. A called-off duel keeps the kit's wording. The kit tells only
-  the partner of the phone that wrote the ending, which can be the first finisher's own; `Chores` then sends them the item.
+  the partner of the phone that wrote the ending. That phone can be the first finisher's own, because `Settler` also runs
+  in the lobby; `Chores` on the other phone then sends them the item.
 - **Settings** show only the keyboard layout of the word games' shared section: calm mode and trace confirmation mean
   nothing here. The rules sheet, which includes the legend, opens once on the first board.
 - **Reveal** rows arrive 70 ms apart, not 350 ms: the reveal card brings the verdict in shortly after the curtain and has no
@@ -37,6 +38,8 @@ those documents say so; `Settler` then hands it to the match, which keeps it sea
 ## Known gaps
 
 - Sealing is casual by design: someone who reads the app's storage could work the word out.
+- When the phone's storage is very slow the kit can open the rules again for a returning player
+  (`docs/requests/word-kelp-code--howto-loading.md`). One tap closes them.
 - "Today's Tide Table" appears among the waiting actions only once that module is registered.
 
 ## Later

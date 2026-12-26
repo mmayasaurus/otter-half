@@ -136,8 +136,8 @@ Drawing, decided on screenshots:
 - **Raised arm.** In `cheer` and `wave` the near arm is drawn in the `arm-back` slot, behind the head, not over the face.
 - **Stowed tools** lean at -40 degrees (-72 in `cheer`, under the raised arm), not 150, which hid them behind the body. A dropped tool lies in front of the feet
   at `(17, 60.4)`, in `tool-front`.
-- **High-paw.** The two paws touch at `(56, 17)` instead of lying on the same point, which hid one of them; the heroes
-  stand 3 units further apart, the paws are drawn over faces and beaks, and the sparkle sits just above.
+- **High-paw.** The two paws touch at `(56, 17)` instead of lying on the same point, which hid one of them; each
+  hero stands 3 units further out, the paws are drawn over faces and beaks, and the sparkle sits just above.
 - **Dark things in Night Cove.** Tarred, ink and dyed items get a pale rim on their card, and such tools get one in the
   paw of a lighter hero. The spec only gives a rim to dark fur.
 - **Ear roots** are per Kin. The otter's head is wider and flatter than the example path; the heron's head scale is 86, not 90.
@@ -149,8 +149,8 @@ Drawing, decided on screenshots:
 Code:
 
 - **Budget.** Whole kit about 52 of 60 KB gzipped; figures, gear and icons are each under their limit. The "helpers 2 KB" line is
-  not met: `look.ts`, `color.ts`, `types.ts` and `index.ts` are 6.8 KB of source. The tables and wording the spec asks for
-  are 4 KB even minified. The test holds that group to 7 KB;
+  not met: `look.ts`, `color.ts`, `types.ts` and `index.ts` are 6.95 KB of source. The tables and wording the spec asks for
+  are 5 KB even minified. The test holds that group to 7 KB;
   `docs/requests/rpg-art--helpers-budget.md` asks for the spec to say so.
 - **Bitmaps** that leave the cache are dropped, not `close()`d: a caller may still be drawing one.
 - **The still `Fx` frame** fades through `element.animate`, not the stylesheet. Under reduced motion the platform cuts every

@@ -17,4 +17,4 @@ saved?: boolean;
 With `saved`, `leave()` skips `confirmDialog` (unless a live round is running) and `ComfortRow` shows only
 `COMFORT_BLURB[level]`, without `copy.shell.comfortNext`.
 
-**Until then** the module passes nothing and the wording is wrong in those three modes.
+**Done (26 December).** The kit has the prop, and this module passes it on all three screens.

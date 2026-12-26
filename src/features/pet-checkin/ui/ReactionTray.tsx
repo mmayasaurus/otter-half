@@ -5,6 +5,7 @@ import { sfx } from '@/core/fx';
 import { Button, Card, Section, TextField, cx, toast } from '@/core/ui';
 import { GESTURES, LINES, contentText } from '../content/reactions';
 import type { GestureId } from '../content/reactions';
+import { earlierReply, isCurrentReply } from '../replies';
 import { sendReaction, takeReactionBack } from '../store';
 import type { Outgoing, Who } from '../store';
 import { trayFor } from '../tray';
@@ -21,6 +22,16 @@ function Pick({ on, icon, children, onClick }: { on: boolean; icon?: string; chi
       <span className="min-w-0 flex-1">{children}</span>
       {on && <span aria-hidden="true" className="text-sm text-cove">sent</span>}
     </button>
+  );
+}
+
+/** A reply to words that were replaced since, next to the ones it was meant for. */
+export function EarlierReply({ asked, children }: { asked: string; children: ReactNode }): ReactNode {
+  return (
+    <div className="mt-1.5 wrap-anywhere border-l-2 border-line-strong pl-2.5 text-sm text-ink-2">
+      <p>To “{asked}”</p>
+      <p className="font-semibold">{children}</p>
+    </div>
   );
 }
 
@@ -91,15 +102,19 @@ export function ReactionTray({ who, shared, sent, name }: { who: Who; shared: Sh
         <Section className="mt-0" title="You sent">
           <Card padded={false}>
             <ul aria-label="You sent" className="divide-y divide-line">
-              {sent.map((r) => (
+              {sent.map((r) => {
+                const earlier = earlierReply(r);
+                return (
                 <li key={r.id} className="flex items-center gap-2 py-2 pl-4 pr-2">
                   <div className="min-w-0 flex-1">
-                    <p className="break-words font-bold text-ink">{reactionText(r)}</p>
-                    {r.reply && <p className="mt-0.5 break-words text-ink-2">{replyLine(r, name)}</p>}
+                    <p className="wrap-anywhere font-bold text-ink">{reactionText(r)}</p>
+                    {isCurrentReply(r) && <p className="mt-0.5 wrap-anywhere text-ink-2">{replyLine(r, name)}</p>}
+                    {earlier && <EarlierReply asked={earlier.asked}>{replyLine(r, name)}</EarlierReply>}
                   </div>
                   <Button variant="ghost" size="sm" className="shrink-0" onClick={() => void takeReactionBack(who, r)} aria-label={`Take back: ${reactionText(r)}`}>Take it back</Button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </Card>
         </Section>

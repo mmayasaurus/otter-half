@@ -7,11 +7,11 @@ import { Menu, confirmDialog, toast, type MenuItem } from '@/core/ui';
 import { canHandoff, handoff, openRef, type Keepsake } from '@/kits/us-common-kit';
 import { useSealedPair } from '@/kits/us-seal-kit';
 import { COPY } from './copy';
-import { useAbout, useDriftwood } from './hooks';
+import { useAbout, useCtx, useDriftwood } from './hooks';
 import { pairIdOf } from './ids';
 import { leaveIntent } from './intent';
 import { actionsFor, type Action } from './logic';
-import { COLL, PAIR_OPTIONS, type SideBody } from './model';
+import { COLL, PAIR_OPTIONS, type KeepsakeMeta, type SideBody } from './model';
 import { deleteKeepsake, report, screenPath, setTucked } from './store';
 
 export function tuckAway(k: Keepsake): void {
@@ -24,8 +24,9 @@ export function bringBack(k: Keepsake, say = true): void {
   if (say) toast('Back on the beach', { icon: '🪵', key: 'us-memories.tuck' });
 }
 
-export function KeepsakeMenu({ k, onScreen = false, onTuck, onEdit, onSide }: {
+export function KeepsakeMenu({ k, meta, onScreen = false, onTuck, onEdit, onSide }: {
   k: Keepsake;
+  meta: KeepsakeMeta | undefined;
   /** this is the keepsake's own screen: leave it when the keepsake goes */
   onScreen?: boolean;
   /** play something first; call tuckAway() when done */
@@ -34,8 +35,7 @@ export function KeepsakeMenu({ k, onScreen = false, onTuck, onEdit, onSide }: {
   onSide?(): void;
 }): ReactElement {
   const nav = useNav();
-  const { ctx } = useDriftwood();
-  const { meta } = useAbout(k.id);
+  const ctx = useCtx();
   const [deleting, setDeleting] = useState(false);
 
   const go = (what: 'edit' | 'side'): void => {

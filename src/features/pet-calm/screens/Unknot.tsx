@@ -64,6 +64,7 @@ export function Unknot() {
         </Pool>
         <SegmentedControl<UnknotStops>
           label="How many stops"
+          className="pcl-two"
           options={[
             { value: 4, label: <Two top="Four stops" sub="about 2 min" />, ariaLabel: 'Four stops, about 2 minutes' },
             { value: 7, label: <Two top="Seven stops" sub="about 3 min" />, ariaLabel: 'Seven stops, about 3 minutes' },
@@ -76,6 +77,7 @@ export function Unknot() {
         />
         <SegmentedControl<UnknotStyle>
           label="Style"
+          className="pcl-two"
           options={[
             { value: 'squeeze', label: <Two top="Squeeze" sub="and let go" />, ariaLabel: 'Squeeze and let go' },
             { value: 'notice', label: <Two top="No squeezing" sub="just notice" />, ariaLabel: 'No squeezing, just notice' },
@@ -93,7 +95,7 @@ export function Unknot() {
 
 function Two({ top, sub }: { top: string; sub: string }) {
   return (
-    <span className="flex flex-col py-1 leading-tight">
+    <span className="flex flex-col py-1 leading-tight whitespace-normal">
       <span>{top}</span>
       <span className="text-xs font-normal">{sub}</span>
     </span>

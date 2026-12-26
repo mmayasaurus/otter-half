@@ -28,7 +28,7 @@ export function CodeBite({ room }: { room: BiteRoom<'code'> }): ReactElement {
   const short = useShortScreen();
   const guesses = useMemo(() => run?.guesses ?? [], [run]);
   const marks = useMemo(() => codeMarks(guesses, answer), [guesses, answer]);
-  // Rows whose marks have finished washing in. Keys and the end panel wait for them.
+  // Rows whose marks have finished washing in. The key colours and the end panel wait for them; typing does not.
   const [shown, setShown] = useState(guesses.length);
   const over = run?.endedAt !== undefined;
   const [readOnly] = useState(over);
@@ -64,7 +64,7 @@ export function CodeBite({ room }: { room: BiteRoom<'code'> }): ReactElement {
           <WordToastHost />
           <LetterKeyboard
             onKey={entry.type} onBackspace={entry.backspace} onClear={entry.clear} onEnter={() => entry.submit()}
-            keyMarks={keyMarks} disabled={over || !settled}
+            keyMarks={keyMarks} disabled={over}
           />
         </div>
       }
@@ -72,7 +72,7 @@ export function CodeBite({ room }: { room: BiteRoom<'code'> }): ReactElement {
       <ol className="mx-auto my-auto flex w-full max-w-90 flex-col gap-1.5" aria-label={`${rows} guesses`}>
         {Array.from({ length: rows }, (_, i) => {
           const guess = guesses[i];
-          const typing = !over && settled && i === guesses.length;
+          const typing = !over && i === guesses.length;
           const won = guess === answer && i < shown && !readOnly;
           return (
             <motion.li key={i} animate={won && !still ? { y: [0, -14, 3, 0] } : { y: 0 }} transition={{ duration: 0.55 }}>

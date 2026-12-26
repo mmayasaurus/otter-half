@@ -162,7 +162,7 @@ export function Lobby(): JSX.Element {
         ]} />
       </>
     )}>
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col">
         {unsettled.map((id) => <SettleQuietly key={id} id={id} />)}
         <Card padded={false} className="overflow-hidden" data-reef-card="">
           <ReefMiniature areas={reef.totals.areas} colors={reef.colors} />
@@ -196,7 +196,7 @@ export function Lobby(): JSX.Element {
         </Section>
 
         {askSwim ? (
-          <Card tone="primary" data-swim="">
+          <Card tone="primary" className="mt-6" data-swim="">
             <p className="font-semibold leading-snug">Fancy the occasional deeper question?</p>
             <p className="mt-1 text-[0.9375rem] leading-snug text-ink-2">Swim cards join only when you both say yes, and nobody sees who said what.</p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -214,7 +214,7 @@ export function Lobby(): JSX.Element {
             </Card>
           </Section>
         ) : null}
-        {!online ? <p className="text-center text-[0.9375rem] text-ink-2">Sealed rounds pop when you're back online.</p> : null}
+        {!online ? <p className="mt-5 text-center text-[0.9375rem] text-ink-2">Sealed rounds pop when you're back online.</p> : null}
 
         {lately.length > 0 ? (
           <Section title="Lately">

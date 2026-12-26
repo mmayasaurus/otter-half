@@ -40,9 +40,10 @@ export function Header({ cheering }: { cheering: boolean }): ReactElement {
   }
   return (
     <header>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
+      <div className="grid grid-cols-2 items-center gap-1 @min-[16rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <Side member={me} cheering={cheering} mine />
-        <div className="flex w-24 flex-col items-center gap-1.5 text-center">
+        {/* Large text: under the two of you instead of between. */}
+        <div className="order-last col-span-2 flex flex-col items-center gap-1.5 text-center @min-[16rem]:order-none @min-[16rem]:col-span-1 @min-[16rem]:w-24">
           <span className="grid h-10 place-items-center" aria-hidden="true">
             <BothHereSticker on={bothHere} />
           </span>

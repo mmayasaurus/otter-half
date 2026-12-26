@@ -11,7 +11,7 @@ import type { SealedRevealCardProps, VerdictTone } from '../types';
 import { KelpCurtain } from './KelpCurtain';
 import { useDuoMembers } from './members';
 import { OtterPeek, type PeekPose } from './OtterPeek';
-import { isCovered, useRevealClock, type RevealStage } from './reveal';
+import { isCovered, useRevealClock, useSettled, type RevealStage } from './reveal';
 import { isLargeText } from './text';
 
 export const QUICK_REVEAL_PREF = 'word-duo.quickReveal';
@@ -122,6 +122,7 @@ export function SealedRevealCard({
   const { stage } = clock;
   const covered = isCovered(stage);
   const finished = stage === 'verdict';
+  const { settled, touch } = useSettled(finished, clock.skipped);
   const { stacked, box } = useStacked(stack);
 
   const slots = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)] as const;
@@ -134,17 +135,20 @@ export function SealedRevealCard({
     else {
       const [a, b] = slots.map((s) => tidy(spoken(s.current)));
       setHeard(tidy(`${names[0]}: ${a}. ${names[1]}: ${b}. ${tidy(spoken(verdictBox.current))}`));
-      done.current?.focus({ preventScroll: true });
     }
     // Only a new moment is announced, not every change of the content behind it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, clock.run]);
+  useEffect(() => {
+    if (settled) done.current?.focus({ preventScroll: true });
+  }, [settled, clock.run]);
 
   return (
     <Card as="section" aria-label={title} className="relative">
-      <div className="flex min-h-11 items-center gap-2">
-        <h2 className="min-w-0 grow font-display text-xl leading-tight font-bold text-balance">{title}</h2>
-        {finished && !still && <IconButton label={S.replay} icon={RotateCcw} onClick={clock.replay} />}
+      {/* With large text the button moves to a line of its own. Its room is kept from the start, so nothing jumps. */}
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2">
+        <h2 className="min-w-0 grow basis-32 font-display text-xl leading-tight font-bold text-balance">{title}</h2>
+        {!still && <span className={cx('ml-auto', !finished && 'invisible')}><IconButton label={S.replay} icon={RotateCcw} onClick={clock.replay} /></span>}
       </div>
 
       <OtterPeek members={members} pose={pose(stage, verdictTone, meIsLeft)} still={still} />
@@ -178,7 +182,7 @@ export function SealedRevealCard({
         </div>
         {footer !== undefined && footer !== null && <div className={cx('mt-3', !finished && 'invisible')} inert={!finished}>{footer}</div>}
         <div className="mt-3 min-h-14">
-          {finished && (
+          {settled && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
               <Button ref={done} size="lg" block onClick={onDone}>{S.done}</Button>
             </motion.div>
@@ -207,6 +211,7 @@ export function SealedRevealCard({
         {covered && stage !== 'shut' && (
           <button type="button" className="absolute inset-0 rounded-card focus-visible:outline-3 focus-visible:-outline-offset-4" aria-label={S.skipReveal} onClick={clock.skip} />
         )}
+        {clock.skipped && !settled && <div data-taps className="absolute inset-0" aria-hidden="true" onPointerDown={touch} />}
       </div>
       <p className="sr-only" aria-live="polite">{heard}</p>
     </Card>

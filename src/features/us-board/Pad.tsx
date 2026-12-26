@@ -340,7 +340,7 @@ export function PadTools({ pad, onFresh }: { pad: PadState; onFresh?: () => void
               onAnimationEnd={() => setHop(null)}
               className={cx('grid h-11 w-11 place-items-center rounded-full transition-transform duration-150 motion-reduce:transition-none', chosen && '-translate-y-1', hop === pen.id && 'usb-hop')}
             >
-              <span className={cx('grid h-9 w-9 place-items-center rounded-full border-2 border-surface shadow-card', chosen && 'ring-3 ring-primary')} style={{ background: pen.value, color: PAPER }}>
+              <span className={cx('grid h-9 w-9 place-items-center rounded-full border-2 shadow-card', chosen && 'ring-3 ring-primary')} style={{ background: pen.value, color: PAPER, borderColor: PAPER }}>
                 {chosen && <Check aria-hidden="true" className="h-5 w-5" strokeWidth={3.2} />}
               </span>
             </button>

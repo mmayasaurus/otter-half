@@ -47,6 +47,7 @@ const ROWS: TodayRow[] = [
   row({ lane: 'us', awaitingMyPaw: { entryId: 'x' } }, { id: '3', title: 'Walk around the block', icon: '🌿', owner: 'raft', mode: 'side-by-side' }),
   row({ due: false, target: 0 }, { id: '4', title: 'Water the fern', icon: '🪴', schedule: { kind: 'anytime' } }),
   row({ due: false, done: 1 }, { id: '5', title: 'Lay out tomorrow’s clothes', icon: '🧦' }),
+  row({ lane: 'us', due: false, done: 1, partnerDone: true }, { id: '6', title: 'Say one real thank-you before dinner', icon: '💛', owner: 'raft', mode: 'parallel' }),
 ];
 ROWS[0].done = 1; ROWS[0].target = 3;
 const pool = (level: number, reached: 0 | 1 | 2 | 3, sparkle = 0): TidePoolView => ({ week: '2026-W11', level, tiers: [10, 25, 45], reached, carried: 2, sparkle });
@@ -68,7 +69,10 @@ function Looks(): ReactNode {
         </div>
       </Section>
       <Section title="Today rows">
-        <Card padded={false}><ul>{ROWS.map((r) => <TodayRowView key={r.item.id} row={r} me="a" partnerName="Sam" onTick={none} onOpen={none} onUndo={r.item.id === '5' ? none : undefined} />)}</ul></Card>
+        <Card padded={false} className="@container"><ul>{ROWS.map((r) => (
+          <TodayRowView key={r.item.id} row={r} me="a" partnerName="Sam" onTick={none} onOpen={none} onUndo={['1', '5', '6'].includes(r.item.id) ? none : undefined}
+            doers={r.lane === 'us' && r.done > 0 && <span className="mt-1 flex -space-x-1.5 pl-0.5">{[OTTER_A, OTTER_B].map((o) => <span key={o.fur} className="size-6 rounded-full border-2 border-surface" style={{ background: o.fur }} />)}</span>} />
+        ))}</ul></Card>
       </Section>
       <Section title="Warmth">
         <div className="flex flex-wrap items-center gap-6"><WarmthMeterView now={12} /><WarmthMeterView now={48} gentle /><WarmthMeterView now={90} /><WarmthMeterView now={64} compact /></div>
@@ -76,6 +80,8 @@ function Looks(): ReactNode {
       <Section title="Tide Pool">
         <div className="space-y-3">
           <TidePoolMeterView view={{ ...pool(31, 2, 0.6), split: { mine: 14, theirs: 15 } }} colors={{ mine: '#D9694F', theirs: '#3E8E8B' }} />
+          <TidePoolMeterView view={pool(1, 0)} />
+          <TidePoolMeterView view={pool(1, 0)} compact />
           <TidePoolMeterView view={pool(4, 0)} />
           <TidePoolMeterView view={pool(50, 3, 1)} compact />
         </div>

@@ -16,7 +16,12 @@ export async function askToRemove(puzzle: Puzzle, seats: Seats, before?: () => v
   });
   if (!yes) return false;
   before?.();
-  await removePuzzle(puzzle.id);
+  try {
+    await removePuzzle(puzzle.id);
+  } catch {
+    toast("That didn't work. Try again?", { tone: 'warn' });
+    return false;
+  }
   toast(done ? 'Taken down from the gallery.' : 'Taken off the table.');
   return true;
 }

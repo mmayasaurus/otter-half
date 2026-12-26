@@ -9,6 +9,11 @@ import { jarLabel, pileOf, type Slot } from './pile';
 
 const BODY = 'M68 52C68 66 34 68 32 96V196Q32 224 60 224H140Q168 224 168 196V96C166 68 132 66 132 52Z';
 
+/** Drawn a little larger than its slot (0.5 would be exact), so a full jar is a heap and not a pattern. */
+const HEAP = 0.68;
+/** Pale glass inside pale glass needs an outline to be seen. */
+export const GLASS_EDGE = 'color-mix(in oklab, var(--oh-cove) 58%, var(--oh-surface))';
+
 export interface JarVesselProps {
   pieces: readonly ThanksView[];
   height?: number;
@@ -88,7 +93,7 @@ export function JarVessel({ pieces, height = 220, open = false, rocking = false,
                 }
                 transition={tipping ? { duration: 0.55, delay: 0.25 + Math.min(slots.length - 1 - i, 9) * 0.06 } : drop ? { type: 'spring', stiffness: 320, damping: 18 } : { duration: 0.32, delay: 0.16 }}
               >
-                <g transform={`rotate(${s.rot})`}><GlassArt seed={s.id} radius={s.size / 2 + 1} frosted /></g>
+                <g transform={`rotate(${s.rot})`}><GlassArt seed={s.id} radius={s.size * HEAP} frosted edge={GLASS_EDGE} /></g>
               </motion.g>
             </g>
           );

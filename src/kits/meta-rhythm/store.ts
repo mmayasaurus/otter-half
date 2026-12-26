@@ -17,7 +17,7 @@ let loadedFor: string | null = null;
 let loading: Promise<void> = Promise.resolve();
 let settled = false;
 let caughtUp = false;
-let talliesAsked = false;
+let tallies: Promise<void> | null = null;
 
 function changed(): void {
   version += 1;
@@ -31,7 +31,7 @@ function onSessionChange(): void {
     loadedFor = key;
     settled = false;
     caughtUp = false;
-    talliesAsked = false;
+    tallies = null;
     if (key) {
       loading = atMost(loadAll(CORE)).then(() => {
         if (loadedFor !== key) return;
@@ -115,11 +115,10 @@ export function myRhythm(): MyRhythm {
 }
 
 export const tallyDoc = (id: string): TallyDoc | undefined => db.get<TallyDoc>(COLL.tally, id)?.data ?? undefined;
-export async function loadTallies(): Promise<void> {
+/** Read the tallies once per session; every caller waits for the same reading. */
+export function loadTallies(): Promise<void> {
   start();
-  if (talliesAsked) return;
-  talliesAsked = true;
-  await atMost(loadAll([COLL.tally]));
+  return (tallies ??= atMost(loadAll([COLL.tally])));
 }
 
 /** A member's IANA zone. Mine is this phone's; the partner's is what their phone last wrote, else mine. */

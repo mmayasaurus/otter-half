@@ -79,6 +79,11 @@ afterEach(async () => {
 });
 
 describe('Code', () => {
+  it('loses no letter typed while the marks of the last guess are still washing in', async () => {
+    await open('code', CodeBite);
+    for (const word of ['stone', 'sassy', 'marsh']) await type(word);
+    expect(runs.code).toMatchObject({ guesses: ['stone', 'sassy', 'marsh'], solved: true });
+  });
   it('uses a row for a real word only, and ends on the answer', async () => {
     await open('code', CodeBite);
     await type('zzzzz');

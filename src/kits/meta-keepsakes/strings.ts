@@ -6,6 +6,7 @@ export const STRINGS = {
   // Cover
   'cover.title': 'The Logbook',
   'cover.subtitle': '{raft} · day {n} afloat',
+  'cover.subtitle.first': '{raft} · first day afloat',
   'cover.pinned': 'On the cover',
   'cover.latest': 'Latest pages',
   'cover.more': 'More pages get written as you go.',
@@ -45,8 +46,11 @@ export const STRINGS = {
   'keystones.private': 'Only you see these.',
   'keystones.surprise.one': 'One surprise is still out on the water.',
   'keystones.surprise': '{n} surprises are still out on the water.',
-  'banner.one': 'You two had already raised one of these before this page turned up. {shells} Shells are in your purse.',
-  'banner.text': 'You two had already raised {n} of these before this page turned up. {shells} Shells are in your purse.',
+  'banner.one': 'You two had already raised one of these before this page turned up.',
+  'banner.text': 'You two had already raised {n} of these before this page turned up.',
+  'banner.own.one': 'One stone was already in your own pocket.',
+  'banner.own': '{n} stones were already in your own pocket.',
+  'banner.shells': '{n} Shells are in your purse.',
   'keystone.raised': 'Raised {date}',
   'keystone.progress': '{a} of {b}',
   'keystone.each': '{a} of {b} each way',
@@ -63,6 +67,7 @@ export const STRINGS = {
   'keystone.shown': 'Shown in the Wake',
   'keystone.kind.raft': 'Belongs to you both',
   'keystone.kind.member': 'Your own. Only you see it.',
+  'keystone.kind.member.shown': 'Your own',
 
   // Collections
   'sets.title': 'Collections',
@@ -88,6 +93,7 @@ export const STRINGS = {
   'sets.side.right': 'right half',
   'sets.pooled': 'waiting in the tide pool',
   'sets.market': 'Also at the market now',
+  'sets.paid': 'It came with {n} Shells for each of you.',
   'sets.reward': 'Completing this shelf: {n} Shells each.',
   'sets.reward.extra': 'Completing this shelf: {n} Shells each, plus {label}.',
   'sets.delivered': 'Reward delivered: {label}.',
@@ -111,6 +117,10 @@ export const STRINGS = {
   'buy.undone': 'Put back. {n} Shells are in the purse again.',
   'buy.offline': 'That needs a signal. It will still be here.',
   'buy.short': 'The purse is {n} Shells short for now. It will still be here.',
+  'buy.failed': 'That did not go through. Nothing was spent.',
+  'buy.undo.offline': 'Putting it back needs a signal. The half stays in the tide pool.',
+  'buy.undo.failed': 'That did not go through. The half is still in the tide pool.',
+  'join.failed': 'The halves did not quite click. Try that once more.',
   'buy.gone': 'That half is in the tide pool already.',
 
   // Keepsake cards
@@ -178,7 +188,7 @@ export const STRINGS = {
   'raise.mine.5': 'Your pocket just got heavier: {title}.',
   'raise.mine.6': '{title}. Kept where only you look.',
   'raise.many.1': '{n} Keystones settled into place.',
-  'raise.many.2': 'The cairn grew by {n} while the tide was out.',
+  'raise.many.2': '{n} stones settled while the tide was out.',
   'raise.many.3': '{n} new stones, all sitting nicely.',
   'raise.many.4': 'The tide brought {n} stones at once.',
   'raise.many.5': '{n} Keystones, stacked and steady.',
@@ -204,6 +214,9 @@ export const STRINGS = {
   'join.5': 'The {name} closes like it was never apart.',
   'join.6': 'A perfect fit. {name}, complete.',
   'join.7': 'You two make a very good {name}.',
+  'shelf.one': 'The {title} shelf is complete. {n} Shells are in the purse.',
+  'shelf.many': '{sets} shelves are complete. {n} Shells are in the purse.',
+  'shelf.see': 'See it',
   'collision': 'Two paws reached for the same find. Yours turned into {n} Shells.',
 
   // Cards the Logbook keeps by itself (stored text: both partners read it later)

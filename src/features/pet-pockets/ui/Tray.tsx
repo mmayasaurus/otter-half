@@ -2,27 +2,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { haptics } from '@/core/fx';
-import { notify } from '@/core/services';
 import { Section, cx } from '@/core/ui';
 import { ItemArt } from '@/kits/pet-goods-kit';
-import { parcelKey } from '../act/paper';
+import { useClearNotices } from './useClearNotices';
 import { S } from '../content/strings';
 import type { TrayEntry } from '../logic/parcels';
-
-const cleared = new Set<string>();
 
 export function Tray({ entries, partnerName, onOpen }: { entries: readonly TrayEntry[]; partnerName: string; onOpen(key: string): void }): ReactNode {
   const seen = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  useClearNotices(entries);
   useEffect(() => {
-    for (const e of entries) {
-      if (e.kind !== 'paper' || cleared.has(e.id)) continue;
-      cleared.add(e.id);
-      notify.clear(parcelKey(e.id)).catch((error: unknown) => {
-        cleared.delete(e.id);
-        console.warn('pet-pockets: clearing a parcel notice', error);
-      });
-    }
     const known = seen.current;
     seen.current = new Set([...(known ?? []), ...entries.map((e) => e.key)]);
     const arrived = known ? entries.filter((e) => !known.has(e.key)).map((e) => e.key) : [];

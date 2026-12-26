@@ -15,10 +15,12 @@ export const THEY: Pronouns = PRONOUN_PRESETS[2]!.pronouns;
 
 const count = (s: string): number => Array.from(s).length;
 const WORD = /^[\p{L}\p{M}'\u2019-]+$/u;
+/** Letters that draw nothing: Hangul fillers and the blank braille cell. */
+const BLANK = /[\u115F\u1160\u3164\uFFA0\u2800]/gu;
 
 /** One custom pronoun field: 1 to 12 code points of letters, apostrophes or hyphens. */
 export function isPronounWord(raw: unknown): raw is string {
-  return typeof raw === 'string' && WORD.test(raw) && count(raw) >= 1 && count(raw) <= 12;
+  return typeof raw === 'string' && WORD.test(raw) && raw.search(BLANK) === -1 && count(raw) >= 1 && count(raw) <= 12;
 }
 
 export function validPronouns(p: Pronouns | undefined | null): boolean {
@@ -40,12 +42,18 @@ export function presetOf(p: Pronouns): 'she' | 'he' | 'they' | 'name' | 'custom'
   return 'custom';
 }
 
-/** Strip control characters, trim, collapse whitespace; valid with 1 to 16 code points. null = not usable. */
+/** Joiners belong inside a word (Persian, Malayalam) or an emoji, and nowhere else. */
+const LOOSE_JOINER = /(?<![\p{L}\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])[\u200C\u200D]|[\u200C\u200D](?![\p{L}\p{Extended_Pictographic}])/gu;
+const INVISIBLE = /[^\P{C}\u200C\u200D\p{Co}\p{Cn}]/gu; // control, format and stray surrogate characters
+
+/**
+ * Drop characters nobody can see, trim, collapse whitespace; valid with 1 to 16 code points of which at least one
+ * shows. null = not usable.
+ */
 export function cleanName(raw: string): string | null {
   if (typeof raw !== 'string') return null;
-  const s = raw.replace(/\p{Cc}/gu, ' ').replace(/\s+/gu, ' ').trim();
-  const n = count(s);
-  return n >= 1 && n <= 16 ? s : null;
+  const s = raw.replace(/\s+/gu, ' ').replace(INVISIBLE, '').replace(BLANK, '').replace(LOOSE_JOINER, '').replace(/ +/g, ' ').trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(s) && count(s) <= 16 ? s : null;
 }
 
 interface Forms { name: string; they: string; them: string; their: string; theirs: string; themself: string; plural: boolean }

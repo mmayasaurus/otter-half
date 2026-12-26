@@ -19,7 +19,10 @@ export const goto = (to: Id, cond?: FlagCond[]): Beat => ({ k: 'goto', to, ...wh
 export const give = (bundle: Bundle, cond?: FlagCond[]): Beat => ({ k: 'give', bundle, ...when(cond) });
 export const mats = (id: Id, n: number): Beat => give({ mats: { [id]: n } });
 /** Remember something for a later scene. */
-export const note = (flag: Id, n = 1): Beat => give({ flags: { [flag]: n } });
+export const note = (flag: Id, n = 1, cond?: FlagCond[]): Beat => give({ flags: { [flag]: n } }, cond);
+/** A job in two halves keeps one flag: 1 when the first half is done, 2 when both are. If both partners are about, the scene goes straight on
+ *  into the second half, because one run then counts for both of them. Alone, it stops here and the other half keeps. */
+export const halfway = (flag: Id, second: Id): Beat[] => [note(flag, 1, unset('sys-both-here')), goto(second, set('sys-both-here'))];
 export const banter = (setId: Id): Beat => ({ k: 'banter', setId });
 export const spotlight = (trait: TraitId, atLeast: number, text: string): Beat => ({ k: 'spotlight', trait, atLeast, text });
 export const pull = (pullId: Id): Beat => ({ k: 'pull', id: 'pull', pullId });
@@ -67,8 +70,8 @@ export const scene = (regionId: Id, kind: string) => (id: Id, title: string, met
 // ---- untanglings ---------------------------------------------------------------------------------------------------------
 export const BANDS = {
   untangle: { settledPct: [90, 100], rounds: [3, 5] },
-  knotty: { settledPct: [80, 98], rounds: [6, 8] },
-  snarl: { settledPct: [65, 92], rounds: [9, 12] },
+  knotty: { settledPct: [80, 100], rounds: [6, 8] },
+  snarl: { settledPct: [65, 100], rounds: [9, 12] },
 } satisfies Record<string, EncounterDef['band']>;
 export const enc = (id: Id, level: number, foes: Id[], kind: keyof typeof BANDS = 'untangle', more: Partial<EncounterDef> = {}): EncounterDef =>
   ({ id, level, foes, band: structuredClone(BANDS[kind]), ...more });
@@ -135,6 +138,10 @@ const base = ({ art, ...x }: Look, minIlvl: number): Omit<ItemBaseDef, 'traits'>
 export const late = (minIlvl: number, traits: [Id, Id], x: Look): ItemBaseDef => ({ ...base(x, minIlvl), tags: ['deeps'], traits: traits.map((t) => `tr-${t}`) });
 /** Half of a Twin. Never in a loot table. */
 export const half = (minIlvl: number, twinId: Id, side: 'a' | 'b', x: Look): ItemBaseDef => ({ ...base(x, minIlvl), traits: [], keep: true, twin: { id: twinId, half: side } });
+/** The parcel of a tie-up: both halves of a Twin, Fine, at the Snarl's level. The shared key makes `rpg-save` deal one to each hero and link them. */
+export const twinGift = (ch: Id, ilvl: number, halves: ItemBaseDef[]): Bundle => ({
+  items: halves.filter((i) => i.twin).map((i) => ({ baseId: i.id, ilvl, rarity: 1, plus: 0, stat: { id: i.stat, value: 3 + Math.floor(ilvl / 10) }, twinKey: `twin.${ch}` })),
+});
 /** Made by both partners at the Workbench, and only there. */
 export const storied = (trait: Id, x: Look): ItemBaseDef => ({ ...base(x, 22), traits: [], fixedTrait: `tr-${trait}`, storied: true });
 

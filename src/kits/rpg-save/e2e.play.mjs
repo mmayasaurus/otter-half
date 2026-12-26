@@ -32,17 +32,18 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect.poll(async () => { const [x, y] = await Promise.all(both.map(shared)); return JSON.stringify(x) === JSON.stringify(y) && x.yarn.length > 0; }).toBe(true);
     return state(a);
   };
+  /** What this phone celebrated since the last call. */
+  const moments = (page) => page.evaluate(() => {
+    const seen = window.rpgSeen ?? [];
+    if (!window.rpgSeen) window.rpgSave.onMoment((m) => window.rpgSeen.push(m.t));
+    window.rpgSeen = [];
+    return seen;
+  });
   /** Opens the next node, with both picks when the way forks. */
   const goOn = async (pages) => {
-    const [first, second] = pages;
-    const ways = await first.getByRole('button', { name: /^Way \d/ }).count();
-    await first.getByRole('button', { name: /^Way 1/ }).click();
-    await done(first);
-    if (ways > 1 && second && !(await state(first)).open) {
-      await expect(id(second, 'votes')).toContainText('theirs in');
-      await second.getByRole('button', { name: /^Way 1/ }).click();
-      await done(second);
-    }
+    const ways = await pages[0].getByRole('button', { name: /^Way \d/ }).count();
+    // at a fork everybody taps at the same moment, and nobody has to tap twice
+    await Promise.all((ways > 1 ? pages : pages.slice(0, 1)).map((p) => p.getByRole('button', { name: /^Way 1/ }).click()));
     for (const page of pages) await expect(id(page, 'moment')).toBeVisible();
   };
   const fightOn = async (page) => {
@@ -71,6 +72,13 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     expect(x.yarn.filter((k) => k === 'expedition.set-out')).toHaveLength(1);
   });
   await shot('set-out');
+
+  await step('a half-made answer survives a reload in the same second', async () => {
+    await press(a, 'Start an answer');
+    await a.reload();
+    await expect(id(a, 'draft')).toHaveText('half a thought');
+    for (const page of both) await expect(id(page, 'steps')).toContainText('free now');
+  });
 
   await step('sealed answers open together', async () => {
     await press(a, 'Seal an answer');
@@ -109,6 +117,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
 
   await step('both phones finish it at the same moment: it is paid once, and each has their own find', async () => {
     const before = await agreed();
+    for (const page of both) await moments(page);
     const receipts = await Promise.all(both.map((p) => p.evaluate((run) => window.rpgSave.rpg.finishRun(run, { result: 'x', bundle: { mats: { 'spare-line': 2 } } }), before.open.id)));
     expect(receipts.map((r) => r.duplicate).sort()).toEqual([false, true]);
     expect({ ...receipts[0], duplicate: false }).toEqual({ ...receipts[1], duplicate: false });
@@ -119,18 +128,29 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     for (const page of both) expect((await state(page)).mats['spare-line']).toBeGreaterThanOrEqual(2);
     const lines = (s) => s.yarn.filter((k) => k.startsWith('run.')).length;
     expect(lines(after)).toBe(lines(before) + 1);
+    for (const page of both) expect((await moments(page)).filter((m) => m === 'drops')).toHaveLength(1);
   });
   await shot('paid-once');
 
-  await step('at a fork both pick the same way', async () => {
+  await step('at a fork both tap at the same moment, each another way: one of them opens on both phones', async () => {
     const ways = await a.getByRole('button', { name: /^Way \d/ }).count();
     expect(ways).toBeGreaterThan(1);
-    await b.getByRole('button', { name: /^Way 2/ }).click();
-    await expect(id(a, 'votes')).toContainText('theirs in');
-    await a.getByRole('button', { name: /^Way 2/ }).click();
-    await expect(a).toHaveTitle(/"decidedBy":"agreed"/);
+    await Promise.all([a.getByRole('button', { name: /^Way 1/ }).click(), b.getByRole('button', { name: /^Way 2/ }).click()]);
+    for (const page of both) await expect(id(page, 'moment')).toBeVisible();
+    expect((await agreed()).open).not.toBe(null);
+    for (const page of both) {
+      expect((await state(page)).steps).toBe(3);
+      await expect(id(page, 'asks')).toHaveText('nothing asked');
+    }
     await press(a, 'Finish');
     await expect.poll(async () => (await agreed()).open).toBe(null);
+  });
+
+  await step('a two-key craft asks the other one, and stops asking when it is called off', async () => {
+    const pledge = await a.evaluate(() => window.rpgSave.rpg.pledge({ key: 'try', kind: 'rc-try', myCost: {}, partnerCost: {}, bundle: { mats: { 'spare-line': 1 } } }));
+    await expect(id(b, 'asks')).toHaveText('two-key');
+    await a.evaluate((p) => window.rpgSave.rpg.cancelPledge(p), pledge);
+    await expect(id(b, 'asks')).toHaveText('nothing asked');
   });
 
   await step('B leaves, and Fray holds the other end of a fight', async () => {
@@ -156,6 +176,31 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
       return { phase: battle.phase, tempo: battle.tempo, real: battle.real.length, took: r.took.length, forBoth: Object.keys(r.mats).length };
     });
     expect(out).toEqual({ phase: 'done', tempo: 'echo', real: 1, took: 1, forBoth: 2 });
+  });
+
+  await step('a plan sealed without a signal is played with Fray when it is back', async () => {
+    const run = await a.evaluate(async () => {
+      const kit = window.rpgSave;
+      const r = await kit.rpg.openRun({ kind: 'untangle', defId: 'ch0-enc-loose-threads', origin: { free: true }, returnTo: '/' });
+      kit.driver(r).start();
+      kit.driver(r).setFrayMode(true);
+      return r;
+    });
+    const fight = () => a.evaluate((r) => { const v = window.rpgSave.driver(r).view(); return [v.status, v.run?.battle?.exchanges ?? 0, v.waitingOffline]; }, run);
+    await expect.poll(fight).toEqual(['plan', 0, false]);
+    await a.context().setOffline(true);
+    await expect.poll(() => a.evaluate(() => window.rpgSave.env.online())).toBe(false);
+    await a.evaluate((r) => window.rpgSave.driver(r).lock({ actions: [{ use: 'basic', targets: [] }] }), run);
+    await expect.poll(fight).toEqual(['plan', 0, true]);
+    await a.context().setOffline(false);
+    await expect.poll(fight, { timeout: 30_000 }).toEqual(['plan', 1, false]);
+    await a.evaluate((r) => window.rpgSave.driver(r).stop(), run);
+  });
+
+  await step('something real is put aside for B', async () => {
+    const found = await a.evaluate(async () => Object.values((await window.rpgSave.rpg.grant({ loot: [{ tableId: 'loot-snarl', level: 1 }] }, 'cache.try')).items).map((l) => l.length));
+    expect(found).toHaveLength(2);
+    expect(Math.min(...found)).toBeGreaterThan(0);
   });
 
   await step('A walks on alone: one Step, not two', async () => {
@@ -186,6 +231,9 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     expect(now.path).toEqual(mine.path);
     expect((await state(b)).mats['spare-line']).toBeGreaterThanOrEqual(4);
     await expect(id(b, 'inbox')).toHaveText('1 together');
+    expect((await state(b)).items).toBeGreaterThan(0);
+    // B is on that stop's screen now, so the invitation has done its work
+    await expect(id(b, 'asks')).toHaveText('nothing asked');
   });
 
   await step('and they start the Snarl together', async () => {
@@ -209,4 +257,20 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     expect((await state(a)).yarn).toEqual(before.yarn);
   });
   await shot('back-again');
+
+  await step('they see the Snarl through, and the expedition ends for both', async () => {
+    for (const page of both) await expect(id(page, 'fight')).toContainText('plan live');
+    for (let i = 0; i < 60 && (await state(a)).open.phase === 'plan'; i++) {
+      const { exchanges } = (await state(a)).open;
+      await Promise.all(both.map((p) => press(p, 'Seal a plan')));
+      for (const page of both) await expect.poll(async () => (await state(page)).open.exchanges).toBe(exchanges + 1);
+    }
+    expect((await agreed()).open.phase).toBe('done');
+    await press(b, 'Finish');
+    for (const page of both) await expect(id(page, 'moment')).toBeHidden();
+    const { yarn } = await agreed();
+    expect(yarn.some((k) => k === 'run.snarl' || k === 'run.regroup')).toBe(true);
+    for (const page of both) await expect(id(page, 'asks')).toHaveText('nothing asked');
+  });
+  await shot('snarl-over');
 }

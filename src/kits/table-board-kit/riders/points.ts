@@ -42,7 +42,7 @@ export function stackSpot(cell: Cell, i: number, m: number, atBottom: boolean): 
 export function markSpot(kind: MarkKind, cell: Cell, height: number, atBottom: boolean): readonly [number, number] {
   const next = height === 0 || kind === 'legal' || kind === 'ghost' || kind === 'last-from';
   const { dx, dy } = next ? stackSpot(cell, height, height + 1, atBottom) : stackSpot(cell, height - 1, height, atBottom);
-  // On a tall stack the top checker carries the count, so the last-move diamond sits on its outer rim instead.
-  const clear = kind === 'last-to' && height > TALL ? (atBottom ? -44 : 44) : 0;
+  // On a tall stack the top checker carries the count, so the last-move diamond stands on the open board just beyond it.
+  const clear = kind === 'last-to' && height > TALL ? (atBottom ? -66 : 66) : 0;
   return [dx, dy + clear];
 }

@@ -1,5 +1,10 @@
 # `@/core/sdk` — data, realtime, identity
 
+**New here? Read [FEATURE_GUIDE.md](FEATURE_GUIDE.md) first: the quick start, and what everybody must know.**
+
+**Must know:** one small document per item. Writes show at once and are delivered later. A key set to `null` in a `merge`
+is removed. `usePartner()` is `null` until the partner has joined. Use `now()`, never `Date.now()`.
+
 Everything a feature needs to store, sync and exchange data between the two phones. There is no per-feature
 backend code: you name a collection and write documents. Import only from `@/core/sdk`, never from its files.
 

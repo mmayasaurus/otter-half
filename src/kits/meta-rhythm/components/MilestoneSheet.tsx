@@ -43,7 +43,7 @@ function Scene({ n }: { n: number }) {
   const { title, body } = milestoneCopy(n);
   return (
     <div className="flex min-h-full flex-col">
-      <div className="relative h-[19rem] shrink-0 overflow-hidden" aria-hidden="true">
+      <div className="relative h-[clamp(168px,32dvh,304px)] shrink-0 overflow-hidden" aria-hidden="true">
         <svg viewBox="0 0 390 304" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full">
           <defs>
             <linearGradient id="mr-dusk" x1="0" y1="0" x2="0" y2="1">
@@ -74,11 +74,13 @@ function Scene({ n }: { n: number }) {
         <svg viewBox="0 0 220 44" className="absolute inset-x-0 bottom-3 mx-auto w-[15rem]">
           <path d="M8 10H212L204 27H16Z" fill="var(--oh-shell)" /><path d="M8 10H212L210 15H10Z" fill="var(--oh-select)" opacity="0.7" />
           <path d="M58 10L54 27M110 10V27M162 10L166 27" stroke="var(--oh-ink)" strokeOpacity="0.35" strokeWidth="2" />
-          <path d="M0 30Q18 22 36 30T72 30T108 30T144 30T180 30T220 30V44H0Z" fill="var(--oh-cove)" opacity="0.8" />
+        </svg>
+        <svg viewBox="0 0 390 28" preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-7 w-full">
+          <path d="M0 8Q24 0 49 8T98 8T147 8T196 8T245 8T294 8T343 8T392 8V28H0Z" fill="var(--oh-cove)" />
         </svg>
       </div>
-      <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6 py-6 text-center">
-        <PearlNumber value={n} className="h-24 max-w-full" />
+      <div className="flex flex-1 flex-col items-center justify-center gap-[clamp(0.75rem,2.2dvh,1.25rem)] px-6 py-4 text-center">
+        <PearlNumber value={n} className="h-[clamp(64px,12dvh,96px)] max-w-full shrink-0" />
         <h2 className="font-display text-[1.7rem] font-semibold leading-tight text-ink">{title}</h2>
         <p className="max-w-[19rem] text-[1.05rem] text-ink-2">{body}</p>
       </div>

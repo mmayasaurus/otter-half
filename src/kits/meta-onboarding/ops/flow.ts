@@ -5,7 +5,7 @@ import { LIMIT, PREFS, type WelcomeDraft } from '../docs';
 import { useEnv, type Env } from '../ports';
 import type { JoinFailure } from '../types';
 import { tidyName } from '../logic/text';
-import { launchRaft, switchRaft } from './pairing';
+import { hasAttempt, isUnsettled, launchRaft, switchRaft } from './pairing';
 import { markTiming } from './store';
 
 export type FlowState = { kind: 'idle' } | { kind: 'launching' } | { kind: 'tying' } | { kind: 'tied' } | { kind: 'launch-failed'; reason: 'offline' | 'invalid' };
@@ -63,15 +63,21 @@ export async function runLaunch(env: Env, draft: WelcomeDraft): Promise<boolean>
   return true;
 }
 
-/** Joins with the draft; a failure leads back to the code screen with the reason and the draft intact. */
+/** A join with this code was sent from here, never answered, and everything it needs is still in the draft. */
+export const canResume = (env: Env, draft: WelcomeDraft | null, code: string): draft is WelcomeDraft =>
+  Boolean(draft?.name && draft.color) && draft?.joining?.code === code && hasAttempt(env, code);
+
+/**
+ * Joins with the draft; a failure leads back to the code screen with the reason and the draft intact. After a lost
+ * answer the seat may already be taken, by this very phone: run it again rather than looking at the code.
+ */
 export async function runJoin(env: Env, draft: WelcomeDraft): Promise<boolean> {
   const busy = flowOf(env).kind;
   if (busy === 'launching' || busy === 'tying') return false;
   const code = draft.joining?.code ?? '';
-  // The attempt id is stored before the first try, so a lost answer can be asked for again.
-  const attemptId = draft.joining?.attemptId ?? env.device.newId();
-  const joining = { peek: null, ...draft.joining, code, attemptId };
-  env.prefs.set(PREFS.draft, { ...draft, joining, problem: undefined });
+  const joining = { peek: null, ...draft.joining, code };
+  // 'join' is where a phone that closes the app right now has to pick up again.
+  env.prefs.set(PREFS.draft, { ...draft, step: 'join', joining, problem: undefined });
   setFlow(env, { kind: 'tying' });
   const started = Date.now();
   let reason: JoinFailure | null = null;
@@ -84,7 +90,7 @@ export async function runJoin(env: Env, draft: WelcomeDraft): Promise<boolean> {
   }
   await wait(MIN_SHOW - (Date.now() - started));
   if (reason) {
-    saveDraft(env, { step: 'join', joining: undefined, problem: { reason, code } });
+    saveDraft(env, { step: 'join', ...(isUnsettled(reason) ? null : { joining: undefined }), problem: { reason, code } });
     env.nav.go('/join', { replace: true });
     resetFlow(env);
     return false;

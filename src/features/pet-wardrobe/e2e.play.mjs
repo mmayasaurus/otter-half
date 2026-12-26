@@ -38,6 +38,16 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     return s.db.list(c).map((d) => d.data);
   }, coll);
 
+  /** Taps through a ceremony to its last beat. Beats also move on by themselves, so the count of taps can differ. */
+  const toTheEnd = async (page) => {
+    await expect(btn(page, 'Next').or(btn(page, 'Lovely')).first()).toBeVisible(slow);
+    for (let i = 0; i < 8 && (await btn(page, 'Lovely').count()) === 0; i++) {
+      await btn(page, 'Next').click({ timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(500);
+    }
+    await expect(btn(page, 'Lovely')).toBeVisible(slow);
+  };
+
   await step('an unnamed otter is offered a name, and keeps it', async () => {
     for (const page of [a, b]) await expect(scene(page)).toBeVisible(slow);
     await expect(a.getByText('This otter is still choosing a name.')).toBeVisible(slow);
@@ -100,7 +110,7 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     await expect(b.getByRole('switch')).toHaveCount(0);
     await quietly(b);
     await shot('worn-and-seen');
-    await shot('partner-page', { only: 'b', full: true });
+    await shot('partner-page', { only: 'b', fullPage: true });
   });
 
   await step('a hood tucks the hat away and gives it back', async () => {
@@ -168,6 +178,23 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     expect(await list(b, 'pet-wardrobe.me')).not.toContainEqual(expect.objectContaining({ worn: expect.anything() }));
   });
 
+  await step('a look with a missing piece: the rest goes on, that spot stays bare, the look keeps it', async () => {
+    const before = await doc(a);
+    await a.evaluate(async () => {
+      const s = await import('/src/core/sdk/index.ts');
+      await s.db.add('pet-wardrobe.looks', { v: 1, name: 'Fog Formal', worn: { head: 'crown-seagrass', neck: 'scarf-kelp-frond' } }, { private: true });
+    });
+    await press(a, /^Wear Fog Formal.*1 piece is elsewhere/, false);
+    await expect(a.getByText(/^Wearing 'Fog Formal'\. The .+ is elsewhere, so that spot is bare\.$/).first()).toBeVisible(slow);
+    expect((await doc(a)).worn).toEqual({ head: 'crown-seagrass' });
+    expect((await list(a, 'pet-wardrobe.looks')).find((l) => l.name === 'Fog Formal').worn).toEqual({ head: 'crown-seagrass', neck: 'scarf-kelp-frond' });
+    await press(a, 'Undo');
+    await expect.poll(async () => (await doc(a)).worn).toEqual(before.worn);
+    await press(a, 'More for Fog Formal');
+    await a.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(btn(a, /^Wear Fog Formal/, false)).toHaveCount(0);
+  });
+
   await step('surprise me lands as a draft', async () => {
     const before = await doc(a);
     await press(a, 'Surprise me');
@@ -208,13 +235,8 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     await expect.poll(() => at(a), slow).toMatch(/^\/f\/pet-wardrobe\/ceremony\//);
     await a.waitForTimeout(900);
     await shot('ceremony-before', { only: 'a' });
-    await press(a, 'Next');
-    await a.waitForTimeout(900);
-    await shot('ceremony-turn', { only: 'a' });
-    await press(a, 'Next');
-    await a.waitForTimeout(900);
-    await shot('ceremony-new', { only: 'a' });
-    await press(a, 'Next');
+    await expect(a.getByRole('button', { name: 'Skip', exact: true })).toBeVisible();
+    await toTheEnd(a);
     await expect(btn(a, `Invite ${pair.b.name} to see`)).toBeVisible(slow);
     await a.waitForTimeout(600);
     await shot('ceremony-close', { only: 'a' });
@@ -236,8 +258,7 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     await quietly(b);
     await shot('ceremony-card', { only: 'b' });
     await open(b, invite.link.replace('/f/pet-wardrobe', ''));
-    await expect(btn(b, 'Next')).toBeVisible(slow);
-    for (let i = 0; i < 3; i++) await press(b, 'Next');
+    await toTheEnd(b);
     await expect(btn(b, /^Invite /, false)).toHaveCount(0);
     await shot('ceremony-visitor', { only: 'b' });
     await press(b, 'Lovely');
@@ -253,7 +274,7 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     await expect(a.getByText('Tide days so far: 45')).toBeVisible(slow);
     await a.waitForTimeout(900);
     await expect.poll(() => at(a)).toBe('/f/pet-wardrobe/about');
-    await shot('about', { only: 'a', full: true });
+    await shot('about', { only: 'a', fullPage: true });
     await press(a, 'Choose a keepstone');
     await quietly(a);
     await shot('keepstones', { only: 'a' });
@@ -306,7 +327,7 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
       await expect(a.getByRole('heading', { level: 1 }).first()).toBeVisible(slow);
       await a.waitForTimeout(900);
       expect(await fits(), name).toEqual({ page: true, body: true, running: 0 });
-      await shot(`small-dark-${name}`, { only: 'a', full: name === 'about' });
+      await shot(`small-dark-${name}`, { only: 'a', fullPage: name === 'about' });
     }
     await open(a, '/about');
     await a.getByRole('button', { name: /^Paddler/ }).first().click();

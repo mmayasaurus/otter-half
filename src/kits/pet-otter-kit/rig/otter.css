@@ -22,6 +22,25 @@
   :root:not([data-theme='light']):not([data-theme='dark']) [data-ok-bright] .ok-rim { visibility: hidden; }
 }
 
+/* Marks drawn straight onto whatever is behind the otter switch between ink and cream in the same way */
+.ok-on-dark { visibility: hidden; }
+[data-ok-dark] .ok-on-dark { visibility: visible; }
+[data-ok-dark] .ok-on-light { visibility: hidden; }
+:root[data-theme='dark'] .ok-on-dark { visibility: visible; }
+:root[data-theme='dark'] .ok-on-light { visibility: hidden; }
+:root[data-theme='dark'] [data-ok-bright] .ok-on-dark { visibility: hidden; }
+:root[data-theme='dark'] [data-ok-bright] .ok-on-light { visibility: visible; }
+/* A wake is pale on water and in the dark, and water-coloured on a plain light page */
+.ok-wake { stroke: #3F9CA8; }
+:root[data-theme='dark'] .ok-wake, [data-ok-dark] .ok-wake, [data-ok-bright] .ok-wake { stroke: #EAF7F5; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .ok-on-dark { visibility: visible; }
+  :root:not([data-theme='light']):not([data-theme='dark']) .ok-on-light { visibility: hidden; }
+  :root:not([data-theme='light']):not([data-theme='dark']) [data-ok-bright] .ok-on-dark { visibility: hidden; }
+  :root:not([data-theme='light']):not([data-theme='dark']) [data-ok-bright] .ok-on-light { visibility: visible; }
+  :root:not([data-theme='light']):not([data-theme='dark']) .ok-wake { stroke: #EAF7F5; }
+}
+
 /* Idle life */
 @keyframes ok-bob { from { transform: translateY(calc(var(--ok-bob, 3px) / 2)); } to { transform: translateY(calc(var(--ok-bob, 3px) / -2)); } }
 @keyframes ok-sway { from { transform: translateY(1.5px) rotate(-1.8deg); } to { transform: translateY(-1.5px) rotate(1.8deg); } }
@@ -48,7 +67,7 @@
 .ok-a-hop { animation-name: ok-hop; animation-timing-function: ease-out; }
 .ok-a-chest { animation-name: ok-breathe-idle; animation-direction: alternate; }
 .ok-a-blink { animation-name: ok-blink; animation-timing-function: linear; }
-.ok-a-blink-soft { animation-name: ok-blink-soft; }
+.ok-a-blink-soft { animation-name: ok-blink-soft; animation-duration: var(--ok-blink, 8s); }
 .ok-a-twitch { animation-name: ok-twitch; }
 .ok-a-flick { animation-name: ok-flick; }
 .ok-a-wiggle { animation-name: ok-wiggle; }
@@ -57,6 +76,12 @@
 .ok-a-puff { animation-name: ok-puff; animation-timing-function: ease-out; }
 .ok-a-drop { animation-name: ok-drop; animation-timing-function: ease-out; }
 .ok-a-z { animation-name: ok-z; animation-timing-function: ease-out; }
+
+/* The one thing that still moves with reduced motion. The app-wide rule stops every animation with !important in the base
+   layer, and the first layer wins among important rules, so this has to be in the same one and more specific. */
+@layer base {
+  :root .ok-svg .ok-a-blink-soft { animation-duration: var(--ok-blink, 8s) !important; animation-iteration-count: infinite !important; }
+}
 
 /* One-shots */
 @keyframes ok-fade-out { from { opacity: 1; } to { opacity: 0; } }
@@ -110,7 +135,9 @@
 .ok-backdrop__float { position: absolute; left: 50%; transform: translate(-50%, -50%); max-width: 100%; display: grid; place-items: center; }
 
 /* Pair scenes: the tap targets */
-.ok-pair { position: relative; display: inline-block; max-width: 100%; }
+/* The span is exactly as wide as the picture, and both shrink with a narrow parent, so the targets (in %) stay on the otters. */
+.ok-pair { position: relative; display: inline-block; vertical-align: top; }
+.ok-pair > svg { max-width: 100%; height: auto; }
 .ok-pair__tap { position: absolute; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; border-radius: 1.375rem; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .ok-pair__tap:active { transform: scale(0.98); }
 

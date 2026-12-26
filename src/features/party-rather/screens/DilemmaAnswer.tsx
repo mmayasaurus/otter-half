@@ -12,8 +12,6 @@ import { nameOf, usePair } from '../hooks/usePair';
 import type { DilemmaStep, Pick } from '../logic/types';
 
 const NOTE_MAX = 80;
-/** Cards without a lead still need words above the two options. */
-export const NO_LEAD = 'Which one, honestly?';
 
 function Slide(p: { children: ReactNode }) {
   const reduced = useReducedMotion();
@@ -31,6 +29,8 @@ export interface AnswerState {
 
 export function useDilemmaAnswer(p: {
   sessionId: string; index: number; step: DilemmaStep;
+  /** Words above the two options: the card's own, or an opener. */
+  lead: string;
   onSeal: (answer: Pick | null, extra?: { prediction?: Pick; note?: string }) => void;
   onUnsealed: () => void;
 }): AnswerState {
@@ -65,7 +65,7 @@ export function useDilemmaAnswer(p: {
 
   const body = (
     <>
-      <PromptCard eyebrow="Rather…" text={p.step.lead ?? NO_LEAD} size="md" />
+      <PromptCard eyebrow="Rather…" text={p.lead} size="md" />
       <ChoiceRow<Pick> layout="stack" options={options} value={shownPick} onPick={setPick} disabled={Boolean(mine)} />
       {skipped ? <p className="text-center text-[0.9375rem] text-ink-2">You let this one swim by.</p> : null}
       {shownPick ? (

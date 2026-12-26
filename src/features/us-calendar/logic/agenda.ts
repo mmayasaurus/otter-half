@@ -1,7 +1,7 @@
 // The agenda: days with something on them, multi-day plans once, month dividers (spec 3.3).
 import type { LocalDay, Occ } from '../model';
 import type { DayMark } from './shelf';
-import { dayText, monthName } from './time';
+import { dayText, monthName, shownUntil } from './time';
 import { diffDays } from '@/kits/us-plan-kit';
 
 export interface AgendaDay {
@@ -20,8 +20,8 @@ export function agendaHeading(day: LocalDay, today: LocalDay): string {
 }
 
 /** Where a multi-day plan is listed: under its first day, or under Today while it is running. */
-export function agendaDay(o: Pick<Occ, 'day' | 'endDay'>, from: LocalDay, today: LocalDay): LocalDay {
-  if (o.day <= today && o.endDay >= today && today >= from) return today;
+export function agendaDay(o: Pick<Occ, 'day' | 'endDay' | 'allDay' | 'start' | 'end'>, from: LocalDay, today: LocalDay): LocalDay {
+  if (o.day <= today && shownUntil(o) >= today && today >= from) return today;
   return o.day < from ? from : o.day;
 }
 
@@ -35,7 +35,7 @@ export function groupAgenda(occs: readonly Occ[], marks: readonly DayMark[], fro
   for (const m of marks) if (m.day >= from && m.day <= to) at(m.day).marks.push(m);
   for (const o of occs) {
     const day = agendaDay(o, from, today);
-    if (day <= to && o.endDay >= from) at(day).occs.push(o);
+    if (day <= to && shownUntil(o) >= from) at(day).occs.push(o);
   }
   const days = [...map.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
   let month = (days[0]?.day ?? today).slice(0, 7);

@@ -46,7 +46,9 @@ Data: `arcade-tidestack.wells/voyage-<n>` (compare-and-set only) and `arcade-tid
 - **Round card**: it sits near the top of the well, above the shell's count, because the kit starts the next count the
   moment both results are in. The side still standing answers a splash with its score (`stood`) for that card.
 - **Short phones with thumb pads** (under 720 px high): Lift and Undo move into the header of the shared well, so the
-  board keeps its size.
+  board keeps its size (22 px cells on 360 × 640; the timed modes stay at 24 px or more).
+- **Pass and Undo wait 600 ms** after the third piece: they appear where the Drop pad was, and on a short phone the tap
+  that placed the piece would otherwise pass the well at once.
 
 ## Known gaps
 

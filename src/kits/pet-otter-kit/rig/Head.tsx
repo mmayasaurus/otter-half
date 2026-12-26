@@ -219,7 +219,7 @@ export function Head({ look, stage, shaggy, fur, face, pose, sw, detail, minEye 
       <Eye side="l" look={look.eyes} face={face} fur={fur} minR={minEye} />
       <Eye side="r" look={look.eyes} face={face} fur={fur} minR={minEye} />
       {life && !closed && (
-        <g className={`ok-a ${loops ? 'ok-a-blink' : 'ok-a-blink-soft'}`} style={{ opacity: 0, ...timing(loops ? life.rhythm.blink : life.rhythm.blink + 4, life.rhythm.phase) }}>
+        <g className={`ok-a ${loops ? 'ok-a-blink' : 'ok-a-blink-soft'}`} style={{ opacity: 0, ...timing(loops ? life.rhythm.blink : life.rhythm.blink + 4, life.rhythm.phase), ...(loops ? {} : { ['--ok-blink' as string]: `${life.rhythm.blink + 4}s` }) }}>
           {[EYES.l, EYES.r].map(([x, y]) => (
             <g key={x}>
               <ellipse cx={x} cy={y} rx={7} ry={7} fill={socket} />

@@ -258,7 +258,8 @@ function RevealShow({ dayKey, table, outcome, tease }: { dayKey: string; table: 
     if (covered) return <div className="h-64" />;
     if (act === LAST_ACT) return <TotalColumn result={result} />;
     const Column = COLUMN[BITES[act]!];
-    return <div className="flex min-h-64 flex-col items-center justify-center"><Column key={act} result={result} table={table} letters={letters} still={false} landed={landed} /></div>;
+    // A tap on either column skips the act, as "Next" does for everybody.
+    return <div className="flex min-h-64 w-full flex-col items-center justify-center" onClick={() => move(act + 1)}><Column key={act} result={result} table={table} letters={letters} still={false} landed={landed} /></div>;
   };
 
   const done = (): void => {

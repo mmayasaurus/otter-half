@@ -56,7 +56,7 @@ describe('amounts', () => {
     const [one, , , four, , , seven] = PATHS[3].steps;
     expect(rewardWords(one)).toBe('10 Shells for each of you');
     expect(rewardWords(four)).toBe('Frost Fern Pane');
-    expect(haulWords(haulOf([one, four, seven]))).toBe('Frost Fern Pane, 10 Shells each, 1 Pearl');
+    expect(haulWords(haulOf([one, four, seven]))).toBe('Frost Fern Pane, 10 Shells for each of you, 1 Pearl');
   });
 });
 

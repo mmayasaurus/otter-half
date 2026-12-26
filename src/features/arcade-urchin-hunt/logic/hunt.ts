@@ -221,7 +221,18 @@ export const HuntGame = defineGame<HuntState, HuntMove, HuntConfig>({
 
   ai: (state, _seat, level, rng) => ({ k: 'dip', c: botDip(huntView(state), level, rng) }),
 
-  // Read by lobby rows and by the "your turn" notification, so: public facts only.
+  // Inbox items in our own words. Public facts only: they are read before the hunt is opened.
+  notice({ event, matchId, from, state, standard }) {
+    const link = `/f/arcade-urchin-hunt/hunt/m/${matchId}`;
+    if (event === 'start') return { title: `${from.name} started a hunt`, body: `The first dip is yours. ${HUNT_SPEC.urchins} urchins are napping.`, link };
+    if (event !== 'turn') return { ...standard, link };
+    const { found, opened } = readRecap(state);
+    const left = opened === null ? '' : opened === 0 ? 'left you a patch of clear sand' : `left you ${opened === 8 ? 'an' : 'a'} ${opened}`;
+    const story = [found > 0 ? `found ${found}` : '', left].filter(Boolean).join(' and ');
+    return { title: 'Your dip in The Hunt', body: story ? `${from.name} ${story}.` : standard.body, link };
+  },
+
+  // Read by lobby rows, so: public facts only.
   summary(state) {
     if (state.phase === 'over') return `${Math.max(...state.scores)} to ${Math.min(...state.scores)}`;
     const phrase = recapPhrase(state);

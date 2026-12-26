@@ -3,7 +3,7 @@ import { addDays } from '../calendar/dates';
 import { ALMANAC_ITEMS, ITEM_STEPS, PATH_HEADLINE_STEP, PATH_KEY_AMOUNTS, PATH_STEPS, PATHS } from '../content/paths';
 import type { ClaimDoc } from '../docs';
 import {
-  claimableOf, type Credit, creditPlan, progressOf, resolveActive, shelfOf, stepsOnDay, wantSlots,
+  claimableOf, type Credit, creditPlan, progressOf, resolveActive, shelfOf, stepsOnDay, todayOn, wantSlots,
 } from '../paths/engine';
 import { catalogStatusOn, openTideGifts } from '../paths/tidegifts';
 import type { ChartDayIn } from '../types';
@@ -16,6 +16,16 @@ const apply = (rec: Record<string, string[]>, plan: Credit[]) => {
 const plan = (chart: ChartDayIn[], recorded: Record<string, string[]>, over: Partial<Parameters<typeof creditPlan>[0]> = {}) =>
   creditPlan({ chart, openDay: day(1), recorded, explicitId: null, season: 'winter', ...over });
 const full = (n: number = PATH_STEPS) => Array.from({ length: n }, (_, i) => `old.${i}`);
+
+describe('today, after a switch', () => {
+  it('tells steps here from steps on the path before', () => {
+    const rec = { frostglass: ['2027-01-03.s1', '2027-01-04.s1', '2027-01-04.s2'], greenwater: ['2027-01-04.hold'] };
+    expect(todayOn(rec, 'greenwater', day(1))).toEqual({ here: 1, elsewhere: 2, other: 'frostglass' });
+    expect(todayOn(rec, 'frostglass', day(1))).toEqual({ here: 2, elsewhere: 1, other: 'greenwater' });
+    expect(todayOn(rec, 'sunwake', day(1))).toMatchObject({ here: 0, elsewhere: 3, other: 'frostglass' });
+    expect(todayOn(rec, 'greenwater', day(2))).toEqual({ here: 0, elsewhere: 0, other: null });
+  });
+});
 
 describe('crediting', () => {
   it('earns at most three slots a day', () => {

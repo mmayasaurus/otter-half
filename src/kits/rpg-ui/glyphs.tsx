@@ -13,6 +13,8 @@ function Svg({ size = 20, className, box = 24, children }: GlyphProps & { box?: 
     </svg>
   );
 }
+/** Art keeps its size beside long words: rpg-art's pictures are flex children that would otherwise shrink to a dot. */
+export const Keep = ({ children }: { children: ReactNode }): JSX.Element => <span className="flex flex-none">{children}</span>;
 const SOLID = { fill: 'currentColor', stroke: 'none' } as const;
 
 const PAW = (

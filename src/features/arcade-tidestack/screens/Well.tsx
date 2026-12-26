@@ -1,6 +1,6 @@
 // One Well, Two Paws: three pieces a turn in one shared well. My turn, their turn, and Home Cove.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { ArrowUpToLine, History, PawPrint, Undo2, Waves } from 'lucide-react';
 import { celebrate, haptics } from '@/core/fx';
@@ -22,6 +22,8 @@ import { TURN_KEY, outcomeLine, stagesOfLast, useDeparture, useVoyage, type Pass
 
 const BANNER_MS = 2400;
 const SHORT_SCREEN = 720;
+/** Pass and Undo appear where the Drop pad was: the tap that placed the third piece must not press them too. */
+const PASS_GUARD_MS = 600;
 const SEEN_PREF = `${GAME_ID}.seen`;
 
 const onResize = (cb: () => void): (() => void) => {
@@ -254,6 +256,16 @@ function MyTurn({ doc, start, voyage, me, partner, onOutcome }: {
   const placing = !watching && !turn.done;
   const inHeader = useTight() && placing;
   const canUndo = turn.actions.length > 0 && !passing;
+  const { done } = turn;
+  const doneAt = useRef(0);
+  useEffect(() => {
+    if (done) doneAt.current = performance.now();
+  }, [done]);
+  const guard = (e: ReactMouseEvent): void => {
+    if (!done || performance.now() - doneAt.current >= PASS_GUARD_MS) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   const undo = (
     <Button variant="secondary" icon={Undo2} disabled={!canUndo} onClick={() => turn.undo()} data-testid="ts-undo">{COPY.well.undo}</Button>
   );
@@ -276,7 +288,7 @@ function MyTurn({ doc, start, voyage, me, partner, onOutcome }: {
           overlay={bailed && !watching ? <p className="text-balance rounded-card bg-surface p-3 font-bold shadow-pop" data-testid="ts-bail">{COPY.well.bail}</p> : undefined}
         />
       </div>
-      <div className={cx('flex flex-col gap-2 px-4', inHeader ? 'min-h-2 pb-safe' : 'pb-safe-4 pt-2')} data-testid="ts-turn" data-placed={placed} data-watching={watching}>
+      <div onClickCapture={guard} className={cx('flex flex-col gap-2 px-4', inHeader ? 'min-h-2 pb-safe' : 'pb-safe-4 pt-2')} data-testid="ts-turn" data-placed={placed} data-watching={watching}>
         {watching ? (
           <>
             <p className="text-center font-bold">{COPY.well.watching(partner.name)}</p>

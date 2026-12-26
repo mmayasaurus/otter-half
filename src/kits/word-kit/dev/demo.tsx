@@ -47,20 +47,26 @@ const REASON_TEXT: Record<Exclude<CheckResult, { ok: true }>['reason'], string> 
 const message = (error: unknown): string => (error instanceof kit.LexiconError ? error.code : String(error));
 const attempt = (job: Promise<unknown>): void => void job.catch((error: unknown) => toast(message(error)));
 
-function Words({ label, words }: { label: string; words: readonly string[] }) {
+/** Related words. Tapping one tries it. */
+function Words({ label, words, onTry }: { label: string; words: readonly string[]; onTry: (word: string) => void }) {
   if (words.length === 0) return null;
   return (
     <div>
       <p className="mb-1 text-sm font-bold text-ink-2">{label}</p>
       <Row wrap gap={2}>
-        {words.slice(0, 8).map((word) => <Chip key={word} size="sm">{word}</Chip>)}
+        {words.slice(0, 8).map((word) => <Chip key={word} onClick={() => onTry(word)}>{word}</Chip>)}
         {words.length > 8 && <span className="self-center text-sm text-ink-2">and {words.length - 8} more</span>}
       </Row>
     </div>
   );
 }
 
-function Verdict({ dict, raw, onAsk }: { dict: Dictionary; raw: string; onAsk: (word: string) => void }) {
+function Verdict({ dict, raw, onAsk, onTry }: {
+  dict: Dictionary;
+  raw: string;
+  onAsk: (word: string) => void;
+  onTry: (word: string) => void;
+}) {
   const result = kit.checkWord(dict, raw);
   const word = result.word;
   if (!result.ok) {
@@ -75,25 +81,37 @@ function Verdict({ dict, raw, onAsk }: { dict: Dictionary; raw: string; onAsk: (
     );
   }
   const found = result.word;
+  const others = (words: readonly string[]) => words.filter((other) => other !== found);
+  const related: [string, readonly string[]][] = [
+    ['Same letters', others(dict.anagrams(found))],
+    ['One letter away', dict.neighbours(found, 'familiar')],
+    ['Hidden inside', others(dict.subWords(found, { min: 4, tier: 'familiar' }))],
+    ['Same pattern', others(dict.byPattern(found, 'common'))],
+  ];
   return (
-    <Card tone="good">
-      <Stack gap={4}>
-        <div>
-          <p className="font-display text-3xl break-words">{found}</p>
-          <p role="status" className="text-ink-2">{TIER_TEXT[result.tier]}</p>
-        </div>
-        {result.deepFind && (
-          <Row justify="between" wrap>
-            <span className="font-bold">{kit.isKnownFind(found) ? 'A deep find, already in the Pocket' : 'A deep find'}</span>
-            {!kit.isKnownFind(found) && <Button size="sm" onClick={() => attempt(kit.recordFind(found, MODULE))}>Keep it</Button>}
-          </Row>
-        )}
-        <Words label="Same letters" words={dict.anagrams(found).filter((other) => other !== found)} />
-        <Words label="One letter away" words={dict.neighbours(found, 'familiar')} />
-        <Words label="Hidden inside" words={dict.subWords(found, { min: 4, tier: 'familiar' }).filter((other) => other !== found)} />
-        <Words label="Same pattern" words={dict.byPattern(found, 'common').filter((other) => other !== found)} />
-      </Stack>
-    </Card>
+    <Stack gap={3}>
+      <Card tone="good">
+        <Stack gap={3}>
+          <div>
+            <p className="font-display text-3xl break-words">{found}</p>
+            <p role="status" className="text-ink-2">{TIER_TEXT[result.tier]}</p>
+          </div>
+          {result.deepFind && (
+            <Row justify="between" wrap>
+              <span className="font-bold">{kit.isKnownFind(found) ? 'A deep find, already in the Pocket' : 'A deep find'}</span>
+              {!kit.isKnownFind(found) && <Button size="sm" onClick={() => attempt(kit.recordFind(found, MODULE))}>Keep it</Button>}
+            </Row>
+          )}
+        </Stack>
+      </Card>
+      {related.some(([, words]) => words.length > 0) && (
+        <Card>
+          <Stack gap={4}>
+            {related.map(([label, words]) => <Words key={label} label={label} words={words} onTry={onTry} />)}
+          </Stack>
+        </Card>
+      )}
+    </Stack>
   );
 }
 
@@ -138,7 +156,7 @@ function Demo() {
         <TextField label="Try a word" value={raw} onChange={setRaw} autoCapitalize="none" autoComplete="off" clearable />
         {status === 'loading' && <Skeleton variant="card" />}
         {error && <EmptyState title="No dictionary" body={error.code} action={<Button onClick={retry}>Try again</Button>} />}
-        {dict && raw.trim() !== '' && <Verdict dict={dict} raw={raw} onAsk={(word) => attempt(ask(word, MODULE))} />}
+        {dict && raw.trim() !== '' && <Verdict dict={dict} raw={raw} onTry={setRaw} onAsk={(word) => attempt(ask(word, MODULE))} />}
         {dict && <p data-testid="version" className="text-sm text-ink-2">{dict.size.toLocaleString('en')} words · {dict.version}</p>}
 
         <EntryRows label="Waiting for your verdict" entries={pendingForMe} empty="Nothing to decide.">

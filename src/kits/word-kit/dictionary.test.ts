@@ -128,6 +128,12 @@ describe('policy', () => {
     expect(makeTestDictionary({ words: ['gloomer'], deny: ['gloom'] }).isDeepFind('gloomer')).toBe(false);
     for (const word of ['molester', 'octoroon', 'oriental']) expect([dict.isDeepFind(word), dict.isFamiliar(word)], word).toEqual([false, false]);
   });
+  it('knows other forms of a denied word, unless the word or its nearest base is familiar', () => {
+    const known = makeTestDictionary({ words: ['spice', 'hive', 'rap'], familiar: ['spice', 'hive', 'rap'], deny: ['spic', 'hiv', 'rape', 'grim'] });
+    expect(['spice', 'spices', 'spiced', 'spicer', 'hives', 'raps', 'tide', 'grimalkin'].filter((word) => known.isDeniedForm(word))).toEqual([]);
+    expect(['raping', 'rapes', 'spics', 'grimly', 'grimmer'].filter((word) => !known.isDeniedForm(word))).toEqual([]);
+    expect([known.isDenied('raping'), known.isDeniedForm('spic')]).toEqual([false, true]);
+  });
   it('lets the lexicon count as words but never as generated ones', () => {
     const tiny = makeTestDictionary({ words: ['tide'], vouched: ['yeet', 'hm'] });
     expect([tiny.has('yeet'), tiny.inBase('yeet'), tiny.inLexicon('yeet'), tiny.tierOf('yeet')]).toEqual([true, false, true, 'lexicon']);

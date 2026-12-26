@@ -57,6 +57,7 @@ interface Dictionary {
   version; scope; minLength; maxLength; size;
   has(word): boolean;                  // base word in this scope, or vouched
   inBase(word); inLexicon(word); isCommon(word); isFamiliar(word); isDenied(word); isDeepFind(word): boolean;
+  isDeniedForm(word): boolean;         // denied, or a plural, tense, -er, -est or -ly form of a denied word
   tierOf(word): 'common' | 'familiar' | 'all' | 'lexicon' | null;
 
   words(len); common(len); familiar(len): readonly Word[];        // sorted; common and familiar are never denied
@@ -75,6 +76,9 @@ interface Dictionary {
 letterMask(word): number               // 26 bits, bit 0 = a
 letterPattern(word): string            // 'otter' → 'abbcd'
 ```
+
+`isDenied` matches exactly, `isDeniedForm` also catches `goys` and `murders`. A familiar word is never a denied form,
+and the nearest known base decides (`hives` belongs to `hive`). Use it whenever the app picks from tier `all`.
 
 `tier` defaults to `'all'`. Returned arrays are shared and frozen: copy before you sort or shuffle. The indexes
 behind the last five are built on first use; do that behind a loading state, not in the middle of an animation.
@@ -228,8 +232,13 @@ useEffect(() => onLexiconEvent((e) => { if (e.type === 'vouched' && !e.byMe) toa
 ```
 
 The usual way to ask is `VouchPrompt` of `word-play-kit`, which is stricter than these hard limits. The kit sends
-the one notification (offered every 30 minutes at most; the service lets one an hour through), pays the vouching
-phone (2 Shells, 2 XP) and writes the feed line. Do not add your own. Events are live only: what happened while the app was closed is in the lists, not in an event.
+the notification, pays the vouching phone (2 Shells, 2 XP) and writes the feed line. Do not add your own. Events are
+live only: what happened while the app was closed is in the lists, not in an event.
+
+**The notification.** Every ask offers one and the service lets one an hour through, so a row of asks buzzes once. It is
+cleared as soon as none of that partner's asks is waiting: decided, or withdrawn. A withdrawal made while the other
+phone was closed clears it there on the next start, after a fresh answer from the server. An ask made within the hour
+after a withdrawal appears in the lists without a new notification.
 
 ## 6. Deep finds
 
@@ -304,15 +313,16 @@ The files are in `data/`: one lowercase word per line, sorted, newline at the en
 
 | File | Now | Holds |
 |---|---|---|
-| `common-4` … `common-8` | 787, 1,515, 1,621, 1,298, 1,004 | answers: words a twelve-year-old knows and a tired adult is glad to see. Base forms. No plurals, no word with a US/UK twin, no brands, no interjections |
-| `familiar` | 5,368 | well-known words that are no answers: function words, irregular forms, twins, informal words, wrong tone. Base forms, 3 to 8 letters |
-| `deny` | 300 | never generated, never left in random letters. Exact matches only |
-| `extra` | 96 | everyday words the package lacks (2 to 8 letters). Playable; never answers, never deep finds |
-| `quiet` | 108 | well-known words nobody should be asked for: product and character names, words that put people down. Playable; never expected, never deep finds |
+| `common-4` … `common-8` | 786, 1,514, 1,621, 1,296, 1,000 | answers: words a twelve-year-old knows and a tired adult is glad to see. Base forms. No plurals, no word with a US/UK twin, no brands, no interjections |
+| `familiar` | 10,410 | well-known words that are no answers: function words, irregular forms, twins, informal words, wrong tone. Base forms, 3 to 8 letters |
+| `deny` | 347 | never generated, never left in random letters. Exact matches only |
+| `extra` | 99 | everyday words the package lacks (2 to 8 letters). Playable; never answers, never deep finds |
+| `quiet` | 344 | well-known words nobody should be asked for: product and character names, words that put people down. Playable; never expected, never deep finds |
 
 The deny list has four groups, kept in one sorted file without headings: slurs of every kind, including ones the
 dictionary does not hold; explicit sexual terms; death and violence; and serious illness, self-harm and hard
-drugs. The file is at its limit of 300 entries, so it holds base forms rather than plurals: replace an entry before you add one.
+drugs. New entries are base forms: `isDeniedForm` and `isDeepFind` cover the endings. A form is listed as well where a
+puzzle must not leave it in random letters, because `isDenied` is exact. The limit is 400 entries.
 Everyday negatives (sad, hurt, lost) are not denied, just not answers. Mild swears are not denied either.
 
 To change a list:
@@ -327,7 +337,8 @@ node scripts/check.mjs word-kit
 `dict-*.txt` and both manifests are generated and committed; a test fails when one is out of date. Changing any
 list changes `Dictionary.version`, and `word-puzzle-kit` then has to rebuild its ring pack (its README says how): a ring that can
 spell a newly denied word fails its tests. **An ordinary word is celebrated as a deep find?** Add its base form to
-`familiar.txt`. That will happen now and then with words of 6 to 8 letters, where the list is a best effort.
+`familiar.txt`, or to `quiet.txt` if it is unkind or a brand. `lists.test.ts` holds 330 ordinary words that must never
+be one. It will still happen now and then with words of 6 to 8 letters, where the list is a best effort.
 
 ## 12. Differences from the spec
 
@@ -339,6 +350,11 @@ spell a newly denied word fails its tests. **An ordinary word is celebrated as a
   ours and still pays for it.
 - **The milestone feed line** is written only by the phone whose grant was not a duplicate.
 - **Denied words** are also filtered out of `common(len)` and `familiar(len)` when a dictionary is built, not only by the lint.
+- **The deny list** may hold 400 entries, not 300. The missing slurs did not fit, and the inflected entries had to stay:
+  the puzzle kits look words up with the exact `isDenied`.
+- **`isDeniedForm`** is an addition, asked for by `word-tiles-kit`.
+- **Asks** offer their notification every time. The spec (4.12) has the kit keep a 30-minute window of its own; together
+  with the service's hour that left later asks unannounced. Withdrawing the last ask also clears the notification.
 - **Forms of a denied word** (plural, tense, -er, -est, -ly) are never deep finds either. The spec only excludes the denied word itself.
 - **`quiet.txt`** is an extra authored file, asked for by `word-puzzle-kit`: words that are too well known to be deep finds and too
   unkind (or too much of a brand) to be expected. The loader hands them to `createDictionary` as part of `extra`.

@@ -35,8 +35,8 @@ export function Pane({ template, pieces, kept, marks, isNew, onPick, labelOf, la
 
   return (
     <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className="block h-auto w-full touch-manipulation" role={onPick ? 'group' : 'img'} aria-label={label} onClick={onPick ? pick : undefined}>
-      <g fill="none" stroke="var(--oh-line-strong)" strokeOpacity="0.4" strokeWidth="0.5" strokeDasharray="1.6 1.2" strokeLinejoin="round">
-        {cells.slice(pieces.length).map((c) => <polygon key={c.join()} points={at(cellShape(template, c))} />)}
+      <g fill="none" stroke="var(--oh-line-strong)" strokeOpacity="0.55" strokeWidth="1.3" strokeDasharray="5 4" strokeLinejoin="round">
+        {cells.slice(pieces.length).map((c) => <polygon key={c.join()} vectorEffect="non-scaling-stroke" points={at(cellShape(template, c))} />)}
       </g>
       {pieces.map((t, i) => (
         <Tile key={t.id} t={t} template={template} cell={cells[i]} kept={kept?.has(t.id) ?? false} mark={marks ?? false} sparkle={isNew?.(t) ?? false} label={onPick ? labelOf?.(t) : undefined} onPick={onPick} />

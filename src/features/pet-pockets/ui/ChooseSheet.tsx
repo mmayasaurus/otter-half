@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useMe } from '@/core/sdk';
-import { day } from '@/core/services';
+import { day, useToday } from '@/core/services';
 import { Sheet } from '@/core/ui';
 import { giftsLeftToday } from '@/kits/pet-goods-kit';
 import { S } from '../content/strings';
@@ -13,7 +13,7 @@ import type { PaperKind } from '../types';
 export function ChooseSheet({ open, onClose, onThing, onPaper }: { open: boolean; onClose(): void; onThing(): void; onPaper(kind: PaperKind): void }): ReactNode {
   const me = useMe();
   const parcels = useParcels();
-  const paper = paperLeftToday(parcels, me.id, day.today(), day.key);
+  const paper = paperLeftToday(parcels, me.id, useToday(), day.key);
   const options = [
     { icon: '🐚', title: S.choose.thing, sub: S.choose.thingSub, tap: onThing },
     { icon: '✍️', title: S.choose.note, sub: S.choose.noteSub, tap: () => onPaper('note') },

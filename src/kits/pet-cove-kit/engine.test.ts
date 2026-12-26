@@ -12,6 +12,7 @@ vi.mock('@/kits/pet-otter-kit', async (original) => ({
 }));
 
 import { rewards, settings } from '@/core/services';
+import { amended } from './amend';
 import { RAFT_UP_REF, logCare, setCareShare, undoCare } from './care';
 import { COLL, COVE, KIT_ID } from './constants';
 import { archiveCareItem, completeCareItem, joinCareItem, leaveCareItem, saveCareItem } from './items';
@@ -21,10 +22,11 @@ import { poolOf } from './pool';
 import { nightKey, raftUp } from './raft';
 import { setLowTide, setSheltering, squeeze } from './rest';
 import { settle } from './settle';
+import { items } from './store';
 import { db, reset, setOnline, use, world } from './testing/fakeSdk';
 import { spendWarmth } from './warmth';
 import { setWhereabouts } from './whereabouts';
-import type { CareDoc, CareItemInput, DayMark, MemberState, NightDoc, PearlDoc, WeekDoc } from './types';
+import type { CareDoc, CareItemInput, DayMark, MemberState, MineState, NightDoc, PearlDoc, WeekDoc } from './types';
 
 // Whole scenarios over the real services: slow only because of a busy machine, never because of a timer.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -160,6 +162,20 @@ describe('the Pearl from two halves', () => {
     const r = await as('b', () => logCare({ kind: 'goal', source: 'x' }));
     expect(r.pearlHalf).toBe('completed');
   });
+  it("puts yesterday's half on the raft before today's, also when I log first and settle later", async () => {
+    use('a');
+    setOnline(false);
+    await logCare({ kind: 'goal', source: 'x' });
+    await new Promise((r) => setTimeout(r, 0));
+    await as('b', () => logCare({ kind: 'goal', source: 'x' }));
+    world.time += 24 * HOUR;
+    use('a');
+    setOnline(true);
+    const r = await logCare({ kind: 'goal', source: 'x' }); // no reconciler in between
+    expect(r.pearlHalf).toBe('set'); // yesterday's met the waiting half, so today's is a new one
+    await drain();
+    expect(pearl()).toMatchObject({ made: 1, waiting: { by: A, day: addDays(DAY, 1) } });
+  });
   it('settles halves set offline by both once they are back', async () => {
     use('a');
     setOnline(false);
@@ -234,6 +250,39 @@ describe('undo', () => {
     await drain();
     expect(rewards.wallet()).toMatchObject({ shells: 0, xp: 0 });
   });
+  it('works from a toast that still knows an entry by its first id', async () => {
+    const r = await as('a', () => logCare({ kind: 'goal', source: 'x', share: 'full' }));
+    await as('a', () => setCareShare(r.entry.id, 'me'));
+    await as('a', () => setCareShare(r.entry.id, 'me', 'Renamed'));
+    expect(care()[0].label).toBe('Renamed');
+    expect(await undoCare(r.entry.id)).toBe(true);
+    expect(care()).toHaveLength(0);
+  });
+  it('returns the Shells of a spare half along with the entry that earned it', async () => {
+    await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+    world.time += 24 * HOUR;
+    const before = rewards.wallet().shells;
+    const r = await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+    expect(r.shells).toBe(COVE.shellsPerCare + COVE.spareHalfShells);
+    expect(rewards.wallet().shells).toBe(before + r.shells);
+    await as('a', () => undoCare(r.entry.id));
+    expect(rewards.wallet().shells).toBe(before);
+    const again = await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+    expect(rewards.wallet().shells).toBe(before + again.shells);
+  });
+  it('returns the Shells of an undo made without a network, once there is one', async () => {
+    const r = await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+    expect(rewards.wallet().shells).toBe(COVE.shellsPerCare);
+    use('a');
+    setOnline(false);
+    expect(await undoCare(r.entry.id)).toBe(true);
+    await drain();
+    expect(Object.keys(one<MineState>(COLL.mine, A)?.owes ?? {})).toHaveLength(1);
+    setOnline(true);
+    await drain();
+    expect(rewards.wallet()).toMatchObject({ shells: 0, xp: 0 });
+    expect(one<MineState>(COLL.mine, A)?.owes).toEqual({});
+  });
   it('takes the feed line along, also when an entry is only hidden', async () => {
     await as('a', async () => { await db.merge(COLL.mine, A, { feedOptIn: { goals: true } }, { private: true }); });
     const lines = (): number => (raw().match(/tended: Stretch/g) ?? []).length;
@@ -298,6 +347,16 @@ describe('Raft Up', () => {
     expect(Object.keys(night?.holds ?? {})).toEqual([A, B]);
     expect(one<MemberState>(COLL.members, B)?.asleepUntil).toBe(EVENING + COVE.asleepHours * HOUR);
   });
+  it('withdraws the invitation when the night is over', async () => {
+    const invited = (): boolean => /"key":"pet-cove-kit:raftsolo:/.test(raw());
+    world.time = EVENING;
+    await as('a', raftUp);
+    await drain();
+    expect(invited()).toBe(true);
+    world.time = EVENING + 8 * HOUR;
+    await as('b', () => settle());
+    expect(invited()).toBe(false);
+  });
   it('works offline and settles later', async () => {
     world.time = EVENING;
     use('a');
@@ -330,6 +389,23 @@ describe('Low Tide', () => {
     expect(one<MemberState>(COLL.members, A)?.lowTide).toMatchObject({ since: DAY, visible: true });
     await setLowTide({ on: false });
     expect(one<MemberState>(COLL.members, A)?.rests).toEqual([{ from: DAY, to: addDays(DAY, 1), visible: true }]);
+  });
+  it('writes one squeeze for two taps in the same moment', async () => {
+    await setLowTide({ on: true });
+    const [x, y] = await Promise.all([squeeze(), squeeze()]);
+    expect(x.entry.id).toBe(y.entry.id);
+    expect(care()).toHaveLength(1);
+  });
+  it('keeps older rest days however often it is switched today', async () => {
+    await setLowTide({ on: true, visibleToPartner: true });
+    await setLowTide({ on: false });
+    world.time += 72 * HOUR;
+    for (let i = 0; i < 20; i++) {
+      await setLowTide({ on: true, visibleToPartner: i % 2 === 0 });
+      await setLowTide({ on: false });
+    }
+    const later = addDays(DAY, 3);
+    expect(one<MemberState>(COLL.members, A)?.rests).toEqual([{ from: DAY, to: DAY, visible: true }, { from: later, to: later, visible: true }, { from: later, to: later }]);
   });
   it('ends by itself after its last day', async () => {
     await setLowTide({ on: true, until: DAY });
@@ -403,13 +479,101 @@ describe('care items', () => {
     expect(theirs.entry.confirms).toBe(mine.entry.id);
     expect(await as('b', () => code(completeCareItem(item.id)))).toBe('done-for-today');
   });
+  const invited = (): number => (JSON.stringify([...(world.server.get('core.inbox') ?? [])]).match(/"key":"pet-cove-kit:sbs:/g) ?? []).length;
+  it('writes one paw for two taps in the same moment', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'side-by-side' }));
+    await as('b', () => joinCareItem(item.id));
+    await as('a', () => completeCareItem(item.id));
+    use('b');
+    expect((await Promise.all([code(completeCareItem(item.id)), code(completeCareItem(item.id))])).sort()).toEqual(['done-for-today', 'resolved']);
+    expect(care().filter((e) => e.confirms)).toHaveLength(1);
+  });
+  it('counts a paw added the next morning for the evening before', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'side-by-side' }));
+    await as('b', () => joinCareItem(item.id));
+    world.time = NOON + 11 * HOUR;
+    const mine = await as('a', () => completeCareItem(item.id));
+    world.time = NOON + 21 * HOUR;
+    const paw = await as('b', () => completeCareItem(item.id));
+    expect(paw.entry).toMatchObject({ confirms: mine.entry.id, day: addDays(DAY, 1), confirmsDay: DAY });
+    const fresh = await as('b', () => completeCareItem(item.id));
+    expect(fresh.entry.confirms).toBeUndefined();
+    expect((await as('a', () => completeCareItem(item.id))).entry.confirms).toBe(fresh.entry.id);
+  });
+  it('takes two marks of the same day as a pair and withdraws both invitations', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'side-by-side' }));
+    await as('b', () => joinCareItem(item.id));
+    use('a');
+    setOnline(false);
+    await completeCareItem(item.id);
+    await new Promise((r) => setTimeout(r, 0));
+    use('b');
+    await completeCareItem(item.id);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(invited()).toBeGreaterThan(0);
+    use('a');
+    setOnline(true);
+    await drain();
+    expect(care().every((e) => !e.confirms)).toBe(true);
+    expect(invited()).toBe(0);
+  });
   it('archives a shared item only when nobody grows it', async () => {
     const item = await saveCareItem(goal({ owner: 'raft', mode: 'parallel' }));
     await as('b', () => joinCareItem(item.id));
     await as('a', () => leaveCareItem(item.id));
-    expect(one<{ acceptedBy: string[]; archivedAt?: number }>(COLL.items, item.id)).toMatchObject({ acceptedBy: [B] });
+    expect(items()[0]).toMatchObject({ acceptedBy: [B] });
+    expect(items()[0].archivedAt).toBeUndefined();
     await as('b', () => archiveCareItem(item.id));
-    expect(one<{ archivedAt?: number }>(COLL.items, item.id)?.archivedAt).toBe(world.time);
+    expect(items()[0]).toMatchObject({ acceptedBy: [], archivedAt: world.time });
+    await as('a', () => joinCareItem(item.id));
+    expect(items()[0].acceptedBy).toEqual([A]);
+    expect(items()[0].archivedAt).toBeUndefined();
+  });
+  it('keeps both moves when one of us steps back while the other joins', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'parallel' }));
+    use('a');
+    setOnline(false);
+    await archiveCareItem(item.id);
+    use('b');
+    setOnline(false);
+    await joinCareItem(item.id);
+    use('a');
+    setOnline(true);
+    use('b');
+    setOnline(true);
+    expect(items()[0].acceptedBy).toEqual([B]);
+    expect(items()[0].archivedAt).toBeUndefined();
+  });
+  it('puts a shared item away when both did so at once', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'parallel' }));
+    await as('b', () => joinCareItem(item.id));
+    use('a');
+    setOnline(false);
+    await archiveCareItem(item.id);
+    await as('b', () => archiveCareItem(item.id));
+    use('a');
+    setOnline(true);
+    expect(items()[0]).toMatchObject({ acceptedBy: [], archivedAt: world.time });
+  });
+  it('writes only what a caller changed on a shared item', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'parallel' }));
+    await as('b', () => joinCareItem(item.id));
+    use('b');
+    setOnline(false);
+    await saveCareItem({ ...items()[0], icon: '🌿' });
+    await as('a', () => saveCareItem({ ...items()[0], title: 'Reach' }));
+    use('b');
+    setOnline(true);
+    expect(items()[0]).toMatchObject({ title: 'Reach', icon: '🌿' });
+  });
+  it('gives a shared item back to one person without old seats', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'parallel' }));
+    await as('b', () => joinCareItem(item.id));
+    await as('b', () => leaveCareItem(item.id));
+    use('a');
+    const own = await saveCareItem({ ...goal({ mode: 'mine-flagged', share: 'full' }), id: item.id });
+    expect(one<object>(COLL.items, own.id)).not.toHaveProperty('seats');
+    expect(one<object>(COLL.items, own.id)).not.toHaveProperty('acceptedBy');
   });
   it('remembers that a one-off is done, and forgets it on undo', async () => {
     const item = await saveCareItem(goal({ schedule: { kind: 'once' } }));
@@ -417,6 +581,25 @@ describe('care items', () => {
     expect(one<{ doneOn?: string }>(COLL.items, item.id)?.doneOn).toBe(DAY);
     await undoCare(r.entry.id);
     expect(one<{ doneOn?: string }>(COLL.items, item.id)?.doneOn).toBeUndefined();
+  });
+  it('never finishes a one-off twice, on that day or a later one', async () => {
+    const item = await saveCareItem(goal({ schedule: { kind: 'once' } }));
+    await as('a', () => completeCareItem(item.id));
+    expect(await code(completeCareItem(item.id))).toBe('done-for-today');
+    world.time += 24 * HOUR;
+    expect(await code(completeCareItem(item.id))).toBe('done-for-today');
+    expect(await code(logCare({ kind: 'goal', source: 'x', refId: item.id }))).toBe('done-for-today');
+    world.time += 100 * 24 * HOUR;
+    expect(await code(completeCareItem(item.id))).toBe('done-for-today');
+    expect(care()).toHaveLength(1);
+  });
+  it('lets each of us finish our own copy of a one-off in our own time', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'parallel', schedule: { kind: 'once' } }));
+    await as('b', () => joinCareItem(item.id));
+    await as('a', () => completeCareItem(item.id));
+    world.time += 48 * HOUR;
+    expect(await as('b', () => code(completeCareItem(item.id)))).toBe('resolved');
+    expect(await as('a', () => code(completeCareItem(item.id)))).toBe('done-for-today');
   });
 });
 
@@ -451,6 +634,20 @@ describe('exactly once, and at once', () => {
     await as('a', () => settle());
     await as('b', () => settle());
     expect(rewards.wallet().pearls).toBe(2);
+  });
+  it('answers before the reward receipt, and corrects itself when that says something else', async () => {
+    await as('a', () => settle());
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const real = rewards.grant.bind(rewards);
+    const spy = vi.spyOn(rewards, 'grant').mockImplementation(async (req) => { await gate; return { ...(await real(req)), shells: 1 }; });
+    const r = await logCare({ kind: 'breath', source: 'pet-calm' });
+    expect(r.shells).toBe(COVE.shellsPerCare);
+    expect(amended(r)).toBe(r);
+    release();
+    await drain();
+    expect(amended(r).shells).toBe(1);
+    spy.mockRestore();
   });
   it('answers without a network, with everything in place already', async () => {
     await as('a', () => settle());

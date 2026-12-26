@@ -20,7 +20,7 @@ function Crate({ letters, us }: { letters: Bottle[]; us: Us }): ReactElement {
       <span className="z-10 -mr-3 -mb-1"><OtterAvatar look={us.me.otter} size={76} mood={letters.length ? 'happy' : 'calm'} /></span>
       <div className="relative h-28 w-60">
         <svg viewBox="0 0 240 112" className="absolute inset-0"><path d="M8 40h224v66a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4Z" fill="#7d5830" /></svg>
-        <div className="absolute inset-x-4 bottom-3 flex justify-between">
+        <div className="absolute inset-x-4 bottom-8 flex justify-between">
           {[0, 1, 2, 3, 4, 5].map((i) => {
             const e = slots[i];
             return <span key={i} className="flex h-20 w-8 items-end justify-center">{e

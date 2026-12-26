@@ -51,3 +51,18 @@ export function pruneDismissed(
   }
   return { kept, dropped };
 }
+
+/**
+ * Which widgets are mounted at all: something unread first, then recently opened, then registry order (the order the
+ * shell promises features in docs/api/shell.md). Returned in registry order, so where a card stands does not change.
+ */
+export function mountedWidgets(ids: readonly string[], unread: ReadonlySet<string>, recent: readonly string[], max: number): string[] {
+  const rank = (id: string): number => {
+    const at = recent.indexOf(id);
+    return at < 0 ? recent.length : at;
+  };
+  const ranked = ids.map((id, i) => ({ id, i })).sort(
+    (a, b) => Number(unread.has(b.id)) - Number(unread.has(a.id)) || rank(a.id) - rank(b.id) || a.i - b.i,
+  );
+  return ranked.slice(0, max).sort((a, b) => a.i - b.i).map((x) => x.id);
+}

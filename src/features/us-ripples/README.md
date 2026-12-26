@@ -50,6 +50,7 @@ node scripts/play.mjs us-ripples
 
 - A scheduled good morning or goodnight arrives without a notification: nothing can be sent later from a closed phone.
 - Driftwood holds at most 500 characters of a win and its story. The win itself always shows all of it.
+- Home arranges its own cards. On a first day it shows one, so the scenario's last step says when Ripples was not there.
 - "Longest hold" is timed by each phone; the longer reading is kept.
 
 ## Later (not v1)

@@ -115,13 +115,14 @@ export function CardInHand({ draft, shown, compose, line, entrance, sending, onR
   const still = useReducedMotion();
   const card = shown.is === 'card' ? shown.card : null;
   const kind = draft.kind === 'share' ? 'Share' : 'Dare';
-  const note = card?.props ? `You'll need: ${card.props}.` : card?.alt ? `Or, staying put: ${card.alt}` : undefined;
+  // Both when a card has both: the way to do it sitting down is always in view.
+  const note = [card?.props && `You'll need: ${card.props}.`, card?.alt && `Or, staying put: ${card.alt}`].filter(Boolean).join(' ') || undefined;
   const enter = still ? { opacity: 0 } : entrance === 'slide' ? { opacity: 0, x: 120, rotate: 3 } : { opacity: 0, y: 90, rotateX: 65, scale: 0.92 };
   const leave = still ? { opacity: 0 } : { opacity: 0, x: -160, rotate: -5 };
   return (
     <div className="flex flex-col gap-4">
       {line ? <HostLine text={line} /> : null}
-      <p aria-live="polite" className="sr-only">{card ? `${kind}: ${card.text}${card.alt ? ` Or, staying put: ${card.alt}` : ''}` : ''}</p>
+      <p aria-live="polite" className="sr-only">{card ? `${kind}: ${card.text}${note ? ` ${note}` : ''}` : ''}</p>
       <div style={{ perspective: 900 }}>
         <AnimatePresence mode="wait" initial={!still}>
           <motion.div key={draft.cardId} data-card={draft.cardId} data-kind={draft.kind} initial={enter} animate={{ opacity: 1, x: 0, y: 0, rotate: 0, rotateX: 0, scale: 1 }}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDays, CONFIG_COLL, CONFIG_ID, configFor, currentConfig, dayKeyAt, dayStartAt, ensureConfigCore, offsetMinutes, seedFor,
-  setZoneCore, storedConfig, type RaftDayDoc,
+  addDays, CONFIG_COLL, CONFIG_ID, configFor, currentConfig, dayKeyAt, dayStartAt, ensureConfigCore, offsetMinutes, pastDayKey, seedFor,
+  setZoneCore, storedConfig, zoneEndsDay, type RaftDayDoc,
 } from './raft-day';
 import { pair, solo } from './testing/fake-io';
 import type { RaftDayConfig } from './types';
@@ -51,6 +51,35 @@ describe('Raft day', () => {
     expect(offsetMinutes('Asia/Kolkata', utc('2026-12-25 00:00:00'))).toBe(330);
     expect(offsetMinutes('America/New_York', utc('2026-07-01 00:00:00'))).toBe(-240);
     expect(offsetMinutes('Nope/Nope', 0)).toBe(0);
+  });
+
+  it.each([['Asia/Tokyo', 540], ['America/New_York', -300], ['Asia/Kolkata', 330], ['UTC', 0]])('knows the offset of %s at any second', (zone, minutes) => {
+    for (const second of ['00', '29', '31', '59']) expect(offsetMinutes(zone, utc(`2026-12-25 10:00:${second}`) + 999)).toBe(minutes);
+  });
+
+  it('finds the day of a past moment, whatever the floor says about today', () => {
+    const at = utc('2026-12-25 12:00:00');
+    const moved = { ...cfg('UTC'), floorKey: '2026-12-26' };
+    expect(pastDayKey(at - 60_000, at, moved)).toBe('2026-12-26'); // the same day as now
+    expect(pastDayKey(utc('2026-12-21 21:00:00'), at, moved)).toBe('2026-12-21');
+    expect(pastDayKey(utc('2026-12-25 03:59:00'), at, cfg('UTC'))).toBe('2026-12-24');
+    expect(pastDayKey(at + 86_400_000, at, cfg('UTC'))).toBe('2026-12-25');
+    expect(pastDayKey(Number.NaN, at, cfg('UTC'))).toBe('2026-12-25');
+  });
+
+  it('knows when a new zone would end the day at once', async () => {
+    const { raft, robin } = solo();
+    raft.clock = utc('2026-12-26 01:55:00');
+    await ensureConfigCore(robin, 'UTC');
+    for (const zone of ['Asia/Tokyo', 'America/Los_Angeles', 'Europe/Paris']) {
+      const before = currentConfig(robin);
+      const said = zoneEndsDay(zone, raft.clock, before);
+      expect(said).toBe(zone === 'Asia/Tokyo');
+      await setZoneCore(robin, zone);
+      expect(dayKeyAt(raft.clock, currentConfig(robin)) > dayKeyAt(raft.clock, before)).toBe(said);
+      await setZoneCore(robin, 'UTC');
+      raft.clock = utc('2026-12-27 12:00:00');
+    }
   });
 
   it('rejects something that is not a day key', () => {

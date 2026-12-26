@@ -1,7 +1,7 @@
 // Which rows Today shows, and in what order (spec 4.10). Pure.
 import type { CareEntry, CareItem, LocalDay, MemberId, ServerTime, TodayRow } from '../types';
 import { COVE } from '../constants';
-import { entriesFor, isDue, targetOf } from './due';
+import { countedDay, entriesFor, isDue, targetOf } from './due';
 
 export interface TodayInput {
   items: readonly CareItem[];
@@ -20,7 +20,7 @@ const PARTS = ['morning', 'afternoon', 'evening'] as const;
 export function pawFor(item: CareItem, entries: readonly CareEntry[], me: MemberId, day: LocalDay, at: ServerTime): CareEntry | undefined {
   if (item.mode !== 'side-by-side') return undefined;
   const own = entriesFor(item, entries);
-  if (own.some((e) => e.by === me && e.day === day)) return undefined;
+  if (own.some((e) => e.by === me && countedDay(e) === day)) return undefined;
   const confirmed = new Set(own.filter((e) => e.by === me).map((e) => e.confirms));
   return own
     .filter((e) => e.by !== me && e.together && !e.confirms && at - e.at < COVE.pawWindowMs && !confirmed.has(e.id))
@@ -43,12 +43,12 @@ export function todayRows(i: TodayInput): TodayRow[] {
     const both = item.mode === 'either' || item.mode === 'side-by-side';
     const all = entriesFor(item, i.entries);
     const counting = both ? all : all.filter((e) => e.by === i.me);
-    const today = counting.filter((e) => e.day === i.day);
+    const today = counting.filter((e) => countedDay(e) === i.day);
     const paw = pawFor(item, i.entries, i.me, i.day, i.at);
     const due = paw !== undefined || isDue(item, i.day, counting, { viewer: i.me });
     const target = targetOf(item, i.me);
     if (!due && today.length === 0 && item.schedule.kind !== 'anytime') continue;
-    const theirs = all.find((e) => e.by !== i.me && e.day === i.day);
+    const theirs = all.find((e) => e.by !== i.me && countedDay(e) === i.day);
     const complete = !due && today.length > 0 && item.schedule.kind !== 'anytime';
     rows.push({
       item, done: today.length, target, lane: raft ? 'us' : 'me', due,
@@ -74,4 +74,20 @@ export function launchWith(launch: string, itemId: string, from: string): string
   params.set('item', itemId);
   params.set('from', from);
   return `${path}?${params.toString()}`;
+}
+
+/**
+ * The order to keep showing while the list is being used: what is on screen stays where it is, and what is new takes
+ * its place behind the row it belongs after.
+ */
+export function steadyOrder(shown: readonly string[], natural: readonly string[]): string[] {
+  const here = new Set(natural);
+  const out = shown.filter((id) => here.has(id));
+  const placed = new Set(out);
+  natural.forEach((id, i) => {
+    if (placed.has(id)) return;
+    out.splice(i === 0 ? 0 : out.indexOf(natural[i - 1]) + 1, 0, id);
+    placed.add(id);
+  });
+  return out;
 }

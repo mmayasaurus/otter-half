@@ -120,7 +120,11 @@ export function planMove(state: DenState, id: string, action: Action, ctx: MoveC
   const check = checkSpot(ROOMS[to], piece, spot, piecesIn(state, to));
   if (!check.ok) return refuse(check.reason);
   const kind: MoveKind = isPlaced(piece) ? 'move' : 'place';
-  return { ok: true, write: { id, next: landing(piece, to, spot, state, me, now, kind), ...(shared ? { ifRev: piece.rev } : {}) } };
+  const next = landing(piece, to, spot, state, me, now, kind);
+  if (action.restore) {
+    if (piece.doc?.arrived) next.arrived = piece.doc.arrived; else delete next.arrived;
+  }
+  return { ok: true, write: { id, next, ...(shared ? { ifRev: piece.rev } : {}) } };
 }
 
 function guardWrite(piece: DenPiece, shared: boolean, ctx: MoveContext): MoveReason | null {

@@ -82,6 +82,7 @@ export const COPY = {
     title: 'Our numbers',
     sub: 'Everything here is the two of you together',
     all: 'All our numbers',
+    emptyTitle: 'A fresh page',
     empty: 'Your numbers start the moment you two do something here.',
     footer: "These are totals for the two of you. They only ever go up, and nobody's share is counted.",
     starts: [

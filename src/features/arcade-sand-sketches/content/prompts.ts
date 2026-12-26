@@ -1,4 +1,6 @@
 // Forty things worth drawing in a hundred grains.
+import { seedFrom } from '@/kits/arcade-kit';
+
 export const PROMPTS: readonly string[] = [
   'Something from our week',
   'What I\'d cook for you tonight',
@@ -41,3 +43,6 @@ export const PROMPTS: readonly string[] = [
   'One letter you will understand',
   'Goodnight, without any words',
 ];
+
+/** Where the ideas start today: the same idea for both of us, another one tomorrow. */
+export const promptOfTheDay = (today: string): number => seedFrom(today, 'ss-prompt') % PROMPTS.length;

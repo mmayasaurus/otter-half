@@ -249,6 +249,150 @@ describe('a best set by a sealed dip', () => {
   });
 });
 
+describe('a blind duel sent with my best run', () => {
+  const month = NOON.slice(0, 7);
+  const partnerSees = (w: World) => w.b.readPartnerBest(GAME, 'sprint', 'memberA')?.score;
+  /** Everything the other phone could read a score from, apart from the best itself (read through the kit) and the sealed dip. */
+  const shared = (w: World) => JSON.stringify([`core.activity.${month}`, 'core.inbox', 'core.stats', 'arcade-kit.challenges']
+    .flatMap((coll) => w.server.ids(coll).map((d) => w.server.data(coll, d))));
+  const both = async (w: World) => {
+    await settled(w, w.a.submitRun(run(500)));
+    await settled(w, w.b.submitRun(run(600)));
+  };
+
+  it('tucks the score back in: best, feed, ping and statistics', async () => {
+    const w = await twoPhones(NOON);
+    await both(w);
+    const close = w.a.keepQuiet(); // the results screen is open
+    const mine = await settled(w, w.a.submitRun(run(9123)));
+    expect(mine).toMatchObject({ personalBest: true, raftBest: true });
+    expect(partnerSees(w)).toBe(500);
+    expect(shared(w)).not.toMatch(/9,?123/);
+    const { id } = await send(w, w.a, { first: first(9123) });
+    close();
+    await w.pass(20 * 60_000);
+    expect(partnerSees(w)).toBe(500);
+    expect(shared(w)).not.toMatch(/9,?123/);
+    expect(w.a.services.stats.get(GAME).me.plays).toBe(2);
+
+    await answer(w, w.b, id, 700);
+    await w.pass(4000);
+    expect(partnerSees(w)).toBe(9123);
+    noErrors(w);
+  });
+
+  it('shows no best at all when it was my first', async () => {
+    const w = await twoPhones(NOON);
+    const close = w.a.keepQuiet();
+    await settled(w, w.a.submitRun(run(9123)));
+    await send(w, w.a, { first: first(9123) });
+    close();
+    await w.pass(3000);
+    expect(partnerSees(w)).toBeUndefined();
+  });
+
+  it('takes it back as far as it can when the news was already out', async () => {
+    const w = await twoPhones(NOON);
+    await both(w);
+    await settled(w, w.a.submitRun(run(9123)));
+    await w.pass(5000);
+    expect(partnerSees(w)).toBe(9123);
+    expect(shared(w)).toMatch(/9,123/);
+    await send(w, w.a, { first: first(9123) });
+    await w.pass(3000);
+    expect(partnerSees(w)).toBe(500);
+    expect(JSON.stringify([...w.server.ids(`core.activity.${month}`).map((d) => w.server.data(`core.activity.${month}`, d)), ...inbox(w)])).not.toMatch(/9,?123/);
+  });
+
+  it('tells everything once the results are left without a sealed duel, or a chase goes out', async () => {
+    for (const how of ['leave', 'chase'] as const) {
+      const w = await twoPhones(NOON);
+      await both(w);
+      const close = w.a.keepQuiet();
+      await settled(w, w.a.submitRun(run(9123)));
+      expect(partnerSees(w)).toBe(500);
+      if (how === 'leave') close();
+      else await send(w, w.a, { style: 'chase', first: first(9123) });
+      await w.pass(3000);
+      expect(partnerSees(w)).toBe(9123);
+      expect(shared(w)).toMatch(/9,123/);
+      expect(w.a.services.stats.get(GAME).me).toMatchObject({ plays: 2, bestScore: 9123 });
+      expect(inbox(w).some((i) => i.kind === 'info')).toBe(true);
+    }
+  });
+
+  it('comes out by itself when the phone dies on the results screen', async () => {
+    const w = await twoPhones(NOON);
+    await both(w);
+    w.a.keepQuiet();
+    await settled(w, w.a.submitRun(run(9123)));
+    w.a.phone.setOnline(false);
+    expect(partnerSees(w)).toBe(500);
+    await w.pass(11 * 60_000);
+    expect(partnerSees(w)).toBe(9123);
+  });
+
+  it('leaves a better, older best alone', async () => {
+    const w = await twoPhones(NOON);
+    await settled(w, w.a.submitRun(run(900)));
+    await settled(w, w.a.submitRun(run(700)));
+    await send(w, w.a, { first: first(700) });
+    await w.pass(3000);
+    expect(partnerSees(w)).toBe(900);
+  });
+});
+
+describe('the Pearl of a duel', () => {
+  const pearls = (w: World) => w.server.data<{ pearls?: number }>('core.wallet', 'wallet')?.pearls ?? 0;
+
+  it('is on the payout even when the phone that paid it closed at once', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { first: first(777) });
+    w.a.phone.setOnline(false);
+    void w.b.submitRun(run(400, { context: { kind: 'challenge', challengeId: id } }));
+    for (let i = 0; i < 3000 && pearls(w) === 0; i++) await w.pass(5);
+    expect(pearls(w)).toBe(1);
+    w.b.phone.setOnline(false);
+    w.a.phone.setOnline(true);
+    await w.pass(20_000);
+    w.a.kit.sweepSoon(0);
+    await w.pass(20_000);
+    expect(w.a.readChallenge(id)!.payout).toEqual({ shellsEach: 5, pearls: 1, xp: 6 });
+    expect(pearls(w)).toBe(1);
+  });
+
+  it('goes to the first duel of the day only', async () => {
+    const w = await twoPhones(NOON);
+    const payouts = [];
+    for (let i = 0; i < 2; i++) {
+      const { id } = await send(w, w.a, { first: first(777) });
+      await answer(w, w.b, id, 400);
+      await w.pass(4000);
+      payouts.push(w.a.readChallenge(id)!.payout?.pearls);
+    }
+    expect(payouts).toEqual([1, 0]);
+    expect(pearls(w)).toBe(1);
+  });
+});
+
+describe('a void', () => {
+  it('never lands on top of a dip this phone does not know about yet', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { first: first(777) });
+    w.a.phone.setOnline(false);
+    w.b.phone.setOnline(false);
+    await w.pass(73 * 3_600_000);
+    w.b.phone.setOnline(true);
+    await w.pass(10_000);
+    expect(w.b.readChallenge(id)!.status).toBe('drifted');
+    // Mara is back on a phone that has the headers but not (yet) the sealed collection.
+    w.a.phone.forget('arcade-kit.sealed');
+    w.a.phone.setOnline(true);
+    await w.pass(15_000);
+    expect(w.server.data<{ v?: { score: number } }>('arcade-kit.sealed', `c-${id}.memberA`)?.v?.score).toBe(777);
+  });
+});
+
 describe('chase (checklist 10)', () => {
   it('counts three dips down and settles on the catch', async () => {
     const w = await twoPhones(NOON);

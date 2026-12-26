@@ -14,6 +14,8 @@ import type { Boot } from './boot';
 import type { Cache } from './cache';
 import type { GoodsDeps } from './deps';
 import { GoodsError } from './errors';
+import type { Grants } from './grants';
+import type { Held } from './held';
 
 export const giftKey = (id: string): string => `pet-goods-kit:gift:${id}`;
 
@@ -27,7 +29,7 @@ export interface Gifts {
   view(id: string): Gift | undefined;
 }
 
-export function makeGifts(d: GoodsDeps, cache: Cache, boot: () => Boot): Gifts {
+export function makeGifts(d: GoodsDeps, cache: Cache, boot: () => Boot, held: Held, grants: Grants): Gifts {
   const need = (): string => {
     const me = d.me()?.id;
     if (!me) throw new GoodsError('unpaired', 'Nobody is signed in');
@@ -46,6 +48,8 @@ export function makeGifts(d: GoodsDeps, cache: Cache, boot: () => Boot): Gifts {
     async sendGift(input, ctx = {}) {
       await boot().ready();
       const me = need();
+      // Something handed out here a moment ago has to exist before it can change hands.
+      if (input.ownedIds.some((id) => held.get(id)) && !await grants.flush()) throw new GoodsError('not-yours');
       const why = checkGift(input, {
         me, partner: d.partner()?.id ?? null, now: d.now(), sentToday: sentToday(me), owned: cache.ownedRow, catalog: d.catalog,
       });
@@ -63,7 +67,7 @@ export function makeGifts(d: GoodsDeps, cache: Cache, boot: () => Boot): Gifts {
         const old = cache.ownedRow(id)?.data as OwnedDoc;
         ops.push({
           op: 'merge', coll: COLL.owned, id,
-          patch: { owner: input.to, via: 'gift', origVia: old.via, giftedBy: me, note: note ?? null, wrappedIn: giftId, stash: null, acquiredAt: at },
+          patch: { owner: input.to, via: 'gift', origVia: old.via, giftedBy: me, note: note ?? null, wrappedIn: giftId, stash: null, acquiredAt: at, since: old.since ?? old.acquiredAt },
         });
         const wishId = wishDocId(input.to, old.itemId);
         const wish = cache.wishes().find((w) => w.id === wishId);
@@ -114,7 +118,7 @@ export function makeGifts(d: GoodsDeps, cache: Cache, boot: () => Boot): Gifts {
       if (row.data.thanks) return;
       await d.db.merge(COLL.gifts, id, { thanks: { kind, at: d.now() } });
       d.notifyPartner({
-        feature: ctx.feature ?? 'pet-cove', kind: 'info', title: S.thanksNotify(d.me()?.name ?? S.partner, kind), key: `${giftKey(id)}:thanks`,
+        feature: ctx.feature ?? 'pet-cove', kind: 'info', title: S.thanksNotify(d.me()?.name ?? S.partner, kind), body: S.thanksNotifyBody, key: `${giftKey(id)}:thanks`,
         ...(ctx.link ? { link: ctx.link } : {}),
       }).catch((e: unknown) => d.report('thank-you notice', e));
     },

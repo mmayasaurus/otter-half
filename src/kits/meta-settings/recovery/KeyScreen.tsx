@@ -1,5 +1,5 @@
 // My Raft key: make it, look at it, replace it (spec 4.4).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Volume2 } from 'lucide-react';
 import { LABEL } from '@/core/copy';
@@ -12,7 +12,8 @@ import { str } from '../strings';
 import { LockerPage } from '../screens/LockerPage';
 import { Qr } from './Qr';
 import { useRaftKey, useRaftKeyStatus } from './key';
-import { keyQrPayload, checkQuestions, type CheckQuestion } from './words';
+import { KEYWORDS } from '../content/keywords';
+import { checkQuestions, keyQrPayload } from './words';
 
 const HIDE_AFTER_MS = 10_000;
 
@@ -49,14 +50,10 @@ function ReadAloud({ words }: { words: readonly string[] }): ReactElement | null
   return <Button variant="ghost" icon={Volume2} onClick={read}>{str('key.aloud')}</Button>;
 }
 
-function Check({ words, onDone }: { words: readonly string[]; onDone(): void }): ReactElement | null {
-  const [questions, setQuestions] = useState<CheckQuestion[]>([]);
+function Check({ words, onDone }: { words: readonly string[]; onDone(): void }): ReactElement {
+  const questions = useMemo(() => checkQuestions(words, KEYWORDS), [words]);
   const [at, setAt] = useState(0);
   const [missed, setMissed] = useState(false);
-  useEffect(() => {
-    void import('../content/keywords').then(({ KEYWORDS }) => setQuestions(checkQuestions(words, KEYWORDS)));
-  }, [words]);
-  if (questions.length === 0) return null;
   const q = questions[at];
   if (!q) return <InfoNote tone="calm">{str('key.check.ok')}</InfoNote>;
   const answer = (choice: string) => {

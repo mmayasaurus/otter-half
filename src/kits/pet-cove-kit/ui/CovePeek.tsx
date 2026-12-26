@@ -13,7 +13,6 @@ import { useMinute } from '../hooks';
 import { completeCareItem, useToday } from '../items';
 import { timeOfDayAt, wallClock } from '../logic/dates';
 import { peekAction, sceneFor } from '../logic/peek';
-import { launchWith } from '../logic/today';
 import { whereaboutsLine } from '../logic/whereLogic';
 import { usePearlHalf } from '../pearl';
 import { useMorningLine, useRaftUp } from '../raft';
@@ -27,7 +26,7 @@ import { PawHold } from './PawHold';
 import { TidePoolMeter } from './TidePoolMeter';
 import { TodayList } from './TodayList';
 import { WarmthMeter } from './WarmthMeter';
-import { HalfPearl, explain, useNames, useNotices } from './parts';
+import { HalfPearl, explain, useLaunch, useNames, useNotices } from './parts';
 
 /** Everything the scene shows, in the drawing order both phones share. */
 function useScene() {
@@ -69,7 +68,7 @@ function useMorning(): boolean {
 }
 
 function PeekCard({ onOpen }: { onOpen(): void }): ReactNode {
-  const nav = useNav();
+  const launch = useLaunch();
   const s = useScene();
   const morning = useMorning();
   const rows = useToday();
@@ -79,7 +78,7 @@ function PeekCard({ onOpen }: { onOpen(): void }): ReactNode {
   const [busy, setBusy] = useState(false);
   const act = peekAction({ inWindow: s.raft.inWindow, held: s.raft.mine, rows, resting: low.on, squeezed: care.some((e) => e.refId === SQUEEZE_REF) });
   const complete = async (row: TodayRow): Promise<void> => {
-    if (row.item.launch && act.kind === 'tick') { nav.go(launchWith(row.item.launch, row.item.id, nav.full)); return; }
+    if (row.item.launch && act.kind === 'tick') { launch(row.item); return; }
     setBusy(true);
     try { show(await completeCareItem(row.item.id)); } catch (error) { toast(explain(error)); } finally { setBusy(false); }
   };

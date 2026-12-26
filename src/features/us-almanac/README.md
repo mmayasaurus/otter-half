@@ -43,6 +43,7 @@ happen once however many phones notice.
   and the four kind glyphs are drawn as SVG, because phones render the characters differently or not at all.
 - The kit now lets a new date stand overnight before it notices milestones. This page still does so at once when the date
   is set for the first time (spec 4.5, checklist 6); a date changed within the last week waits for the kit.
+- With very large text the header puts the Bond pill under the otters, and a date's buttons go under its row.
 
 ## Known gaps
 

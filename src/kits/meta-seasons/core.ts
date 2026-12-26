@@ -2,7 +2,7 @@
 // React too. createCore() is separate from the app's single instance (./store.ts) so tests can run two phones.
 import { type AlmanacInputs, computeAlmanac, entriesBetween } from './calendar/compose';
 import { addMonths, daysInMonth, ymd, toDayKey } from './calendar/dates';
-import { nextOccurrence, yearsOn } from './calendar/yourdays';
+import { maxDayOfMonth, nextOccurrence, yearsOn } from './calendar/yourdays';
 import { deviceTimeZone, guessHemisphere, seasonOn } from './calendar/seasons';
 import { PACKS } from './content/packs';
 import { PATH_STEPS, PATHS, pathById } from './content/paths';
@@ -163,7 +163,7 @@ export function createCore(data: AlmanacData, ports: () => AlmanacPorts): Core {
     const pairedDay = people.partner ? (settingsDoc.pairedDay ?? null) : null;
     const yourDays: YourDay[] = same('yourDays', data
       .list<YourDayDoc>(COLL.yourdays)
-      .flatMap((d) => (d.data && !d.locked ? [{ ...d.data, id: d.id }] : [])));
+      .flatMap((d) => (d.data && !d.locked ? [{ ...d.data, day: Math.min(d.data.day, maxDayOfMonth(d.data.month)), id: d.id }] : [])));
     const inputs: AlmanacInputs = { hemisphere, names, pairedDay, yourDays, packs: packsOf(settingsDoc) };
     const now = same('now', computeAlmanac(today, inputs));
 

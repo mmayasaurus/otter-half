@@ -3,8 +3,8 @@
 // casual  one shared document per partner with an obfuscated blob; the kit simply does not hand the partner's
 //         result out until I have submitted or the round has closed. An honour system, not a secret.
 // strict  platform sealed documents: the server keeps the content from the other phone until both exist.
-import { useCallback, useEffect, useMemo } from 'react';
-import { useCollection, useSession } from '@/core/sdk';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { ConflictError, OfflineError, useCollection, useConnection, useSession } from '@/core/sdk';
 import type { Doc, WriteOpts } from '@/core/sdk';
 import { usePref } from '@/core/prefs';
 import { FRESH_WINDOW_MS, ROUND_ID_MAX, SEALED_MAX_BYTES } from './config';
@@ -129,6 +129,12 @@ export function readRound<R>(io: DuoIO, moduleId: string, roundId: string, opts:
   });
 }
 
+/** When both results of a round were in, as far as this phone knows; null when they are not, or were never sealed. */
+export function completedAt(io: DuoIO, moduleId: string, roundId: string): number | null {
+  const { mineAt, theirsAt } = readRound(io, moduleId, roundId);
+  return mineAt !== null && theirsAt !== null ? Math.max(mineAt, theirsAt) : null;
+}
+
 // ---- actions ----------------------------------------------------------------------------------------------------------
 
 function writeResult(io: DuoIO, moduleId: string, roundId: string, sealing: Sealing, body: { result: JsonLike } | { pass: true }): Promise<unknown> {
@@ -138,6 +144,7 @@ function writeResult(io: DuoIO, moduleId: string, roundId: string, sealing: Seal
     ? { ...head, blob: sealBlob(body.result, saltOf(moduleId, roundId, by)) }
     : { ...head, ...body };
   const opts: WriteOpts | undefined = sealing === 'strict' ? { sealed: roundId } : undefined;
+  if (opts && 'pass' in body) opts.ifRev = 0; // a pass must never take the place of a result
   return io.db.set(sealedColl(moduleId), resultId(roundId, by), data, opts);
 }
 
@@ -185,7 +192,8 @@ export async function markSeenCore(io: DuoIO, moduleId: string, roundId: string)
 
 /**
  * A strict round closed with only the partner's result: my phone writes a pass, which completes the seal pair
- * and lets the server open their result for both of us. A pass is not a result of mine.
+ * and lets the server open their result for both of us. A pass is not a result of mine. It needs the server, which is
+ * the only one to know whether another device of mine has played after all.
  */
 export function passIsDue(round: SealedRound<unknown>, mineExists: boolean): boolean {
   return round.closed && !mineExists && round.theirDone && !round.revealed;
@@ -193,10 +201,15 @@ export function passIsDue(round: SealedRound<unknown>, mineExists: boolean): boo
 
 export async function passCore(io: DuoIO, moduleId: string, roundId: string, opts: SealedOpts = {}): Promise<boolean> {
   const coll = sealedColl(moduleId);
-  await io.db.load(coll); // another device of mine may have played: ask the server before saying "I pass"
+  await io.db.load(coll);
   const mine = io.db.get(coll, resultId(roundId, io.me.id));
   if (!passIsDue(readRound(io, moduleId, roundId, opts), mine !== undefined)) return false;
-  await writeResult(io, moduleId, roundId, 'strict', { pass: true });
+  try {
+    await writeResult(io, moduleId, roundId, 'strict', { pass: true });
+  } catch (err) {
+    if (err instanceof ConflictError) return false; // another device of mine has played: its result stands
+    throw err;
+  }
   return true;
 }
 
@@ -205,6 +218,7 @@ export async function passCore(io: DuoIO, moduleId: string, roundId: string, opt
 export function useSealedRound<R extends JsonLike>(moduleId: string, roundId: string, opts: SealedOpts = {}): SealedHandle<R> {
   const { sealing = 'casual', closesAt } = opts;
   const { me, partner } = useSession();
+  const { online } = useConnection();
   const { docs, loading } = useCollection<unknown>(sealedColl(moduleId));
   const [keys] = usePref<string[]>(LEDGER_PREF, NO_KEYS);
   const seen = keys.includes(seenKey(moduleId, roundId));
@@ -230,10 +244,17 @@ export function useSealedRound<R extends JsonLike>(moduleId: string, roundId: st
   );
 
   const passDue = !loading && meId !== '' && passIsDue(round, mine !== undefined);
+  // One try per round and connection: a refused pass is rolled back, which would make it due again at once.
+  const tried = useRef('');
   useEffect(() => {
-    if (!passDue) return;
-    passCore(realIO(), moduleId, roundId, latestOpts.current).catch((err: unknown) => warnDev('could not open a closed round', err));
-  }, [passDue, moduleId, roundId, latestOpts]);
+    if (!online) tried.current = '';
+    const id = `${moduleId}|${roundId}`;
+    if (!online || !passDue || tried.current === id) return;
+    tried.current = id;
+    passCore(realIO(), moduleId, roundId, latestOpts.current).catch((err: unknown) => {
+      if (!(err instanceof OfflineError)) warnDev('could not open a closed round', err);
+    });
+  }, [passDue, online, moduleId, roundId, latestOpts]);
 
   const submit = useCallback((result: R) => submitCore(realIO(), moduleId, roundId, result, latestOpts.current), [moduleId, roundId, latestOpts]);
   const forceReveal = useCallback(() => forceRevealCore(realIO(), moduleId, roundId), [moduleId, roundId]);

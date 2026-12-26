@@ -50,7 +50,7 @@
      words and the controls keep their place. */
   flex: 1 1 clamp(200px, 36dvh, 320px);
   min-height: 120px;
-  border-radius: 1.75rem;
+  border-radius: 28px;
   background: linear-gradient(var(--pck-sky-top), var(--pck-sky-low) 62%);
 }
 .pck-stage {
@@ -224,8 +224,26 @@
   position: sticky;
   bottom: 0;
   z-index: 2;
-  padding-top: 1rem;
-  background: linear-gradient(transparent, var(--oh-bg) 0.75rem);
+  padding-top: 0.75rem;
+  background: linear-gradient(transparent, var(--oh-bg) 0.625rem);
+  /* A sticky box stops at the page's bottom padding: this hides the card in the strip below it. */
+  box-shadow: 0 4rem 0 var(--oh-bg);
+}
+/* That cover ends where the card ends, so it never falls on whatever a page puts under it. */
+.pck-card {
+  clip-path: inset(-2rem -2rem -4px);
+}
+/* The timer gives a little on short phones, so ring and buttons fit one screen. */
+.pck-timer {
+  width: clamp(132px, 18dvh, 148px);
+  aspect-ratio: 1;
+}
+/* Big words grow with the text size until a line would no longer hold them. */
+.pck-word {
+  font-size: min(1.75rem, 12vw);
+}
+.pck-word[data-long] {
+  font-size: min(1.5rem, 9.5vw);
 }
 
 /* The app's own reduced-motion switch reaches this kit as data-still; the system setting as the media query. */

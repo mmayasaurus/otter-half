@@ -5,7 +5,9 @@ import { bandFor } from '../curve';
 import { LINE_POOL } from '../content/ceremony';
 import { STRINGS, lineOf, t } from '../strings';
 
-export function ceremonyLine(level: number): string {
+/** One line per ceremony. The first one ever is about what Bond is, however many levels came at once. */
+export function ceremonyLine(from: number, to: number): string {
+  const level = from <= 1 ? 2 : to;
   return lineOf(`ceremony.line.l${level}`) || lineOf(`ceremony.pool.${pick(LINE_POOL.map((_, i) => i + 1), `bond:${level}`)}`);
 }
 

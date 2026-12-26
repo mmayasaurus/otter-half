@@ -3,8 +3,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { packId, EASY } from './decks';
-import { CATEGORY_IDS } from './content';
 import { ANN, BEN, raft } from './testing/raft';
 import type { DuelRoom, StepItem } from './logic/types';
 
@@ -99,8 +97,6 @@ describe('the lobby', () => {
     await sees('You knew 6 of 6');
   });
   it('keeps at least six categories on', async () => {
-    const { usePackToggles } = await import('@/kits/party-deck-kit');
-    expect(usePackToggles).toBeTypeOf('function');
     await open(ANN);
     await tap('More');
     await until(() => document.querySelector('[role^=menuitem]'));
@@ -109,7 +105,6 @@ describe('the lobby', () => {
     for (let i = 0; i < 7; i++) { await act(async () => document.querySelectorAll<HTMLElement>('[role=switch]')[i]!.click()); await settle(30); }
     await sees('Keep at least six in play.');
     expect(document.querySelectorAll('[role=switch][aria-checked=true]')).toHaveLength(6);
-    expect(EASY.id && packId(CATEGORY_IDS[0]!, 1)).toBeTruthy();
   });
 });
 

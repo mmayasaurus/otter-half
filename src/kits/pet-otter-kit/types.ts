@@ -91,9 +91,11 @@ export interface OtterDoc {
   specialty?: Specialty;
   bornAt: ServerTime;
   keepBabyCoat?: boolean;
+  /** made in the creator while the server could not be asked; removed as soon as the document has been completed */
+  creating?: { at: ServerTime; leaning?: TraitId };
 }
 
-/** A queued trait nudge for the partner's otter, `pet-otter-kit.nudges/{id}`. */
+/** A queued trait nudge, `pet-otter-kit.nudges/{id}`: for the partner's otter, or for mine while its traits are unknown. */
 export interface NudgeDoc {
   to: MemberId;
   delta: Partial<Traits>;

@@ -205,7 +205,8 @@ export default async function ({ a, b, shot, step, expect, goto, log }) {
   });
 
   await step('a card dragged up out of a sliding hand stays in sight', async () => {
-    await goto(a, `${DEMO}?tab=hand&cards=26`);
+    await goto(a, `${DEMO}?tab=hand&cards=30`); // too many for two rows on every phone
+    await expect(a.locator('[data-hand-scroll]')).toBeVisible();
     const touch = await finger(a);
     const box = await a.locator('[data-hand-index="4"]').boundingBox();
     const [x, y] = [box.x + 14, box.y + 40];

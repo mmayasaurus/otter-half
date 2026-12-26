@@ -12,6 +12,7 @@ import {
   type LiveTransport,
   type LiveView,
 } from './engine';
+import { enterLive } from './now';
 
 export interface LiveSessionOptions<S, I = never, R = Json> {
   /** Your feature id. The session's channel is `<feature>.live` (or `<feature>.live.<sessionId>`). */
@@ -190,6 +191,9 @@ export function useLiveSession<S, I = never, R = Json>(opts: LiveSessionOptions<
     engine ? engine.getView : (idleView as () => LiveView<S, R>),
     engine ? engine.getView : (idleView as () => LiveView<S, R>),
   );
+
+  const together = !solo && !view.solo && view.partnerConnected && view.phase !== 'idle' && view.phase !== 'ended';
+  useEffect(() => (together ? enterLive() : undefined), [together]);
 
   const actions = useMemo(
     () => ({

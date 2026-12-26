@@ -1,5 +1,6 @@
 // A2 (every path) and A3 (one path): the trail, its gifts, the shelf, and what a partner opened meanwhile.
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
+import { haptics, sfx } from '@/core/fx';
 import { go } from '@/core/nav';
 import { Badge, Button, Card, EmptyState, OtterAvatar, Screen, Section, Sheet, toast } from '@/core/ui';
 import { saveMine } from '../actions';
@@ -13,6 +14,7 @@ import { PathTrail, useStates } from '../components/PathTrail';
 import { pathTone, SEASON_TONE } from '../components/tones';
 import { pathClaimId } from '../docs';
 import { useSeasonPath, useSnap } from '../hooks';
+import { todayOn } from '../paths/engine';
 import { ports } from '../ports';
 import { almanacCore } from '../store';
 import { t } from '../strings';
@@ -29,6 +31,8 @@ function useSwitch(): (pathId: string) => void {
   return (pathId) => {
     const before = active.id;
     switching(switchTo(pathId));
+    sfx.play('whoosh');
+    haptics.light();
     const canUndo = !allWalked && before !== pathId && progress[before].state !== 'finished';
     toast(t('paths.switched', { path: pathById(pathId)!.title }), {
       icon: pathById(pathId)!.icon, key: 'almanac-path', duration: 6000,
@@ -39,11 +43,16 @@ function useSwitch(): (pathId: string) => void {
 
 /** Steps of today as filled pips. Never says whose they were. */
 function TodayPips(): ReactElement {
-  const { stepsToday } = useSeasonPath();
-  const words = stepsToday === 0 ? t('paths.today.none') : stepsToday === 1 ? t('paths.today.one') : t('paths.today.many', { n: stepsToday });
+  const { paths, today } = useSnap();
+  const { here, elsewhere, other } = todayOn(paths.recorded, paths.active.id, today);
+  const path = pathById(other)?.title ?? '';
+  const words = elsewhere > 0
+    ? here > 0 ? t('paths.today.split', { n: here, m: elsewhere, path })
+      : elsewhere === 1 ? t('paths.today.oneElsewhere', { path }) : t('paths.today.elsewhere', { n: elsewhere, path })
+    : here === 0 ? t('paths.today.none') : here === 1 ? t('paths.today.one') : t('paths.today.many', { n: here });
   return (
     <div className="flex items-center gap-3">
-      <span className="flex gap-1.5" aria-hidden>{[1, 2, 3].map((n) => <span key={n} className="al-pip" data-on={n <= stepsToday} />)}</span>
+      <span className="flex flex-none gap-1.5" aria-hidden>{[1, 2, 3].map((n) => <span key={n} className="al-pip" data-on={n <= here ? 'true' : n <= here + elsewhere ? 'other' : 'false'} />)}</span>
       <span className="text-sm font-semibold text-ink">{words}</span>
     </div>
   );
@@ -61,7 +70,7 @@ function Hero({ path, children }: { path: PathDef; children?: ReactNode }): Reac
           <p className="text-sm font-semibold text-ink-2">
             {seasonLabel(path.season, settings.names)}{paths.open && ` · ${state === 'finished' ? t('paths.state.finished') : t('paths.step', { n: steps })}`}
           </p>
-          <h2 className="font-display text-2xl font-bold text-ink">{path.title}</h2>
+          <h2 className="al-title font-display font-bold leading-tight text-ink">{path.title}</h2>
           <p className="mt-1 text-ink">{state === 'finished' ? path.finishLine : path.blurb}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-tone-soft p-3">
@@ -174,7 +183,7 @@ function AwayStrip({ opener }: { opener: Opener }): ReactElement | null {
             opener.show(gifts);
           }}
         >
-          {t('paths.away.see')}
+          {t(gifts.length === 1 ? 'paths.away.see.one' : 'paths.away.see.many')}
         </Button>
       </div>
     </Card>
@@ -289,7 +298,7 @@ export function PathsScreen(): ReactElement {
             <InSeasonCard />
           </>
         )}
-        <Section title={t('paths.shelf')} description={allWalked ? undefined : t('paths.shelf.note')}>
+        <Section title={t(allWalked ? 'paths.shelf.all' : 'paths.shelf')} description={allWalked ? undefined : t('paths.shelf.note')}>
           <ul className="flex flex-col gap-3">{(allWalked ? PATHS : shelf).map((p) => <ShelfCard key={p.id} path={p} />)}</ul>
         </Section>
       </div>

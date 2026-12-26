@@ -201,3 +201,158 @@ describe('when somebody goes', () => {
     expect(a.get().status).toBe('waiting');
   });
 });
+
+describe('the partner goes after I have finished my round', () => {
+  /** A has a result in, B's phone dies without a word. */
+  async function stranded(bestOf: 1 | 3 = 3) {
+    const { a, b } = await start(bestOf);
+    await w.pass(4000);
+    a.get().finishRound({ score: 100, survived: true });
+    await w.pass(300);
+    w.b.phone.setOnline(false);
+    b.stop();
+    a.setPartnerOnline(false);
+    await w.pass(8000);
+    expect(a.get()).toMatchObject({ status: 'partner-away', awayReason: 'silent' });
+    return a;
+  }
+  /** Both can start a new round together. */
+  async function startsAgain() {
+    const a = link('a');
+    a.setPartnerOnline(false);
+    await w.pass(1000);
+    expect(a.get().status).toBe('idle');
+    w.b.phone.setOnline(true);
+    await w.pass(1000);
+    const b = link('b');
+    a.setPartnerOnline(true);
+    await w.pass(500);
+    a.get().setReady(true);
+    b.get().setReady(true);
+    await w.pass(9000);
+    return [a.get().status, b.get().status];
+  }
+
+  it('offers no second go at a finished board, and keeps my score as a run of my own', async () => {
+    const a = await stranded();
+    expect(w.a.controlsOf(a.get())!.finished).toBe(true);
+    w.a.controlsOf(a.get())!.continueSolo();
+    await w.pass(3000);
+    expect(a.get().status).toBe('ended');
+    expect(a.get().solo).toBeUndefined();
+    expect(w.server.data('arcade-kit.bests', `${GAME}.sprint.memberA`)).toMatchObject({ score: 100, runs: 1 });
+    expect(w.server.data('arcade-kit.links', `${GAME}.sprint`)).toMatchObject({ phase: 'lobby', rounds: [{ void: true }] });
+    expect(counters()).toEqual([]);
+  });
+
+  it('can be saved for later and started again', async () => {
+    const a = await stranded();
+    w.a.controlsOf(a.get())!.saveForLater();
+    a.stop();
+    await w.pass(3000);
+    expect(w.server.data('arcade-kit.links', `${GAME}.sprint`)).toMatchObject({ phase: 'lobby' });
+    expect(w.server.data('arcade-kit.bests', `${GAME}.sprint.memberA`)).toMatchObject({ score: 100, runs: 1 });
+    const again = await startsAgain();
+    expect(again.every((s) => s === 'countdown' || s === 'playing')).toBe(true);
+  });
+
+  it('is a plain ready check after a reload, and a new round starts from there', async () => {
+    const a = await stranded();
+    a.stop();
+    await w.pass(3000);
+    const again = await startsAgain();
+    expect(again.every((s) => s === 'countdown' || s === 'playing')).toBe(true);
+  });
+
+  it('gets me out of the old round even while I am alone', async () => {
+    const a = await stranded();
+    a.stop();
+    await w.pass(600_000);
+    const again = link('a');
+    again.setPartnerOnline(false);
+    await w.pass(1000);
+    again.get().setReady(true);
+    await w.pass(8000);
+    expect(again.get().status).toBe('waiting');
+    expect(w.server.data('arcade-kit.links', `${GAME}.sprint`)).toMatchObject({ phase: 'lobby' });
+  });
+});
+
+describe('the partner is still playing when I come back to the room', () => {
+  it('waits for their result instead of taking the round away', async () => {
+    const { a, b } = await start();
+    await w.pass(4000);
+    a.get().finishRound({ score: 100, survived: true });
+    await w.pass(300);
+    a.stop();
+    await w.pass(500);
+    const again = link('a');
+    await w.pass(3000);
+    expect(again.get().status).toBe('idle');
+    again.get().setReady(true);
+    await w.pass(20_000);
+    expect(again.get().status).toBe('waiting');
+    b.get().finishRound({ score: 50, survived: true });
+    await w.pass(1000);
+    expect(again.get()).toMatchObject({ status: 'countdown', rounds: [{ winner: 'memberA' }] });
+  });
+});
+
+describe('leaving while the partner has already finished', () => {
+  it('floats the round free and keeps their score as a run of their own', async () => {
+    const { a, b } = await start();
+    await w.pass(4000);
+    b.get().finishRound({ score: 700, survived: true });
+    await w.pass(300);
+    a.stop();
+    await w.pass(3000);
+    expect(b.get()).toMatchObject({ status: 'partner-away', awayReason: 'round-void', rounds: [{ void: true }] });
+    expect(w.b.controlsOf(b.get())!.kept).toBe(700);
+    expect(w.server.data('arcade-kit.bests', `${GAME}.sprint.memberB`)).toMatchObject({ score: 700, runs: 1 });
+    expect(counters()).toEqual([]);
+  });
+});
+
+describe('a series that ends without me', () => {
+  const paidTo = (member: string) => w.server.ids('core.grants')
+    .filter((d) => w.server.data<{ key: string }>('core.grants', d)!.key.match(new RegExp(`^ak:vs:.*:${member}$`)));
+  async function endWithoutA() {
+    const { a, b } = await start(1);
+    await w.pass(4000);
+    a.get().finishRound({ score: 900, survived: true });
+    await w.pass(300);
+    a.stop();
+    w.a.phone.setOnline(false);
+    await w.pass(500);
+    b.get().finishRound({ score: 100, survived: false });
+    await w.pass(3000);
+    expect(b.get()).toMatchObject({ status: 'ended', series: { winner: 'memberA' } });
+    expect(paidTo('memberB')).toHaveLength(1);
+    expect(paidTo('memberA')).toHaveLength(0);
+    return b;
+  }
+
+  it('pays me and keeps my record the next time my phone settles things', async () => {
+    await endWithoutA();
+    w.a.phone.setOnline(true);
+    w.a.kit.sweepSoon(0);
+    await w.pass(8000);
+    expect(paidTo('memberA')).toHaveLength(1);
+    expect(w.a.services.stats.get(GAME).me).toMatchObject({ wins: 1 });
+    expect(w.server.data('arcade-kit.rivalry', `${GAME}.memberA`)).toEqual({ wins: 1 });
+    w.a.kit.sweepSoon(0);
+    await w.pass(8000);
+    expect(w.a.services.stats.get(GAME).me).toMatchObject({ wins: 1, plays: 1 });
+  });
+
+  it('pays me even when my partner has already asked for another one', async () => {
+    const b = await endWithoutA();
+    b.get().rematch();
+    await w.pass(2000);
+    w.a.phone.setOnline(true);
+    w.a.kit.sweepSoon(0);
+    await w.pass(8000);
+    expect(paidTo('memberA')).toHaveLength(1);
+    expect(w.a.services.stats.get(GAME).me).toMatchObject({ wins: 1 });
+  });
+});

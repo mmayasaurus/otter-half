@@ -3,6 +3,7 @@ import { cx } from '@/core/ui';
 import { HeroPortrait } from '@/kits/rpg-art';
 import { COPY, say } from './copy';
 import { cleanName } from './fmt';
+import { graphemes } from './graphemes';
 import { ArrowGlyph, OtherPawGlyph, PawGlyph, TwoPawsGlyph } from './glyphs';
 import { useBusy, useMotionMode } from './motion';
 import { useRpgUiPrefs } from './context';
@@ -48,7 +49,7 @@ export function SceneFrame(p: SceneFrameProps): JSX.Element {
   if (speaker) {
     face = portrait ?? (speaker.hero
       ? <HeroPortrait look={speaker.hero} size={64} title={name} />
-      : <span className="grid size-full place-items-center font-display text-2xl font-semibold" style={{ background: `color-mix(in oklab, ${tint} 24%, var(--oh-surface))` }} aria-hidden="true">{Array.from(name)[0]?.toUpperCase() ?? '·'}</span>);
+      : <span className="grid size-full place-items-center font-display text-2xl font-semibold" style={{ background: `color-mix(in oklab, ${tint} 24%, var(--oh-surface))` }} aria-hidden="true">{graphemes(name)[0]?.toUpperCase() ?? '·'}</span>);
   }
   const words = (
     <span aria-hidden="true"><span>{type.shown}</span>{type.rest && <span style={{ visibility: 'hidden' }}>{type.rest}</span>}</span>

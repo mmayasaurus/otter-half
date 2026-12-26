@@ -7,6 +7,7 @@ import { useNav } from '@/core/nav';
 import { routes, type LocalDay } from '../model';
 import { COPY, FLOAT_DAYS, pick } from '../content/copy';
 import type { DayMark } from '../logic/shelf';
+import { shownUntil } from '../logic/time';
 import { useCalendar, useOccs } from '../data/hooks';
 import { OccRow } from './OccRow';
 
@@ -38,7 +39,7 @@ function FloatingOtter(): ReactElement {
 
 export function DayList({ day }: { day: LocalDay }): ReactElement {
   const { marks, today, loading, events, ideas, dates } = useCalendar();
-  const occs = useOccs(day, day);
+  const occs = useOccs(day, day).filter((o) => shownUntil(o) >= day);
   const dayMarks = marks(day, day);
   if (loading) return <div className="h-24" />;
   if (occs.length === 0 && dayMarks.length === 0) {

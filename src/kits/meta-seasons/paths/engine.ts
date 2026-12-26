@@ -113,6 +113,17 @@ export function stepsOnDay(recorded: StepIds, day: DayKey): 0 | 1 | 2 | 3 {
   return Math.min(3, slots.size) as 0 | 1 | 2 | 3;
 }
 
+/** Today's steps on one path, and those that went to another before the couple switched (`other`: the one with most). */
+export function todayOn(recorded: StepIds, pathId: string, day: DayKey): { here: number; elsewhere: number; other: string | null } {
+  const here = stepsOnDay({ [pathId]: recorded[pathId] ?? [] }, day);
+  const rest = Object.keys(recorded)
+    .filter((id) => id !== pathId)
+    .map((id) => ({ id, n: stepsOnDay({ [id]: recorded[id] }, day) }))
+    .sort((a, b) => b.n - a.n);
+  const elsewhere = stepsOnDay(recorded, day) - here;
+  return { here, elsewhere, other: elsewhere > 0 ? rest[0].id : null };
+}
+
 /** Every path except the active one, in season order from the current season. */
 export function shelfOf(activeId: string, currentSeason: SeasonId, paths: readonly PathDef[] = PATHS): PathDef[] {
   return paths

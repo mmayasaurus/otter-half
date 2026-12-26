@@ -106,3 +106,14 @@ describe('composeWeekly', () => {
     expect(WEEK_OPENINGS.mixed).toContain(tie?.sentences[0]);
   });
 });
+
+describe('factorSentence', () => {
+  const stat = (brightWith: number, withDays: number, brightWithout: number, withoutDays: number, strength: 'often' | 'a-bit' = 'often') =>
+    factorSentence({ id: 'work', kind: 'tag', brightWith, withDays, brightWithout, withoutDays, lift: 0.4, strength });
+  it('says "more often than not" only when that is true', () => {
+    expect(stat(8, 11, 2, 9)).toBe('Days with **Work** were brighter more often than not: 8 of 11, against 2 of 9 without.');
+    expect(stat(4, 11, 0, 9)).toBe('Days with **Work** were brighter more often than the others: 4 of 11, against 0 of 9 without.');
+    expect(stat(5, 10, 0, 9)).not.toContain('than not');
+    expect(stat(7, 9, 6, 14, 'a-bit')).toContain('leaned a little brighter: 7 of 9');
+  });
+});

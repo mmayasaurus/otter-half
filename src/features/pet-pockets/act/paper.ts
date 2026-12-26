@@ -52,7 +52,7 @@ export async function openPaper(parcel: Doc<ParcelDoc>, meId: string): Promise<b
 export async function thankPaper(parcel: Doc<ParcelDoc>, kind: ThanksKind, otterName: string): Promise<boolean> {
   const opened = db.get<OpenedDoc>(C.opened, parcel.id)?.data;
   if (opened?.openedAt === undefined || opened.thanked) return false;
-  await db.merge<OpenedDoc>(C.opened, parcel.id, { thanked: kind });
+  await db.merge<OpenedDoc>(C.opened, parcel.id, { thanked: kind }, { private: true });
   await notify.partner({
     feature: FEATURE, kind: 'info', title: S.open.thanksNotice(otterName, S.thanks[kind].phrase, paperNoun(parcel.data.slips)),
     key: `${FEATURE}:thanks:${parcel.id}`,
@@ -64,7 +64,7 @@ export async function thankPaper(parcel: Doc<ParcelDoc>, kind: ThanksKind, otter
 export async function cashCoupon(id: string, myName: string): Promise<boolean> {
   const kept = db.get<KeptDoc>(C.kept, id)?.data;
   if (kept?.kind !== 'coupon' || kept.cashedAt !== undefined) return false;
-  await db.merge<KeptDoc>(C.kept, id, { cashedAt: now() });
+  await db.merge<KeptDoc>(C.kept, id, { cashedAt: now() }, { private: true });
   await notify.partner({ feature: FEATURE, kind: 'info', title: S.cash.notice(myName), body: S.cash.noticeBody(kept.text), key: `${FEATURE}:cash:${id}` });
   return true;
 }

@@ -135,7 +135,7 @@ function Solve({ gift, puzzle, saved }: { gift: GiftRow; puzzle: Puzzle; saved: 
   };
   if (!open) return <Blank />;
   return (
-    <Frame
+    <Frame saved
       title={`From ${people.partnerName} · 10×10`} count={`${countTraced(grid.cells)} of ${clueTotal(puzzle.clues)} grains`} paused={paused} onPausedChange={setPaused}
       onQuit={nav.back} settings={!solved && <Button variant="ghost" block onClick={() => void smooth()}>Smooth it over</Button>}
     >

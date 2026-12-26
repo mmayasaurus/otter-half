@@ -4,13 +4,14 @@ import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { celebrate, haptics, sfx } from '@/core/fx';
 import { go } from '@/core/nav';
-import { Badge, Button, Card, Currency, OtterAvatar, Screen } from '@/core/ui';
+import { Badge, Button, Card, Currency, OtterAvatar, Screen, cx } from '@/core/ui';
 import { getGame, getVariant } from '../catalog';
 import { MOMENT_REASON, copy } from '../copy';
 import { useChallenge, useDaily } from '../hooks';
 import { detailFacts, formatScore, isBetter } from '../logic/scores';
 import { isInstalled } from '../store/available';
 import { dailyRevealLink } from '../store/daily';
+import { keepQuiet } from '../store/quiet';
 import type { ChallengeView, DailyView, ResultsScreenProps, RunOutcome, ScoreSpec } from '../types';
 import { Clam, Crown } from './art';
 import { ChallengeActions, ChallengeButton, ChallengeReveal, DailyResult } from './Challenge';
@@ -85,7 +86,7 @@ function DailyBlock({ view, score, counted, calm }: { view: DailyView; score: st
     <Card tone="play" className="flex flex-col items-center gap-3 text-center" data-testid="ak-daily-ready">
       <Clam open={false} still={calm} wobble size={112} />
       <p className="font-display text-xl">{copy.reveal.ready}</p>
-      <Button block onClick={() => go(dailyRevealLink(view))}>{copy.reveal.open}</Button>
+      <Button block onClick={() => go(dailyRevealLink(view), { replace: true })}>{copy.reveal.open}</Button>
     </Card>
   );
 }
@@ -123,11 +124,17 @@ export function ResultsScreen({ result, outcome, onRetry, onExit, canChallenge =
     shown.current = performance.now();
   }, []);
   const number = useRef<HTMLParagraphElement>(null);
+  // While this is open the run can still be sent as a sealed dip, so a new best is not told to the partner yet.
+  useEffect(() => keepQuiet(), []);
 
   const liveChallenge = useChallenge(context.kind === 'challenge' ? context.challengeId : undefined);
   const liveDaily = useDaily(context.kind === 'daily' ? context.raftDay : undefined);
   const challenge = context.kind === 'challenge' && outcome ? (liveChallenge ?? outcome.challenge) : undefined;
   const daily = context.kind === 'daily' && outcome ? (liveDaily ?? outcome.daily) : undefined;
+
+  // With both dips in, the shells are what this screen is about: my own score steps aside so they fit under it.
+  const duel = context.kind === 'challenge' ? (liveChallenge ?? challenge) : undefined;
+  const compact = (!!duel && (duel.theirsIn || duel.status !== 'open')) || (context.kind === 'daily' && !!(liveDaily ?? daily)?.theirsIn);
 
   const count = useCountUp(result.score, { ms: COUNT_MS, run: true, calm, onTick: () => sfx.play('tick', { volume: 0.4 }) });
 
@@ -173,12 +180,12 @@ export function ResultsScreen({ result, outcome, onRetry, onExit, canChallenge =
           </div>
         )}
       >
-        <div className="flex flex-col gap-5 pt-5" data-testid="ak-results">
-          <div className="flex flex-col items-center gap-1 text-center">
-            <OtterAvatar look={me?.otter} size={92} mood={outcome?.personalBest ? 'excited' : 'happy'} animated={!calm} />
+        <div className={cx('flex flex-col', compact ? 'gap-4 pt-2' : 'gap-5 pt-5')} data-testid="ak-results">
+          <div className={cx('grid items-center', compact ? 'grid-cols-[auto_minmax(0,1fr)] gap-x-3' : 'justify-items-center gap-1 text-center')}>
+            <OtterAvatar look={me?.otter} size={compact ? 64 : 92} className={compact ? 'row-span-3' : undefined} mood={outcome?.personalBest ? 'excited' : 'happy'} animated={!calm} />
             <p
-              ref={number} className="relative font-display leading-none nums"
-              style={{ fontSize: text.length > 11 ? '2.25rem' : text.length > 7 ? '3rem' : '3.75rem' }}
+              ref={number} className="relative justify-self-start font-display leading-none nums data-[big=true]:justify-self-center" data-big={!compact}
+              style={{ fontSize: compact ? '2.25rem' : text.length > 11 ? '2.25rem' : text.length > 7 ? '3rem' : '3.75rem' }}
             >
               {outcome?.raftBest && (
                 <motion.span
@@ -191,8 +198,8 @@ export function ResultsScreen({ result, outcome, onRetry, onExit, canChallenge =
               <span aria-hidden="true">{text}</span>
             </p>
             <p className="sr-only" aria-live="polite">{count.done ? formatScore(spec, result.score) : ''}</p>
-            <p className="mt-2 min-h-12 text-balance text-lg text-ink-2" data-testid="ak-headline">{resultLine(result, spec, outcome)}</p>
-            <div className="flex min-h-7 flex-wrap justify-center gap-1.5">
+            <p className={cx('text-ink-2', compact ? 'mt-1 leading-snug' : 'mt-2 min-h-12 text-balance text-lg')} data-testid="ak-headline">{resultLine(result, spec, outcome)}</p>
+            <div className={cx('flex flex-wrap gap-1.5', compact ? 'mt-1.5' : 'min-h-7 justify-center')}>
               {badges.map((badge, i) => <Late key={i} order={i} calm={calm}>{badge}</Late>)}
             </div>
           </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { COLL, PENDING_KEY } from '../logic/docs';
+import { COLL, GRANTS_KEY, PENDING_KEY } from '../logic/docs';
 import type { OwnedDoc } from '../logic/docs';
 import { pocketOf } from '../logic/giftState';
 import { makeRng } from '../logic/random';
@@ -7,7 +7,7 @@ import { computeStall, ownershipIndex } from '../logic/stall';
 import { ownership } from '../logic/visibility';
 import { shownWishes } from '../logic/wishRules';
 import { CATALOG } from '../catalog';
-import { RETRY_MS } from '../store/boot';
+import { RETRY_MS } from '../store/retry';
 import { createWorld } from '../testkit';
 import type { Phone, World } from '../testkit';
 
@@ -96,7 +96,9 @@ describe('granting', () => {
     expect(w.a.goods.inventory.owns('keep-echo-shell')).toBe(true);
     expect(w.b.goods.inventory.owns('keep-echo-shell')).toBe(false);
     w.a.setOnline(true);
+    await settle();
     expect(w.b.goods.inventory.owns('keep-echo-shell')).toBe(true);
+    expect(w.a.storage.has(GRANTS_KEY)).toBe(false);
   });
   it('edits meta and use, and will not invent a thing', async () => {
     const w = createWorld();
@@ -339,7 +341,7 @@ describe('asking first', () => {
     expect(r).toMatchObject({ ok: false, reason: 'needs-partner-ok' });
     const askId = r.ok ? '' : r.askId!;
     expect(w.spends).toEqual([]);
-    expect(w.notices).toEqual([expect.objectContaining({ to: 'memberB', title: 'Robin spotted the Tandem Float', body: '8 Pearls. Shall we?' })]);
+    expect(w.notices).toEqual([expect.objectContaining({ to: 'memberB', title: 'Robin picked out the Tandem Float', body: '8 Pearls. Shall we?' })]);
     expect(await w.a.goods.purchases.purchase('duo-tandem-float')).toMatchObject({ askId });
     expect(await w.b.goods.purchases.purchase('duo-tandem-float')).toMatchObject({ askId });
     expect(w.all(COLL.asks)).toHaveLength(1);
@@ -365,6 +367,18 @@ describe('asking first', () => {
     expect(w.all(COLL.asks)[0]?.data).toMatchObject({ state: 'later' });
     expect((await w.a.goods.purchases.purchase('duo-raft-knot'))).toMatchObject({ reason: 'needs-partner-ok' });
     expect(w.all(COLL.asks)).toHaveLength(2);
+  });
+  it('is over once the thing is here, however it got here', async () => {
+    const w = createWorld({ mode: 'ask-first' });
+    await both(w);
+    const r = await w.a.goods.purchases.purchase('duo-tandem-float');
+    const id = r.ok ? '' : r.askId!;
+    w.mode.value = 'open';
+    expect((await w.b.goods.purchases.purchase('duo-tandem-float')).ok).toBe(true);
+    await settle();
+    expect(w.all(COLL.asks)[0]?.data).toMatchObject({ state: 'approved', stateBy: 'memberB', ownedIds: ['g.raft.duo-tandem-float'] });
+    expect(w.cleared).toContain(`pet-goods-kit:ask:${id}`);
+    expect(w.spends).toEqual([{ pearls: 8 }]);
   });
   it('goes back to open when the Pearls are not there', async () => {
     const w = createWorld({ mode: 'ask-first', pearls: 1 });
@@ -404,6 +418,18 @@ describe('wishes', () => {
     expect(await t('decor-fog-bell')).toEqual({ wished: false });
     expect(w.notices).toEqual([]);
   });
+  it('can wish anew for something that came in a parcel', async () => {
+    const w = createWorld();
+    await both(w);
+    const t = () => w.b.goods.wishes.toggleWish('decor-anemone-cushion');
+    await t();
+    const buy = await w.a.goods.purchases.purchase('decor-anemone-cushion', { for: 'gift' });
+    const gift = await w.a.goods.gifts.sendGift({ to: 'memberB', ownedIds: [buy.ok ? buy.owned[0]!.id : ''], deliver: 'now' });
+    await w.b.goods.gifts.openGift(gift.id);
+    expect(await t()).toEqual({ wished: true });
+    expect(shownWishes(w.a.goods.cache.wishes(), 'memberB', 'memberA', new Set())).toEqual(['decor-anemone-cushion']);
+    expect(await t()).toEqual({ wished: false });
+  });
 });
 
 describe('two phones: a gift now', () => {
@@ -439,7 +465,7 @@ describe('two phones: a gift now', () => {
 
     await w.b.goods.gifts.thankGift(gift.id, 'paw-squeeze');
     await w.b.goods.gifts.thankGift(gift.id, 'nose-boop');
-    expect(w.notices.filter((n) => n.to === 'memberA')).toEqual([expect.objectContaining({ title: 'Sam sent a paw squeeze for the parcel' })]);
+    expect(w.notices.filter((n) => n.to === 'memberA')).toEqual([expect.objectContaining({ title: 'Sam sent a paw squeeze', body: 'For the parcel.' })]);
   });
   it('keeps to three a day, and to things that may be given', async () => {
     const w = createWorld();
@@ -542,6 +568,22 @@ describe('two phones: the stall', () => {
     expect(w.wallet.shells).toBe(1000 - second.price.shells!);
     expect(stall(w.a)).toEqual(before);
     expect(stall(w.b)).toEqual(before);
+  });
+  it('keeps its shape when a thing from before today is given away', async () => {
+    const w = createWorld();
+    await both(w);
+    for (const id of ['hat-limpet', 'decor-fog-bell']) await w.a.goods.purchases.purchase(id);
+    w.clock.now += DAY;
+    const cutoff = w.clock.now;
+    const index = (p: Phone) => ownershipIndex(p.goods.cache.owned(), CATALOG, 2, cutoff);
+    const before = index(w.a);
+    expect(before.get('hat-limpet')).toBe(1);
+    w.clock.now += 1000;
+    await w.a.goods.gifts.sendGift({ to: 'memberB', ownedIds: ['g.memberA.hat-limpet', 'g.memberA.decor-fog-bell'], deliver: 'rainy-day' });
+    expect(index(w.a)).toEqual(before);
+    expect(index(w.b)).toEqual(before);
+    // and it counts for its new owner from the next day on
+    expect(ownershipIndex(w.b.goods.cache.owned(), CATALOG, 2, w.clock.now + DAY)).toEqual(before);
   });
 });
 

@@ -62,7 +62,7 @@ export function StorageHealth(): ReactElement {
         <Fact label={str('pool.waiting')}>{pool.outbox}</Fact>
       </dl>
       <div className="border-t border-line bg-surface-2 px-4 py-3 text-sm">
-        {waiting && <p className="mb-1 font-bold">{str('pool.only', { n: pool.outbox })} {str('pool.waiting.more')}</p>}
+        {waiting && <p className="mb-1 font-bold">{str('pool.only', { n: pool.outbox })} {str('pool.waiting.more', { n: pool.outbox })}</p>}
         <p>{str('pool.safe', { partner })}</p>
       </div>
       <div className="lk-rows">

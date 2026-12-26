@@ -1,5 +1,7 @@
 # Tooling (`scripts/`)
 
+**New here? Read [FEATURE_GUIDE.md](FEATURE_GUIDE.md) first: the quick start, and what everybody must know.**
+
 How to check, run and look at a module. All commands run from the repository root. Never use `npm` or `npx`.
 
 | Command | Use it to |

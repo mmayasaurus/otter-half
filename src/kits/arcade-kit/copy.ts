@@ -36,6 +36,8 @@ export const copy = {
   chase: {
     banner: (name: string, pace: string, left: number, gap: string | null) =>
       `Chasing ${possessive(name)} ${pace}. ${dips(left)} left${gap ? `, ${gap} to go` : ''}.`,
+    level: (name: string, pace: string, left: number, lower: boolean) =>
+      `Level with ${possessive(name)} ${pace}. Anything ${lower ? 'under' : 'over'} it takes the lead. ${dips(left)} left.`,
     caught: (mine: string, pace: string) => `Caught it! ${mine} beats ${pace}.`,
     call: 'Call it',
     callHint: 'Happy with that one? Settle it now.',
@@ -45,6 +47,8 @@ export const copy = {
     setPaceBanner: 'Setting the pace',
     blindBanner: 'Sealed dip',
   },
+  /** A gap too small to show in the score's own digits. */
+  hair: 'a hair',
   reveal: {
     ready: 'Both dips are in',
     open: 'Open the shells',
@@ -66,7 +70,7 @@ export const copy = {
       `${possessive(name)} ${score} stands on its own. The challenge drifted and the rope stayed put.`,
     mine: (score: string) => `Your ${score} stands on its own. The challenge drifted and the rope stayed put.`,
     version: 'The tide changed since this was sent, so it drifted. Send a fresh one?',
-    withdrawn: 'This one was called back to shore before anyone dipped.',
+    withdrawn: 'This one was called back to shore before it was answered.',
     fresh: 'Send a fresh one',
   },
   daily: {
@@ -149,6 +153,8 @@ export const copy = {
     seriesYou: 'The series is yours. Same Shells for you both.',
     seriesThem: (name: string) => `${name} takes the series. Same Shells for you both.`,
     seriesTie: 'All square. The rope stays put.',
+    finishing: (name: string) => `${name} is still finishing the last round. You go on as soon as it is done.`,
+    kept: (score: string) => `That round floated free. Your ${score} counts as a solo dip.`,
     rematch: 'Go again',
     go: 'Go!',
   },
@@ -157,7 +163,10 @@ export const copy = {
     silent: 'Their otter dozed off mid-swim.',
     left: (name: string) => `${name} had to paddle off.`,
     voided: (name: string) => `${name} is back on shore, so this round floats free. No knot, no fuss.`,
+    done: (name: string) => `Your round is safely in. ${name} still has theirs to finish.`,
     keep: 'Keep waiting',
+    again: 'Back to the start line',
+    keepScore: 'Count mine as a solo dip',
     solo: 'Continue solo',
     save: 'Save for later',
   },

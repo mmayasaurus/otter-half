@@ -4,6 +4,7 @@ import { RHYTHM } from './config';
 import { observe, playOnSurface, readSeen, setWaitingMilestone, writeSeen } from './ceremonies';
 import type { Moment } from './ceremonies';
 import { subscribeDay, today } from './clock';
+import { addDays, dayKeyAt } from './daykey';
 import { emit } from './events';
 import { isBoth } from './marks';
 import { healPaw, resolvePending } from './pawhold';
@@ -19,7 +20,7 @@ import type { WeekDoc, ZoneDoc } from './docs';
 import { t } from './strings';
 import { countTides } from './tide';
 import { onWake } from './wake';
-import type { MemberId } from './types';
+import type { DayKey, MemberId } from './types';
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let running: Promise<void> | null = null;
@@ -100,13 +101,25 @@ function celebrate(): void {
   }
 }
 
+/** The line names the day it is about: often this is the first thing seen the morning after. */
+function bothLine(day: DayKey, n: number): string {
+  const now = today();
+  if (day === now) return t.any('both', { n }, { seed: day });
+  return day === addDays(now, -1) ? t.any('bothYesterday', { n }, { seed: day }) : t('both.2', { n });
+}
+function pawLine(live: boolean): 'paw.held.live' | 'paw.found' | 'paw.found.earlier' {
+  if (live) return 'paw.held.live';
+  const at = pawState().last?.at;
+  return at !== undefined && dayKeyAt(at, zoneOf()) === today() ? 'paw.found' : 'paw.found.earlier';
+}
+
 function tell(m: Moment, who: string): void {
   switch (m.kind) {
     case 'both': {
       const receipt = receiptFor(dayPairId(m.day));
       emit({ type: 'both-in', day: m.day, togetherDays: m.togetherDays, ...(receipt ? { receipt } : {}) });
       if (m.fresh && !playOnSurface({ ...m, receipt })) {
-        port('toast', { title: t('toast.both'), body: t.any('both', { n: m.togetherDays }, { seed: m.day }), icon: '🐚' });
+        port('toast', { title: t('toast.both'), body: bothLine(m.day, m.togetherDays), icon: '🐚' });
       }
       return;
     }
@@ -114,7 +127,7 @@ function tell(m: Moment, who: string): void {
       const receipt = receiptFor(m.pairId);
       emit({ type: 'paw-complete', pairId: m.pairId, live: m.live, ...(receipt ? { receipt } : {}) });
       if (m.fresh && !playOnSurface({ ...m, receipt })) {
-        port('toast', { title: t('toast.paw'), body: t(m.live ? 'paw.held.live' : 'paw.found'), icon: '🐾' });
+        port('toast', { title: t('toast.paw'), body: t(pawLine(m.live)), icon: '🐾' });
       }
       return;
     }

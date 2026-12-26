@@ -152,7 +152,7 @@ export function Segments<T extends string>(p: {
 export function SegmentRow<T extends string>({ label, value, options, onChange }: SegmentRowProps<T>): ReactElement {
   const { save, line } = useSave();
   return (
-    <div className="lk">
+    <div className="lk lk-fit">
       <div className="lk-row" data-stack="true">
         <Segments label={label} value={value} options={options} onChange={(v) => save(() => onChange(v))} />
       </div>
@@ -167,7 +167,7 @@ export function TimeRow({ label, value, onChange, clearable }: TimeRowProps): Re
   return (
     <div className="lk">
       <div className="lk-row flex-wrap">
-        <label htmlFor={id} className="lk-row__text lk-label">{label}</label>
+        <label htmlFor={id} className="lk-row__text lk-time-label lk-label">{label}</label>
         {clearable && value !== null && (
           <button type="button" className="min-h-11 px-2 text-sm font-bold text-ink-2 underline" onClick={() => save(() => onChange(null))}>
             {str('time.clear')}

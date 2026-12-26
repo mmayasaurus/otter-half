@@ -17,9 +17,17 @@ export function withQuery(path: string, query: Record<string, string | number | 
   return parts.length === 0 ? path : `${path}${path.includes('?') ? '&' : '?'}${parts.join('&')}`;
 }
 
+/**
+ * On the address of a tool that was opened from a screen of this module (not by a link): that screen is the entry
+ * right underneath, so leaving means stepping back to it. Putting a second copy of it on top instead would make the
+ * next Back seem to do nothing.
+ */
+export const OPENED_HERE: Query = { via: 'here' };
+
 /** What travels with a person from the link that brought them here to the Done screen. Nothing else does. */
 export function carry(query: Query): Query {
   const out: Query = {};
+  if (query.via === OPENED_HERE.via) out.via = query.via;
   if (query.from) out.from = query.from;
   if (query.item) out.item = query.item;
   if (query.lee === '1') out.lee = '1';
@@ -98,13 +106,13 @@ export function resolveRedirect(query: Query, env: RedirectEnv): string | null {
   }
 }
 
-export type DoneTarget = { to: 'inside'; path: string } | { to: 'module'; module: string; path: string };
+export type DoneTarget = { to: 'back' } | { to: 'inside'; path: string } | { to: 'module'; module: string; path: string };
 
-/** Where "Done" goes: back to the shelf, back to whoever sent me, or the menu. */
+/** Where "Done" goes: back to the shelf, back to whoever sent me, or the screen this was opened from. */
 export function doneTarget(query: Query, isInstalled: (module: string) => boolean): DoneTarget {
-  const { from, item, lee } = carry(query);
-  if (lee) return { to: 'inside', path: withQuery('/?shelf=lee', { from, item }) };
+  const { from, item, lee, via } = carry(query);
+  if (lee) return via ? { to: 'back' } : { to: 'inside', path: withQuery('/?shelf=lee', { from, item }) };
   const origin = parseFrom(from);
   if (origin && isInstalled(origin.module)) return { to: 'module', ...origin };
-  return { to: 'inside', path: '/' };
+  return via ? { to: 'back' } : { to: 'inside', path: '/' };
 }

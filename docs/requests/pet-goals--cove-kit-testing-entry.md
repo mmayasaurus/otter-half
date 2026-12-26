@@ -9,4 +9,4 @@ needs to test its real screens across days. A feature's tests may import only `@
 **Asked for:** `src/kits/pet-cove-kit/testing/index.ts` re-exporting `./fakeSdk`.
 
 **Until then:** pet-goals keeps a smaller double of its own in `src/features/pet-goals/testing/raft.ts`, used only by
-`days.test.tsx`. It can be deleted once the entry exists.
+`days.test.tsx` and `start.test.tsx`. It can be deleted once the entry exists.

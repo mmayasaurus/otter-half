@@ -302,11 +302,23 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
 
   await step('Home shows what washed up', async () => {
     await goto(a, '/');
-    const widget = a.locator('[data-widget="us-memories"]');
-    if (await widget.count()) {
-      await widget.scrollIntoViewIfNeeded();
-      await expect(widget).toContainText(/ago today/);
-      await shot('home', a);
+    // Home shows a few cards at a time: put others away, as a person would, until this one has its turn.
+    const widget = a.locator('[data-card="widget:us-memories"]');
+    const cards = a.locator('[data-card]:not([hidden])').filter({ has: a.getByRole('button', { name: 'Tuck this card away' }) });
+    await expect(cards.first()).toBeVisible({ timeout: 15_000 });
+    for (let i = 0; i < 25 && !(await widget.isVisible()); i++) {
+      const id = await cards.first().getAttribute('data-card');
+      await a.locator(`[data-card="${id}"]`).getByRole('button', { name: 'Tuck this card away' }).click();
+      await expect(a.locator(`[data-card="${id}"]:not([hidden])`)).toHaveCount(0);
+      await a.waitForTimeout(400);
     }
+    await expect(widget).toBeVisible();
+    await expect(widget.locator('[data-widget-row="echo"]')).toContainText(/ago today/);
+    await widget.scrollIntoViewIfNeeded();
+    await shot('home', a);
+    await widget.locator('[data-widget-row="echo"]').click();
+    await expect(a).toHaveURL(/\/f\/us-memories\/today$/);
+    await expect(a.getByText('Rooftop noodles in the wind')).toBeVisible();
+    await shot('today', a);
   });
 }

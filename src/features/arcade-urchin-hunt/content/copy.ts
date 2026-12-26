@@ -140,7 +140,7 @@ export const TEXT = {
   olderPool: 'Filled under older tide rules',
   olderHunt: 'This hunt was started under older tide rules',
   olderChallenge: 'This challenge was set under older tide rules, so it has drifted. No knots for anyone.',
-  noHunts: 'No hunts yet. Thirty-odd urchins are napping somewhere.',
+  noHunts: 'No hunts yet. Twenty-nine urchins are napping somewhere.',
   secondSplash: 'A second splash, just for you.',
   onARoll: 'On a roll!',
   moved: 'The pool moved on. Have another look.',

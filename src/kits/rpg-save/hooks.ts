@@ -1,23 +1,15 @@
 // React bindings. No rules live here: every hook reads the selectors and says when to read again.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { usePresence } from '@/core/sdk';
 import type { Id, ItemInstance, MemberId, Slot, StandingOrders, YarnEntry } from '@/kits/rpg-engine';
 import type { CollectionKey } from './constants';
 import { theKit } from './instance';
 import type { Kit } from './kit';
-import { partnerPresence } from './realEnv';
 import { DEPS } from './selectors';
 import type {
   AssistsView, CampaignView, CodexKind, CodexView, Counter, ExpeditionDoc, GrantReceipt, PartyView, PlaqueDoc, QuestDoc,
   ReachableView, ReceiptDoc, ReceiptRow, RpgSettingsView, RunDoc, SealedPair, SealOpts, StationId, StationView, StepsView, TimerDoc,
   TogetherGateView,
 } from './types';
-
-/** Copies the partner's presence to where the logic can read it. */
-export function useFollowPresence(): void {
-  const presence = usePresence();
-  useEffect(() => { partnerPresence.follow(presence); }, [presence]);
-}
 
 type ReadWith = 'here' | 'content' | 'seals';
 
@@ -66,7 +58,6 @@ export function useRpgSettings(): RpgSettingsView {
 }
 
 export function useParty(): PartyView {
-  useFollowPresence();
   const port = usePort();
   const ashore = port.usePartnerAshore();
   const knottier = port.useMutual('custom.rpg.knottier');
@@ -83,7 +74,6 @@ export const useOrders = (memberId?: MemberId): StandingOrders | undefined =>
   useLive(DEPS.orders, (k) => k.read.orders(memberId), [memberId]);
 
 export function useSteps(): StepsView {
-  useFollowPresence();
   const today = usePort().useToday();
   return useLive(DEPS.steps, (k) => k.read.steps(), [today], ['here']);
 }
@@ -92,7 +82,6 @@ export const useExpedition = (id?: string): ExpeditionDoc | undefined =>
   useLive(DEPS.expedition, (k) => k.read.expedition(id), [id]);
 
 export function useReachable(expeditionId?: string): ReachableView {
-  useFollowPresence();
   const ashore = usePort().usePartnerAshore();
   const [until, setUntil] = useState<number>();
   const woke = useWake(until);
@@ -113,7 +102,6 @@ export function useRun(runId: string): RunDoc | undefined {
 }
 
 export function useTogetherGate(runId: string): TogetherGateView {
-  useFollowPresence();
   const ashore = usePort().usePartnerAshore();
   const [until, setUntil] = useState<number>();
   const woke = useWake(until);
@@ -143,11 +131,14 @@ export function useReceipts(f: { kinds: ReceiptDoc['kind'][]; since?: number; by
 export function useFlushDrafts(contextId: string): void {
   useEffect(() => {
     const { seals } = theKit();
-    const flush = (): void => { void seals.flushDrafts(contextId); };
-    window.addEventListener('pagehide', flush);
+    // a phone may drop a page in the background without a word, so going out of sight counts as leaving
+    const hidden = (): void => { if (document.visibilityState === 'hidden') seals.keepDrafts(); };
+    window.addEventListener('pagehide', seals.keepDrafts);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
-      window.removeEventListener('pagehide', flush);
-      flush();
+      window.removeEventListener('pagehide', seals.keepDrafts);
+      document.removeEventListener('visibilitychange', hidden);
+      void seals.flushDrafts(contextId);
     };
   }, [contextId]);
 }

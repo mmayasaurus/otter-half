@@ -73,7 +73,7 @@ function Waves(): ReactElement {
   const left = useWavesLeftToday();
   const id = useId();
   return (
-    <div className="border-t border-line first:border-t-0">
+    <div className="border-y border-line first:border-t-0">
       <button type="button" className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
         <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-control bg-tone-soft text-xl leading-none">👋</span>
         <span className="min-w-0 flex-1 font-bold text-ink">{T.waves}</span>

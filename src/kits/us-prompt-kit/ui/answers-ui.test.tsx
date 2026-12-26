@@ -140,6 +140,16 @@ describe('answers on show', () => {
 
 describe('PromptCard', () => {
   const card = { index: 0, prompt: prompt('x', { text: 'Secret words' }), source: 'pack' as const, at: 1, held: false, veiled: false, swapsLeft: 1 };
+  it('gives the true reason for covering a card', async () => {
+    const says = async (veiledFor: 'topic' | 'depth' | 'retired'): Promise<string> => {
+      await mount(<PromptCard prompt={{ ...card, veiled: true, veiledFor }} />);
+      expect(text()).not.toContain('Secret words');
+      return text();
+    };
+    expect(await says('topic')).toContain("something you've switched off");
+    expect(await says('depth')).toContain('deeper than your dial');
+    expect(await says('retired')).toContain('waved goodbye');
+  });
   it('hides the swap when held or spent, and the text when veiled', async () => {
     const swap = vi.fn();
     await mount(<PromptCard prompt={card} onSwap={swap} />);

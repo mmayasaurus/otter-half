@@ -274,11 +274,13 @@ export async function setStar(day: TideDay, me: Member, partner: Member | null, 
 export async function removeAnswer(c: AnswerCtx): Promise<'done' | 'offline' | 'open'> {
   const out = await guarded(() => c.pair.removeMine());
   if (out !== 'done') return out;
-  await db.merge<TideDay>(DAYS, c.day.day, markPatch(c.me.id, null));
-  if (isKept(c.day)) {
-    await db.merge<TideDay>(DAYS, c.day.day, { starred: Object.fromEntries(Object.keys(c.day.starred).map((id) => [id, null])) });
-    await unkeep(dayRef(c.day.day, neutral(c.day.promptText)));
-  }
+  // One write, so no phone ever shows a star on half a pair. Read afresh: my partner may have starred it meanwhile.
+  const day = normDay(c.day.day, db.get<Partial<TideDay>>(DAYS, c.day.day)?.data ?? c.day);
+  const kept = isKept(day);
+  await db.merge<TideDay>(DAYS, day.day, {
+    ...markPatch(c.me.id, null), ...(kept ? { starred: Object.fromEntries(Object.keys(day.starred).map((id) => [id, null])) } : {}),
+  });
+  if (kept) await unkeep(dayRef(day.day, neutral(day.promptText)));
   return 'done';
 }
 

@@ -1,7 +1,7 @@
 // The only file that knows the field names of an engine Bundle and of rpg-save's GrantReceipt.
 import { hash32, type Bundle, type Id, type ItemInstance, type MemberId } from '@/kits/rpg-engine';
 import { COPY, REWARD_HEADINGS, say } from './copy';
-import { titleCase, whole } from './num';
+import { titleCase, warnOnce, whole } from './num';
 import type { GrantReceiptLike, RewardHeroView, RewardView, RewardViewContext } from './types';
 
 const isReceipt = (b: Bundle | GrantReceiptLike): b is GrantReceiptLike => 'joint' in b;
@@ -24,6 +24,7 @@ export function toRewardView(bundle: Bundle | GrantReceiptLike, ctx: RewardViewC
   }));
 
   const found = receipt ? [...new Set([...Object.keys(receipt.items), ...Object.keys(receipt.mats)])] : [];
+  if (!party && found.length > 1) warnOnce('two heroes earned something and no party is known: wrap RewardSummary in RpgUiProvider or RpgScreen with `party`');
   const seats = party?.heroes.length ? party.heroes
     : (found.length ? found : ['']).map((memberId) => ({ memberId, name: say(COPY.tender), look: undefined, heldByFray: undefined }));
   const heroes = seats.map((h): RewardHeroView => ({

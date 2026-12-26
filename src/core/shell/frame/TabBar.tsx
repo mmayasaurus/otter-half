@@ -24,6 +24,7 @@ export interface TabBarProps {
   onReselect: () => void;
 }
 
+/** Five tabs share the width of a phone, so their sizes stop growing before the words would be cut off. */
 export function TabBar({ active, badges, onReselect }: TabBarProps) {
   const count = (tab: TabId): number => (tab === 'home' ? badges.system : badges[tab]);
   return (
@@ -47,11 +48,11 @@ export function TabBar({ active, badges, onReselect }: TabBarProps) {
                   go(tab.path, { replace: true });
                 }}
                 className={cx(
-                  'relative flex h-[3.7rem] w-full flex-col items-center justify-center gap-0.5 rounded-control transition-colors',
+                  'relative flex h-[min(3.7rem,72px)] w-full flex-col items-center justify-center gap-0.5 rounded-control transition-colors',
                   on ? TONE[tab.id].text : 'text-ink-3',
                 )}
               >
-                <span className="relative grid h-8 w-14 place-items-center">
+                <span className="relative grid h-[min(2rem,36px)] w-full max-w-14 place-items-center">
                   {on && (
                     <motion.span
                       layoutId="oh-tab-pill"
@@ -64,7 +65,7 @@ export function TabBar({ active, badges, onReselect }: TabBarProps) {
                   </motion.span>
                   <CountDot count={n} className="absolute -top-0.5 right-1.5" label={`${n} new in ${tab.label}`} />
                 </span>
-                <span className={cx('max-w-full truncate px-0.5 text-[0.7rem] leading-none', on ? 'font-extrabold' : 'font-bold')}>{tab.label}</span>
+                <span className={cx('max-w-full truncate px-px text-[min(0.7rem,12px)] leading-none', on ? 'font-extrabold' : 'font-bold')}>{tab.label}</span>
               </button>
             </li>
           );

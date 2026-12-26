@@ -10,10 +10,11 @@ import { Drained, Gate } from '../components/Gate';
 import { Stars } from '../components/StarMeter';
 import { DeepFinds, GotAway, sortWords, WordColumns, WordPeek } from '../components/WordViews';
 import { BOARDS, noticeKey } from '../config';
-import { CLOSE_LINE, OTTER_LINES, pickLine } from '../data/copy';
+import { CLOSE_LINE, many, OTTER_LINES, pickLine } from '../data/copy';
 import { extra } from '../hooks/boards';
 import { useHere } from '../hooks/useHere';
 import { reportPool, usePool, type PoolView } from '../hooks/usePool';
+import { useSettled } from '../hooks/useSettled';
 import { diveLeft, isCleared, poolFinal, spentOf } from '../logic/coop';
 import type { BoardPayload, PoolDoc } from '../logic/types';
 import { dipIsOver } from '../logic/views';
@@ -23,13 +24,14 @@ export function CoopResult({ poolId }: { poolId: string }) {
   const view = usePool(poolId);
   const { pool, loading, myDip } = view;
   const stillIn = pool?.status === 'open' && !loading && !dipIsOver(myDip);
+  const goIn = useSettled(stillIn);
   useEffect(() => {
-    if (stillIn) nav.go(`/coop/${poolId}`, { replace: true });
-  }, [stillIn]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (goIn) nav.go(`/coop/${poolId}`, { replace: true });
+  }, [goIn]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Screen title={pool?.name ?? 'Clear the Pool'} subtitle={pool ? `${BOARDS[pool.board].label} · Clear the Pool` : undefined} back={() => nav.go('/')}>
       <PartnerGate>
-        {!pool ? (loading ? <PuzzleShimmer /> : <Drained />) : stillIn ? null : <Gate handle={view.handle}>{(dict, board) => board && <Haul poolId={poolId} pool={pool} view={view} dict={dict} board={board} />}</Gate>}
+        {!pool ? (loading ? <PuzzleShimmer /> : <Drained />) : stillIn ? <PuzzleShimmer /> : <Gate handle={view.handle}>{(dict, board) => board && <Haul poolId={poolId} pool={pool} view={view} dict={dict} board={board} />}</Gate>}
       </PartnerGate>
     </Screen>
   );
@@ -88,13 +90,13 @@ function Haul({ poolId, pool, view, dict, board }: { poolId: string; pool: PoolD
         {final.cleared && <SeaStar className="mx-auto w-24" />}
         <div className="flex justify-center"><Stars count={final.stars} size={40} /></div>
         <p className="mt-1 font-display text-5xl font-bold"><span className="nums">{final.pct}</span>%</p>
-        <p className="text-ink-2">{final.score} points, one net{closed ? '' : ', so far'}</p>
+        <p className="text-ink-2">{many(final.score, 'point')}, one net{closed ? '' : ', so far'}</p>
         <div className="mt-3 grid grid-cols-2 gap-3">
           {[me, partner].map((m) => m && (
             <div key={m.id} className="rounded-card bg-surface-2 p-2">
               <Avatar member={m} size={44} decorative className="mx-auto" />
               <p className="truncate font-bold">{m.id === me.id ? 'You' : m.name}</p>
-              <p className="nums text-sm text-ink-2">{final.by[m.id]?.count ?? 0} words · {final.by[m.id]?.pts ?? 0} points</p>
+              <p className="nums text-sm text-ink-2">{many(final.by[m.id]?.count ?? 0, 'word')} · {many(final.by[m.id]?.pts ?? 0, 'point')}</p>
             </div>
           ))}
         </div>

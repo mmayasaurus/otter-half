@@ -100,6 +100,15 @@ export function isDrifted(plan: Plan, i: number, mine: SeenEntry, theirs: SeenEn
   return plan.surfaceNow === true && slotKind(plan.length, i) === 'prompt';
 }
 
+/** Slots I answered for a card that has since been swapped away: my words belong to no card any more. (spec 4.5) */
+export function strandedSlots(plan: Plan, mine: Readonly<Record<number, SeenEntry>>): number[] {
+  return Array.from({ length: plan.length }, (_, i) => i).filter((i) => {
+    const slot = plan.slots[i];
+    const c = mine[i]?.c;
+    return slot !== undefined && !slot.drifted && c !== undefined && c !== slot.cardId;
+  });
+}
+
 /** Quiet sessions get generic notification wording. Decided by what was dealt, never by a pick. */
 export function isQuiet(plan: Pick<Plan, 'slots'> | undefined): boolean {
   return Object.values(plan?.slots ?? {}).some((s) => s.depth === 4 || s.heat >= 2);

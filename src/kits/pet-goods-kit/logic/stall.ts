@@ -156,7 +156,8 @@ export function computeStall(
 }
 
 /**
- * The ownership snapshot both phones feed the stall: raw live documents acquired before `cutoff`.
+ * The ownership snapshot both phones feed the stall: raw live documents that were aboard before `cutoff`, with whoever
+ * had them then. A thing given away today still counts for the giver, so wrapping it does not reshape today's stall.
  * A wearable is 2 when every partner has a copy and 1 when one has; anything else is 2 when a copy exists.
  * Keys: `itemId` for the base form, `itemId#variant` for a tint.
  */
@@ -166,11 +167,11 @@ export function ownershipIndex(
   const owners = new Map<string, Set<string>>();
   for (const r of rows) {
     const d = r.data;
-    if (!isOwnedDoc(d) || !isLive(d) || !(d.acquiredAt < cutoff)) continue;
+    if (!isOwnedDoc(d) || !isLive(d) || !((d.since ?? d.acquiredAt) < cutoff)) continue;
     const key = d.variant ? `${d.itemId}#${d.variant}` : d.itemId;
     let set = owners.get(key);
     if (!set) owners.set(key, (set = new Set()));
-    set.add(d.owner);
+    set.add(d.giftedBy && d.acquiredAt >= cutoff ? d.giftedBy : d.owner);
   }
   const out = new Map<string, Saturation>();
   for (const [key, set] of owners) {

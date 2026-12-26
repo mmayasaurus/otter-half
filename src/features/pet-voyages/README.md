@@ -47,6 +47,7 @@ Spec: `docs/specs/pet/pet-voyages.md`. Route `/f/pet-voyages`, with `/plan/:dest
 - **The away picture** is 300 px tall instead of 240, so that the boat sits in the water above the route.
 - **Earlier trips** in the log stops at the month before the Raft began, instead of after two empty months: nothing can
   be further down.
+- **Story pace** offers "Beat by beat" and "All at once": the longer first label was cut off on a 360 px phone.
 - **Tests** live in one `logic.test.ts` instead of four files.
 
 ## Known gaps

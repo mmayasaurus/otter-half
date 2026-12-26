@@ -31,12 +31,15 @@ export function useFresh(ids: readonly string[]): ReadonlySet<string> {
 
 /** Two matching halves with a button between them. */
 export function JoinPair({ left, right }: { left: SetItem; right: SetItem }) {
-  const { keepsakes } = useLogbook();
+  const { core, keepsakes } = useLogbook();
   const [busy, setBusy] = useState(false);
   const join = async (): Promise<void> => {
     setBusy(true);
     try {
       if (await keepsakes.trade(left.id, right.id)) toast(t.any('join', { name: left.name }, { seed: left.id }), { icon: left.icon, tone: 'good' });
+    } catch (error) {
+      core.ports.report('a join', error);
+      toast(t('join.failed'), { tone: 'warn' });
     } finally {
       setBusy(false);
     }

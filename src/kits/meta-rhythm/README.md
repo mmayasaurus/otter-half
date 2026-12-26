@@ -71,7 +71,7 @@ A tally scope is `<module-id>.<name>`: `a-z 0-9 . -`, at most 40 characters. Any
 |---|---|
 | `usePawHold()` | `state`, `canPress`, `mine`, `theirs`, `complete`, `metToday`, `live`, `partnerHolding`, `pending`, `holds`, `press()` |
 | `useTideGoal(week?)` | `week`, `points` (0 to 28), `tiers`, `reached`, `next`, `range`, `open` |
-| `useAshore(memberId?)` | `ashore`, `from`, `until`, `backOn`, `set(1..14 \| null)`; `set` works for me only |
+| `useAshore(memberId?)` | `ashore`, `from`, `until`, `backOn`, `length`, `set(1..14 \| null)`; `set` works for me only. `length` is the `set(days)` that would keep the present date: start a "stay longer" stepper just above it, never show it |
 | `isAshore(id)`, `sharedLoopsPaused()`, `shouldHoldAppNotice(kind)` | Outside React |
 | `usePace()`, `paceCounts(pace)` | `[pace, setPace]`; suggested counts only, never tied to a reward |
 | `useTuckedIn()` | `tuckedIn`, `partnerTuckedIn`, `bothTuckedIn`, `tuckIn('set-done' \| 'ceiling' \| 'manual')` |
@@ -126,7 +126,7 @@ Same rules and the same exports on in-memory maps. Its components render nothing
 | `meta-rhythm.away/{member}` | that member | `from`, `until`, `untilMs`, `setAt` |
 | `meta-rhythm.zones/{member}` | that member | IANA zone |
 | `meta-rhythm.pace/{member}` | private | pace, last stamp day, local health counts |
-| `meta-rhythm.tally/{scope}.raft`, `{scope}.{member}` | merges and increments | total, month masks; the member form is private |
+| `meta-rhythm.tally/{scope}.raft`, `{scope}.{member}` | merges and increments | `total`, and `days.{member}.{month}.{day}`, one key per day; the member form is private |
 
 Realtime channel `meta-rhythm.paw`: `down` and `up` while a pad is held. Nothing from it is stored.
 
@@ -139,6 +139,8 @@ is idempotent, and every grant has a deterministic source, so running it on both
 - Real browsers: `node scripts/play.mjs meta-rhythm` (Together Day, offline hold, join, ashore, tuck-in, reload) and
   `node scripts/play.mjs meta-rhythm --file src/kits/meta-rhythm/dev/live.play.mjs` (both pads down at once, then the real
   Home and Settings).
+- The real Home with a history: `--file src/kits/meta-rhythm/dev/home.play.mjs` (the tenth Together Day and its sheet, the Tide Goal
+  card, tallies bumped right after a start).
 - Every piece without a session: `/src/kits/meta-rhythm/dev/demo.html?section=chart|pad|tide|ashore|pace|live&theme=dark`,
   `section=chart&sheet=chart`, `section=ashore&sheet=ashore`, or `&sheet=<number>` for a milestone.
 
@@ -158,10 +160,18 @@ is idempotent, and every grant has a deterministic source, so running it on both
 - **Extra fields and exports**, all additive: `ChartDay.stamps`, `ChartDay.held`, `marksFor`, `useMarksFor`.
 - **Day halves are healed too.** The spec heals only paw pairs. Here the `pair.day` half of any of the last seven days is sent
   again if the app closed between the stamp and the half (device-local list `meta-rhythm.daySent`).
+- **Tallies keep one key per day** (`days`), not the month masks of spec 4.10. A bump writes without reading first, so it can only add:
+  a mask built on a document this phone had not read yet would have wiped the month.
+- **A line heard the next morning says so.** The both-in and Paw Hold toasts have wording for a day that is already over.
+- **A spent label stays spent.** After flying west the pad rests until my label catches up, instead of taking holds the rules ignore.
+- **A hold the server refuses** stays on the phone and is sent again after 20 seconds, besides the usual moments.
+- **"Stay longer"** starts one day past the present date (at most 14 days from today). The stepper still allows less.
 - **Extending an ashore period posts no second feed line.**
 
 ## Known limits
 
 - `restRewards` does nothing by default: the economy has no such call. The copy only says Shells rest when the wallet says so.
 - Tide marks are recorded while `RhythmHost` is mounted, because the unlock is read through a hook.
-- A member who uses two offline devices in the same month can lose one tally day bit (last write wins).
+- `meta-seasons` and `meta-recap` do not ask `shouldHoldAppNotice` yet, so the partner who stayed aboard still gets their notices:
+  `docs/requests/meta-rhythm--ask-before-shared-notices.md`. The settings page has its own "Stay longer", which still starts at 3 days:
+  `docs/requests/meta-rhythm--settings-stay-longer.md`.

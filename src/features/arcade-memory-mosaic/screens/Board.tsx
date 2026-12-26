@@ -1,7 +1,8 @@
 // The shared table (spec 3.3): documents in, finger moves out, everything animated lives in render/stage.ts.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { BookImage, Eye, Frame, Maximize, Minus, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { BookImage, Check, Eye, Frame, Maximize, Minus, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { GameCanvas, useThemeColors } from '@/core/gamekit';
@@ -9,17 +10,18 @@ import type { GameCanvasHandle } from '@/core/gamekit';
 import { useNav } from '@/core/nav';
 import { db, now, useCollection, useConnection, useDoc } from '@/core/sdk';
 import { activity, day, notify, useMySetting } from '@/core/services';
-import { Avatar, Button, Card, Chip, EmptyState, IconButton, ProgressBar, Screen, Sheet, Switch, confirmDialog, toast } from '@/core/ui';
+import { Avatar, Button, Card, EmptyState, IconButton, ProgressBar, Screen, Sheet, Switch, confirmDialog, cx, toast } from '@/core/ui';
 import { ArcadeShell, Hud, rewardMoment, useComfort, usePartnerComfort, useShellOtter } from '@/kits/arcade-kit';
 import { HOW_TO, pieces } from '../content';
 import {
-  CLOCKS, PUZZLES, SEEN, VISITS, addTime, boardOf, countOf, createPuzzle, finishPuzzle, giftKey, markSeen, markVisit, newKey, openGift,
+  CLOCKS, NOTES, PUZZLES, SEEN, VISITS, addTime, boardOf, countOf, createPuzzle, giftKey, markSeen, markVisit, newKey, openGift,
   perSeat, removePuzzle, setHelper, titleOf, useNote, usePuzzle, useSeats, writeDrop,
 } from '../data';
 import type { Puzzle, Seats } from '../data';
 import { useAtTable, useLiveBoard, usePartnerAt } from '../live';
-import { hiddenByEdges, joinsSince, readBoardDocs, resolveBoard } from '../logic/board';
+import { hiddenByEdges, joinsSince, planFinish, readBoardDocs, resolveBoard } from '../logic/board';
 import type { Board as BoardState } from '../logic/board';
+import { owedTo } from '../logic/finish';
 import { FLUSH_MS, IDLE_MS, clockStep, isActive, isCounting } from '../logic/clock';
 import { makeCut } from '../logic/cut';
 import { makeTable, scatterOffsets } from '../logic/table';
@@ -27,6 +29,7 @@ import { MemoryError, buildSprites } from '../render/sprites';
 import type { Sprites } from '../render/sprites';
 import { Stage } from '../render/stage';
 import type { StageEvents } from '../render/stage';
+import { useSettle } from '../settle';
 import { FEATURE, RULES_VERSION } from '../types';
 import type { ClockDoc, SeenDoc, VisitDoc } from '../types';
 import { Parcel } from '../ui/Parcel';
@@ -51,14 +54,15 @@ export function Board({ id }: { id: string }) {
   const seats = useSeats();
   const { puzzle } = usePuzzle(id);
   const synced = useSynced(PUZZLES, SEEN);
-  const { data: seen } = useDoc<SeenDoc>(SEEN, perSeat(id, seats.mySeat));
+  const { data: seen, loading: seenLoading } = useDoc<SeenDoc>(SEEN, perSeat(id, seats.mySeat));
   // Decided once: writing the marker during the finish must not whisk the picture away.
   const [route, setRoute] = useState<'board' | 'gallery' | null>(null);
   const status = puzzle?.data.status;
   useEffect(() => {
-    if (route || !status || (status === 'done' && !synced)) return;
-    setRoute(status === 'done' && seen ? 'gallery' : 'board');
-  }, [route, status, synced, seen]);
+    if (route || !status || seenLoading || (status === 'done' && !synced)) return;
+    // The marker exists only after the finish was shown, also for one finished offline that is not marked done yet.
+    setRoute(seen ? 'gallery' : 'board');
+  }, [route, status, synced, seen, seenLoading]);
   useEffect(() => {
     if (route === 'gallery') nav.go(`/gallery/${id}`, { replace: true });
   }, [route, nav, id]);
@@ -171,6 +175,7 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
   const marker = useRef<HTMLDivElement>(null);
   const lastTouch = useRef(performance.now());
   const visitJoins = useRef(0);
+  const askedFirst = useRef(false);
   const name = partner?.name ?? 'Your partner';
   useEffect(() => {
     handlers.current = {
@@ -181,8 +186,12 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
         if (!plan.joins) return;
         visitJoins.current += plan.joins;
         otter.cheer();
-        // Paid once a day whatever I do; asking once per visit is plenty.
-        if (visitJoins.current === plan.joins) void rewardMoment('run.first-of-day', { gameId: FEATURE }).catch(() => undefined);
+        // Paid once a day whatever I do; asking once per visit is plenty, unless the server was out of reach.
+        if (askedFirst.current) return;
+        askedFirst.current = true;
+        rewardMoment('run.first-of-day', { gameId: FEATURE }).catch(() => {
+          askedFirst.current = false;
+        });
       },
       onSelect: setSelected,
       onTouch: () => {
@@ -261,6 +270,11 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
     }
     return undefined;
   }, [ready, synced, stage, unopened, gift, id, done, cut, theirSeat, mySeat, name]);
+  // The note travels with the pieces, unseen, so that it can open even when the last one goes in offline.
+  const isGift = !!gift;
+  useEffect(() => {
+    if (isGift) void db.load(NOTES).catch(() => undefined);
+  }, [isGift]);
   useEffect(() => {
     if (!unwrapping) return undefined;
     const timer = setTimeout(() => setUnwrapping(false), 700);
@@ -314,6 +328,12 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
   const clockMs = data.elapsedMs
     ?? clocks.reduce((sum, c) => (c.id === perSeat(id, 0) || c.id === perSeat(id, 1) ? sum + (c.data?.ms ?? 0) : sum), 0) + unsaved;
 
+  // My otter perks up when they sit down.
+  const arrived = at.here && ready;
+  useEffect(() => {
+    if (arrived) otter.cheer(900);
+  }, [arrived, otter]);
+
   // ---- leaving
   const partnerHere = useRef(at.here);
   useEffect(() => {
@@ -326,7 +346,9 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
       if (opened.current && db.get(PUZZLES, id)) markVisit(id, mySeat);
     };
     const hidden = (): void => {
-      if (document.hidden) leave();
+      if (!document.hidden) return;
+      stage.letGo(true);
+      leave();
     };
     document.addEventListener('visibilitychange', hidden);
     return () => {
@@ -336,11 +358,10 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
         void activity.post({ feature: FEATURE, text: 'added a few pieces to a mosaic', icon: '🧩', link: `/f/${FEATURE}/p/${id}`, key: `${FEATURE}:progress:${id}:${day.today()}` }).catch(() => undefined);
       }
     };
-  }, [id, mySeat, flushClock]);
+  }, [id, mySeat, flushClock, stage]);
 
   // ---- the finish: joy at once, paperwork when the server is there
   const over = done || board.complete;
-  const isGift = !!gift;
   useEffect(() => {
     if (!ready || !over || finishing) return;
     setFinishing(true);
@@ -351,37 +372,22 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
     sfx.play('win');
     haptics.success();
     otter.cheer(4000);
-    if (isGift) void rewardMoment('gift.solved', { gameId: FEATURE, key: id }).catch(() => undefined);
-  }, [ready, over, finishing, stage, showLines, otter, isGift, id]);
+  }, [ready, over, finishing, stage, showLines, otter]);
+  // Personal Shells: each phone claims its own member's, however late it shows this.
+  const owed = over ? owedTo(data, data.tally ?? planFinish(board)?.tally ?? [0, 0], mySeat) : undefined;
+  const owes = useRef(owed);
+  useEffect(() => {
+    owes.current = owed;
+  });
   useEffect(() => {
     if (!finishing) return undefined;
     const timer = setTimeout(() => {
       setShowCard(true);
-      markSeen(id, mySeat);
+      markSeen(id, mySeat, owes.current);
     }, calmMotion ? 200 : 1300);
     return () => clearTimeout(timer);
   }, [finishing, calmMotion, id, mySeat]);
-  const writing = useRef(false);
-  const owed = useRef(false);
-  const [tries, setTries] = useState(0);
-  const complete = board.complete;
-  useEffect(() => {
-    if (!complete || (done && !owed.current) || !online || writing.current) return undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    writing.current = true;
-    flushClock();
-    void finishPuzzle(id, fresh(), { seats, partnerHere: partnerHere.current })
-      .then(() => {
-        owed.current = false;
-      }, () => {
-        owed.current = true;
-        timer = setTimeout(() => setTries((k) => k + 1), 4000);
-      })
-      .finally(() => {
-        writing.current = false;
-      });
-    return () => clearTimeout(timer);
-  }, [complete, done, online, id, fresh, seats, flushClock, tries]);
+  useSettle({ puzzle, board, seats, partnerHere: at.here, before: flushClock });
 
   // ---- dev hook for the two-phone scenario
   useEffect(() => {
@@ -402,7 +408,7 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
   const spoken = `Mosaic, ${joined} of ${n} pieces joined. ${seats.me.name} ${tally[mySeat]}${partner ? `, ${partner.name} ${tally[theirSeat]}` : ''}.`;
   const title = titleOf(puzzle, seats);
   const quit = (): void => nav.back();
-  const remove = (): void => void askToRemove(puzzle, seats, () => nav.go('/', { replace: true })).catch(() => toast("That didn't work. Try again?", { tone: 'warn' }));
+  const remove = (): void => void askToRemove(puzzle, seats, () => nav.go('/', { replace: true }));
 
   if (phase.at === 'lost') {
     return (
@@ -430,8 +436,8 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
   const hiddenCount = edgesOnly ? hiddenByEdges(board, new Set()).size : 0;
   const tools = (
     <>
-      <Chip size="sm" icon={Frame} selected={edgesOnly} onClick={() => setEdgesOnly(!edgesOnly)}>{edgesOnly ? `Edges · ${hiddenCount} hidden` : 'Edges'}</Chip>
-      {peeking && <Chip size="sm" icon={Eye} selected={guideOn} onClick={() => void setGuidePref(guideOn ? 'off' : 'on')}>Guide</Chip>}
+      <ToolToggle icon={Frame} label="Edges" note={edgesOnly ? `${hiddenCount} hidden` : undefined} on={edgesOnly} onChange={setEdgesOnly} />
+      {peeking && <ToolToggle icon={Eye} label="Guide" on={guideOn} onChange={(on) => void setGuidePref(on ? 'on' : 'off')} />}
       {peeking && <LidButton open={lid} onOpen={setLid}><Picture picture={source} crop={crop} cover alt="" /></LidButton>}
       <span className="ml-auto flex items-center gap-1">
         <IconButton label="Fit the whole table" icon={Maximize} variant="soft" onClick={() => stage.fit('table')} />
@@ -443,7 +449,7 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
   const row = 'flex min-h-[3.25rem] flex-none flex-wrap items-center gap-1.5 border-t border-line bg-surface px-2 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]';
   return (
     <ArcadeShell
-      gameId={FEATURE} paused={paused} onPausedChange={setPaused} onQuit={quit} howTo={HOW_TO} wakeLock
+      gameId={FEATURE} paused={paused} onPausedChange={setPaused} onQuit={quit} howTo={HOW_TO} wakeLock saved
       hud={(
         <Hud
           timerMs={data.stopwatch ? clockMs : undefined}
@@ -522,6 +528,22 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
         <Sheet open={toolsOpen && low} onClose={() => setToolsOpen(false)} title="Tools" tone="play"><div className="flex flex-wrap items-center gap-2">{tools}</div></Sheet>
       </div>
     </ArcadeShell>
+  );
+}
+
+/** Icon over word, always the same width, so switching one on never pushes the row onto a second line. */
+function ToolToggle({ icon, label, note, on, onChange }: { icon: LucideIcon; label: string; note?: string; on: boolean; onChange: (on: boolean) => void }) {
+  const Icon = on ? Check : icon;
+  return (
+    <button
+      type="button" aria-pressed={on} aria-label={note ? `${label} · ${note}` : label} onClick={() => onChange(!on)}
+      className={cx(
+        'flex min-h-11 min-w-14 flex-none flex-col items-center justify-center rounded-control border-2 px-1 text-xs font-bold leading-tight transition-transform active:scale-95 motion-reduce:transform-none',
+        on ? 'border-accent bg-accent-soft text-ink' : 'border-line-strong bg-surface text-ink-2',
+      )}
+    >
+      <Icon size={18} aria-hidden="true" /><span className="whitespace-nowrap tabular-nums">{note ?? label}</span>
+    </button>
   );
 }
 

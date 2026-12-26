@@ -5,7 +5,7 @@ export const timeout = 480;
 
 export default async function (ctx) {
   const { a, b, shot, step, expect, open, pair } = ctx;
-  const { btn, gameId, hold, docs, fits, waiting, quickTurn, cardId } = tools(ctx);
+  const { btn, chip, gameId, hold, docs, fits, waiting, quickTurn, cardId } = tools(ctx);
   const plain = { warm: false, cap: null };
   const picture = async (p, hue) => Buffer.from(await p.evaluate((h) => {
     const c = document.createElement('canvas');
@@ -48,7 +48,7 @@ export default async function (ctx) {
   });
 
   await step('a share said aloud together shows as said, not typed', async () => {
-    await btn(b, 'Together').click();
+    await chip(b, 'Together').click();
     await b.getByRole('radio', { name: /^Share/ }).click();
     await cardId(b);
     await expect(btn(b, 'Said it')).toBeVisible();
@@ -56,7 +56,7 @@ export default async function (ctx) {
     await btn(b, 'Said it').click();
     await expect(waiting(b)).toBeVisible();
     await expect(a.getByText('Said it out loud')).toBeVisible();
-    await btn(a, 'Apart').click();
+    await chip(a, 'Apart').click();
   });
 
   await step("B's bottle reaches A unsigned and is signed only once it is played", async () => {
@@ -66,7 +66,7 @@ export default async function (ctx) {
     await expect(b.getByText('adrift')).toBeVisible();
     const [bottle] = (await docs(b, 'party-deck-kit.custom')).filter((d) => JSON.stringify(d.data).includes('Wave at the next bird'));
     await a.waitForTimeout(1000);
-    await hold(a, game, { turn: 3, kind: 'dare', cardId: `btl_${bottle.id}`, bottle: true, authorId: pair.b.member?.id ?? undefined, setting: 'apart' });
+    await hold(a, game, { turn: 3, kind: 'dare', cardId: `btl_${bottle.id}`, bottle: true, authorId: pair.b.memberId, setting: 'apart' });
     await expect(a.getByText('A bottle washed up')).toBeVisible();
     await expect(a.getByText('Wave at the next bird you see. Mean it.')).toBeVisible();
     await expect(a.getByText(/From your otter/)).toHaveCount(0);

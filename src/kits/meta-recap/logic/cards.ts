@@ -41,9 +41,9 @@ export function fillCard(card: ReportCard, names: Readonly<Record<MemberId, stri
 /** One line of a Logbook page. */
 export const keepsakeLine = (line: string): string => clipText(line, RECAP_CONFIG.keepsake.lineMax);
 
-/** The number line starts with its figure unless the sentence already says it. */
+/** The number line starts with its figure unless the sentence already says it; a 1 is always said in words. */
 function numberLine(card: ReportCard): string {
-  if (card.big === undefined || card.line.includes(num(card.big))) return card.line;
+  if (card.big === undefined || card.big === 1 || card.line.includes(num(card.big))) return card.line;
   return `${num(card.big)} · ${card.line}`;
 }
 

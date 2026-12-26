@@ -33,8 +33,8 @@ climbs. It only ever grows. Spec: `docs/specs/pet/pet-holdfasts.md`.
 - **`historyBeads`** takes the list of days and my rest days as arguments instead of `today` and a count.
 - **The settings sheet** has one button, "Bring back cards I set aside".
 - **A paw card also shows** to a partner who has not joined; "Add your paw" joins first.
-- `ui/useQuery.ts` reads the query string through wouter until `useNav()` offers it
-  (`docs/requests/pet-pockets--nav-query.md`).
+- **A paw added after midnight** counts for the day it was asked for, as in the kit, so today stays open. With mine done
+  for today, an older mark of my partner's no longer offers a paw: it settles by itself.
 
 ## Later (not built)
 

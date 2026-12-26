@@ -44,3 +44,9 @@ export function depthPhrase(state: SeaState, d: 1 | 2 | 3): string {
 export function nudge(p: { x: number; y: number }, dx: number, dy: number): { x: number; y: number } {
   return { x: round2(clamp1(p.x + dx * 0.1)), y: round2(clamp1(p.y + dy * 0.1)) };
 }
+
+/**
+ * Whether the pad has room for its corner names side by side: the two longest, their icons and margins, in the size
+ * the letters really have. Large text gets the list instead.
+ */
+export const padFits = (size: number, rem: number): boolean => size >= rem * 9 + 96;

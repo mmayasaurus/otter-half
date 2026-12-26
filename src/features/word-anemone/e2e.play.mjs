@@ -101,8 +101,8 @@ async function together({ a, b, pair, shot, step, expect, goto, reload, allowErr
     await expect(b.getByText(/^FULL BLOOM!/).first()).toBeVisible();
     await shot('bloom', { only: 'b', settle: false });
     await expect(a.getByRole('heading', { name: /First Ripple|Turning Tide|Half Tide/ })).toBeVisible();
-    const deep = await dev(a, 'deep');
-    if (deep) await add(a, deep);
+    const [deep] = await dev(a, 'deep', 1);
+    await add(a, deep);
     await shot('rank-up');
   });
 
@@ -204,7 +204,7 @@ async function together({ a, b, pair, shot, step, expect, goto, reload, allowErr
     await shot('day-card-below', { only: 'a' });
   });
 
-  await step('the inbox: at most one rank item, and it is gone once B looks', async () => {
+  await step('the inbox: one rank item however many ranks A climbed', async () => {
     await goto(b, '/');
     await goto(a, base);
     await playable(a);
@@ -239,5 +239,9 @@ async function together({ a, b, pair, shot, step, expect, goto, reload, allowErr
     expect(feed.filter((k) => k.includes(`king:${day}`))).toHaveLength(1);
     expect(feed.filter((k) => k.includes(`bloom:${day}`))).toHaveLength(1);
     expect(reported).toEqual([{ finish: true, together: true }, { finish: true, together: true }]);
+    await goto(b, '/inbox'); // B has seen the ring since, so its items have done their job
+    await expect(b.getByRole('heading', { name: 'Bottle Post' })).toBeVisible();
+    await b.waitForTimeout(2500);
+    await expect(b.getByText(/in the Anemone$/)).toHaveCount(0);
   });
 }

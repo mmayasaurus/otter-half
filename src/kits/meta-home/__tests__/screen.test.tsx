@@ -351,6 +351,36 @@ describe('cards, dock, address', () => {
     expect(cardsShown()).not.toContain('widget:blank');
     expect(cardsShown()).not.toContain('widget:bang');
   });
+  it('past twelve widgets, unread and recently opened ones still get their turn', async () => {
+    await mount({
+      features: wide(16), recent: ['card-14'],
+      notices: [{ id: 'n1', tag: 'x', moduleId: 'card-13', unread: true }],
+    });
+    await tick(100);
+    const mounted = [...document.querySelectorAll('[data-card]')].map((x) => x.getAttribute('data-card'));
+    expect(mounted).toHaveLength(12);
+    expect(mounted).toEqual(expect.arrayContaining(['widget:card-13', 'widget:card-14', 'widget:card-0', 'widget:card-9']));
+    expect(mounted).not.toContain('widget:card-10');
+  });
+  it('a touch, its answer and my notes do not draw the widgets again', async () => {
+    let draws = 0;
+    const Counted = () => {
+      draws += 1;
+      return <p>counted</p>;
+    };
+    await mount({ partnerOnline: true, features: [feature('counted', { widget: async () => ({ default: Counted }) }), ...wide(2)] });
+    await tick(2500);
+    expect(cardsShown()).toContain('widget:counted');
+    const before = draws;
+    await click(byText('Send a coo to Wren'));
+    await act(async () => mem.receive({ t: 'ack', id: mem.sent.msgs[0].id, from: 'b' }));
+    expect(text()).toContain('Landed');
+    await act(async () => mem.receive({ t: 'touch', id: 'z1', touch: 'chirp', from: 'b', at: mem.port.now() }));
+    await act(async () => mem.world.set((w) => ({ ...w, pending: 2 })));
+    await tick(5000);
+    expect(draws).toBe(before);
+    expect(myDoc().coach).toEqual({}); // not my first day: a touch writes no coach note
+  });
   it('tucking a card away is private and lasting', async () => {
     await mount({ features: wide(2) });
     await tick(100);

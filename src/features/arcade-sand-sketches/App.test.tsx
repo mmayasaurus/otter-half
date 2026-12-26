@@ -86,7 +86,10 @@ describe('alone', () => {
     await open('/play/pebbles-01');
     await fill(2);
     const before = byId('ss-progress')!.textContent;
-    await close(); // leaving saves at once
+    expect(fake.all(`${ID}.work`)).toHaveLength(1); // the first change is safe at once, even if the page dies now
+    await tap('Undo');
+    await tap('Redo');
+    await close(); // leaving saves the rest
     expect(fake.all(`${ID}.work`)).toHaveLength(1);
     expect(fake.all(`${ID}.work`)[0]!.private).toBe(true);
     await open('/play/pebbles-01');
@@ -306,7 +309,13 @@ describe('Tide Pattern', () => {
     await until(() => byId('ak-results'));
     await until(() => shells(A) >= 3);
     expect(fake.all(`${ID}.work`)).toHaveLength(0);
+    expect(byId('ak-challenge')).toBeNull();
     await settle(900);
+    await act(async () => byId('ss-seal')!.click());
+    await until(() => byId('ss-sealed'));
+    const sent = fake.all('arcade-kit.challenges');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.data).toMatchObject({ gameId: ID, style: 'blind', status: 'open' });
     await act(async () => byId('ak-retry')!.click());
     await until(() => byId('ss-cover'));
     expect(byId('ss-cover')!.textContent).not.toContain('so far');

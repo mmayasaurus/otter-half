@@ -16,13 +16,14 @@ import type { DilemmaStep, DilemmasConfig, SplitConfig, SplitStep, Tone } from '
 /** Nothing could be dealt with these tones. */
 export class NoCards extends Error {}
 
-export type Started = { id: string } | { problem: 'empty' | 'full' | 'error' };
+export type Started = { id: string } | { problem: 'empty' | 'full' | 'offline' | 'error' };
 
 const RECENT_RUNS = 5;
 
 function problemOf(err: unknown): Started {
   if (err instanceof NoCards) return { problem: 'empty' };
   if (err instanceof PartyError && err.code === 'bank-full') return { problem: 'full' };
+  if (err instanceof PartyError && err.code === 'offline') return { problem: 'offline' };
   console.warn('[party-rather] could not start a session', err);
   return { problem: 'error' };
 }

@@ -66,9 +66,10 @@ export function LiveGuess({ round, play, rt, frame, menu }: { round: RoundView; 
     });
   }, [ink, round.config]);
   const drawing = ink.active || ink.strokeCount > 0;
+  const down = useStoredDrawingState(round.config.ink?.coll ?? '', round.config.ink?.id).status === 'ready';
   return (
     <>
-      <span className="sr-only" role="status" aria-live="polite">{drawing ? 'Ink started' : ''}</span>
+      <span className="sr-only" role="status" aria-live="polite">{down ? 'Pen down' : drawing ? 'Ink started' : ''}</span>
       <GuessView round={round} play={play} rt={rt} frame={frame} ink={ink} menu={menu}
         intro={n !== null ? <CountIn n={n} line="The page opens in a moment." /> : undefined} />
     </>

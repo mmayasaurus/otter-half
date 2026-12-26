@@ -3,6 +3,7 @@ import { hash32, type Cond, type Effect, type ItemInstance, type Order, type Ski
 import { frayLine } from './countdown';
 import { diceLayout, oddsPhrase, plainBand, rollSentence, sumLine, validDice } from './dice';
 import { BELL, GANSEY, ITEMS, NAMES, OAR, OLD_OAR, PARTY, RECEIPT } from './gallery/samples';
+import { graphemes } from './graphemes';
 import { compareItems } from './item-view';
 import { whole } from './num';
 import { orderText } from './order-text';
@@ -10,7 +11,7 @@ import { rewardCount, rewardHeading, toRewardView } from './reward-view';
 import { sealStateOf } from './seal';
 import { skillMarks } from './skill-view';
 import { tintOf } from './tint';
-import { graphemes, typeTimes } from './typewriter';
+import { typeTimes } from './typewriter';
 
 describe('skillMarks', () => {
   const of = (effects: Effect[]): ReturnType<typeof skillMarks> => skillMarks({ effects } as SkillDef);
@@ -133,7 +134,10 @@ describe('toRewardView', () => {
   });
   it('works without a party', () => {
     expect(toRewardView({}, {}).heroes).toEqual([{ memberId: '', name: 'Tender', me: true, items: [], mats: [] }]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     expect(toRewardView(RECEIPT, { item: ctx.item }).heroes.map((h) => h.name)).toEqual(['Tender', 'Tender']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
   it('keeps the Fray tag of the party', () => {
     const party = { ...PARTY, heroes: PARTY.heroes.map((h) => ({ ...h, heldByFray: h.memberId === 'm-ju' })) };

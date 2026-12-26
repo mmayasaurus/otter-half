@@ -179,9 +179,15 @@ export async function saveRecords(meId: string, board: BoardKind, words: readonl
   if (words.length > 0) await db.inc(COLL.records, meId, 'words', words.length);
 }
 
-/** Sets a once-only flag on a document of mine. Only the call that made the change gets `true`. */
+export const isReported = (coll: string, id: string): boolean => db.get<{ reported?: boolean }>(coll, id)?.data?.reported === true;
+
+/**
+ * Sets a once-only flag on a document of mine. Only the call that made the change gets `true`.
+ * Rewards, stats and feed lines carry their own keys and may be sent twice, so they go BEFORE this: an app that closes
+ * half way starts over next time. Counting words may not, so that comes after.
+ */
 export async function claimReport(coll: string, id: string): Promise<boolean> {
-  if (db.get<{ reported?: boolean }>(coll, id)?.data?.reported) return false;
+  if (isReported(coll, id)) return false;
   let first = false;
   await db.update<{ reported?: boolean }>(coll, id, (cur) => {
     first = cur !== undefined && cur.reported !== true;
@@ -194,7 +200,8 @@ export async function claimReport(coll: string, id: string): Promise<boolean> {
 export async function reportBoard(ref: BoardRef, mine: TidepoolEntry, theirs: TidepoolEntry): Promise<void> {
   const { setId, n, set, me, partner } = ref;
   const round = roundIdOf(setId, n);
-  if (!partner || !(await claimReport(COLL.runs, runIdOf(round, me.id)))) return;
+  const runId = runIdOf(round, me.id);
+  if (!partner || isReported(COLL.runs, runId)) return;
   const words = wordsOf(mine);
   const board = summarise({ id: me.id, words }, { id: partner.id, words: wordsOf(theirs) }, set.style);
   const raw = board.raw[me.id];
@@ -218,10 +225,10 @@ export async function reportBoard(ref: BoardRef, mine: TidepoolEntry, theirs: Ti
       await wordMoment(ID, { type: 'milestone', key: `mind:${round}`, feedText: `echoed ${board.shared} words in the Tidepool`, link: link(ID, `/set/${setId}/b/${n}/result`), icon: '🌊', together: true });
     }
   }
-  await extra('saving records', () => saveRecords(me.id, set.board, words, raw, more));
   // The other boards may have been summed up by the partner's phone since this screen opened.
   const fresh = db.get<SetDoc>(COLL.sets, setId)?.data ?? set;
   await reportSet(ref, { ...fresh, boards: { ...fresh.boards, [String(n)]: board } });
+  if (await claimReport(COLL.runs, runId)) await extra('saving records', () => saveRecords(me.id, set.board, words, raw, more));
 }
 
 async function reportSet({ setId, me, partner }: BoardRef, set: SetDoc): Promise<void> {
@@ -250,10 +257,11 @@ export async function bankSet({ setId, set, me, partner }: Omit<BoardRef, 'n'>, 
   for (const n of boards) {
     const round = roundIdOf(setId, n);
     await extra('banking a pool', async () => {
-      if (!(await claimReport(COLL.runs, runIdOf(round, me.id)))) return;
+      const runId = runIdOf(round, me.id);
+      if (isReported(COLL.runs, runId)) return;
       const entry = entryOf(round);
       await wordMoment(ID, { type: 'finished', ref: round, mode: 'solo', score: entry?.raw });
-      if (entry) await saveRecords(me.id, set.board, wordsOf(entry), rawScore(wordsOf(entry)));
+      if ((await claimReport(COLL.runs, runId)) && entry) await saveRecords(me.id, set.board, wordsOf(entry), rawScore(wordsOf(entry)));
     });
   }
 }

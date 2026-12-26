@@ -6,7 +6,7 @@ import { BASIS_LEGEND, BasisChip, DEFAULT_PATTERN_ID, PATTERNS, effectivePhases,
 import type { BreathIntent, BreathPattern } from '@/kits/pet-calm-kit';
 import { useQuery } from '../bridge';
 import { getEntry, variantOf } from '../logic/menu';
-import { carry, pickSeconds, withQuery } from '../logic/params';
+import { OPENED_HERE, carry, pickSeconds, withQuery } from '../logic/params';
 import { useRecents } from '../store';
 
 const INTENT_WORDS: Record<BreathIntent, string> = { settle: 'settling', focus: 'focus', sleep: 'sleep', lift: 'a lift' };
@@ -26,11 +26,12 @@ export function Patterns() {
     const lengths = lengthsFor(p, pace);
     const open = () => {
       const seconds = pickSeconds(undefined, lengths.map((l) => l.seconds), variantOf(recents, p.id).seconds);
-      nav.go(withQuery('/breath/go', { pattern: p.id, seconds, ...carry(query) }));
+      nav.go(withQuery('/breath/go', { pattern: p.id, seconds, ...carry(query), ...OPENED_HERE }));
     };
     return (
       <li key={p.id} data-pattern={p.id}>
-        <Card onClick={open} className="w-full text-left" aria-label={`${p.name}. ${p.blurb}`}>
+        {/* Named by all it says: the label about the research is the point of this screen, for every reader. */}
+        <Card onClick={open} className="w-full text-left">
           <div className="flex flex-col items-start gap-2">
             <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <h3 className="font-display text-xl leading-tight text-ink">{p.name}</h3>

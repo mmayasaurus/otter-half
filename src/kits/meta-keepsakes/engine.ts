@@ -20,6 +20,8 @@ export interface WaitingTier extends UnseenTier {
   mine: boolean;
   def?: KeystoneDef;
   shells: number;
+  /** For the Raft, with the top stone of something that takes both. */
+  pearls: number;
   /** What washed up with it. */
   find?: 'pool' | 'pocket';
 }
@@ -31,15 +33,24 @@ export interface Engine {
   start(): () => void;
   waiting(world: World): WaitingTier[];
   markSeen(tiers: readonly UnseenTier[]): void;
-  /** Runs when one of my finds lost against an earlier paw: the Shells it turned into. */
-  onCollision(cb: (shells: number) => void): () => void;
+  /** Payments that are not a Keystone's: told by the toast layer, since the app itself stays quiet about them. */
+  onNews(cb: (news: LogbookNews) => void): () => void;
 }
+
+export type LogbookNews =
+  /** One of my finds lost against an earlier paw and turned into Shells. */
+  | { kind: 'collision'; shells: number }
+  /** Shelves that were completed, and my share for all of them. */
+  | { kind: 'shelves'; sets: { id: string; title: string; icon: string }[]; shells: number };
 
 const keyOf = (docId: string, k: TierKey): string => `${docId}:t${k}`;
 
 export function createEngine(core: Core, sets: SetStore, cards: CardStore): Engine {
   const { db, ports, registry } = core;
-  const collisions = new Set<(shells: number) => void>();
+  const listeners = new Set<(news: LogbookNews) => void>();
+  const tell = (news: LogbookNews): void => {
+    for (const cb of [...listeners]) cb(news);
+  };
   let hosts = 0;
   let stop: (() => void) | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -49,7 +60,14 @@ export function createEngine(core: Core, sets: SetStore, cards: CardStore): Engi
   const flag = (world: World, docId: string, field: 'drawn' | 'paid' | 'seen', k: TierKey, value: true | number): Promise<unknown> =>
     db.merge(COLL.keystones, docId, { [field]: { [world.who.me]: { [k]: value } } });
 
+  /** Has the chapter opened for either of us? From then on every new stone has its own line in the feed. */
+  const chapterTold = (world: World): boolean =>
+    world.seen.revealAt !== undefined
+    || world.states.some(({ state }) => Object.keys(state.paid ?? {}).some((id) => id !== world.who.me));
+  const paysPearls = (def: KeystoneDef | undefined): boolean => def !== undefined && needsBoth(def) && def.tiers.length === 3;
+
   function raise(world: World): boolean {
+    const told = world.ambient.open.keystones && chapterTold(world);
     let raised = false;
     for (const def of registry.keystones()) {
       const state = world.keystoneState(def);
@@ -60,7 +78,7 @@ export function createEngine(core: Core, sets: SetStore, cards: CardStore): Engi
       core.fire('a Keystone', db.merge(
         COLL.keystones, stateDocId(def, world.who.me), { title: def.title, at }, def.scope === 'member' ? { private: true } : undefined,
       ));
-      if (def.scope !== 'raft' || !world.ambient.open.keystones || world.seen.revealAt === undefined) continue;
+      if (def.scope !== 'raft' || !told) continue;
       for (const k of keys) {
         core.fire('the feed', ports.post({
           line: t.any('feed.raise', { title: def.title, tier: tierName(k) }, { seed: keyOf(def.id, k) }), icon: def.icon,
@@ -98,23 +116,21 @@ export function createEngine(core: Core, sets: SetStore, cards: CardStore): Engi
   /** The first time the Keystones chapter is open for me: remember what was already there. */
   function reveal(world: World): void {
     if (!world.ambient.open.keystones || world.seen.revealAt !== undefined) return;
-    let count = 0;
     let shared = 0;
+    let own = 0;
     let shells = 0;
-    let told = false;
     for (const { state, mine } of world.states) {
-      told ||= Object.keys(state.paid ?? {}).some((id) => id !== world.who.me);
       for (const k of TIER_KEYS) {
         if (!state.at?.[k]) continue;
-        count += 1;
-        if (!mine) shared += 1;
+        if (mine) own += 1;
+        else shared += 1;
         if (!state.paid?.[world.who.me]?.[k]) shells += TIER_SHELLS[k];
       }
     }
     core.fire('the reveal', db.merge(
-      COLL.seen, world.who.me, { revealAt: ports.now(), revealCount: count, revealShells: shells }, { private: true },
+      COLL.seen, world.who.me, { revealAt: ports.now(), revealCount: shared, revealOwn: own, revealShells: shells }, { private: true },
     ));
-    if (shared > 0 && !told) {
+    if (shared > 0 && !chapterTold(world)) {
       core.fire('the feed', ports.post({
         line: shared === 1 ? t('feed.reveal.one') : t('feed.reveal', { n: shared }), icon: '🪨', link: '/logbook/keystones',
         key: `${KIT}:ks:reveal`, actor: 'raft',
@@ -135,7 +151,7 @@ export function createEngine(core: Core, sets: SetStore, cards: CardStore): Engi
         await flag(world, docId, 'paid', k, true);
       }
       const def = registry.keystone(id);
-      if (def && needsBoth(def) && def.tiers.length === 3 && state.at?.['3'] && !state.pearl) {
+      if (paysPearls(def) && state.at?.['3'] && !state.pearl) {
         // The grant's own key lets exactly one phone pay; the claim only stops us from asking again.
         await ports.pay({ key: `${KIT}:pair:${id}`, reason: `${title}, both of you`, pearls: PAIR_PEARLS });
         await db.merge(COLL.keystones, docId, { pearl: { by: me, at: ports.now() } });
@@ -146,13 +162,17 @@ export function createEngine(core: Core, sets: SetStore, cards: CardStore): Engi
   async function settleSets(world: World): Promise<void> {
     if (!world.ambient.open.sets) return;
     const me = world.who.me;
+    const done: { id: string; title: string; icon: string }[] = [];
     for (const doc of db.list(COLL.sets)) {
       const state = world.set(doc.id);
       if (state?.completedAt === undefined || state.paid?.[me]) continue;
-      const title = registry.set(doc.id)?.title ?? 'A shelf';
-      await ports.pay({ key: `${KIT}:set:${doc.id}:${me}`, reason: `${title}, complete`, shells: SET_SHELLS });
+      const def = registry.set(doc.id);
+      const title = def?.title ?? 'A shelf';
+      const { duplicate } = await ports.pay({ key: `${KIT}:set:${doc.id}:${me}`, reason: `${title}, complete`, shells: SET_SHELLS });
       await db.merge(COLL.sets, doc.id, { paid: { [me]: true } });
+      if (def && !duplicate) done.push({ id: def.id, title, icon: def.items[0]!.icon });
     }
+    if (done.length > 0) tell({ kind: 'shelves', sets: done, shells: SET_SHELLS * done.length });
   }
 
   async function keepPages(world: World): Promise<void> {
@@ -170,13 +190,14 @@ export function createEngine(core: Core, sets: SetStore, cards: CardStore): Engi
     await core.load();
     const world = (): World | null => core.world();
     if (!core.loaded() || !world()) return;
+    // Until levels and unlocks are known nothing can be told or paid, and counters wait without losing anything.
+    if (!world()!.ambient.ready) return;
     // Raising can raise more (Cairn Builders counts stones).
     for (let i = 0; i < 4 && raise(world()!); i++);
-    if (!world()?.ambient.ready) return;
     await settleFinds(world()!);
     await sets.completeFull();
     await keepPages(world()!);
-    for (const shells of await sets.settleCollisions()) for (const cb of [...collisions]) cb(shells);
+    for (const shells of await sets.settleCollisions()) tell({ kind: 'collision', shells });
     reveal(world()!);
     await settlePay(world()!);
     await settleSets(world()!);
@@ -247,7 +268,7 @@ export function createEngine(core: Core, sets: SetStore, cards: CardStore): Engi
           const find = findFor(world, s, k);
           out.push({
             docId: s.docId, id: s.id, k, at, mine: s.mine, title: s.state.title ?? def?.title ?? 'A Keystone',
-            shells: TIER_SHELLS[k], ...(def ? { def } : {}), ...(find ? { find } : {}),
+            shells: TIER_SHELLS[k], pearls: k === '3' && paysPearls(def) ? PAIR_PEARLS : 0, ...(def ? { def } : {}), ...(find ? { find } : {}),
           });
         }
       }
@@ -258,10 +279,10 @@ export function createEngine(core: Core, sets: SetStore, cards: CardStore): Engi
       if (!world) return;
       for (const { docId, k } of tiers) core.fire('a toast', flag(world, docId, 'seen', k, ports.now()));
     },
-    onCollision(cb) {
-      collisions.add(cb);
+    onNews(cb) {
+      listeners.add(cb);
       return () => {
-        collisions.delete(cb);
+        listeners.delete(cb);
       };
     },
   };

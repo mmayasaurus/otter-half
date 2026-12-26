@@ -1,6 +1,7 @@
 // What this phone tidies up when the Adventure opens: once per app session, step by step, never in the way.
 import type { BatchOp } from '@/core/sdk';
 import { ENGINE_V } from '@/kits/rpg-engine';
+import { resumeStory } from './campaign';
 import { DAY_MS, DOC_V } from './constants';
 import { loadContent, theCampaign } from './ctx';
 import type { Ctx } from './ctx';
@@ -21,15 +22,17 @@ export function createSync(x: Ctx, moments: Moments, played: PlayedMarks) {
 
   const allowed = (): boolean => env.online() && !store.needsUpdate() && read.campaign() !== null;
 
+  /** The versions this build brings, and the chapter that may have come with them. */
   async function raiseVersions(): Promise<void> {
     const { contentV } = env.content;
     await store.tx<void>({
       derive: () => {
         const camp = theCampaign(x);
-        if (camp.data.engineV >= ENGINE_V && camp.data.contentV >= contentV) return { ops: [], result: undefined };
+        const onward = resumeStory(camp.data, env.content.chapters);
+        if (!onward && camp.data.engineV >= ENGINE_V && camp.data.contentV >= contentV) return { ops: [], result: undefined };
         return {
           ops: [store.cas('campaign', 'main', {
-            ...camp.data, engineV: Math.max(camp.data.engineV, ENGINE_V), contentV: Math.max(camp.data.contentV, contentV),
+            ...(onward ?? camp.data), engineV: Math.max(camp.data.engineV, ENGINE_V), contentV: Math.max(camp.data.contentV, contentV),
           }, camp)],
           result: undefined,
         };
@@ -105,7 +108,7 @@ export function createSync(x: Ctx, moments: Moments, played: PlayedMarks) {
 
   async function all(): Promise<void> {
     await store.loadAll();
-    for (const step of [raiseVersions, claimHalves, claimMilestones, sweep, keepHeroCurrent]) {
+    for (const step of [raiseVersions, moments.clearSpent, claimHalves, claimMilestones, sweep, keepHeroCurrent]) {
       if (!allowed()) return;
       try {
         await step();

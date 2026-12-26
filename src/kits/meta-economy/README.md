@@ -45,15 +45,21 @@ Each phone calls `grant` for its own player, and each phone calls `pairHalf` for
 | `pairHalf({ key, pairId, moduleId, quiet? }): Promise<RewardReceipt>` | Records my half. Pays when both halves exist, however far apart. |
 | `preview(key): { shells, pearls, bondXp, leftToday }` | What a key pays, and how many more full payouts fit into today. Synchronous. |
 | `spend({ currency, amount, itemRef, moduleId, label?, giftTo?, note? }): Promise<SpendResult>` | Takes the price. `{ ok: true, ledgerId, undoUntil }` or `{ ok: false, reason: 'insufficient' \| 'offline' }`. |
-| `undoSpend(ledgerId): Promise<boolean>` | Mine, within ten minutes, not sealed, online. |
-| `sealSpend(ledgerId): Promise<void>` | The purchase is used up; no more undo. |
-| `giftShells({ amount: 10 \| 25 \| 50 \| 100, note? })`, `openGift(ledgerId)` | A treat pouch: Shells set aside, back in the purse when opened or undone. |
+| `undoSpend(ledgerId): Promise<boolean>` | Mine, within ten minutes, not sealed, online. `false` also when no answer came; if it worked after all, `undo` follows. |
+| `sealSpend(ledgerId): Promise<void>` | The purchase is used up; no more undo. Either partner may call it: the one who opens a gift seals it from their own phone. |
+| `giftShells({ amount: 10 \| 25 \| 50 \| 100, note? })` | A treat pouch: Shells set aside, back in the purse when opened or undone. |
+| `openGift(ledgerId): Promise<GiftResult>` | `{ ok: true, amount, note? }`, or `ok: false` with a `reason`: `'offline'` (try again), `'taken-back'`, `'already-open'` (amount and note are filled in). |
 | `lightLantern({ line? })`, `editLantern(lanternId, line)` | The Lantern Coast (500 Shells). |
 | `on(event, cb): () => void` | `grant`, `pair`, `level`, `unlock`, `spend`, `undo`, `gift`. |
 
 A `RewardReceipt` holds what was really paid: `{ grantId, shells, pearls, bondXp, duplicate, resting, levelUp?, pending?, pair?, quiet? }`.
 `pending` means accepted while offline. `resting` means a daily limit made it smaller. `levelUp` is this phone's best guess;
 the `level` event fires when the level is confirmed.
+
+**Trying again is safe.** After `reason: 'offline'` the price may or may not have left the purse. Call `spend` again with the
+same `itemRef`, currency and amount: it carries on with the same receipt and the wallet takes the price once. Nobody tries
+again? Then half a minute later the host settles the receipt from the wallet's own ledger, and `spend` is emitted if it was paid.
+An answered purchase is over, so buying the same thing once more is a second purchase.
 
 Wrong arguments throw while developing. In a production build they warn and pay nothing.
 
@@ -64,8 +70,8 @@ Wrong arguments throw while developing. In a production build they warn and pay 
 | `useWallet()` | `{ shells, pearls, resting, ready }` |
 | `useBond()` | `{ level, xp, intoLevel, forNext, band, introduced }`. `introduced` is false at level 1: do not mention Bond yet. |
 | `useUnlock(id)` | `{ open, rule: { level, day }, openedAt?, opensOn? }`. An unknown id is open. |
-| `useUnlocks()` | `{ opened, next }` |
-| `useLedger({ moduleId?, limit? }?)` | Receipts this phone may see, newest first. |
+| `useUnlocks()` | `{ opened, next }`, without the rungs about Pearls (`forTwo`) until the partner has joined |
+| `useLedger({ moduleId?, limit? }?)` | Receipts this phone may see, newest first. A pouch for me that is unpaid or was taken back is left out. |
 | `useGifts()` | `{ waiting, sent }` |
 | `useLanterns()` | `{ total, coast, coastName, inCoast, items, open }` |
 
@@ -108,7 +114,8 @@ Old names still work: `milestone.pairing` is `milestone.paired`; `meta.logbook.s
 ## Do and don't
 
 - Do use a `sourceId` that names the occurrence: a match id, a goal id plus day. A random id pays again on every retry.
-- Do take the item back when you hear `undo` for your `itemRef`, and call `sealSpend` once it has been used.
+- Do take the item back when you hear `undo` for your `itemRef`, and call `sealSpend` once it has been used. `undo` can come
+  later than the tap, or (rarely) twice for one receipt: make it harmless to hear again.
 - Do check your catalog in a test: `expect(lintCatalog(items)).toEqual([])`.
 - Don't pass amounts. If a key is missing, ask for a row in `config.ts`.
 - Don't call `@/core/services` `rewards.grant` for something that has a key here: it would pay twice.
@@ -140,13 +147,15 @@ Demo: `/src/kits/meta-economy/dev/demo.html` (`?view=parts` needs no session). C
 | `meta-economy.tally` | `{memberId}.{day}` and `raft.{day}`: counters, atomic increments only |
 | `meta-economy.grants` | One record per grant, `applied` once the purse has it |
 | `meta-economy.pairs` | One `h_<memberId>` per half, then `settled` |
-| `meta-economy.unlocks` | `raft`: `o_<unlockId>` latches |
+| `meta-economy.unlocks` | `raft`: `o_<unlockId>` latches; `tell` until the feed has its line |
 | `meta-economy.ledger` | Receipts. Item gifts are private to the buyer. |
+| `meta-economy.seals` | `{ledgerId}`: sealed by the other partner, who cannot see the receipt. Cleared after 35 days. |
 | `meta-economy.lanterns` | Lanterns, same id as their receipt |
-| `meta-economy.seen` | Private pointers per member |
+| `meta-economy.seen` | Private pointers per member. `pairAt` and `told` say which pairs were news already. |
 
 A grant is recorded first and paid second, with the service key `meta-economy:<grantId>`. Whatever is cut off in between is
-finished by `repair` in `workers.ts`; the key makes a repeat harmless. Repeatable grants, tallies and settled pairs are
+finished by `repair` in `workers.ts`, which also comes back by itself while something is half done; the key makes a repeat
+harmless. Repair reads the service's claims first (`learnPayments`), so a repeat never flashes up in the purse. A purchase works the same way, with the key `meta-economy:spend:<ledgerId>`. Repeatable grants, tallies and settled pairs are
 cleared after 35 days, crates and one-offs never.
 
 ## Deviations from the spec
@@ -155,12 +164,18 @@ cleared after 35 days, crates and one-offs never.
 - `pairHalf` waits at most 2.5 seconds for the settlement. After that it returns `pending: true` and the news comes as a toast.
 - `milestone.raft-day` pays only for `meta-seasons`, as the spec says. Another module asking for it gets nothing and a warning.
 - The Lantern Coast is drawn as a winding shore with all hundred places, not only as a list.
-- `ui/purse/GiftView.tsx` is the spec's `GiftSheet.tsx`: composing is part of the page, opening is the sheet.
+- `ui/purse/GiftView.tsx` and `PouchSheet.tsx` are the spec's `GiftSheet.tsx`: composing is part of the page, opening is the
+  sheet. The same sheet shows an opened pouch and its note again, to both, from "Lately".
+- A gift the partner bought shows as "A surprise" with its price: the purse is shared and just got lighter. It comes from the
+  wallet service's ledger, which says no more than that.
+- The first ceremony always explains Bond (the level 2 line), also when it starts with several levels at once.
+- "Have a look" is shown only when this build has the screen it leads to (`ui/links.ts`).
 - "Nothing here expires" became "Shells keep. They will wait for as long as you like.", since the copy rules do not allow
   countdown words.
 - Two phones that ask for the same `raft` one-off at the same moment may both show chips. It is paid once.
 - The toast's Undo disappears as soon as the purchase can no longer be taken back (a pouch was opened, an item sealed).
-- The Bond pill sits in the header band only when no control is there; otherwise below it, or above the tab bar.
+- The Bond pill sits in the header band only when no control is there; otherwise below it, or above the tab bar. After six
+  seconds it folds into a small star at the right edge, so it never keeps covering what lies under it.
 
 ## With the shell
 
@@ -171,6 +186,10 @@ The shell (`src/core/shell/frame/Watchers.tsx`) leaves keyed rewards to this kit
 
 - Daily ceilings are checked on the phone. Two phones earning at the same moment, or both offline, can pass a shared ceiling
   by what the other one had not sent yet. A grant repeated across 04:00 counts for the new day.
+- Undoing a gift checks for the partner's seal on this phone. If the partner opens it in the very second the buyer takes it
+  back, both can happen.
+- An unanswered purchase that is tried again with a different amount is a different purchase.
+- "A surprise" reaches back as far as the wallet service's ledger does: this month and the last.
 - `level`, `pending` and `levelUp` describe what this phone knows; the wallet is right once both are back.
 
 ## Later (not built)

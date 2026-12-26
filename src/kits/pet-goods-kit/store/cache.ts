@@ -6,6 +6,8 @@ import { isGiftDoc } from '../logic/giftState';
 import { isOwnedDoc, visibleRows } from '../logic/visibility';
 import { isWishDoc } from '../logic/wishRules';
 import type { GoodsDb } from './deps';
+import { changed } from './held';
+import type { Held } from './held';
 
 interface DocLike { id: string; data: unknown; locked?: boolean }
 const memo = new WeakMap<readonly DocLike[], Row<unknown>[]>();
@@ -37,6 +39,7 @@ export const openedIds = (pockets: ReadonlyMap<string, PocketDoc>): Set<string> 
 };
 
 export interface Cache {
+  /** synced things, and those this phone is still handing out */
   owned(): Row<OwnedDoc>[];
   gifts(): Row<GiftDoc>[];
   pockets(): Map<string, PocketDoc>;
@@ -48,9 +51,9 @@ export interface Cache {
   shelf(me: MemberId): Row<OwnedDoc>[];
 }
 
-export function makeCache(db: GoodsDb): Cache {
+export function makeCache(db: GoodsDb, held: Held): Cache {
   const cache: Cache = {
-    owned: () => rowsOf(db.list(COLL.owned), isOwnedDoc),
+    owned: () => held.over(rowsOf(db.list(COLL.owned), isOwnedDoc)),
     gifts: () => rowsOf(db.list(COLL.gifts), isGiftDoc),
     pockets: () => pocketMap(db.list(COLL.pocket)),
     wishes: () => rowsOf(db.list(COLL.wishes), isWishDoc),
@@ -58,7 +61,9 @@ export function makeCache(db: GoodsDb): Cache {
     opened: () => openedIds(cache.pockets()),
     ownedRow: (id) => {
       const data: unknown = db.get(COLL.owned, id)?.data;
-      return isOwnedDoc(data) ? { id, data } : undefined;
+      if (isOwnedDoc(data)) return { id, data };
+      const g = held.get(id);
+      return g && { id, data: changed(g.doc, g.change) };
     },
     shelf: (me) => visibleRows(cache.owned(), me, cache.opened()).filter((r) => !r.data.stash),
   };

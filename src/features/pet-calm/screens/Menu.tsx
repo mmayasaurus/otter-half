@@ -13,7 +13,7 @@ import { useInstalled, useQuery } from '../bridge';
 import { COPY, HERO_LINES, LEE_COPY } from '../content/lines';
 import { entryRoute } from '../logic/links';
 import { ENTRIES, variantOf, visibleEntries } from '../logic/menu';
-import { carry, parseFrom, withQuery } from '../logic/params';
+import { OPENED_HERE, carry, parseFrom, withQuery } from '../logic/params';
 import { drainOutbox, useOutboxCount, useRecents, useUiPrefs } from '../store';
 import type { BucketFilter, IntentFilter } from '../types';
 import { LeeGlyph } from '../ui/LeeGlyph';
@@ -67,6 +67,7 @@ export function Menu() {
 
   const kept = carry(query);
   delete kept.lee; // only the shelf's own links carry it
+  delete kept.via;
   const pinned = query.shelf === 'lee' || gentleDay || ui.leePinned;
   const lee = useRef<HTMLDivElement>(null);
   const [reveal, setReveal] = useState(0);
@@ -82,10 +83,16 @@ export function Menu() {
 
   const origin = parseFrom(kept.from);
   const originHere = useInstalled(origin?.module);
-  const back = origin && originHere ? () => nav.open(origin.module, origin.path) : true;
+  // In place of this menu, not on top of it: Back over there must not lead here again.
+  const back = origin && originHere ? () => nav.open(origin.module, origin.path, { replace: true }) : true;
 
   const entries = visibleEntries(ENTRIES, { intent, bucket, recents, nowMs });
-  const shelf = <LeeShelf kept={kept} onOpen={(route) => nav.go(route)} />;
+  const openFromLee = (route: string) => {
+    // Whoever comes back from the Lee finds the shelf open, also when it was opened here at the end of the list.
+    if (!pinned) nav.go(withQuery('/', { shelf: 'lee', ...kept }), { replace: true });
+    nav.go(route);
+  };
+  const shelf = <LeeShelf kept={{ ...kept, ...OPENED_HERE }} onOpen={openFromLee} />;
 
   return (
     <Screen
@@ -103,11 +110,12 @@ export function Menu() {
         {pinned && <div ref={lee} tabIndex={-1} className="scroll-mt-4 outline-none">{shelf}</div>}
 
         <div className="relative -mx-4 overflow-hidden">
-          <div className="relative z-1 flex items-center gap-3 px-4">
+          {/* The water covers the last 24 px: the otter floats in it, the words stay clear of it at any text size. */}
+          <div className="relative z-1 flex items-end gap-3 px-4">
             <div className="shrink-0"><Otter memberId={me.id} pose="float" face="calm" size={96} animate /></div>
-            <p className="font-display text-lg leading-snug text-balance text-ink">{HERO_LINES[rng(today + me.id).int(0, HERO_LINES.length - 1)]}</p>
+            <p className="min-w-0 self-center pb-[28px] font-display text-lg leading-snug text-balance text-ink">{HERO_LINES[rng(today + me.id).int(0, HERO_LINES.length - 1)]}</p>
           </div>
-          <WaterLine className="-mt-6" />
+          <WaterLine className="-mt-[24px]" />
         </div>
         {waiting > 0 && <p role="status" className="-mt-1 text-center text-sm text-ink-2">{COPY.kept}</p>}
 
@@ -135,7 +143,7 @@ export function Menu() {
                   <ToolRow
                     entry={entry}
                     recent={recents.find((r) => r.entry === entry.id)}
-                    onOpen={() => nav.go(entryRoute(entry, variantOf(recents, entry.id), kept))}
+                    onOpen={() => nav.go(entryRoute(entry, variantOf(recents, entry.id), { ...kept, ...OPENED_HERE }))}
                   />
                 </li>
               ))}

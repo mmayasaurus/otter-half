@@ -47,13 +47,13 @@ Types are in `types.ts` and are all exported from `index.ts`.
 
 | Export | Notes |
 |---|---|
-| `logCare(input): Promise<CareResult>` | Never waits for the network. Rejects `CoveError('invalid')` for bad input. |
-| `undoCare(entryId): Promise<boolean>` | Within 10 minutes, my own entries. `false` = too late or not mine. Takes the entry's own Shells, Bond XP and feed line back; Pearls and Tide Pool marks stay. |
+| `logCare(input): Promise<CareResult>` | Answers as soon as the entry is in on this phone, also online: it waits neither for the reward receipt nor for a slow disk (50 ms at most). Rejects `CoveError('invalid')` for bad input. |
+| `undoCare(entryId): Promise<boolean>` | Within 10 minutes, my own entries, also by the id an entry had before it was hidden. `false` = too late or not mine. Takes the entry's own Shells (a spare half's too), Bond XP and feed line back; Pearls and Tide Pool marks stay. |
 | `setCareShare(entryId, level, label?): Promise<void>` | Changes who sees an entry. Opening a private entry needs the server (`OfflineError`). `'sky'` drops the label for good. Anything below `'full'` also removes the feed line. |
 | `useCareToday(): CareEntry[]` | Mine, today, oldest first. |
 | `useCareRange(from, to): CareEntry[]` | Mine, plus the partner's `'full'` entries. Loads older months itself. |
 | `useGlints(day?): { by, at }[]` | Partner entries at `'sky'`: who and when, nothing else. |
-| `CareToast`, `useCareToast(): { toastNode, show }` | Render `toastNode` once. A new result replaces the old toast. |
+| `CareToast`, `useCareToast(): { toastNode, show }` | Render `toastNode` once. A new result replaces the old toast. It corrects its Shells and stage if the receipt says otherwise, and moves up while the app shows its offline strip. |
 | `categoryOf(kind)`, `useShareDefault(category)`, `ShareDial` | The dial does not save; pass its value to `logCare`. |
 
 `share` defaults to the member's own default for the category of `kind`.
@@ -65,9 +65,9 @@ Types are in `types.ts` and are all exported from `index.ts`.
 | `saveCareItem(item): Promise<CareItem>` | Without `id` it creates. With `id` it replaces the editable fields. **Use the returned `id`**: making a shown item private gives it a new one. |
 | `archiveCareItem(id)`, `joinCareItem(id)`, `leaveCareItem(id)` | A raft item is archived only once nobody has it on their list. |
 | `useCareItems(filter?)` | Every item I may see, also raft items I have not joined (invitations). |
-| `completeCareItem(id, { tiny?, minutes? }?)` | Rejects `done-for-today` at the daily target, `not-yours` for a partner's item. Adds my paw when one is awaited. |
+| `completeCareItem(id, { tiny?, minutes? }?)` | Rejects `done-for-today` at the daily target and for a one-off that is done, `not-yours` for a partner's item. Adds my paw when one is awaited. |
 | `useToday({ evenIfResting? }?): TodayRow[]` | Folds to what is already done while I rest. |
-| `TodayList` | `compact`, `max`, `showLanes`, `onOpen`, `onResult`, `emptyAction`. |
+| `TodayList` | `compact`, `max`, `showLanes`, `onOpen`, `onResult`, `emptyAction`. A ticked row keeps its place for 1.5 s before it sinks. Only the row being saved is locked. |
 | `isDue`, `rhythm`, `beadsFor` | Pure. |
 | `useRhythm(itemId, days?)`, `rhythmBeads(itemId, days?)`, `RhythmString` | `rhythmBeads` reads what is loaded; the hook loads the history. |
 
@@ -120,6 +120,11 @@ The effective Pearl mode is mirrored into the space setting `pet.pearlSpending` 
 repaired whenever it differs from the votes. A missing vote counts as `'open'`. A new stage is announced in the feed by
 `pet-otter-kit`; this kit only returns `stageUp`.
 
+Who has a shared item is stored per member (`items/<id>.seats`), over the list it was created with, so one phone can
+leave while the other joins. `CareItem.acceptedBy` and `archivedAt` are worked out when an item is read: a shared item
+is archived when nobody has it and at least one of us put it away. `mine.owes` holds the reward keys of undone entries
+until their Shells have gone back.
+
 Channel: `pet-cove-kit.paw` (the heartbeat while both hold).
 
 Presence: `shell.ts` loads `blocks/CoveArea` with the app. From then on every `/f/pet-…` route is published as `'cove'`, so
@@ -130,7 +135,8 @@ Presence: `shell.ts` loads `blocks/CoveArea` with the app. From then on every `/
 ## Do and don't
 
 - Do report care through `logCare`, `completeCareItem` or `squeeze`. Don't grant Warmth, Shells or Pearls for it.
-- Do render the `CareResult` you got. Its numbers are what was really granted, after caps.
+- Do render the `CareResult` you got, best with `CareToast`. Its numbers are the expected ones, after what is left of
+  today's caps. In the rare case that the receipt differs, `CareToast` corrects itself; the wallet is always right.
 - Do catch `OfflineError` from `spendWarmth` and from `setCareShare` / `saveCareItem` when they open something private.
 - Don't log the same activity twice (once as an item, once by hand).
 - Don't show a partner's absence. If a hook gives you nothing, draw nothing.
@@ -159,8 +165,15 @@ Asked for by siblings and not built: a voyage tally per member (`pet-wardrobe`),
 - **Sealing a week** uses a compare-and-set update rather than "create only", because sparkle may have created the
   document first. If last week has no document, nothing is carried over.
 - **Adding a paw** to a side-by-side item is allowed even when the daily target is reached.
-- **Undo** takes back what the entry itself was paid (`rewards.revoke`) and its feed line. It needs a connection for
-  that, and never takes more Shells than are left. Pearls and Tide Pool marks stay. Raft Up has no Undo in its toast.
+- **`logCare` does not wait for the receipt** (spec 4.1, step 11 allows it 1.2 s): ticking a list was held up by it.
+  Only a day that should bring a new stage waits, at most 0.8 s, for the otter kit.
+- **A paw added after midnight** counts for the day it was asked for (`CareEntry.confirmsDay`), so that person's new
+  day stays open. Warmth, tide day and drop belong to the day it was done. Two marks made on the same day without
+  seeing each other are a pair; both invitations are withdrawn.
+- **A one-off in `parallel` mode** keeps `doneOn` per person (`per[member].doneOn`).
+- **Undo** takes back what the entry itself was paid (`rewards.revoke`), its spare half and its feed line. Without a
+  connection the debt is kept and settled later, never for more Shells than are left. A spare half that was taken
+  back is not paid again that day. Pearls and Tide Pool marks stay. Raft Up has no Undo in its toast.
 - **One toast**: what a `CareResult` already tells is granted with `quiet: true`, so the app shell stays silent about
   it. That makes rendering the result a duty: without `CareToast` nobody hears of those Shells. Raft Up and rewards the
   reconciler pays later are announced by the shell.

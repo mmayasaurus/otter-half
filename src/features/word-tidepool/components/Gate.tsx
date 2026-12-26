@@ -4,6 +4,7 @@ import { useNav } from '@/core/nav';
 import { Button, EmptyState } from '@/core/ui';
 import { useDictionary, type Dictionary } from '@/kits/word-kit';
 import { PuzzleShimmer, type PuzzleHandle } from '@/kits/word-duo-kit';
+import { useSettled } from '../hooks/useSettled';
 import type { BoardPayload } from '../logic/types';
 
 export function Gate({ handle, children }: { handle?: PuzzleHandle<BoardPayload>; children: (dict: Dictionary, board: BoardPayload | null) => ReactNode }) {
@@ -28,5 +29,7 @@ export function Gate({ handle, children }: { handle?: PuzzleHandle<BoardPayload>
 
 export function Drained() {
   const nav = useNav();
+  const settled = useSettled(true);
+  if (!settled) return <PuzzleShimmer />;
   return <EmptyState icon="🏜️" title="That pool has drained away" body="It may have been from another tide." action={<Button onClick={() => nav.go('/', { replace: true })}>Back to the shore</Button>} />;
 }

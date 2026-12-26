@@ -3,7 +3,7 @@ import { db, now } from '@/core/sdk';
 import { activity, day, notify } from '@/core/services';
 import { findVariant, getGame } from '../catalog';
 import { feed, push } from '../copy';
-import { acceptsEntry, dailyCollection, dailyView, nextDailyAction, pickDaily } from '../logic/daily';
+import { acceptsEntry, dailyCollection, dailyView, keptDip, nextDailyAction, pickDaily } from '../logic/daily';
 import type { DailyEntry, DailyPick, DayDoc } from '../logic/daily';
 import { dailyLink } from '../logic/links';
 import { dailyInc } from '../logic/rope';
@@ -79,7 +79,7 @@ export async function settleDaily(): Promise<void> {
       raftDay, today, me: me.id, pin: doc?.data, pair: readPair<DailyEntry>(dailyScope(raftDay)),
       mounted: isDailyMounted(raftDay), variant: findVariant,
     });
-    if (action?.type === 'void') await putVoid(dailyScope(raftDay));
+    if (action?.type === 'void') await guarded(() => putVoid(dailyScope(raftDay)));
     else if (action?.type === 'keep-score') await db.merge(coll, raftDay, { scores: { [me.id]: action.score } });
     else if (action?.type === 'both') {
       const partnerId = who().partner?.id;
@@ -92,6 +92,7 @@ export async function settleDaily(): Promise<void> {
         both: true, pairScore: action.pairScore, revealedAt: now(),
         ...(action.split ? { split: true } : {}), ...(action.mixedRules ? { mixedRules: true } : {}),
         scores: { [me.id]: mine.score, [partnerId]: theirs.score },
+        kept: { [me.id]: keptDip(mine), [partnerId]: keptDip(theirs) },
       };
       const result = await guarded(() => db.batch([
         { op: 'merge', coll, id: id(raftDay), patch: json(patch), opts: { ifRev: doc?.rev ?? 0 } },

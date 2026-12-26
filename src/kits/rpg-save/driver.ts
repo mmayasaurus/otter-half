@@ -15,7 +15,7 @@ import { isBattle } from './runs';
 import { sealCtx } from './sealCtx';
 import type { Seals, SealView } from './seals';
 import { asRpgError } from './store';
-import type { AssistsDoc, BattleDriver, ExpeditionDoc, HeroDoc, PlanPayload, RunBattle, RunDoc, SealDoc, Seat } from './types';
+import type { AssistsDoc, BattleDriver, ExpeditionDoc, HeroDoc, PlanPayload, ReceiptDoc, RunBattle, RunDoc, SealDoc, Seat } from './types';
 
 const SEATS: readonly Seat[] = ['a', 'b'];
 const other = (s: Seat): Seat => (s === 'a' ? 'b' : 'a');
@@ -83,6 +83,9 @@ export function playExchange(i: ExchangeInput, c: ContentIndex): Exchange {
   return { state, events, rounds, used, swapped };
 }
 
+type Work = 'starting' | 'resolving' | 'fray';
+const MAX_FAILURES = 3;
+
 export type DriverCore = ReturnType<typeof createDriver>;
 
 export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: string) {
@@ -96,7 +99,9 @@ export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: s
   let shown: RunDoc | undefined;
   let seenExchanges: number | null = null;
   let frayMode = false;
-  let busy: 'starting' | 'resolving' | null = null;
+  let busy: Work | null = null;
+  /** Unknown errors in a row: after a few the fight counts as one that cannot go on here. */
+  let failures = 0;
   let waitingOffline = false;
   let content: ContentIndex | undefined;
   let cancelWait: (() => void) | null = null;
@@ -228,7 +233,10 @@ export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: s
     if (seenExchanges !== null && now > seenExchanges) {
       waitingOffline = false;
       x.emit({ t: 'round-resolved', runId, byMe: shown?.battle?.resolvedBy === read.me() });
-      void x.moments.resolved(runId).catch(() => undefined);
+      // "yours opens it" has been answered. The phone that resolved the round says so, before the next one can be sent;
+      // an invitation to a Together moment stays until they come, or until it is over
+      const note = store.get<ReceiptDoc>('receipts', `notice.${runId}`)?.notice;
+      if (note?.open && note.kind === 'plan' && shown?.battle?.resolvedBy === read.me()) void x.moments.resolved(runId).catch(() => undefined);
     }
     seenExchanges = now;
   }
@@ -246,7 +254,7 @@ export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: s
     follow();
     watchGate();
     changed();
-    if (busy || !content || store.needsUpdate()) return;
+    if (busy || !content || store.needsUpdate() || failures >= MAX_FAILURES) return;
     const run = store.read<RunDoc>('runs', runId);
     if (!run || run.pending || run.data.status !== 'open' || !isBattle(run.data)) { stopWaiting(); return; }
     const b = run.data.battle;
@@ -254,7 +262,14 @@ export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: s
     if (b.phase !== 'plan') { stopWaiting(); return; }
     const A = lockedPlan(b, 'a');
     const B = lockedPlan(b, 'b');
-    if (!A || !B || (byFray(A) && byFray(B))) { stopWaiting(); return; }
+    const seat = mySeat(b);
+    const [mine, theirs] = seat === 'b' ? [B, A] : [A, B];
+    // my plan is in and Fray holds the other end: also after a plan that was sealed offline, or before a reload
+    if (seat && mine && !byFray(mine) && !theirs && holdsByFray(b) && canFrayNow(run.data)) {
+      act('fray', () => seals.frayLock(ctx, planOpts(b), otherEnd(b)));
+      return;
+    }
+    if (!A || !B || (byFray(A) && byFray(B))) { stopWaiting(); waitingOffline = false; return; }
     // the phone that sealed last goes first; the other one steps in if nothing has happened 700 ms later
     const last: Seat = (B.lockedAt ?? 0) >= (A.lockedAt ?? 0) ? 'b' : 'a';
     const lastWriter = byFray(last === 'a' ? A : B) ? memberOf(b, other(last)) : memberOf(b, last);
@@ -262,24 +277,30 @@ export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: s
     act('resolving', resolve);
   }
 
-  function act(what: 'starting' | 'resolving', run: () => Promise<void>): void {
+  function act(what: Work, run: () => Promise<void>): void {
     if (!env.online()) {
-      if (!waitingOffline && what === 'resolving') { waitingOffline = true; changed(); }
+      if (!waitingOffline && what !== 'starting') { waitingOffline = true; changed(); }
       return; // the connection coming back ticks again
     }
     stopWaiting();
     busy = what;
     changed();
     let retryIn = 0;
-    store.exclusive(run).then(
-      () => { waitingOffline = false; },
+    // Fray's lock is a transaction of its own and takes its own turn
+    (what === 'fray' ? run() : store.exclusive(run)).then(
+      () => { waitingOffline = false; failures = 0; },
       (err: unknown) => {
         // refused: whatever this phone worked out is gone, and the next look starts from what the winner wrote
         if (err instanceof ConflictError) retryIn = CONFLICT_WAIT_MS;
-        else if (err instanceof OfflineError) waitingOffline = what === 'resolving';
+        else if (err instanceof OfflineError || (err instanceof RpgError && err.reason === 'offline')) {
+          waitingOffline = what !== 'starting';
+          if (env.online()) retryIn = CONFLICT_WAIT_MS * 4; // no answer, though the line looks open
+        }
+        else if (err instanceof RpgError && err.reason === 'stale') retryIn = CONFLICT_WAIT_MS;
         else {
-          retryIn = CONFLICT_WAIT_MS * 4;
-          console.error('[rpg-save] the battle driver could not go on', err);
+          failures += 1;
+          if (failures < MAX_FAILURES) retryIn = CONFLICT_WAIT_MS * 4;
+          if (failures === 1) console.error('[rpg-save] the battle driver could not go on', err);
         }
       },
     ).then(() => {
@@ -314,7 +335,7 @@ export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: s
     const max = maxActions();
     if (!p?.actions?.length || p.actions.length > max) throw new RpgError('invalid', `1 to ${max} actions`);
     await seals.lock(ctx, planOpts(b), p, otherEnd(b));
-    if (holdsByFray(b) && canFrayNow(shown)) await continueWithFray();
+    tick(); // Fray takes the other end if it is theirs to hold; offline that waits for the connection
   }
 
   const maxActions = (): 1 | 3 => (tempoNow(liveBattle()) === 'live' ? 1 : 3);
@@ -331,8 +352,9 @@ export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: s
     const status: BattleDriver['status'] = store.needsUpdate() ? 'needs-update'
       : !run ? 'loading'
         : run.status === 'done' || b?.phase === 'done' ? 'done'
-          : !b ? (content ? 'starting' : 'loading')
-            : busy === 'resolving' ? 'resolving' : 'plan';
+          : failures >= MAX_FAILURES ? 'failed'
+            : !b ? (content ? 'starting' : 'loading')
+              : busy === 'resolving' ? 'resolving' : 'plan';
     const v: DriverView = {
       run, status, tempo: tempoNow(b), maxActions: maxActions(),
       plan: seals.view<PlanPayload>(ctx, planOpts(b), end),
@@ -350,9 +372,7 @@ export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: s
   function setFrayMode(on: boolean): void {
     frayMode = on;
     changed();
-    const b = liveBattle();
-    // switched on after my plan was sealed: Fray can take the other end right away
-    if (on && b && canFrayNow(shown) && seals.view(ctx, planOpts(b), otherEnd(b)).status === 'mine-sealed') continueWithFray().catch(() => undefined);
+    tick(); // switched on after my plan was sealed: Fray can take the other end right away
   }
 
   function ackPlayed(round: number): void {
@@ -392,6 +412,7 @@ export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: s
 
   function start(): void {
     if (stops.length) return;
+    failures = 0;
     const again = (): void => tick();
     stops = [store.subscribe(FOLLOWS, again), here.subscribe(again), env.onOnline(again), seals.subscribe(changed)];
     tick();

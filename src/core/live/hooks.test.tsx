@@ -147,6 +147,7 @@ import { roomCollection, useRoom, useSealedRound, type Room, type SealedRound } 
 import { sealedDocId } from './roomLogic';
 import { createFakeHub } from './testkit';
 import { useEphemeralState } from './useEphemeralState';
+import { isLiveNow } from './now';
 import { liveChannelName, useLiveSession, type LiveSession } from './useLiveSession';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -265,6 +266,18 @@ describe('useLiveSession', () => {
     bo.stop();
   });
 
+  it('says that the two of us are live, from the shared lobby until one of us leaves', () => {
+    const bo = partner();
+    const live = mount<LiveSession<Count, { tap: 1 }, null>>(() => useLiveSession(options), true);
+    expect(isLiveNow()).toBe(false);
+    run(100);
+    expect(live.current.phase).toBe('lobby');
+    expect(isLiveNow()).toBe(true);
+    act(() => root.render(null));
+    expect(isLiveNow()).toBe(false);
+    bo.stop();
+  });
+
   it('keeps the action functions stable across re-renders and uses the latest reducer', () => {
     const bo = partner();
     let bonus = 1;
@@ -337,6 +350,7 @@ describe('useLiveSession', () => {
     expect(live.current).toMatchObject({ phase: 'lobby', solo: true, partner: null });
     act(() => live.current.startSolo());
     run(3100);
+    expect(isLiveNow()).toBe(false);
     act(() => void live.current.send({ tap: 1 }));
     expect(live.current.state).toEqual({ n: { amy: 1 } });
     act(() => live.current.end(null));

@@ -3,10 +3,11 @@ import { Check, Droplets, Eraser, FlipHorizontal2, Lightbulb, Redo2, Shuffle, Tr
 import { sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { useMe } from '@/core/sdk';
+import { day } from '@/core/services';
 import { Badge, Button, Card, IconButton, PartnerGate, Screen, confirmDialog, cx } from '@/core/ui';
 import { SEA_TOKENS, SeaTokenIcon } from '@/kits/arcade-board-kit';
 import { COPY } from '../content/copy';
-import { PROMPTS } from '../content/prompts';
+import { PROMPTS, promptOfTheDay } from '../content/prompts';
 import type { DraftDoc } from '../data/model';
 import { EMPTY_DRAFT, draftInks, inksToMask, packInks, saveDraft, useDebouncedSave, useDraft, usePeople } from '../data/store';
 import { InkBoard } from '../editor/InkBoard';
@@ -147,12 +148,12 @@ function Editor({ saved }: { saved: DraftDoc }) {
           <Button variant="ghost" icon={Trash2} disabled={empty} onClick={() => void clear()}>Clear</Button>
         </div>
         {idea === null ? (
-          <Button variant="ghost" icon={Lightbulb} onClick={() => setIdea(Math.floor(Math.random() * PROMPTS.length))}>{prompt ? `Idea: ${prompt}` : 'Need an idea?'}</Button>
+          <Button variant="ghost" icon={Lightbulb} onClick={() => setIdea(promptOfTheDay(day.today()))}>{prompt ? `Idea: ${prompt}` : 'Need an idea?'}</Button>
         ) : (
           <Card variant="flat" tone="shell" padded="sm">
             <p className="text-balance text-center font-display text-lg" data-testid="ss-idea">{PROMPTS[idea]}</p>
             <div className="mt-2 flex justify-center gap-2">
-              <Button size="sm" variant="ghost" icon={Shuffle} onClick={() => setIdea((idea + 1 + Math.floor(Math.random() * (PROMPTS.length - 1))) % PROMPTS.length)}>Another</Button>
+              <Button size="sm" variant="ghost" icon={Shuffle} onClick={() => setIdea((idea + 1) % PROMPTS.length)}>Another</Button>
               <Button size="sm" variant="secondary" onClick={() => { setPrompt(PROMPTS[idea]); setIdea(null); }}>Use this</Button>
               <Button size="sm" variant="ghost" onClick={() => { setPrompt(undefined); setIdea(null); }}>No idea needed</Button>
             </div>

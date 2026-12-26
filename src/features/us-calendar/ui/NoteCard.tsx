@@ -1,5 +1,5 @@
 // A hidden note whose day has come, as its reader sees it (spec 4.9).
-import { useState, type ReactElement } from 'react';
+import { createContext, use, useState, type ReactElement } from 'react';
 import { Button, toast } from '@/core/ui';
 import { sfx } from '@/core/fx';
 import { Sticker, keep, useIsKept } from '@/kits/us-common-kit';
@@ -36,22 +36,29 @@ function KeepNote({ slot, title, body, from }: { slot: Row<SlotIndex>; title: st
   );
 }
 
+/** Opens a note in the sheet that `App` keeps: reading it takes its card off the list it was opened from. */
+export const ReadNoteContext = createContext<(slot: Row<SlotIndex>) => void>(() => undefined);
+
+export function NoteSheet({ slot, onClose }: { slot: Row<SlotIndex> | null; onClose(): void }): ReactElement {
+  // The last note stays while the sheet slides away.
+  const [last, setLast] = useState(slot);
+  if (slot && slot !== last) setLast(slot);
+  const envelope = useEnvelope<SlotBody>(SLOTS, last?.data.env);
+  return (
+    <OpenEnvelopeSheet
+      collection={SLOTS} envelope={envelope} look="letter" open={slot !== null} onClose={onClose}
+      renderBody={(body: SlotBody, from) => (
+        <>
+          <NoteBody body={body} />
+          {last && envelope && <KeepNote slot={last} title={`${envelope.label}, ${dayText(last.data.occ)}`} body={body} from={from} />}
+        </>
+      )}
+    />
+  );
+}
+
 export function NoteCard({ slot, size = 'card' }: { slot: Row<SlotIndex>; size?: 'card' | 'row' }): ReactElement | null {
   const envelope = useEnvelope<SlotBody>(SLOTS, slot.data.env);
-  const [open, setOpen] = useState(false);
-  if (!envelope) return null;
-  return (
-    <>
-      <EnvelopeCard envelope={envelope} look="letter" size={size} onOpen={() => setOpen(true)} />
-      <OpenEnvelopeSheet
-        collection={SLOTS} envelope={envelope} look="letter" open={open} onClose={() => setOpen(false)}
-        renderBody={(body: SlotBody, from) => (
-          <>
-            <NoteBody body={body} />
-            <KeepNote slot={slot} title={`${envelope.label}, ${dayText(slot.data.occ)}`} body={body} from={from} />
-          </>
-        )}
-      />
-    </>
-  );
+  const read = use(ReadNoteContext);
+  return envelope ? <EnvelopeCard envelope={envelope} look="letter" size={size} onOpen={() => read(slot)} /> : null;
 }

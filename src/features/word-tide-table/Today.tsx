@@ -24,7 +24,7 @@ import { useNeighbours, usePracticeLink, useWaitingWays } from './ways';
 
 const CLOSE_AT_ONCE = 10;
 
-/** Days that still need something from this phone: my own line, or the tide of a day we both finished. */
+/** Days that still need something: my own line, the tide of a day we both finished, or last, its unpaid rewards. */
 export function DayClosers({ today }: { today: string }): ReactElement {
   const me = useMe();
   const { tables } = usePastTables(today);
@@ -35,7 +35,11 @@ export function DayClosers({ today }: { today: string }): ReactElement {
     const lines = Object.values(record?.members ?? {});
     return !record?.members?.[me.id] || (!record.settled && lines.filter((l) => l.complete).length === 2);
   });
-  return <>{open.slice(0, CLOSE_AT_ONCE).map(({ dayKey }) => <DayCloser key={dayKey} dayKey={dayKey} />)}</>;
+  const unpaid = tables.filter(({ dayKey, table }) => {
+    const record = records.get(dayKey);
+    return table && record?.members?.[me.id] && record.settled && !record.paid;
+  });
+  return <>{[...open, ...unpaid].slice(0, CLOSE_AT_ONCE).map(({ dayKey }) => <DayCloser key={dayKey} dayKey={dayKey} />)}</>;
 }
 
 // ---- the three cards -------------------------------------------------------------------------------------------

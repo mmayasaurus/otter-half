@@ -95,9 +95,9 @@ export default async function ({ a, b, pair, shot, step, expect, open, allowErro
     await open(a, `/set/${setId}/b/1/result`);
     await expect(tid(a, 'result').or(tid(a, 'reel'))).toBeVisible();
     await open(a, `/set/${setId}/b/2/result`);
-    await expect(tid(a, 'result').or(tid(a, 'reel'))).toBeVisible();
+    await expect(tid(a, 'result')).toBeVisible({ timeout: 20000 });
     const feed = `core.activity.${new Date().toISOString().slice(0, 7)}`;
-    await expect.poll(async () => (await docs(a, feed)).filter((d) => d.data.text.startsWith('won a Tidepool set 2–0')).length, { timeout: 15000 }).toBe(1);
+    await expect.poll(async () => (await docs(a, feed)).filter((d) => d.data.text.startsWith('won a Tidepool set 2–0')).length, { timeout: 45000 }).toBe(1);
   });
 
   await step('time ran out while the app was away: the saved words are sealed', async () => {
@@ -160,11 +160,10 @@ export default async function ({ a, b, pair, shot, step, expect, open, allowErro
     const ask = a.getByRole('button', { name: "That's a word!" });
     for (const line of [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15], [0, 4, 8, 12], [1, 5, 9, 13]]) {
       await tap(a, line, 4);
-      await a.waitForTimeout(400);
-      if (await ask.isVisible()) break;
+      // The offer is up for three and a half seconds: take it at once, or try the next line.
+      if (await ask.click({ timeout: 1500 }).then(() => true, () => false)) break;
     }
     await shot('unknown', { only: 'a' });
-    await ask.click();
     await a.getByRole('button', { name: `Ask ${B} to vouch` }).click();
     await a.getByRole('button', { name: 'Done', exact: true }).click();
     await b.waitForTimeout(1500);

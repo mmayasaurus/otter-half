@@ -1,5 +1,5 @@
 // The seam between the Float and everything it does not own. Components and hosts reach the SDK, the facades and
-// the services only through `port()`. `platform.ts` installs the live one; the demo page and tests install an
+// the services only through `port()`. `platform.tsx` installs the live one; the demo page and tests install an
 // in-memory one. A port is installed once, before the first render, and never swapped while mounted, so its
 // `use…` members are ordinary hooks with a stable identity.
 import type { ComponentType, ReactNode } from 'react';
@@ -96,6 +96,8 @@ export interface HomePort {
   /** Every feature this couple can see right now (spicy ones only while both opted in). */
   useFeatures(): { features: readonly Feature[]; loading: boolean };
   hasFeature(id: string): boolean;
+  /** Ids of the features opened on this phone, newest first. The same array until it changes. */
+  useRecentFeatures(): readonly string[];
   // navigation
   go(path: DeepLink, opts?: { replace?: boolean }): void;
   /** A kit in this build owns the screen at this path. */

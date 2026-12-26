@@ -71,8 +71,13 @@ export interface MyRhythm {
 /** `meta-rhythm.tally/{scope}.raft` or `{scope}.{memberId}` — the member form is private to its author. */
 export interface TallyDoc {
   total?: number;
-  m?: Partial<Record<MemberId, MonthMasks>>;
+  /**
+   * One key per day ('01' to '31') under member and 'YYYY-MM'. A bump merges its own key and nothing else, so a phone
+   * that has not read the document yet, or a second device, can only ever add days.
+   */
+  days?: Partial<Record<MemberId, TallyDays>>;
 }
+export type TallyDays = Record<string, Record<string, number>>;
 
 /** `meta-rhythm.zones/{memberId}` — the member's IANA zone, refreshed by their own phone on start and resume. */
 export interface ZoneDoc { tz: string; at: number }

@@ -24,6 +24,10 @@ export interface JourneyDoc {
   pairedAt?: number;
   /** Written only if unset; guards the feed moment. */
   raftBuiltAt?: number;
+  /** Written only if unset: both first answers are open, and the Wake has heard. */
+  firstOpened?: true;
+  /** Crates both have opened, each added once by whichever phone sees it first; guards the count and the feed line. */
+  bothOpened?: Record<string, true>;
 }
 export const JOURNEY_ID = 'raft';
 /** journey/confirm: the first member's "yes", kept here until the server has a place for it (README). */
@@ -77,11 +81,17 @@ export interface MyDoc {
   nudgesAnswered?: true;
   hidden?: { planks?: true; keyBanner?: true };
   joinSteps?: { planks?: true; starter?: true; notice?: true };
-  /** Rewards of my first answer were asked for. */
+  // Marks of what I have been given. Each is written after the giving went through, so a failure is tried again.
+  /** The rewards of my first answer. */
   answered?: true;
+  touchPaid?: true;
+  giftGiven?: true;
+  charmGiven?: true;
+  /** "They left you a first answer" was cleared away, because both are open. */
+  leftCleared?: true;
   inviteShares?: number;
   charmsPlayed?: true;
-  /** milestone.raft-built was asked for. */
+  /** milestone.raft-built. */
   builtPaid?: true;
 }
 
@@ -91,6 +101,8 @@ export const PREFS = {
   draft: 'meta-onboarding.draft',
   installSkipped: 'meta-onboarding.installSkipped',
   pendingCode: 'meta-onboarding.pendingCode',
+  /** A join that was sent but not answered: the same id gets the same seat back. */
+  attempt: 'meta-onboarding.attempt',
   confirmIntent: 'meta-onboarding.confirmIntent',
   /** "Start over" in progress: finished on the next launch if the app closes half way. */
   restart: 'meta-onboarding.restart',
@@ -114,7 +126,7 @@ export interface WelcomeDraft {
   color?: string;
   otter?: unknown;
   raftName?: string;
-  joining?: { code: string; peek: RaftPeek | null; attemptId?: string; switching?: true };
+  joining?: { code: string; peek: RaftPeek | null; switching?: true };
   /** The Raft is being made right now (survives the reload the shell does when a session appears). */
   launching?: true;
   /** Why the last join did not work; shown once on the code screen. */
@@ -122,6 +134,7 @@ export interface WelcomeDraft {
   touchedAt: number;
 }
 export interface PendingCode { code: string; at: number }
+export interface JoinAttempt { code: string; id: string }
 export interface ConfirmIntent { memberId: MemberId; yes: true }
 export interface Timings { firstTapAt?: number; inviteAt?: number; joinedAt?: number; firstBeatAt?: number }
 

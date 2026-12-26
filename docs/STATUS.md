@@ -1,8 +1,8 @@
 # Status
 
-_Generated 2026-12-26 02:46 UTC. One row per module; "code" means files exist, the last column is the furthest stage an engineer reported._
+_Generated 2026-12-26 04:11 UTC. One row per module; "code" means files exist, the last column is the furthest stage an engineer reported._
 
-**170 of 170 designs written, 87 of 170 modules have code, 13 are built, reviewed and fixed.**
+**170 of 170 designs written, 103 of 170 modules have code, 31 are built, reviewed and fixed.**
 
 - Live app: https://otter-half.netlify.app (Netlify project `otter-half`), backend https://otter-half-api.mayasaurus.workers.dev (`worker/`, D1 `otter-half`).
 - Release: production build with `VITE_API_URL` set to the backend address, `meta-*demo*` modules left out, uploaded prebuilt. Backend: `wrangler deploy` in `worker/`.
@@ -13,21 +13,21 @@ _Generated 2026-12-26 02:46 UTC. One row per module; "code" means files exist, t
 
 | Module | Design | Code | Reported |
 |---|---|---|---|
-| `pet-otter-kit` | yes | 41 | partial |
-| `pet-cove-kit` | yes | 66 | reviewed |
-| `pet-goods-kit` | yes | 74 | built |
+| `pet-otter-kit` | yes | 42 | reviewed |
+| `pet-cove-kit` | yes | 69 | reviewed |
+| `pet-goods-kit` | yes | 78 | reviewed |
 | `pet-world-kit` | yes | 48 | fixed |
 | `pet-calm-kit` | yes | 60 | reviewed |
-| `pet-cove` | yes | 56 | – |
-| `pet-goals` | yes | 49 | – |
-| `pet-checkin` | yes | 67 | built |
+| `pet-cove` | yes | 56 | built |
+| `pet-goals` | yes | 49 | built |
+| `pet-checkin` | yes | 74 | reviewed |
 | `pet-voyages` | yes | 52 | – |
-| `pet-calm` | yes | 48 | built |
+| `pet-calm` | yes | 49 | reviewed |
 | `pet-market` | yes | 40 | – |
-| `pet-wardrobe` | yes | 28 | – |
-| `pet-holt` | yes | 49 | – |
-| `pet-holdfasts` | yes | 43 | – |
-| `pet-pockets` | yes | 46 | – |
+| `pet-wardrobe` | yes | 29 | – |
+| `pet-holt` | yes | 52 | – |
+| `pet-holdfasts` | yes | 42 | – |
+| `pet-pockets` | yes | 47 | – |
 | `pet-rituals` | yes | 49 | – |
 | `pet-journal` | yes | – | – |
 | `pet-loom` | yes | – | – |
@@ -37,20 +37,20 @@ _Generated 2026-12-26 02:46 UTC. One row per module; "code" means files exist, t
 
 | Module | Design | Code | Reported |
 |---|---|---|---|
-| `us-common-kit` | yes | 83 | reviewed |
+| `us-common-kit` | yes | 83 | fixed |
 | `us-plan-kit` | yes | 35 | fixed |
 | `us-seal-kit` | yes | 60 | fixed |
 | `us-prompt-kit` | yes | 76 | reviewed |
 | `us-chat` | yes | 79 | built |
-| `us-ripples` | yes | 43 | – |
-| `us-tide-question` | yes | 42 | – |
-| `us-lists` | yes | 63 | – |
+| `us-ripples` | yes | 43 | built |
+| `us-tide-question` | yes | 40 | – |
+| `us-lists` | yes | 63 | built |
 | `us-calendar` | yes | 66 | – |
 | `us-bottles` | yes | 50 | – |
 | `us-memories` | yes | 36 | – |
 | `us-jar` | yes | 39 | – |
 | `us-board` | yes | 54 | – |
-| `us-almanac` | yes | 50 | – |
+| `us-almanac` | yes | 51 | – |
 | `us-decks` | yes | – | – |
 | `us-dates` | yes | – | – |
 | `us-picks` | yes | – | – |
@@ -64,15 +64,15 @@ _Generated 2026-12-26 02:46 UTC. One row per module; "code" means files exist, t
 
 | Module | Design | Code | Reported |
 |---|---|---|---|
-| `word-kit` | yes | 55 | reviewed |
+| `word-kit` | yes | 55 | fixed |
 | `word-puzzle-kit` | yes | 39 | fixed |
-| `word-play-kit` | yes | 55 | reviewed |
-| `word-duo-kit` | yes | 56 | built |
+| `word-play-kit` | yes | 56 | reviewed |
+| `word-duo-kit` | yes | 56 | fixed |
 | `word-tiles-kit` | yes | 27 | fixed |
 | `word-tide-table` | yes | 34 | – |
 | `word-kelp-code` | yes | 22 | – |
-| `word-tidepool` | yes | 50 | – |
-| `word-anemone` | yes | 61 | – |
+| `word-tidepool` | yes | 52 | – |
+| `word-anemone` | yes | 60 | – |
 | `word-raft-tiles` | yes | – | – |
 | `word-flotsam` | yes | – | – |
 | `word-stepping-stones` | yes | – | – |
@@ -87,16 +87,16 @@ _Generated 2026-12-26 02:46 UTC. One row per module; "code" means files exist, t
 
 | Module | Design | Code | Reported |
 |---|---|---|---|
-| `arcade-kit` | yes | 65 | built |
-| `arcade-board-kit` | yes | 36 | reviewed |
+| `arcade-kit` | yes | 67 | reviewed |
+| `arcade-board-kit` | yes | 36 | fixed |
 | `arcade-seaglass-kit` | yes | 60 | fixed |
 | `arcade-daily-dip` | yes | 67 | reviewed |
-| `arcade-tidestack` | yes | 50 | – |
-| `arcade-seaglass-voyage` | yes | 50 | – |
-| `arcade-raftwright` | yes | 38 | – |
+| `arcade-tidestack` | yes | 50 | built |
+| `arcade-seaglass-voyage` | yes | 50 | built |
+| `arcade-raftwright` | yes | 38 | built |
 | `arcade-urchin-hunt` | yes | 52 | – |
-| `arcade-sand-sketches` | yes | 74 | – |
-| `arcade-memory-mosaic` | yes | 46 | – |
+| `arcade-sand-sketches` | yes | 77 | – |
+| `arcade-memory-mosaic` | yes | 51 | – |
 | `arcade-hold-paws` | yes | – | – |
 | `arcade-tide-tables` | yes | – | – |
 | `arcade-tidepool-drop` | yes | – | – |
@@ -114,19 +114,19 @@ _Generated 2026-12-26 02:46 UTC. One row per module; "code" means files exist, t
 | Module | Design | Code | Reported |
 |---|---|---|---|
 | `table-core-kit` | yes | 51 | fixed |
-| `table-shell-kit` | yes | 55 | – |
+| `table-shell-kit` | yes | 55 | reviewed |
 | `table-bot-kit` | yes | 31 | fixed |
 | `table-board-kit` | yes | 52 | reviewed |
-| `table-cards-kit` | yes | 59 | reviewed |
+| `table-cards-kit` | yes | 59 | fixed |
 | `table-dice-kit` | yes | 36 | fixed |
-| `table-nook` | yes | – | – |
-| `table-four-in-a-row` | yes | – | – |
-| `table-reversi` | yes | – | – |
-| `table-mancala` | yes | – | – |
-| `table-dots-boxes` | yes | – | – |
-| `table-checkers` | yes | – | – |
-| `table-chess` | yes | – | – |
-| `table-sea-battle` | yes | – | – |
+| `table-nook` | yes | 52 | – |
+| `table-four-in-a-row` | yes | 18 | – |
+| `table-reversi` | yes | 18 | – |
+| `table-mancala` | yes | 15 | – |
+| `table-dots-boxes` | yes | 18 | – |
+| `table-checkers` | yes | 17 | – |
+| `table-chess` | yes | 23 | – |
+| `table-sea-battle` | yes | 22 | – |
 | `table-code-breaker` | yes | – | – |
 | `table-yacht` | yes | – | – |
 | `table-ten-thousand` | yes | – | – |
@@ -153,17 +153,17 @@ _Generated 2026-12-26 02:46 UTC. One row per module; "code" means files exist, t
 
 | Module | Design | Code | Reported |
 |---|---|---|---|
-| `party-deck-kit` | yes | 66 | reviewed |
+| `party-deck-kit` | yes | 66 | fixed |
 | `party-play-kit` | yes | 40 | fixed |
-| `party-stage-kit` | yes | 48 | reviewed |
-| `party-canvas-kit` | yes | 41 | reviewed |
+| `party-stage-kit` | yes | 48 | fixed |
+| `party-canvas-kit` | yes | 41 | fixed |
 | `party-sandbar` | yes | 49 | – |
-| `party-rather` | yes | 52 | – |
+| `party-rather` | yes | 55 | – |
 | `party-know-you` | yes | 42 | – |
 | `party-deep-dive` | yes | 51 | – |
-| `party-dare-share` | yes | 47 | – |
+| `party-dare-share` | yes | 48 | – |
 | `party-trivia` | yes | 89 | – |
-| `party-doodle` | yes | 61 | – |
+| `party-doodle` | yes | 62 | – |
 | `party-confessions` | yes | – | – |
 | `party-same-wave` | yes | – | – |
 | `party-fishy` | yes | – | – |
@@ -182,21 +182,21 @@ _Generated 2026-12-26 02:46 UTC. One row per module; "code" means files exist, t
 |---|---|---|---|
 | `rpg-engine` | yes | 55 | fixed |
 | `rpg-content` | yes | 85 | fixed |
-| `rpg-save` | yes | 81 | built |
-| `rpg-art` | yes | 40 | reviewed |
-| `rpg-art-world` | yes | 34 | reviewed |
-| `rpg-ui` | yes | 48 | built |
-| `rpg-pack-shallows` | yes | 35 | built |
-| `rpg-pack-midwaters` | yes | 36 | reviewed |
-| `rpg-pack-deeps` | yes | 29 | – |
-| `rpg-hub` | yes | – | – |
-| `rpg-hero` | yes | – | – |
-| `rpg-expedition` | yes | – | – |
-| `rpg-battle` | yes | – | – |
-| `rpg-story` | yes | – | – |
-| `rpg-campfire` | yes | – | – |
-| `rpg-gear` | yes | – | – |
-| `rpg-lodge` | yes | – | – |
+| `rpg-save` | yes | 85 | fixed |
+| `rpg-art` | yes | 40 | fixed |
+| `rpg-art-world` | yes | 35 | fixed |
+| `rpg-ui` | yes | 49 | reviewed |
+| `rpg-pack-shallows` | yes | 35 | reviewed |
+| `rpg-pack-midwaters` | yes | 39 | fixed |
+| `rpg-pack-deeps` | yes | 32 | fixed |
+| `rpg-hub` | yes | 37 | – |
+| `rpg-hero` | yes | 56 | – |
+| `rpg-expedition` | yes | 42 | – |
+| `rpg-battle` | yes | 74 | – |
+| `rpg-story` | yes | 33 | – |
+| `rpg-campfire` | yes | 29 | – |
+| `rpg-gear` | yes | 40 | – |
+| `rpg-lodge` | yes | 29 | – |
 | `rpg-quests` | yes | – | – |
 | `rpg-chronicle` | yes | – | – |
 | `rpg-fishing` | yes | – | – |
@@ -207,15 +207,15 @@ _Generated 2026-12-26 02:46 UTC. One row per module; "code" means files exist, t
 | Module | Design | Code | Reported |
 |---|---|---|---|
 | `meta-voice` | yes | 30 | fixed |
-| `meta-economy` | yes | 68 | built |
-| `meta-rhythm` | yes | 66 | built |
-| `meta-notify` | yes | 63 | built |
-| `meta-hub` | yes | 49 | reviewed |
-| `meta-home` | yes | 87 | – |
-| `meta-onboarding` | yes | 100 | – |
-| `meta-settings` | yes | 97 | built |
-| `meta-keepsakes` | yes | 75 | built |
-| `meta-seasons` | yes | 66 | built |
-| `meta-push` | yes | 49 | reviewed |
-| `meta-recap` | yes | 56 | reviewed |
+| `meta-economy` | yes | 74 | reviewed |
+| `meta-rhythm` | yes | 68 | reviewed |
+| `meta-notify` | yes | 64 | fixed |
+| `meta-hub` | yes | 49 | fixed |
+| `meta-home` | yes | 88 | – |
+| `meta-onboarding` | yes | 100 | reviewed |
+| `meta-settings` | yes | 100 | fixed |
+| `meta-keepsakes` | yes | 76 | reviewed |
+| `meta-seasons` | yes | 67 | reviewed |
+| `meta-push` | yes | 49 | fixed |
+| `meta-recap` | yes | 57 | fixed |
 

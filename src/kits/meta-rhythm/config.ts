@@ -24,6 +24,8 @@ export const RHYTHM = {
   ceremonyFreshMs: 36 * 3_600_000,
   casTries: 4,
   reconcileDebounceMs: 300,
+  /** How long after a refused hold the phone tries again by itself. */
+  retryMs: 20_000,
   sharedLoopKinds: ['rhythm.', 'tidegoal.', 'season.', 'recap.week'] as const,
 } as const;
 

@@ -15,10 +15,11 @@ export function RunHud({ run, spec, limit, comfort, paused }: { run: SoloRun; sp
     <Hud
       timerMs={ms}
       objective={(
-        <span className="flex items-center gap-3">
+        <span className="flex items-center gap-2 min-[380px]:gap-3">
           <UrchinCount left={run.state ? unmarked(run.state) : SPECS[spec].urchins} />
           <PawPads ouches={run.state ? ouchCount(run.state) : 0} limit={limit} />
-          <Badge tone="neutral">{MARK[comfort]}</Badge>
+          {/* The narrowest phones have no room for the word that says nothing special. */}
+          <Badge tone="neutral" className={comfort === 'rolling' ? 'max-[379px]:hidden' : undefined}>{MARK[comfort]}</Badge>
         </span>
       )}
     />

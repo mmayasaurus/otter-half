@@ -224,18 +224,23 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await button(b, 'Lift').tap();
     await expect(b.getByText('Stones laid: 1')).toBeVisible();
     await expect(b.getByRole('button', { name: /^Otter's stone/ })).toBeDisabled();
+    // The last bite ends without a connection: the result waits on the phone and is sealed when it is back.
+    allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to fetch|Failed to load resource/);
+    await b.context().setOffline(true);
     await button(b, 'Bite options').tap();
     await b.getByText('Show me a path', { exact: true }).tap();
     await button(b, 'Show me').tap();
     await expect(result(b)).toBeVisible();
-    await b.waitForTimeout(900);
+    await b.waitForTimeout(1500);
+    await expect(button(a, 'Open the reveal')).toHaveCount(0);
     await shot('stones-path', { only: 'b' });
+    await b.context().setOffline(false);
   });
 
   // ---- both ----
   await step("the reveal appears on A's open screen and as one inbox item", async () => {
-    await expect(button(a, 'Open the reveal')).toBeVisible();
-    await expect(button(b, 'Open the reveal')).toBeVisible();
+    await expect(button(a, 'Open the reveal')).toBeVisible({ timeout: 45_000 });
+    await expect(button(b, 'Open the reveal')).toBeVisible({ timeout: 45_000 });
     await expect.poll(() => unread(a)).toBe(1);
     await shot('reveal-ready');
   });
@@ -371,7 +376,10 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await seedTable(a, day);
     await Promise.all([open(a), open(b)]);
     await expect.poll(async () => (await facts(a)).days[day]?.settled, { timeout: 20_000 }).toBe(true);
-    await expect.poll(async () => (await facts(b)).feed.length, { timeout: 10_000 }).toBe(1);
+    // `open` reloads a phone at once, so whoever settled the day may be cut off before paying it: then it is made up for.
+    await expect.poll(async () => (await facts(b)).days[day]?.paid, { timeout: 60_000 }).toBe(true);
+    await expect.poll(async () => (await facts(b)).feed.length, { timeout: 15_000 }).toBe(1);
+    await expect.poll(async () => (await facts(b)).together, { timeout: 15_000 }).toBe(2);
     const { feed, days, together } = await facts(b);
     expect(feed[0]).toContain('King Tide');
     expect(days[day].tide).toBe('king');

@@ -9,9 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/core/sdk', () => import('../testing/fakeSdk'));
 
-import { CareToast, PawHold, TodayList, logCare, saveCareItem, setLowTide, useCareToday, useToday } from '..';
+import { amend } from '../amend';
+import { CareToast, CovePeek, PawHold, TodayList, logCare, saveCareItem, setLowTide, useCareToday, useToday } from '..';
 import type { CareResult, RaftUpResult } from '..';
-import { reset, use, world } from '../testing/fakeSdk';
+import { reset, setOnline, use, world } from '../testing/fakeSdk';
 
 // Whole scenarios over the real services: slow only because of a busy machine, never because of a timer.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -80,6 +81,29 @@ describe('CareToast', () => {
   });
 });
 
+describe('the toast after the fact', () => {
+  const toastText = (): string | null | undefined => document.querySelector('[role=status][aria-label="Care logged"]')?.textContent;
+  it('puts its Shells right when the receipt says something else', async () => {
+    let result: CareResult | undefined;
+    await act(async () => { result = await logCare({ kind: 'breath', source: 'pet-calm' }); });
+    await show(<CareToast result={result as CareResult} />);
+    expect(toastText()).toContain('+2 Shells');
+    await act(async () => amend((result as CareResult).entry.id, { shells: -2 }));
+    expect(toastText()).not.toContain('Shells');
+  });
+  it('makes room for the offline strip', async () => {
+    let result: CareResult | undefined;
+    await act(async () => { result = await logCare({ kind: 'breath', source: 'pet-calm' }); });
+    const frame = (): HTMLElement => document.querySelector('[role=status][aria-label="Care logged"]')?.parentElement as HTMLElement;
+    await show(<CareToast key="on" result={result as CareResult} />);
+    expect(frame().getAttribute('style')).not.toContain('translate');
+    setOnline(false);
+    await show(<CareToast key="off" result={result as CareResult} />);
+    expect(frame().getAttribute('style')).toContain('translate');
+    setOnline(true);
+  });
+});
+
 describe('TodayList', () => {
   const add = (over: object = {}) => saveCareItem({ owner: 'm_a', mode: 'mine', module: 'pet-goals', title: 'Stretch', icon: '🐚', tiny: 'One reach', kind: 'goal', schedule: { kind: 'daily' }, share: 'me', ...over });
   it('ticks, shows it elsewhere, and undoes from the row', async () => {
@@ -92,6 +116,88 @@ describe('TodayList', () => {
     await wait(20);
     expect(output()).toBe('0');
     expect(button('Tick Stretch')).toBeTruthy();
+  });
+  const finger = (el: Element, type: string, y: number): Promise<void> =>
+    act(async () => { el.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: 20, clientY: y })); });
+  const tapEnd = (el: Element): Promise<void> => act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); });
+  const titles = (): (string | null)[] => [...host.querySelectorAll('li > button:first-child')].map((b) => b.getAttribute('aria-label'));
+
+  it('takes ticks on different rows in the same moment', async () => {
+    await act(async () => { await add(); await add({ title: 'Read' }); });
+    await show(<><Done /><TodayList /></>);
+    await act(async () => { button('Tick Stretch').click(); button('Tick Read').click(); });
+    await wait(50);
+    expect(output()).toBe('2');
+  });
+  it('ticks a row once for two taps in the same moment', async () => {
+    await act(async () => { await add({ schedule: { kind: 'daily', perDay: 3 } }); });
+    await show(<><Count /><TodayList /></>);
+    await act(async () => { const b = button('Tick Stretch'); b.click(); b.click(); });
+    await wait(50);
+    expect(output()).toBe('1');
+  });
+  it('logs nothing when a scroll begins on a tick', async () => {
+    await act(async () => { await add(); });
+    await show(<><Count /><TodayList /></>);
+    const tick = button('Tick Stretch');
+    await finger(tick, 'pointerdown', 100);
+    await finger(tick, 'pointermove', 80);
+    for (let i = 0; i < 3; i++) await wait(200);
+    await finger(tick, 'pointerup', 60);
+    await tapEnd(tick);
+    await wait(30);
+    expect(output()).toBe('0');
+    await finger(tick, 'pointerdown', 100); // the browser took the gesture over
+    await finger(tick, 'pointercancel', 100);
+    for (let i = 0; i < 3; i++) await wait(200);
+    expect(output()).toBe('0');
+    await finger(tick, 'pointerdown', 100); // and a plain tap still ticks
+    await finger(tick, 'pointermove', 103);
+    await finger(tick, 'pointerup', 103);
+    await tapEnd(tick);
+    await wait(30);
+    expect(output()).toBe('1');
+  });
+  it('logs the tiny version on a long press, once', async () => {
+    await act(async () => { await add(); });
+    const Tiny = (): ReactNode => <output>{useCareToday().map((e) => (e.tiny ? 'tiny' : 'full')).join()}</output>;
+    await show(<><Tiny /><TodayList /></>);
+    const tick = button('Tick Stretch');
+    await finger(tick, 'pointerdown', 100);
+    for (let i = 0; i < 3; i++) await wait(200);
+    expect(output()).toBe('tiny');
+  });
+  it('keeps a ticked row in its place for a moment, then lets it sink', async () => {
+    await act(async () => { await add(); world.time += 1; await add({ title: 'Read' }); });
+    await show(<TodayList />);
+    await click('Tick Stretch');
+    expect(titles()).toEqual(['Stretch, done', 'Read']);
+    for (let i = 0; i < 9; i++) await wait(200);
+    expect(titles()).toEqual(['Read', 'Stretch, done']);
+  });
+  it('opens an activity by its full address and tells it the way back, also inside a feature', async () => {
+    await act(async () => { await add({ launch: '/f/pet-calm?tool=breath' }); });
+    history.replaceState(null, '', '/f/pet-cove/today?tab=list');
+    await show(<TodayList />);
+    await click('Open Stretch');
+    const to = new URL(location.href);
+    expect(to.pathname).toBe('/f/pet-calm');
+    expect(to.searchParams.get('tool')).toBe('breath');
+    expect(to.searchParams.get('from')).toBe('/f/pet-cove/today?tab=list');
+    history.replaceState(null, '', '/f/pet-cove/');
+    await show(<CovePeek key="card" variant="card" onOpen={() => undefined} />);
+    await click('Tick: Stretch');
+    expect(location.pathname).toBe('/f/pet-calm');
+    history.replaceState(null, '', '/');
+  });
+  it('tells a screen reader the tiny version and keeps the focus on the row', async () => {
+    await act(async () => { await add(); });
+    await show(<TodayList />);
+    const row = button('Stretch');
+    expect(document.getElementById(row.getAttribute('aria-describedby') ?? '')?.textContent).toBe('One reach');
+    button('Tick Stretch').focus();
+    await click('Tick Stretch');
+    expect(document.activeElement).toBe(button('Stretch, done'));
   });
   it('folds away in a Low Tide and opens on request', async () => {
     await act(async () => { await add(); await setLowTide({ on: true }); });

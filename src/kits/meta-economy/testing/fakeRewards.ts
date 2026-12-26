@@ -112,7 +112,8 @@ export function createFakeRewards(options: FakeRewardsOptions = {}) {
     },
     async openGift(ledgerId) {
       const entry = ledger.get(ledgerId);
-      if (!entry || entry.kind !== 'pouch' || entry.pouch === 'opened' || entry.undoneAt || entry.giftTo !== me) return { ok: false, amount: 0 };
+      if (!entry || entry.kind !== 'pouch' || entry.undoneAt || entry.giftTo !== me) return { ok: false, amount: 0, reason: 'taken-back' };
+      if (entry.pouch === 'opened') return { ok: false, amount: entry.amount, ...(entry.note ? { note: entry.note } : {}), reason: 'already-open' };
       entry.pouch = 'opened';
       wallet.shells += entry.amount;
       return { ok: true, amount: entry.amount, ...(entry.note ? { note: entry.note } : {}) };

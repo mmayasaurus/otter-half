@@ -1,5 +1,10 @@
 # Platform services — `@/core/services`
 
+**New here? Read [FEATURE_GUIDE.md](FEATURE_GUIDE.md) first: the quick start, and what everybody must know.**
+
+**Must know:** everything that may happen only once takes a `key`. Pearls are for things both of you did. Caps can make a
+grant pay less than you asked for, so show what the receipt says.
+
 Rewards, notifications and the inbox, the activity feed, play stats, local-day and streak helpers, and synced
 settings. Everything is built on `@/core/sdk` documents; there is no server code behind it.
 

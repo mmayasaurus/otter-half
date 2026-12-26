@@ -1,4 +1,4 @@
-// Two phones, one lexicon: vouching, a deep-find race, an offline find and a sealed word, on the kit's own page.
+// Two phones, one lexicon: vouching, a deep-find race, an offline find, a sealed word and a withdrawn ask, on the kit's own page.
 // With --unpaired it checks the kit before the partner has joined instead.
 export const route = '/src/kits/word-kit/dev/demo.html';
 export const timeout = 420;
@@ -139,6 +139,14 @@ export default async function ({ a, b, shot, step, expect, goto, pair, baseUrl, 
     await list(a, 'Words of this Raft').getByRole('button', { name: 'Take back' }).click();
     for (const page of [a, b]) await expect(list(page, 'Words of this Raft')).toHaveCount(0);
     expect(await check(b, 'yeet')).toMatchObject({ ok: false, reason: 'unknown', canVouch: true });
+  });
+  await step('B withdraws an ask, and its notice leaves the inbox of A', async () => {
+    await askFor(b, 'flumpy');
+    await expect(list(a, 'Waiting for your verdict')).toContainText('flumpy');
+    await expect.poll(async () => about(await docs('core.inbox'), 'flumpy').length).toBe(1);
+    await list(b, 'You asked').getByRole('button', { name: 'Withdraw' }).click();
+    await expect(list(a, 'Waiting for your verdict')).toHaveCount(0);
+    await expect.poll(async () => (await docs('core.inbox')).length).toBe(0);
   });
   await field(a).fill('lantern');
   await field(b).fill('sposh');

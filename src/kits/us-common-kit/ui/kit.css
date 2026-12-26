@@ -78,9 +78,15 @@
 }
 
 /* ── Together since ── */
-/* The clear button is beside the box, not in it, where it would cover the year; with large text it goes below. */
-.uck-since { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 0.25rem; }
-.uck-since__field { flex: 1 1 min(100%, 12rem); }
+/* The clear button is beside the box, not in it, where it would cover the year; with large text it shares the hint's line. */
+.uck-since { container-type: inline-size; }
+.uck-since__grid { display: grid; grid-template: 'field clear' auto 'hint hint' auto / minmax(0, 1fr) auto; align-items: end; gap: 0.375rem 0.25rem; }
+.uck-since__field { grid-area: field; }
+.uck-since__clear { grid-area: clear; }
+.uck-since__hint { grid-area: hint; }
+@container (max-width: 14rem) {
+  .uck-since__grid { grid-template: 'field field' auto 'hint clear' auto / minmax(0, 1fr) auto; align-items: center; }
+}
 
 /* ── Two Skies ── */
 /* Side by side from 340 px of room, and stacked again once the text is larger than 150%. */

@@ -1,7 +1,7 @@
 // The Float (spec 3.1): the living scene, the evening dock, the panel, and the sheets that open over them.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { celebrate, haptics, sfx } from '@/core/fx';
+import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { IconButton, Screen, Stack, Skeleton } from '@/core/ui';
 import { useConnection } from '@/core/sdk';
@@ -114,6 +114,7 @@ function useMorning(): [MorningKind | null, () => void] {
 
 export function FloatScreen({ sheet }: { sheet: FloatSheet }): ReactNode {
   const nav = useNav();
+  const reduced = useReducedMotion();
   const c = useCove();
   const { me, partner, my, myName, partnerName, cove, firstRun, clock, settings, ready, step, patchMe } = c;
   const waiting = useWaiting();
@@ -159,6 +160,13 @@ export function FloatScreen({ sheet }: { sheet: FloatSheet }): ReactNode {
   const tucked = ready && raft.mine && (evening || mine.state === 'asleep');
 
   const body = useRef<HTMLDivElement>(null);
+  // "Raft Up now" shows the dock. The shell first puts back the scroll position from before the sheet, hence the wait.
+  const showDock = forced && sheet.kind === 'none';
+  useEffect(() => {
+    if (!showDock) return;
+    const t = setTimeout(() => body.current?.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }), 250);
+    return () => clearTimeout(t);
+  }, [showDock, reduced]);
   const giftId = useRef('');
   if (sheet.kind === 'pocket') giftId.current = sheet.giftId;
   const tapMe = (): void => { haptics.tap(); c.call('chirp'); nav.go('/me'); };
@@ -180,7 +188,7 @@ export function FloatScreen({ sheet }: { sheet: FloatSheet }): ReactNode {
       {ready
         ? <TodayPanel waiting={waiting} morning={morning} onMorningDone={morningDone} tucked={tucked} />
         : <Stack gap={3} className="relative z-10 -mt-5 rounded-t-[1.75rem] bg-bg px-4 pt-6 pb-10" aria-hidden="true"><Skeleton height={88} /><Skeleton height={140} /></Stack>}
-      <MeSheet open={sheet.kind === 'me'} onClose={closeSheet} onRaftUp={() => { setForced(true); closeSheet(); body.current?.scrollTo({ top: 0 }); }} />
+      <MeSheet open={sheet.kind === 'me'} onClose={closeSheet} onRaftUp={() => { setForced(true); closeSheet(); }} />
       <PartnerSheet open={sheet.kind === 'partner'} onClose={closeSheet} />
       <LowTideSheet open={sheet.kind === 'low-tide'} onClose={closeSheet} />
       <BackSheet open={sheet.kind === 'back'} onClose={closeSheet} />

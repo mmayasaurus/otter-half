@@ -5,10 +5,10 @@ import { fnv1a32 } from './bib';
 import { CREATOR_TEXT, NAMES } from './content';
 import { COATS, COAT_ORDER } from './palette';
 import { THEY, cleanName, validPronouns } from './pronouns';
-import { isStage, stageFor } from './stages';
+import { isStage, laterStage, stageFor } from './stages';
 import { cleanTraits, initialTraits, isTrait, TRAIT_IDS } from './traits';
 import type {
-  LocalDay, MemberId, OtterDoc, OtterDraft, OtterLook, OtterProfile, Pronouns, ServerTime, Specialty, Traits, WearSlot,
+  LocalDay, MemberId, OtterDoc, OtterDraft, OtterLook, OtterProfile, OtterStage, Pronouns, ServerTime, Specialty, TraitId, Traits, WearSlot,
 } from './types';
 import { WEAR_SLOTS } from './wearables';
 
@@ -83,6 +83,8 @@ export function readProfile(raw: unknown, memberId: MemberId, joinedAt: ServerTi
   for (const slot of WEAR_SLOTS) if (typeof worn[slot] === 'string') look.worn[slot] = worn[slot] as string;
   if (typeof l.keepstone === 'string' && l.keepstone) look.keepstone = l.keepstone;
 
+  const stageAt: NonNullable<OtterProfile['stageAt']> = {};
+  for (const [stage, at] of Object.entries(asObject(d.stageAt))) if (isStage(stage) && typeof at === 'number') stageAt[stage] = at;
   const tideDays = typeof d.tideDays === 'number' && Number.isFinite(d.tideDays) ? d.tideDays : 0;
   const out: OtterProfile = {
     v: 1,
@@ -92,8 +94,9 @@ export function readProfile(raw: unknown, memberId: MemberId, joinedAt: ServerTi
     look,
     traits: cleanTraits(d.traits, base.traits),
     tideDays,
-    stage: isStage(d.stage) ? d.stage : stageFor(tideDays),
-    stageAt: asObject(d.stageAt) as OtterProfile['stageAt'],
+    // Every stage reached leaves its date, and merges keep them all. So a write from a phone that was behind cannot take one back.
+    stage: (Object.keys(stageAt) as OtterStage[]).reduce(laterStage, isStage(d.stage) ? d.stage : stageFor(tideDays)),
+    stageAt,
     bornAt: typeof d.bornAt === 'number' ? d.bornAt : joinedAt,
   };
   if (isTrait(d.leaning)) out.leaning = d.leaning;
@@ -122,12 +125,46 @@ export function toDoc(p: OtterProfile, at: ServerTime): OtterDoc {
   return doc;
 }
 
-/**
- * The document a creator draft becomes. When an otter already exists (the creator was run again), its growth,
- * wardrobe, traits and birthday are kept: a stage is never taken away.
- */
+/** The creator's leaning: worth ten, once in an otter's life. Null when there is nothing to add. */
+export function leaningPatch(current: Pick<OtterProfile, 'leaning' | 'traits'>, leaning: TraitId | undefined): { leaning: TraitId; traits: Partial<Traits> } | null {
+  if (!leaning || current.leaning) return null;
+  return { leaning, traits: { [leaning]: Math.min(100, current.traits[leaning] + 10) } };
+}
+
+/** Exactly what was chosen in the creator, as a merge patch: safe to put on top of any otter. */
+export function draftPatch(draft: OtterDraft): Record<string, unknown> {
+  const look: Loose = {};
+  for (const key of OPTION_KEYS) if (isLookValue(key, draft.look[key])) look[key] = draft.look[key];
+  return {
+    name: cleanName(draft.name),
+    pronouns: pronounPatch(draft.pronouns),
+    look,
+    ...(draft.keepBabyCoat === undefined ? {} : { keepBabyCoat: draft.keepBabyCoat }),
+  };
+}
+
+/** False for a document that so far holds only the patches of a phone that could not ask the server. */
+export const isWhole = (raw: Partial<OtterDoc>): boolean => raw.v === 1;
+export const needsFinish = (raw: Partial<OtterDoc>): boolean => !isWhole(raw) || raw.creating !== undefined;
+
+/** `full` with everything that is there already on top. Pronouns are one choice, so they are never mixed. */
+function fillIn(have: Loose, full: Loose): Loose {
+  const out: Loose = { ...full, ...have };
+  for (const key of ['look', 'traits', 'stageAt']) out[key] = { ...asObject(full[key]), ...asObject(have[key]) };
+  return out;
+}
+
+/** A patched document made whole: what is there stays, what is missing gets the starting value. */
+export function finishDoc(raw: Partial<OtterDoc>, memberId: MemberId, at: ServerTime): OtterDoc {
+  const { creating, ...have } = raw;
+  const full = toDoc(provisionalProfile(memberId, at), creating?.at ?? at);
+  const out = (isWhole(have) ? { ...have } : fillIn(have, full as unknown as Loose)) as unknown as OtterDoc;
+  const lean = leaningPatch({ leaning: out.leaning, traits: cleanTraits(out.traits, full.traits) }, creating?.leaning);
+  return lean ? { ...out, leaning: lean.leaning, traits: { ...out.traits, ...lean.traits } } : out;
+}
+
+/** The document a creator draft becomes on top of a profile: growth, wardrobe, traits and birthday stay as they are. */
 export function docFromDraft(draft: OtterDraft, current: OtterProfile, at: ServerTime): OtterDoc {
-  const fresh = current.provisional === true;
   const p: OtterProfile = {
     ...current,
     name: cleanName(draft.name) ?? current.name,
@@ -135,12 +172,8 @@ export function docFromDraft(draft: OtterDraft, current: OtterProfile, at: Serve
     look: { ...current.look },
   };
   for (const key of OPTION_KEYS) if (isLookValue(key, draft.look[key])) (p.look as unknown as Loose)[key] = draft.look[key];
-  if (draft.leaning && !current.leaning) {
-    p.leaning = draft.leaning;
-    p.traits = fresh
-      ? initialTraits(current.memberId, draft.leaning)
-      : { ...current.traits, [draft.leaning]: Math.min(100, current.traits[draft.leaning] + 10) };
-  }
+  const lean = leaningPatch(current, draft.leaning);
+  if (lean) Object.assign(p, { leaning: lean.leaning, traits: { ...current.traits, ...lean.traits } });
   if (draft.keepBabyCoat !== undefined) p.keepBabyCoat = draft.keepBabyCoat;
   return toDoc(p, at);
 }

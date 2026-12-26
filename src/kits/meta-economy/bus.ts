@@ -1,4 +1,6 @@
-// Events (spec 3.3). `late` is internal: pairs that settled when nobody was looking at a chip, for the host's quiet toast.
+// Events (spec 3.3). Three are internal: `late` is pairs that settled when nobody was looking at a chip, for the host's
+// quiet toast; `answered` says this phone is done asking for a settlement, however that went; `knows` that my
+// own pointers have arrived.
 import type { PairKey, RewardEvents, RewardReceipt } from './types';
 
 export interface LateNews {
@@ -9,6 +11,8 @@ export interface LateNews {
 }
 export interface InternalEvents extends RewardEvents {
   late: LateNews[];
+  answered: { id: string };
+  knows: Record<string, never>;
 }
 
 type Listener<E extends keyof InternalEvents> = (event: InternalEvents[E]) => void;

@@ -201,8 +201,9 @@ export interface NoticeExtraDoc {
 }
 
 /** `r` when it was read (only for waiting items: ordinary ones use the service's own read state), `c` consumed
- *  (a toast or the launch router already handled it), `h` hidden (tucked away). */
-export interface NoticeMark { a: number; r?: number; c?: 1; h?: 1 }
+ *  (a toast or the launch router already handled it), `h` hidden (tucked away), `u` new to me although `seenThrough` is
+ *  later (it was written at sea and landed after I had looked at a newer one). */
+export interface NoticeMark { a: number; r?: number; c?: 1; h?: 1; u?: 1 }
 
 /** meta-notify.state/{memberId} — PRIVATE. */
 export interface NotifyStateDoc {
@@ -234,7 +235,12 @@ export interface AcksDoc {
   tz?: string;
 }
 
-/** meta-notify.totals/raft — Raft-wide counters, never per person. Written with atomic increments. */
+/**
+ * meta-notify.totals/{YYYY-MM} — what counts towards the Raft's Wake totals, filed under the moment's own month. Each thing
+ * is a hashed key, so whoever reports it, and however often, it counts once. Never per person.
+ */
+export interface WakeMonthDoc { v: 1; moments?: Record<string, 1>; reactions?: Record<string, 1> }
+/** meta-notify.totals/raft — plain counters from before the monthly documents. Still added in; no longer written. */
 export interface WakeTotalsDoc { moments?: number; reactions?: number }
 
 /** meta-notify.moments/{id} — what a Wake moment has beyond the section 11 activity item. */

@@ -8,6 +8,6 @@ export function installFixtures(): void {
     source: { stat: 'meta-keepsakes.dev-skips' }, tiers: [1, 2, 3], pace: 1, unit: ['skip', 'skips'], link: '/logbook',
   }]);
   (window as unknown as Record<string, unknown>)['__otterKeepsakes'] = {
-    bumpStat, collect: keepsakes.collect, saveCard: keepsakes.saveCard, world: () => logbook.core.world(),
+    bumpStat, collect: keepsakes.collect, saveCard: keepsakes.saveCard, pinCard: keepsakes.pinCard, world: () => logbook.core.world(),
   };
 }

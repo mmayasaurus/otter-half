@@ -10,13 +10,13 @@ import { StallGrid } from '../components/StallGrid';
 import { COPY } from '../content/copy';
 import { useHearts } from '../hooks/useHearts';
 import type { Market } from '../hooks/useMarket';
-import { useQuery, withQuery } from '../hooks/useQuery';
+import { withQuery } from '../logic/query';
 
 export function Staples({ m }: { m: Market }): ReactNode {
   const nav = useNav();
   const { ctx, partner, ready } = m;
   const hearts = useHearts(ctx.myWishes);
-  const kind = useQuery().get('kind') === 'holt' ? 'holt' : 'wear';
+  const kind = nav.query.get('kind') === 'holt' ? 'holt' : 'wear';
   const slots = useMemo(() => ctx.staples.flatMap((id) => { const def = getItem(id); return def ? [def] : []; })
     .filter((d) => (d.kind === 'wearable') === (kind === 'wear'))
     .sort((a, b) => (a.price?.shells ?? 0) - (b.price?.shells ?? 0) || a.name.localeCompare(b.name))

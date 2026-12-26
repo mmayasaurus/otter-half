@@ -5,7 +5,9 @@ import { staleChirpIds } from '../logic/chirps';
 import { overflowKept } from '../logic/kept';
 import type { ChirpDoc, KeptDoc } from '../types';
 
-export const pin = (id: string, on: boolean): Promise<unknown> => db.merge<KeptDoc>(C.kept, id, { pinned: on ? true : null });
+// `private` counts only when a merge creates the document: a paper my other phone has just let go of must not come
+// back as something my partner can see.
+export const pin = (id: string, on: boolean): Promise<unknown> => db.merge<KeptDoc>(C.kept, id, { pinned: on ? true : null }, { private: true });
 export const letGo = (id: string): Promise<void> => db.del(C.kept, id);
 /** `opened` papers and the jar's memory stay, so nothing arrives a second time. */
 export async function emptyDrawer(): Promise<void> {

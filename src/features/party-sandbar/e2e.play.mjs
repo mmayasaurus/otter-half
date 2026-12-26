@@ -1,15 +1,14 @@
 // Two phones on the Sandbar: the welcome, Tonight, the shared story menu, a real stack of sealed rounds, hearts,
-// bottles, comfort, a phone without a signal, and a very full shelf. Rounds are banked through play-kit itself
-// (in the page), so the stack is checked against the real server whether or not a game has its screens yet.
+// bottles, comfort, a phone without a signal, and a very full shelf. The stack is filled by playing the real games
+// (party-rather, party-know-you and, for turns, party-dare-share); play-kit's own code in the page only makes the one
+// quiet round and clears what has been checked.
 // Phone B is the narrow one in the dark: 360 px and Night Cove from start to end. With --unpaired: one phone alone.
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 export const timeout = 900;
 
-const KIT = '/src/kits/party-play-kit';
 const slow = { timeout: 30_000 };
-const appOf = (id) => existsSync(fileURLToPath(new URL(`../${id}/App.tsx`, import.meta.url)));
+const RATHER = 'party-rather';
+const KNOW = 'party-know-you';
+const DARE = 'party-dare-share';
 
 export default async function ({ a, b, shot, step, expect, reload, open, goto, pair, log, allowErrors }) {
   // Every part starts from its own screen, so one that breaks does not hide what the later ones have to say.
@@ -33,25 +32,73 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
   const nothing = "Nothing waiting. The tide's all yours.";
   const back = (page) => page.getByRole('button', { name: 'Back' }).first().click();
 
-  /** Seals one answer in a fresh one-question round, as a game would. */
-  const bank = (page, moduleId, quiet = false) => page.evaluate(async ([kit, id, q]) => {
-    const { createSession } = await import(`${kit}/index.ts`);
-    const { sealOn } = await import(`${kit}/sealed.ts`);
-    const { runtime } = await import(`${kit}/runtime.ts`);
+  /** Seals one answer in a fresh one-question round, as a game would. (Module addresses must be written out here.) */
+  const bank = (page, moduleId, quiet = false) => page.evaluate(async ([id, q]) => {
+    const { createSession } = await import('/src/kits/party-play-kit/index.ts');
+    const { sealOn } = await import('/src/kits/party-play-kit/sealed.ts');
+    const { runtime } = await import('/src/kits/party-play-kit/runtime.ts');
     const s = await createSession({ moduleId: id, mode: 'e2e', pace: 'async', reveal: 'per-step', config: {}, steps: ['?'], quiet: q });
     await sealOn(runtime(), s.id, 0, 'mine');
     return s.id;
-  }, [KIT, moduleId, quiet]);
-  const answer = (page, sid) => page.evaluate(async ([kit, id]) => {
-    const { sealOn } = await import(`${kit}/sealed.ts`);
-    const { runtime } = await import(`${kit}/runtime.ts`);
-    await sealOn(runtime(), id, 0, 'yours');
-  }, [KIT, sid]);
-  const watch = (page, sid) => page.evaluate(async ([kit, id]) => {
-    const { markWatchedOn } = await import(`${kit}/sessions.ts`);
-    const { runtime } = await import(`${kit}/runtime.ts`);
+  }, [moduleId, quiet]);
+  /** Seals everything still open in a round. */
+  const answer = (page, sid) => page.evaluate(async (id) => {
+    const { sealOn } = await import('/src/kits/party-play-kit/sealed.ts');
+    const { runtime } = await import('/src/kits/party-play-kit/runtime.ts');
+    const { db } = await import('/src/core/sdk/index.ts');
+    const n = db.get('party-play-kit.sessions', id).data.steps.length;
+    for (let i = 0; i < n; i++) await sealOn(runtime(), id, i, 'yours');
+  }, sid);
+  const watch = (page, sid) => page.evaluate(async (id) => {
+    const { markWatchedOn } = await import('/src/kits/party-play-kit/sessions.ts');
+    const { runtime } = await import('/src/kits/party-play-kit/runtime.ts');
     await markWatchedOn(runtime(), id);
-  }, [KIT, sid]);
+  }, sid);
+  const docs = (page, coll) => page.evaluate(async (c) => {
+    const { db } = await import('/src/core/sdk/index.ts');
+    await db.load(c);
+    return db.list(c).map((d) => JSON.stringify({ id: d.id, data: d.data }));
+  }, coll);
+  const pathOf = (page) => new URL(page.url()).pathname;
+
+  /** One dilemma, played on the screens of the game: which one I pick, which one I think you will pick, sealed. */
+  const dilemma = async (page, pick, guess) => {
+    const side = (n) => page.getByRole('radiogroup').nth(n).getByRole('radio');
+    await expect(side(0)).toHaveCount(2, slow);
+    await side(0).nth(pick).click();
+    await side(1).nth(guess).click();
+    await button(page, 'Seal it').click();
+  };
+  /** Banks one dilemma from the Sandbar: its quick dip when today's row has it, the game's own lobby otherwise. */
+  const bankDilemma = async (page) => {
+    await at(page);
+    const dip = page.locator(`[data-dip="${RATHER}"]`);
+    if (await dip.count()) await dip.click();
+    else { await goto(page, `/f/${RATHER}`); await button(page, 'Just one').click(); }
+    await dilemma(page, 0, 1);
+    await expect(page.getByText('Sealed and floating.', { exact: true })).toBeVisible(slow);
+    return pathOf(page).split('/').pop();
+  };
+  /** Banks a two-question round of Know Your Otter. */
+  const bankKnowYou = async (page) => {
+    await goto(page, `/f/${KNOW}`);
+    await page.getByRole('radio', { name: 'Quick dip (2)' }).click(slow);
+    const atEnd = page.getByRole('radio', { name: 'Pop all at the end' });
+    if (await atEnd.count()) await atEnd.click();
+    await page.locator('[data-start="both-ways"]').click();
+    const next = button(page, 'Next');
+    for (let i = 0; i < 2; i++) {
+      await expect(page.locator('[data-part="mine"]')).toBeVisible(slow);
+      await page.locator('[data-stage="ChoiceRow"] [role="radio"]').nth(0).click();
+      await next.click();
+      await expect(page.locator('[data-part="guess"]')).toBeVisible(slow);
+      await page.locator('[data-stage="PredictRow"] [role="radio"]').nth(1).click();
+      await next.click();
+    }
+    await button(page, 'Seal the bubble').click();
+    await expect(page.getByText('Sealed and floating.')).toBeVisible(slow);
+    return pathOf(page).split('/').pop();
+  };
 
   if (!b) {
     await part('alone on the Raft: every screen opens and nothing asks for a partner', async () => {
@@ -63,7 +110,7 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
       expect(n).toBeGreaterThanOrEqual(2);
       expect(n).toBeLessThanOrEqual(4);
       await expect(a.locator('[data-option="bubble"]')).toHaveCount(0);
-      if (await a.locator('[data-game="party-rather"]').count()) await expect(a.locator('[data-game="party-rather"]')).toContainText('needs two');
+      await expect(a.locator(`[data-game="${RATHER}"]`)).toContainText('needs two');
       await noSideways(a, 'Home');
       await shot('alone', { fullPage: true });
       for (const sub of ['/shelf', '/shelf/stickers', '/shelf/titles', '/stories', '/stash', '/comfort']) {
@@ -169,65 +216,74 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await back(a);
   });
 
-  await at(a).catch(() => undefined);
-  const games = (await a.locator('[data-game]').evaluateAll((els) => els.map((e) => e.dataset.game)));
-  const [first, second] = games;
-  if (first) {
-    await part('rounds A banks while B is away make one stack for B, and nothing for A', async () => {
-      await at(a);
-      await goto(b, '/');
-      const rounds = [await bank(a, first), await bank(a, first)];
-      const other = second ? await bank(a, second) : null;
-      await expect(headline(a)).toHaveText(nothing);
-      await expect(a.locator('[data-bubble]')).toHaveCount(0);
-      await open(b);
-      await expect(headline(b)).toHaveText(second ? 'Three bubbles are waiting for you.' : 'Two bubbles are waiting for you.', slow);
-      await expect(b.locator('[data-bubble]')).toHaveCount(second ? 2 : 1);
-      await expect(bubble(b, first).locator('[data-badge]')).toHaveText('2');
-      await expect(bubble(b, first)).toContainText('2 to answer');
-      if (second) await expect(bubble(b, second)).toContainText('1 to answer');
-      await shot('stack', { settle: 800 });
-      if (appOf(first)) {
-        await bubble(b, first).click();
-        await expect(b).toHaveURL(new RegExp(`/f/${first}/s/${rounds[0]}`), slow);
-        await shot('stack-opens-the-round', { only: 'b' });
-        await open(b);
-      } else log(`${first} has no screens yet: the bubble's link is covered by the component test`);
-      await answer(b, rounds[0]);
-      await watch(b, rounds[0]);
-      await expect(headline(b)).toHaveText(second ? 'Two bubbles are waiting for you.' : 'One bubble is waiting for you.', slow);
-      await expect(bubble(a, first)).toContainText('1 ready to pop', slow);
-      await shot('ready-to-pop', { settle: 800 });
-      await watch(a, rounds[0]);
-      await expect(a.locator('[data-bubble]')).toHaveCount(0, slow);
-      for (const sid of [rounds[1], other].filter(Boolean)) { await answer(b, sid); await watch(b, sid); await expect(a.locator('[data-bubble]').first()).toBeVisible(slow); await watch(a, sid); }
-      for (const p of [a, b]) await expect(headline(p)).toHaveText(nothing, slow);
-    });
+  await part('rounds A banks while B is away make one stack for B, and nothing for A', async () => {
+    await goto(b, '/');
+    await b.context().setOffline(true);
+    const rounds = [await bankDilemma(a), await bankDilemma(a)];
+    const other = await bankKnowYou(a);
+    await open(a);
+    await expect(headline(a)).toHaveText(nothing, slow);
+    await expect(a.locator('[data-bubble]')).toHaveCount(0);
+    await expect(a.locator('.oh-screen__body')).not.toContainText(/floating|banked/i);
+    await b.context().setOffline(false);
+    await open(b);
+    await expect(headline(b)).toHaveText('Three bubbles are waiting for you.', slow);
+    await expect(b.locator('[data-bubble]')).toHaveCount(2);
+    await expect(bubble(b, RATHER).locator('[data-badge]')).toHaveText('2');
+    await expect(bubble(b, RATHER)).toContainText('2 to answer');
+    await expect(bubble(b, KNOW)).toContainText('1 to answer');
+    await expect(bubble(b, KNOW).locator('[data-badge]')).toHaveCount(0);
+    await noSideways(b, 'the stack');
+    await shot('stack', { settle: 800 });
 
-    await part('a quiet round is a bubble without a name', async () => {
-      for (const p of [a, b]) await at(p);
-      const sid = await bank(a, first, true);
-      await expect(bubble(b, 'quiet')).toContainText('Something for you', slow);
-      await expect(bubble(b, 'quiet')).toContainText('1 waiting');
-      const title = await b.locator(`[data-game="${first}"] .font-display`).first().innerText();
-      await expect(b.locator('[data-section="stack"]')).not.toContainText(title);
-      await expect(b.locator(`[data-game="${first}"]`)).not.toHaveAttribute('aria-label', /waiting/);
-      await shot('quiet', { only: 'b', settle: 700 });
+    await bubble(b, RATHER).click(); // the oldest round itself, not the lobby
+    await expect(b).toHaveURL(new RegExp(`/f/${RATHER}/s/${rounds[0]}`), slow);
+    await dilemma(b, 1, 0);
+    await expect(b.locator('[data-stage="RevealStage"][data-phase="settled"]')).toBeVisible(slow);
+    await shot('stack-opens-the-round', { only: 'b' });
+    await button(b, 'See the summary').click(); // finishes the round for both; A still has a reveal to watch
+    await expect(b.locator('[data-stage="SummaryCard"]')).toBeVisible(slow);
+    await open(b);
+    await expect(headline(b)).toHaveText('Two bubbles are waiting for you.', slow);
+    await expect(headline(a)).toHaveText('One bubble is waiting for you.', slow);
+    await expect(bubble(a, RATHER)).toContainText('1 ready to pop');
+    await shot('ready-to-pop', { settle: 800 });
+    await bubble(a, RATHER).click();
+    await expect(a.locator('[data-stage="RevealStage"][data-phase="settled"]')).toBeVisible(slow);
+    await a.goBack();
+    await expect(headline(a)).toHaveText(nothing, slow);
+    for (const sid of [rounds[1], other]) {
       await answer(b, sid);
       await watch(b, sid);
-      await expect(bubble(a, 'quiet')).toBeVisible(slow);
+      await expect(a.locator('[data-bubble]').first()).toBeVisible(slow);
       await watch(a, sid);
-      await expect(a.locator('[data-bubble]')).toHaveCount(0, slow);
-    });
-  }
+    }
+    for (const p of [a, b]) await expect(headline(p)).toHaveText(nothing, slow);
+  });
+
+  await part('a quiet round is a bubble without a name', async () => {
+    for (const p of [a, b]) await at(p);
+    const sid = await bank(a, RATHER, true);
+    await expect(bubble(b, 'quiet')).toContainText('Something for you', slow);
+    await expect(bubble(b, 'quiet')).toContainText('1 waiting');
+    const title = await b.locator(`[data-game="${RATHER}"] .font-display`).first().innerText();
+    await expect(b.locator('[data-section="stack"]')).not.toContainText(title);
+    await expect(b.locator(`[data-game="${RATHER}"]`)).not.toHaveAttribute('aria-label', /waiting/);
+    await shot('quiet', { only: 'b', settle: 700 });
+    await answer(b, sid);
+    await watch(b, sid);
+    await expect(bubble(a, 'quiet')).toBeVisible(slow);
+    await watch(a, sid);
+    await expect(a.locator('[data-bubble]')).toHaveCount(0, slow);
+  });
 
   await part('the shelf: empty first, then drawings, words, a picture and what is left of a lost one', async () => {
     await at(a);
     await a.locator('[data-door="/shelf"]').click();
     await expect(a.getByText('This shelf is waiting for its first doodle.')).toBeVisible(slow);
     await shot('shelf-empty', { only: 'a' });
-    await a.evaluate(async ([kit, me, them]) => {
-      const { saveKeepsake, giveStamp } = await import(`${kit}/index.ts`);
+    await a.evaluate(async ([me, them]) => {
+      const { saveKeepsake, giveStamp } = await import('/src/kits/party-play-kit/index.ts');
       const { encodeDrawing } = await import('/src/kits/party-canvas-kit/index.ts');
       const { blobs } = await import('/src/core/sdk/index.ts');
       const ring = (cx, cy, r, color, t) => ({ color, width: 2, t, pts: Array.from({ length: 25 }, (_, i) => [Math.round(cx + Math.cos(i / 3.8) * r), Math.round(cy + Math.sin(i / 3.8) * r), i * 20]).flat() });
@@ -248,7 +304,7 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
       for (const [stamp, label] of [['funniest', 'the moose answer'], ['sweetest', 'the bit about the porch light'], ['unhinged', 'soup, but as a sport'], ['funniest', 'a very long answer about a very small boat']]) {
         await giveStamp(them, stamp, { moduleId: 'party-rather', label });
       }
-    }, [KIT, pair.a.id, pair.b.id]);
+    }, [pair.a.memberId, pair.b.memberId]);
     await expect(a.locator('[data-tile]')).toHaveCount(5, slow);
     await expect(a.locator('[data-tile="e2e-lost"] [data-preview="glyph"]')).toBeVisible(slow);
     await expect(a.locator('[data-tile="e2e-collage"] [data-preview="image"]')).toBeVisible();
@@ -370,7 +426,43 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await shot('comfort', { fullPage: true });
     await a.locator('[data-deck]').first().getByRole('button').first().click();
     await shot('comfort-deck', { only: 'a', settle: 700 });
-    await expect(a.locator('[data-section="notify"]')).toHaveCount(0);
+  });
+
+  await part("A's notice switches are obeyed by B's phone", async () => {
+    const notices = async () => (await docs(a, 'core.inbox')).filter((t) => t.includes(RATHER) || t.includes('Something is waiting'));
+    await open(a, '/comfort');
+    await at(b);
+    const toggle = (name) => a.locator('[data-section="notify"]').getByRole('switch', { name });
+    await expect(toggle(/^Bubbles waiting/)).toBeChecked(slow);
+    await expect(toggle(/^Keep them vague/)).not.toBeChecked();
+    const before = await notices();
+    await toggle(/^Bubbles waiting/).click();
+    await expect.poll(async () => (await docs(b, 'party-sandbar.notifyPrefs')).join(), slow).toContain('"waiting":false');
+    const quietly = await bank(b, RATHER);
+    await a.waitForTimeout(3000);
+    expect(await notices()).toEqual(before);
+    await toggle(/^Bubbles waiting/).click();
+    await toggle(/^Keep them vague/).click();
+    await expect.poll(async () => (await docs(b, 'party-sandbar.notifyPrefs')).join(), slow).toContain('"vague":true');
+    const vaguely = await bank(b, RATHER);
+    await expect.poll(async () => (await notices()).length, slow).toBe(before.length + 1);
+    const fresh = (await notices()).find((t) => !before.includes(t));
+    log('the vague notice:', fresh);
+    expect(fresh).not.toContain('Rather Otter');
+    await a.locator('[data-section="notify"]').scrollIntoViewIfNeeded();
+    await shot('notice-switches', { only: 'a' });
+    for (const sid of [quietly, vaguely]) { await answer(a, sid); await watch(a, sid); await watch(b, sid); }
+  });
+
+  await part('the decks of a game turn up on Comfort once it has been opened', async () => {
+    await open(a);
+    await a.locator(`[data-game="${RATHER}"]`).click();
+    await expect(button(a, 'Just one')).toBeVisible(slow);
+    await a.goBack();
+    await a.locator('[data-door="/comfort"]').click();
+    await expect(a.locator(`[data-deck^="${RATHER}."]`).first()).toBeVisible(slow);
+    await a.locator(`[data-deck^="${RATHER}."]`).first().scrollIntoViewIfNeeded();
+    await shot('decks-of-a-game', { only: 'a', settle: 600 });
   });
 
   await part('without a signal everything here still opens, and a heart waits its turn', async () => {
@@ -413,7 +505,7 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
         await db.batch(Array.from({ length: 25 }, (_, i) => ({ op: 'set', coll: 'party-play-kit.keepsakes', id: `many-${at + i}`, data: {
           moduleId: 'party-doodle', kind: 'doodle', title: `Doodle number ${at + i + 1}`, createdAt: t - (at + i) * 60000, by: [me], preview: { glyph: '🦦' }, link: '/f/party-doodle' } })));
       }
-    }, [pair.a.id]);
+    }, [pair.a.memberId]);
     await open(a, '/shelf/k/doodle');
     await expect(a.locator('[data-tile]').first()).toBeVisible(slow);
     let most = 0;
@@ -439,14 +531,39 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     }
   });
 
+  await part('a turn game: my move is a bubble until I have moved', async () => {
+    await at(b);
+    await goto(a, `/f/${DARE}`);
+    await button(a, 'Deal the first card').click(slow);
+    const share = async (page) => {
+      await page.getByRole('radio', { name: /^Share/ }).click(slow);
+      await button(page, 'Said it on a call').click(slow);
+      await expect(page.getByText('Card played. Nothing more to do here.')).toBeVisible(slow);
+    };
+    await share(a);
+    const match = pathOf(a).split('/').pop();
+    await expect(bubble(b, DARE)).toContainText('your move', slow);
+    await shot('your-move', { only: 'b', settle: 800 });
+    await bubble(b, DARE).click();
+    await expect(b).toHaveURL(new RegExp(`/f/${DARE}/m/${match}`), slow);
+    await b.goBack();
+    await expect(bubble(b, DARE)).toBeVisible(slow); // looking is not moving
+    await bubble(b, DARE).click();
+    await share(b);
+    await open(b);
+    await expect(headline(b)).toHaveText(nothing, slow);
+    await open(a);
+    await expect(bubble(a, DARE)).toContainText('your move', slow);
+  });
+
   await part('the card on the home screen', async () => {
-    if (first) await bank(b, first);
     await goto(a, '/');
     const card = a.locator('[data-widget="party-sandbar"]');
     await card.first().waitFor({ state: 'attached', timeout: 15_000 }).catch(() => undefined);
     if (!(await card.count())) return log('the home screen does not show this card by default');
     await card.first().scrollIntoViewIfNeeded();
-    await expect(card.first()).toContainText(first ? 'One bubble is waiting' : 'The Sandbar is open.', slow);
+    await expect(card.first()).toContainText('One bubble waiting on the Sandbar', slow);
+    await expect(card.first()).not.toContainText('Dare or Share');
     await shot('home-card', { only: 'a' });
   });
 

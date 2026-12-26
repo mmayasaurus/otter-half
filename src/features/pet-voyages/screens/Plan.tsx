@@ -45,14 +45,15 @@ function useLeaving(destinationId: string): { scene: ReactNode; leave: (l: Leavi
   const nav = useNav();
   const me = useMe()?.id ?? '';
   const otters = useOtters();
-  const [{ quietCalls }] = useCoveSettings();
+  const [{ quietCalls, hemisphere }] = useCoveSettings();
+  const clock = useCoveClock(hemisphere);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   return {
     gone: leaving !== null,
     leave: setLeaving,
     scene: leaving && (
-      <SendOff destinationId={destinationId} crew={leaving.crew} me={me} joined={leaving.joined} line={leaving.line} named={otters.named} quiet={quietCalls}
-        onDone={() => nav.go(`/v/${leaving.id}`, { replace: true })} />
+      <SendOff destinationId={destinationId} timeOfDay={clock.timeOfDay} tide={clock.tide.level} crew={leaving.crew} me={me} joined={leaving.joined} line={leaving.line} named={otters.named}
+        quiet={quietCalls} onDone={() => nav.go(`/v/${leaving.id}`, { replace: true })} />
     ),
   };
 }

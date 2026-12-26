@@ -46,7 +46,7 @@ defineMutualSwitch(def: MutualSwitchDef): void;      // 'custom.<name>'; appears
 listMutualSwitches(): MutualSwitchDef[];
 computeActive({ mine, theirs, paired, together }): boolean;
 <MutualGate id="tier.spicy" fallback={…}>…</MutualGate>
-<MutualSwitchRow id title blurb />
+<MutualSwitchRow id title blurb />            // quietAlone: the place already says that keys wait for a partner
 ```
 
 Built in: `tier.spicy`, `packs.holidays`. Gate on `active` only.
@@ -175,6 +175,15 @@ screen or export shows it. The spec accepts this (section 4.3).
 - **An exported two-key switch** is listed only when I have turned my own key at some time; its author and dates are mine.
   Otherwise the file would tell that the partner had turned theirs.
 - **`removeEverythingNow` without a notice** answers `changed`, so it can never act on a missing document.
+- **Safekeeping comes before "More for the two of you"** on the index. Eight kits add to the latter, and Recovery and Data
+  should not sit under a page and a half of other things.
+- **Turning a key back removes its notice** from the partner's Bottle Post (`notify.clear(tag, { who: 'partner' })` of
+  `@/core/services`). `notify.resolve` would keep the row with a tick, and a sealed one with its words showing.
+- **One colour each.** When both take the same colour in the same moment, the one who came aboard later goes back to the
+  colour they had, or takes the next free one, and hears it in one line (`platform/colour.ts`, run by `LockerRuntime`).
+  Two who were alike from the start are left to the welcome of meta-onboarding.
+- **Napping is not lifted during a live session** yet: `shapePresence` has the rule, but nothing tells the shell that a
+  session is on. See `docs/requests/meta-settings--presence-live.md`.
 - **Boarding passes, the 72-hour hold, the device list and one member leaving** are not built, as the spec says: the Worker
   has nothing for them.
 

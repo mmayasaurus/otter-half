@@ -12,13 +12,15 @@ import { isPlaced, piecesIn, type PlacedPiece } from '../logic/pieces';
 import { ROOMS, hasZone } from '../logic/rooms';
 import { useDen } from '../store/den';
 import type { Action, DenPiece, MoveReason, RoomKey, Spot } from '../types';
+import { tuckAway } from './tuck';
 
 export interface PieceActions {
   /** each returns true when the piece is on its way; otherwise the reason has been said */
   step(piece: PlacedPiece, dir: Direction): boolean;
   flip(piece: PlacedPiece): boolean;
   depth(piece: PlacedPiece): boolean;
-  away(piece: DenPiece): boolean;
+  /** `from`: what shows the piece right now, when that is not its place in the room */
+  away(piece: DenPiece, from?: Element | null): boolean;
   carry(piece: DenPiece, to: RoomKey): boolean;
   place(piece: DenPiece, room: RoomKey, spot: Spot): boolean;
   placeForMe(piece: DenPiece, room: RoomKey): boolean;
@@ -57,6 +59,16 @@ export function usePieceActions(say: (hint: string) => void): PieceActions {
     return true;
   };
 
+  /** Undo may be pressed before the first move has its answer: give that a moment. */
+  const bringBack = async (piece: DenPiece, room: RoomKey, spot: Spot) => {
+    let why = act(piece.id, { do: 'put', to: room, spot, restore: true });
+    for (let i = 0; why === 'pending' && i < 12; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      why = act(piece.id, { do: 'put', to: room, spot, restore: true });
+    }
+    if (why) toast(hintFor(why, piece, room), { key: 'pet-holt' });
+  };
+
   return {
     place,
     step(piece, dir) {
@@ -74,15 +86,17 @@ export function usePieceActions(say: (hint: string) => void): PieceActions {
       const front = piece.spot.depth === 1;
       return run(piece, { do: 'put', to: piece.where, spot: { ...piece.spot, depth: front ? 0 : 1 } }, piece.where, `${piece.def.name} is ${front ? 'behind' : 'in front'}`);
     },
-    away(piece) {
+    away(piece, from) {
       if (!isPlaced(piece)) return false;
       const { where: room, spot } = piece;
       const home = room !== 'commons' && piece.item.owner !== 'raft';
+      const shown = from ?? document.querySelector(`[data-piece="${CSS.escape(piece.id)}"]`);
       if (!run(piece, { do: 'away' }, room, home ? S.drawered : S.tucked)) return false;
+      tuckAway(shown, home ? 'mine' : 'chest');
       sfx.play('whoosh', { volume: 0.4 });
       toast(home ? S.drawered : S.tucked, {
         key: 'pet-holt-away', duration: 6000,
-        action: { label: S.undo, onClick: () => { const why = act(piece.id, { do: 'put', to: room, spot }); if (why) toast(hintFor(why, piece, room), { key: 'pet-holt' }); } },
+        action: { label: S.undo, onClick: () => { void bringBack(piece, room, spot); } },
       });
       return true;
     },

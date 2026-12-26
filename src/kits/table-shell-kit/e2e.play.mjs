@@ -86,18 +86,28 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await two.addInitScript(() => {
       const seen = (window.__seen = []);
       new MutationObserver(() => {
-        const now = `${document.querySelector('[data-view-pile]')?.getAttribute('data-view-pile') ?? '-'} ${document.querySelector('[data-catchup] p')?.textContent ?? '-'}`;
-        if (seen.at(-1) !== now) seen.push(now);
+        const text = (selector) => document.querySelector(selector)?.textContent ?? '';
+        const now = { board: document.querySelector('[data-view-pile]')?.getAttribute('data-view-pile') ?? null, step: text('[data-catchup] p'), caption: text('[data-caption]') };
+        const last = seen.at(-1);
+        if (!last || last.board !== now.board || last.step !== now.step || last.caption !== now.caption) seen.push({ ...now, at: performance.now() });
       }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
     });
     await goto(two, `${BENCH}?game=pebbles&m=${id}`);
     await pile(two, 13);
     await myGo(two);
     const seen = await two.evaluate(() => window.__seen);
-    const boards = seen.filter((x) => !x.startsWith('- ')).map((x) => x.split(' ')[0]);
-    expect(boards[0]).toBe('14');
-    expect([...new Set(boards)]).toEqual(['14', '13']);
-    expect(seen.some((x) => x.startsWith('14 ') && x.includes('takes a pebble'))).toBe(true);
+    const boards = seen.filter((x) => x.board !== null);
+    if (boards[0].board === '14') {
+      expect([...new Set(boards.map((x) => x.board))]).toEqual(['14', '13']);
+      expect(boards.some((x) => x.board === '14' && x.step.includes('takes a pebble'))).toBe(true);
+      console.log('        replayed from the old position');
+    } else {
+      // the one way past the replay: the moves took longer than 1.2 s to arrive, and then the line says what happened
+      const waited = boards[0].at - seen.find((x) => /made a move/.test(x.caption + x.step)).at;
+      console.log(`        no replay: the moves were not there after ${Math.round(waited)} ms`);
+      expect(waited).toBeGreaterThan(1150);
+      await expect(caption(two)).toContainText('While you were away');
+    }
     await expect(status(two)).toHaveText('Your go');
   });
 
@@ -111,10 +121,20 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
   });
 
   await step('both here: one tap plays, and the chip takes it back', async () => {
+    // the chip lives for three seconds: a watcher inside the page presses it, so a busy machine cannot miss it
+    await two.evaluate(() => {
+      window.__chip = 0;
+      const press = () => {
+        const chip = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === 'Undo');
+        if (!chip || window.__chip) return;
+        window.__chip += 1;
+        chip.click();
+      };
+      new MutationObserver(press).observe(document.body, { subtree: true, childList: true });
+    });
     await tap(two, 'Take 3');
-    await pile(two, 10);
-    await expect(button(two, 'Undo')).toBeVisible();
-    await tap(two, 'Undo');
+    await two.waitForFunction(() => window.__chip === 1);
+    await expect(caption(two)).toContainText('Taken back.');
     await pile(two, 13);
     await pile(one, 13);
     await tap(two, 'Take 3');

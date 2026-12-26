@@ -51,7 +51,6 @@ export const COPY = {
     more: 'More of the market',
     staples: 'Staples', staplesSub: 'Always here',
     wishes: 'Wishes', wishesSub: 'Three hearts each', wishesNew: 'Something new on it',
-    says: (keeper: KeeperId) => `${KEEPER_NAME[keeper]} says`,
     side: { quill: "Quill's side: to wear", marigold: "Marigold's side: for the Holt" } satisfies Record<KeeperId, string>,
     keeper: (keeper: KeeperId) => `${KEEPER_NAME[keeper]}, ${keeper === 'quill' ? 'a decorator crab dressed in the stock' : 'a bright orange garibaldi with a kelp duster'}`,
   },

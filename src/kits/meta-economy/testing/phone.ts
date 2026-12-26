@@ -8,6 +8,7 @@ export async function boot(phone: FakePhone) {
   vi.resetModules();
   vi.doMock('@/core/sdk', () => phone.sdk);
   const engine = await import('../engine');
+  const spending = await import('../spend');
   const workers = await import('../workers');
   const store = await import('../store');
   const ports = await import('../ports');
@@ -15,7 +16,7 @@ export async function boot(phone: FakePhone) {
   const services = await import('@/core/services');
   store.reportOnline(phone.isOnline());
   return {
-    phone, engine, workers, store, ports, bus, services,
+    phone, engine, spending, workers, store, ports, bus, services,
     rewards: engine.rewards,
     offline(): void {
       phone.goOffline();

@@ -204,7 +204,7 @@ export const FALLBACK_LADDERS: readonly SpareLadder[] = [
   { start: 'wind', target: 'pipe', par: 3, path: ['wine', 'pine', 'pipe'] },
   { start: 'snow', target: 'plop', par: 3, path: ['slow', 'slop', 'plop'] },
   { start: 'wave', target: 'like', par: 3, path: ['wake', 'lake', 'like'] },
-  { start: 'deck', target: 'wish', par: 4, path: ['desk', 'disk', 'dish', 'wish'] },
+  { start: 'deck', target: 'rust', par: 4, path: ['desk', 'dusk', 'dust', 'rust'] },
   { start: 'east', target: 'boat', par: 4, path: ['cast', 'cost', 'coat', 'boat'] },
   { start: 'lamp', target: 'hike', par: 4, path: ['limp', 'lime', 'like', 'hike'] },
   { start: 'rope', target: 'milk', par: 4, path: ['role', 'mole', 'mile', 'milk'] },

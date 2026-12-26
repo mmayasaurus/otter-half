@@ -19,9 +19,9 @@ export const FAMILIAR_LIMITS = [
   { min: 3, max: 3, floor: 350, target: 500 }, { min: 4, max: 4, floor: 600, target: 900 },
   { min: 5, max: 5, floor: 600, target: 1200 }, { min: 6, max: 8, floor: 300, target: 1300 },
 ];
-export const DENY_RANGE = [150, 300];
+export const DENY_RANGE = [150, 400];
 export const EXTRA_RANGE = [40, 120];
-export const QUIET_RANGE = [40, 300];
+export const QUIET_RANGE = [40, 400];
 export const MAX_PLURAL_SHARE = 0.04;
 export const MIN_BLOOMS = 250;
 /** Words with a US/UK twin: valid plays, never answers. */
@@ -45,7 +45,9 @@ export const TWINS = new Set([
   'sulphur', 'liter', 'litre', 'woolen', 'woollen', 'woolens', 'woollens', 'analyze', 'analyse', 'behavior',
   'behaviour', 'savior', 'saviour', 'mollusk', 'mollusc', 'whiskey', 'whisky', 'snowplow', 'snowplough',
   'hiccup', 'hiccough', 'artifact', 'artefact', 'modeling', 'modelling', 'paralyze', 'paralyse', 'recognize',
-  'recognise', 'criticize', 'criticise', 'civilize', 'civilise', 'memorize', 'memorise', 'idolized', 'idolised',
+  'recognise', 'criticize', 'criticise', 'civilize', 'civilise', 'memorize', 'memorise', 'idolized', 'idolised', 'disk', 'disc', 'glamour',
+  'glamor', 'epilogue', 'epilog', 'prologue', 'prolog', 'practice', 'practise', 'install', 'instal', 'barbecue',
+  'barbeque',
 ]);
 
 export const endsInSingleS = (word) => /s$/.test(word) && !/(ss|us|is)$/.test(word);

@@ -34,14 +34,7 @@ async function carryOn(page) {
 export default async function ({ a, b, shot, step, expect, goto, reload, allowErrors }) {
   allowErrors(/\b(400|401|404|410)\b/); // a wrong code is refused; a phone that signs out asks once more
   allowErrors(/api\/ws\?.*HTTP Authentication failed/); // the same 401, when the phone set ashore tries its socket first
-  // Two of the neighbours' leftovers while a session goes away (docs/requests/meta-onboarding--signout-writes.md):
-  // meta-economy's overlay still writes "seen", and the SDK sends once more on the closing socket.
-  allowErrors((text) => /Not signed in/.test(text) && /\/kits\/meta-economy\/|\bmarkSeen\b/.test(text));
-  allowErrors('WebSocket is already in CLOSING or CLOSED state');
-  // meta-home puts the Bond ring, a button, inside its header button (docs/requests/meta-onboarding--home-ring-button.md).
-  // React logs a pair of messages; the first names the place, so a nested button anywhere else still fails the run.
-  allowErrors((text) => text.includes('cannot be a descendant of') && text.includes('Raft settings for'));
-  allowErrors(/cannot contain a nested/);
+  allowErrors('WebSocket is already in CLOSING or CLOSED state'); // the SDK may send once more while the session goes away
   let code = '';
   const at = (page, want) => expect.poll(() => path(page), { timeout: 30_000 }).toBe(want);
 

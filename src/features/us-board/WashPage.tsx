@@ -79,7 +79,7 @@ export function WashPage({ wash }: { wash: Wash }): ReactElement {
       {gone ? (
         <EmptyState icon="📌" title="All back on the board" body="Nothing from this board is left out here." action={<Button onClick={() => nav.go('/', { replace: true })}>Open the board</Button>} />
       ) : (
-        <div className="usb-planks relative overflow-hidden" style={{ height: Math.max(wash.height, boardHeight(pins)) * scale }} data-washed={pins.length}>
+        <div className="usb-planks relative isolate overflow-hidden" style={{ height: Math.max(wash.height, boardHeight(pins)) * scale }} data-washed={pins.length}>
           <Planks />
           {pins.map((pin) => (
             <BoardItem

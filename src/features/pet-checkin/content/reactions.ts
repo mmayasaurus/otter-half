@@ -56,7 +56,8 @@ export const LINES: Record<LineBank, Line[]> = {
   ],
 };
 
-export interface Prompt { id: string; text: string }
+/** `good` marks a tag question that takes a good day for granted: it is never offered on choppy or foggy water. */
+export interface Prompt { id: string; text: string; good?: true }
 
 export const PROMPTS_GENERAL: Prompt[] = [
   { id: 'ask-g1', text: 'What was the best minute of it?' },
@@ -67,6 +68,14 @@ export const PROMPTS_GENERAL: Prompt[] = [
   { id: 'ask-g6', text: 'What would you happily do again tomorrow?' },
   { id: 'ask-g7', text: 'Where did it start going well?' },
   { id: 'ask-g8', text: "What's the small detail I'd never guess?" },
+];
+
+/** For rough water with "Cheer me on": they asked for company in it, not for a list of highlights. */
+export const PROMPTS_ROUGH: Prompt[] = [
+  { id: 'ask-r1', text: 'What would count as a small win today?' },
+  { id: 'ask-r2', text: 'Where shall I point the cheering?' },
+  { id: 'ask-r3', text: 'What are you getting through right now?' },
+  { id: 'ask-r4', text: 'What would you like me to root for?' },
 ];
 
 export const PROMPTS_STATE: Partial<Record<SeaState, Prompt[]>> = {
@@ -90,8 +99,8 @@ export const PROMPTS_STATE: Partial<Record<SeaState, Prompt[]>> = {
 
 export const PROMPTS_TAG: Record<string, Prompt[]> = {
   work: [
-    { id: 'ask-work1', text: 'What clicked today?' },
-    { id: 'ask-work2', text: 'Which part of work went your way?' },
+    { id: 'ask-work1', text: 'What clicked today?', good: true },
+    { id: 'ask-work2', text: 'Which part of work went your way?', good: true },
   ],
   made: [
     { id: 'ask-made1', text: 'Can I see what you made?' },
@@ -106,7 +115,7 @@ export const PROMPTS_TAG: Record<string, Prompt[]> = {
     { id: 'ask-outside2', text: 'What was the sky doing?' },
   ],
   'us-time': [
-    { id: 'ask-us1', text: 'What was your favourite bit of us today?' },
+    { id: 'ask-us1', text: 'What was your favourite bit of us today?', good: true },
     { id: 'ask-us2', text: 'What shall we do more of, you and me?' },
   ],
 };
@@ -133,6 +142,7 @@ const ALL_TEXT: Record<string, string> = Object.fromEntries(
   [
     ...Object.values(LINES).flat(),
     ...PROMPTS_GENERAL,
+    ...PROMPTS_ROUGH,
     ...Object.values(PROMPTS_STATE).flatMap((list) => list ?? []),
     ...Object.values(PROMPTS_TAG).flat(),
     ...OFFERS_DISTRACT,

@@ -1,6 +1,6 @@
 // BreathPacer: the swell you breathe with. The engine (./engine) decides everything about time; this file
 // ticks it once per frame, writes the moving parts through refs, fires cues and owns the controls.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, SlidersHorizontal } from 'lucide-react';
 import { Button, IconButton, Sheet, Slider, Switch } from '@/core/ui';
 import { useReducedMotion } from '@/core/fx';
@@ -20,7 +20,7 @@ import { hasHolds } from './clock';
 import { createDuetEngine, createSoloEngine, type PacerEngine, type PacerTick, type PacerView } from './engine';
 import { createBreathStore, useFloaters } from './floaters';
 import { isFreshPhase, quantiseBreath, smoothLungs, type Pace } from './machine';
-import { RIPPLE_AMP, gaugeLevel } from './scene-math';
+import { RIPPLE_AMP, gaugeLevel, scrollToShow } from './scene-math';
 import { SwellScene, type SwellHandle } from './SwellScene';
 
 const PROGRESS_EVERY_MS = 250;
@@ -347,6 +347,23 @@ function Pacer(props: BreathPacerProps) {
     () => closingLine(live && shown.completed ? 'duet' : shown.completed ? 'full' : 'early', startAt ?? `${pattern.id}:${seconds}:${soloSeed()}`),
     [live, shown.completed, startAt, pattern.id, seconds],
   );
+  // In a box too low for scene and words together, the words win, unless the person has scrolled it themselves.
+  const viewRef = useRef<HTMLDivElement>(null);
+  const scrolledTo = useRef(0);
+  useLayoutEffect(() => {
+    const box = viewRef.current;
+    if (!box) return;
+    if (view === 'ready') {
+      box.scrollTop = 0;
+      scrolledTo.current = 0;
+      return;
+    }
+    const line = box.querySelector('[data-words]');
+    if (!line?.textContent || Math.abs(box.scrollTop - scrolledTo.current) > 2) return;
+    box.scrollTop += scrollToShow(box.getBoundingClientRect(), line.getBoundingClientRect());
+    scrolledTo.current = box.scrollTop;
+  }, [view, shown.kind, shown.count]);
+
   const showSoundLine = soundWaiting && cues.sound && view !== 'done' && view !== 'ready' && view !== 'paused';
 
   return (
@@ -357,13 +374,13 @@ function Pacer(props: BreathPacerProps) {
       data-still={reduced ? 'true' : undefined}
     >
       {/* Only this part gives way, and only it ever scrolls: the controls below always stay on screen. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto" data-pacer-view>
+      <div ref={viewRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto" data-pacer-view>
         <SwellScene ref={swell} label={sceneText} floaters={floaters} fx={fx} still={reduced}>
           <div
             role="progressbar"
             aria-label={shown.timeLeft}
             aria-valuetext={shown.timeLeft}
-            className="absolute inset-x-5 top-3 h-1.5 overflow-hidden rounded-pill"
+            className="absolute inset-x-[20px] top-[12px] h-[6px] overflow-hidden rounded-pill"
             style={{ background: 'color-mix(in srgb, var(--oh-ink) 16%, transparent)' }}
           >
             <div ref={sessionFill} className="h-full origin-left rounded-pill bg-primary" style={{ transform: 'scaleX(0)' }} />
@@ -390,7 +407,7 @@ function Pacer(props: BreathPacerProps) {
           </div>
         )}
 
-        <div className="flex min-h-[132px] shrink-0 flex-col items-center justify-center px-4 text-center">
+        <div className="flex min-h-[132px] shrink-0 flex-col items-center justify-center px-[16px] text-center">
           {view === 'ready' ? (
             <>
               <h2 className="font-display text-2xl leading-tight text-ink">{pattern.name}</h2>
@@ -412,7 +429,7 @@ function Pacer(props: BreathPacerProps) {
 
       {controls !== 'none' && (
         <div className="flex shrink-0 flex-col gap-1 pb-1">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-[12px]">
             {view === 'done' ? (
               <div className="min-h-14" />
             ) : live ? (
@@ -513,7 +530,7 @@ function Words({
   const small = view === 'paused' || view === 'done';
   return (
     <>
-      <p aria-live={view === 'waiting' ? 'off' : 'polite'} data-words className={`font-display leading-tight text-balance text-ink ${small ? 'text-xl' : text.length > 24 ? 'text-2xl' : 'text-[1.75rem]'}`}>
+      <p aria-live={view === 'waiting' ? 'off' : 'polite'} data-words data-long={text.length > 24 ? '' : undefined} className={`font-display leading-tight text-balance text-ink ${small ? 'text-xl' : 'pck-word'}`}>
         {text}
       </p>
       {view === 'lead-in' && (

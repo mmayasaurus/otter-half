@@ -25,8 +25,10 @@ export const COVE = {
   xpPerCare: 2,
   xpFirstOfDay: 3,
   rewardedEntriesPerDay: 6,
-  /** How long logCare waits for the rewards service before reporting nominal amounts. */
-  rewardWaitMs: 1200,
+  /** How long logCare waits for the phone's own storage. */
+  storeWaitMs: 50,
+  /** How long logCare waits for the otter kit on a day that should bring a new stage. */
+  stageWaitMs: 800,
   spareHalfShells: 2,
   pearlPairXp: 5,
   pearlPairXpSameDay: 10,
@@ -44,6 +46,8 @@ export const COVE = {
   sparkleFull: 30,
   /** Where the three tide marks sit on the glass (fraction of its height). */
   poolMarkAt: [0.22, 0.56, 1] as readonly [number, number, number],
+  /** Where the water starts to rise from once there is any. */
+  poolFirstAt: 0.15,
 
   /** Raft Up. */
   nightShiftHours: 5,
@@ -94,6 +98,12 @@ export const COVE = {
   /** CovePeek. */
   kelpFullAtTides: 200,
   toastMs: 6000,
+
+  /** Today list: how long a ticked row stays where it is, and how long ticks are ignored once rows have moved. */
+  steadyMs: 1500,
+  movedMs: 500,
+  /** A finger that travels this far (px) is scrolling, not ticking. */
+  dragPx: 10,
 } as const;
 
 export type CoveConstants = typeof COVE;

@@ -21,7 +21,7 @@ export type {
   MemberId, DeepLink, IconSpec, DayKey,
   RepeatableKey, RewardKey, PairKey,
   GrantRequest, PairHalfRequest, RewardReceipt, Preview,
-  SpendRequest, SpendResult, PouchAmount,
+  SpendRequest, SpendResult, GiftResult, PouchAmount,
   LedgerEntry, LedgerKind, Lantern,
   UnlockId, UnlockDef, RewardEvents, RewardsApi,
   DayClock, FeedPort, NotifyPort, StatsPort, RewardsDeps,

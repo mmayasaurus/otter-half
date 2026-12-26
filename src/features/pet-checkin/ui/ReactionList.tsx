@@ -4,19 +4,22 @@ import type { ReactNode } from 'react';
 import { Button, Card, Chip, Section, TextField } from '@/core/ui';
 import { OtterAvatar } from '@/kits/pet-otter-kit';
 import { GESTURES } from '../content/reactions';
+import { earlierReply, isCurrentReply } from '../replies';
 import { replyTo } from '../store';
 import type { Who } from '../store';
 import { LIMITS } from '../types';
 import type { KeptReaction, ReactionRow } from '../types';
 import { GesturePicture, GestureStage, isGesture } from './GestureStage';
-import { reactionText } from './ReactionTray';
+import { EarlierReply, reactionText } from './ReactionTray';
 
 function Thanks({ onClick, what }: { onClick(): void; what: string }): ReactNode {
   return <Button size="sm" variant="secondary" icon="🐾" onClick={onClick} aria-label={`Thanks for: ${what}`}>Thanks</Button>;
 }
 
-function AnswerForm({ who, r, onDone }: { who: Who; r: ReactionRow; onDone(): void }): ReactNode {
-  const [text, setText] = useState(r.reply?.kind === 'answer' ? r.reply.text ?? '' : '');
+/** Stays put when the question changes under it: what I have typed is mine to keep, and to look at again. */
+function AnswerForm({ who, r, name, onDone }: { who: Who; r: ReactionRow; name: string; onDone(): void }): ReactNode {
+  const [asked] = useState(r.contentId);
+  const [text, setText] = useState(isCurrentReply(r) && r.reply?.kind === 'answer' ? r.reply.text ?? '' : '');
   return (
     <form className="mt-2 grid gap-2" onSubmit={(e) => {
       e.preventDefault();
@@ -24,6 +27,7 @@ function AnswerForm({ who, r, onDone }: { who: Who; r: ReactionRow; onDone(): vo
       void replyTo(who, r, 'answer', text);
       onDone();
     }}>
+      {asked !== r.contentId && text && <p role="status" className="text-sm font-semibold text-ink-2">{name} changed the question.</p>}
       <TextField label="Your answer" value={text} onChange={setText} maxLength={LIMITS.replyText} showCount={text.length > 119} />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={!text.trim()}>Answer</Button>
@@ -44,18 +48,20 @@ function myReply(r: ReactionRow): string {
   }
 }
 
-function Row({ who, r }: { who: Who; r: ReactionRow }): ReactNode {
+function Row({ who, r, name }: { who: Who; r: ReactionRow; name: string }): ReactNode {
   const [editing, setEditing] = useState(false);
   const text = reactionText(r);
   if (!text) return null; // sent by a newer version of the app: nothing sensible to draw
   const thanks = <Thanks what={text} onClick={() => void replyTo(who, r, 'thanks')} />;
-  const said = r.reply ? <p className="mt-1.5 break-words font-semibold text-ink-2">{myReply(r)}</p> : null;
+  const replied = isCurrentReply(r);
+  const earlier = earlierReply(r);
+  const said = replied ? <p className="mt-1.5 wrap-anywhere font-semibold text-ink-2">{myReply(r)}</p> : null;
   if (r.kind === 'gesture' && isGesture(r.gesture)) {
     return (
       <li className="flex items-center gap-3 p-3">
         <GesturePicture gesture={r.gesture} from={r.from} size={72} label={GESTURES[r.gesture].label} />
         <div className="min-w-0 flex-1"><p className="font-bold text-ink">{text}</p>{said}</div>
-        {!r.reply && thanks}
+        {!replied && thanks}
       </li>
     );
   }
@@ -63,19 +69,20 @@ function Row({ who, r }: { who: Who; r: ReactionRow }): ReactNode {
     <li className="flex gap-3 p-3">
       <OtterAvatar memberId={r.from} size={40} />
       <div className="min-w-0 flex-1">
-        <p className="inline-block break-words rounded-card rounded-tl-none bg-cove-soft px-3.5 py-2 font-bold text-ink">{text}</p>
+        <p className="inline-block wrap-anywhere rounded-card rounded-tl-none bg-cove-soft px-3.5 py-2 font-bold text-ink">{text}</p>
         {!editing && said}
-        {r.kind === 'ask' && (r.reply && !editing
+        {earlier && <EarlierReply asked={earlier.asked}>{myReply(r)}</EarlierReply>}
+        {r.kind === 'ask' && (replied && !editing
           ? <Button variant="ghost" size="sm" className="-ml-2" onClick={() => setEditing(true)}>Change my answer</Button>
-          : <AnswerForm key={r.at} who={who} r={r} onDone={() => setEditing(false)} />)}
+          : <AnswerForm who={who} r={r} name={name} onDone={() => setEditing(false)} />)}
         <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
-          {r.kind === 'offer' && !r.reply && (
+          {r.kind === 'offer' && !replied && (
             <>
               <Button size="sm" onClick={() => void replyTo(who, r, 'yes')}>Yes please</Button>
               <Button size="sm" variant="secondary" onClick={() => void replyTo(who, r, 'later')}>Maybe later</Button>
             </>
           )}
-          {!r.reply && thanks}
+          {!replied && thanks}
         </div>
       </div>
     </li>
@@ -98,7 +105,7 @@ export function ReactionList({ who, reactions, name, since }: { who: Who; reacti
       {next && isGesture(next.gesture) && (
         <div className="mb-3"><GestureStage key={next.id} gesture={next.gesture} from={next.from} name={name} onDone={() => setPlayed((p) => new Set(p).add(next.id))} /></div>
       )}
-      <Card padded={false}><ul aria-label={`From ${name}`} className="divide-y divide-line">{reactions.map((r) => <Row key={r.id} who={who} r={r} />)}</ul></Card>
+      <Card padded={false}><ul aria-label={`From ${name}`} className="divide-y divide-line">{reactions.map((r) => <Row key={r.id} who={who} r={r} name={name} />)}</ul></Card>
     </Section>
   );
 }
@@ -109,7 +116,7 @@ export function KeptList({ kept }: { kept: KeptReaction[] }): ReactNode {
   if (!lines.length) return null;
   return (
     <Section className="mt-0" title="Kept" description="Things said about this one. Only you can see them.">
-      <Card variant="flat"><ul aria-label="Kept" className="grid gap-1.5">{lines.map((k) => <li key={`${k.at}${k.text}`} className="break-words text-ink">“{k.text}”</li>)}</ul></Card>
+      <Card variant="flat"><ul aria-label="Kept" className="grid gap-1.5">{lines.map((k) => <li key={`${k.at}${k.text}`} className="wrap-anywhere text-ink">“{k.text}”</li>)}</ul></Card>
     </Section>
   );
 }

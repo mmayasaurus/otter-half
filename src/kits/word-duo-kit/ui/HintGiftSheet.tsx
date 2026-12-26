@@ -44,15 +44,16 @@ function GiftCard({ gift, mine, partnerName, onOpen, children }: { gift: HintGif
     );
   }
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <motion.span
         className="shrink-0"
         animate={still || untying ? { rotate: 0 } : { rotate: [0, -4, 4, -2, 0] }}
         transition={untying ? { duration: 0.1 } : { duration: 1, repeat: Infinity, repeatDelay: 2.4 }}
       >
-        <KelpBundle className="w-18" untying={untying} />
+        <KelpBundle className="w-[72px]" untying={untying} />
       </motion.span>
-      <div className="min-w-0 grow">
+      {/* below the bundle, not beside it, once large text leaves too little room */}
+      <div className="min-w-0 grow basis-40">
         <p className="text-sm font-bold text-ink-2">{fill(S.giftFrom, { p: partnerName })}</p>
         <p className="text-ink-2">{S.giftWrapped}</p>
         <Button className="mt-2" size="sm" onClick={unwrap}>{S.giftUnwrap}</Button>
@@ -68,7 +69,7 @@ export function HintGiftSheet({ open, onClose, gifts, render, onOpen, title = S.
   return (
     <Sheet open={open} onClose={onClose} title={title}>
       {gifts.length === 0 ? (
-        <EmptyState compact icon={<KelpBundle className="w-16" />} title={fill(S.giftEmpty, { p: partnerName })} />
+        <EmptyState compact icon={<KelpBundle className="w-[64px]" />} title={fill(S.giftEmpty, { p: partnerName })} />
       ) : (
         <ul className="flex flex-col gap-3">
           {gifts.map((gift) => (

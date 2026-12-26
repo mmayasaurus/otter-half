@@ -204,7 +204,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, r
     await expect(a.getByRole('timer').first()).toContainText(/0:0\d|^\D*\d\D*$/, { timeout: 40000 });
     await shot('last-seconds');
     for (const page of [a, b]) await expect(tid(page, 'result')).toBeVisible({ timeout: 30000 });
-    await expect(a.getByText(/^1 words echoed/)).toBeAttached();
+    await expect(a.getByText(/^1 word echoed/)).toBeAttached();
     await a.waitForTimeout(1500);
   });
   await shot('echo-result');

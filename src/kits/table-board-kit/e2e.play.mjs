@@ -38,16 +38,24 @@ export default async function ({ a, b, shot, step, expect, reload, goto }) {
   });
 
   await step("A plays; B sees the same piece slide to the same cell with A's paw on it", async () => {
-    const paw = b.waitForSelector('[data-tb-extra="paw"]', { state: 'attached' });
+    // Written down inside the page: the paw is there for a quarter of a second, and a look from outside can miss it.
+    for (const phone of [a, b]) await phone.evaluate(() => {
+      window.__paws = [];
+      new MutationObserver((changes) => {
+        for (const node of changes.flatMap((c) => [...c.addedNodes])) {
+          if (node instanceof Element && (node.matches('[data-tb-extra="paw"]') || node.querySelector('[data-tb-extra="paw"]'))) window.__paws.push(document.querySelector('[data-tb-token="d3"]')?.getAttribute('data-tb-at'));
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     await play(a).click();
-    await paw;
-    expect(await a.locator('[data-tb-extra="paw"]').count()).toBe(0);
+    await expect.poll(() => b.evaluate(() => window.__paws)).toEqual(['14']);
     for (const phone of [a, b]) {
       await expect(onStep(phone, 1)).toBeVisible();
       await expect(at(phone, 'd3')).toHaveAttribute('data-tb-at', '14');
       await expect(phone.locator('[data-tb-token]')).toHaveCount(8);
       expect([await marks(phone, 'last-from'), await marks(phone, 'last-to')]).toEqual(['8', '14']);
     }
+    expect(await a.evaluate(() => window.__paws)).toEqual([]);
     expect(await pieces(b)).toBe(await pieces(a));
     await shot('after-one-move');
   });
@@ -109,8 +117,10 @@ export default async function ({ a, b, shot, step, expect, reload, goto }) {
     await shot('own-looks');
   });
 
-  await step('the gallery fits a small phone in both themes', async () => {
-    await Promise.all([[a, 'light'], [b, 'dark']].map(([phone, theme]) => goto(phone, `${DEMO}?theme=${theme}&part=chess-capture,select,edges`)));
+  await step('the gallery fits a small and a large phone in both themes', async () => {
+    await a.setViewportSize({ width: 360, height: 740 });
+    await b.setViewportSize({ width: 430, height: 932 });
+    await Promise.all([[a, 'light'], [b, 'dark']].map(([phone, theme]) => goto(phone, `${DEMO}?theme=${theme}&part=stack-hit,chess-capture,select,edges`)));
     for (const phone of [a, b]) {
       await expect(phone.locator('[data-tb-board]').first()).toBeVisible();
       expect(await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

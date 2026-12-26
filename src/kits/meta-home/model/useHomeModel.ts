@@ -15,7 +15,8 @@ import { freezeWiring } from '../wiring';
 import { report } from '../touch/sendTouch';
 import { todayProbes } from './probes';
 import { napUntil, useDeviceHour, useFloats, useGlow, useHeld, useNow } from './useFloat';
-import { patchMe, useMeDoc } from './useMe';
+import { patchMe, readMe, useMeDoc } from './useMe';
+import { useStable } from './useStable';
 import { welcomeDay } from './welcome';
 
 export type SheetId = 'wheel' | 'myday' | 'dock' | 'tide';
@@ -103,7 +104,7 @@ export function useBuildHomeModel(me: Person): HomeModel {
   const quietUntil = p.useQuietTide().until;
   const presence = p.usePresence();
   const glowReady = useGlow(floats.theirs);
-  const reacting = stage.use().theirs;
+  const reacting = stage.usePart((s) => s.theirs);
   const { tuckedIn, tuckIn } = p.useTuckedIn();
   const { resting } = p.useWallet();
   const [pace] = p.usePace();
@@ -177,17 +178,28 @@ export function useBuildHomeModel(me: Person): HomeModel {
     setSheet('myday');
   }, [mustAsk, tuckMeIn]);
 
-  const view = partnerView({
+  const view = useStable(partnerView({
     hasPartner: partner !== null, iAmTucked: tuckedIn, ashore: partner ? theirAshore : { ashore: false },
     float: floats.theirs, nowMs, reacting: reacting?.touch ?? null, sky: partner ? sky : null, glowReady,
-  });
+  }));
   const tint = useMemo(() => sceneTint(hour, season, { tucked: tuckedIn }), [hour, season, tuckedIn]);
 
-  const clearCoach = useCallback((id: CoachId) => patchMe({ coach: { [id]: day } }), [day]);
+  const clearCoach = useCallback(
+    (id: CoachId) => {
+      // the lines belong to the first day: later taps have nothing to write down
+      if (firstDay && readMe().coach[id] === undefined) patchMe({ coach: { [id]: day } });
+    },
+    [day, firstDay],
+  );
   const coach = nextCoach({ firstDay, cleared: meDoc.coach, hasPartner: partner !== null, hasToday: today.length > 0 });
   const usesFallback = !wiring.useWelcomeBack;
+  const welcome = useStable({
+    active: usesFallback ? fallbackDay === day : wiredWelcome !== null,
+    slot: wiredWelcome ? wiredWelcome.render : null,
+    dismissFallback: useCallback(() => welcomeDay.set(null), []),
+  });
 
-  return {
+  return useStable({
     me, partner, raft, day, ready, meDoc, firstDay, tint, view, sky: partner ? sky : null,
     myFloat: floats.mine,
     iAmAshore: mineAshore.ashore,
@@ -199,11 +211,7 @@ export function useBuildHomeModel(me: Person): HomeModel {
     dimmed: tuckedIn && dimPref && !lit,
     lightsUp: useCallback(() => setLit(true), []),
     tuckMeIn,
-    welcome: {
-      active: usesFallback ? fallbackDay === day : wiredWelcome !== null,
-      slot: wiredWelcome ? wiredWelcome.render : null,
-      dismissFallback: useCallback(() => welcomeDay.set(null), []),
-    },
+    welcome,
     today, todaySettled: settled,
     coach, clearCoach,
     sheet,
@@ -213,5 +221,5 @@ export function useBuildHomeModel(me: Person): HomeModel {
       setAsking(null);
     }, []),
     asking, setAsking, callItADay,
-  };
+  });
 }

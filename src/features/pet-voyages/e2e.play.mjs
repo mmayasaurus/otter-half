@@ -10,6 +10,8 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
   const id = (page, name) => page.getByTestId(name);
   const tap = (page, name) => page.getByRole('button', { name }).first().click();
   const warmth = (page) => id(page, 'warmth-line').getByText(/^Warmth \d+$/);
+  // what the inbox of this phone holds from this module, and what the shared feed says about it
+  const holds = (page, what, list) => expect.poll(() => page.evaluate((k) => window.__voyages?.[k], what), { timeout: 30_000 }).toEqual(list);
 
   await step('both warm up; a Fluff may only paddle to the edge of the Cove', async () => {
     await both(async (page) => {
@@ -49,12 +51,14 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
   await step('B sees the boat live and hops aboard with a paddle', async () => {
     await expect(b.getByText(/is out at the Cove's Edge|is out at Cove's Edge/).first()).toBeVisible({ timeout: 10_000 });
     await expect(b.getByRole('button', { name: 'Ride along' })).toBeVisible();
+    await holds(b, 'notices', [expect.stringMatching(/^.+ set off for (the )?Cove's Edge$/)]);
     await tap(b, 'Hop aboard · 10 Warmth');
     await tap(b, 'Hop aboard · 10 Warmth');
     await expect(id(b, 'away')).toBeVisible({ timeout: 15_000 });
     await expect(b.getByText(/Reed Whistle/)).toHaveCount(0); // what A packed stays A's secret
     const clocks = await both((page) => id(page, 'back-around').textContent());
     expect(clocks[0]).toBe(clocks[1]);
+    await holds(b, 'notices', []);
     await expect(a.getByRole('list', { name: 'Aboard' }).getByRole('listitem')).toHaveCount(2);
   });
   await shot('away');
@@ -104,6 +108,8 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await expect(id(b, 'question-card')).toContainText('A sealed reply is waiting next to yours.');
     await goto(b, voyageUrl);
     await expect(id(b, 'sealed-theirs')).toContainText(`${pair.a.name} sealed a reply.`);
+    await holds(b, 'notices', [expect.stringMatching(/ sealed a reply from (the )?Cove's Edge$/)]);
+    await holds(a, 'notices', []);
     await expect(b.getByText('the otter who waved back')).toHaveCount(0);
   });
   await shot('sealed');
@@ -128,6 +134,8 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     });
     const lines = await both((page) => id(page, 'pair-line').textContent());
     expect(lines[0]).toBe(lines[1]);
+    await both((page) => holds(page, 'notices', []));
+    await both((page) => holds(page, 'posts', [expect.stringMatching(/^paddled home from (the )?Cove's Edge together$/)]));
     await both((page) => id(page, 'replies').scrollIntoViewIfNeeded());
   });
   await shot('opened');

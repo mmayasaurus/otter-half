@@ -29,6 +29,14 @@ it('takes the oldest out before it is sent and puts it back in front when refuse
   expect(takeOutbox([])).toEqual({ record: null, rest: [] });
 });
 
+it('loses the oldest, never the newest, when a refused record comes back to a full list', () => {
+  const full = Array.from({ length: 10 }, (_, i) => rec(`t${i}`, i));
+  const { record, rest } = takeOutbox(full);
+  const grown = pushOutbox(rest, rec('new', 99));
+  expect(ids(restoreOutbox(grown, record!))).toEqual(ids(grown));
+  expect(ids(restoreOutbox(rest, record!))).toEqual(ids(full));
+});
+
 it('survives a damaged pref', () => {
   expect(cleanOutbox({})).toEqual([]);
   expect(ids(cleanOutbox([null, 3, { tryId: 'x' }, rec('ok')]))).toEqual(['ok']);

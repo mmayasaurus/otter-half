@@ -50,7 +50,7 @@ export function SoloBreath(): ReactNode {
   return (
     <Screen title={BREATH_COPY.soloTitle} back
       footer={stage === 'done' ? <TwoButtons quiet={BREATH_COPY.once} onQuiet={() => { setRound(round + 1); setStage('ready'); }} main={BREATH_COPY.done} onMain={done} /> : undefined}>
-      <div className="rt-fit flex min-h-full flex-col gap-3">
+      <div className="flex min-h-full flex-col gap-3">
         {stage === 'ready' && (
           <>
             <SegmentedControl label="Pattern" value={pattern.id} options={PATTERNS.map((p) => ({ value: p.id, label: p.name }))}

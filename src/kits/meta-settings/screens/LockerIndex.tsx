@@ -34,7 +34,7 @@ function Row({ to, title, icon, index, children }: { to: string; title: string; 
 function Group({ title, children }: { title: string; children: ReactNode }): ReactElement {
   return (
     <section className="mt-6">
-      <h2 className="mb-2 px-1 text-lg">{title}</h2>
+      <h2 className="mb-2 text-lg">{title}</h2>
       <div className="lk-list lk-rows overflow-hidden rounded-card border border-line bg-surface">{children}</div>
     </section>
   );
@@ -84,13 +84,14 @@ export function LockerIndex(): ReactElement {
           {sections.map((s, i) => <Row key={s.id} to={`/settings/x/${s.id}`} title={s.title} icon={s.icon} index={8 + i}>{s.summary}</Row>)}
         </Group>
       )}
+      <Group title={str('index.group.safe')}>{rows('safe', 8 + sections.length)}</Group>
       {extras.length > 0 && (
         <section className="mt-6">
-          <h2 className="mb-2 px-1 text-lg">{str('index.group.more')}</h2>
+          {/* Each block brings a heading of its own size, so this one is only a small label above them. */}
+          <h2 className="mb-3 font-body text-sm font-bold text-ink-2">{str('index.group.more')}</h2>
           <div className="flex flex-col gap-4"><ShellBlocks slot="settings.sections" /></div>
         </section>
       )}
-      <Group title={str('index.group.safe')}>{rows('safe', 8 + sections.length)}</Group>
     </LockerPage>
   );
 }

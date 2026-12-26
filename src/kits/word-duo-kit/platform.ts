@@ -17,8 +17,16 @@ export interface NoticeOut {
   key: string;
 }
 
+export interface GrantResult {
+  shells: number;
+  pearls: number;
+  xp: number;
+  /** this key had been paid before, by either phone */
+  duplicate: boolean;
+}
+
 export interface DuoPlatform {
-  grant(moduleId: string, g: MomentPlan['grants'][number]): Promise<{ shells: number; pearls: number; xp: number }>;
+  grant(moduleId: string, g: MomentPlan['grants'][number]): Promise<GrantResult>;
   notifyPartner(moduleId: string, notice: NoticeOut): Promise<void>;
   clearNotice(key: string): Promise<void>;
   postFeed(moduleId: string, feed: NonNullable<MomentPlan['feed']>): Promise<void>;
@@ -57,7 +65,7 @@ export const realPlatform: DuoPlatform = {
       xp: xp ?? 0,
       key,
     });
-    return { shells: got.shells, pearls: got.pearls, xp: got.xp };
+    return { shells: got.shells, pearls: got.pearls, xp: got.xp, duplicate: got.duplicate };
   },
   async notifyPartner(moduleId, notice) {
     await notify.partner({ feature: moduleId, ...notice, link: notice.link ?? link(moduleId) });

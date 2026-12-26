@@ -179,6 +179,30 @@ describe.each(snarls)('%s', (id, e) => {
   });
 });
 
+/** Two people who are still learning: now and then a hero does something else that is allowed, picked at random. */
+const slipping = (share: number, seed: string): Plans => {
+  let x = 7;
+  for (const ch of seed) x = (Math.imul(x, 31) + ch.charCodeAt(0)) >>> 0;
+  const rnd = (): number => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 2 ** 32; };
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
+  return (s) => Object.fromEntries(Object.entries(baselinePlans(s, index, seed)).map(([uid, plan]) => {
+    if (rnd() >= share) return [uid, plan];
+    const o = pick(solo(s, uid).filter((k) => !k.disabled && !k.splice && k.targetChoices.length));
+    return [uid, { use: o.use, targets: pick(o.targetChoices) }];
+  }));
+};
+describe('a pair who are still learning', () => {
+  it('can expect to settle either Snarl, with a slip now and then', () => {
+    const n = full ? 420 : 126;
+    const got = snarls.map(([id, e]) => [0.15, 0.3].map((share) => pct(Array.from({ length: n }, (_, i) => {
+      const [a, b] = PAIRS[i % PAIRS.length]!, seed = `slip|${id}|${share}|${i}`;
+      return play(e, gateParty(index, e.level, a, b), seed, slipping(share, seed));
+    }).filter((r) => r.settled).length, n)));
+    if (report) snarls.forEach(([id], i) => console.log(`${id}: settled ${got[i]![0]} with 15 percent slips, ${got[i]![1]} with 30`));
+    for (const [some, many] of got) { expect(some).toBeGreaterThanOrEqual(85); expect(many).toBeGreaterThanOrEqual(65); }
+  }, LONG);
+});
+
 describe('The Long Quiet', () => {
   it('shows its lanterns in rounds 2, 5, 8 and 11, one for each seat, for every pair and every seed', () => {
     const e = index.encounter('ch7-enc-long-quiet');

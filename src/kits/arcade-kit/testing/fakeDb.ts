@@ -141,6 +141,7 @@ export class FakePhone {
   private readonly listeners = new Map<string, Set<() => void>>();
   private readonly sessionListeners = new Set<() => void>();
   private readonly channels = new Map<string, Set<(msg: unknown, from: string) => void>>();
+  private readonly lost = new Set<string>();
   private queue: Pending[] = [];
   private pumping = false;
   private snapshot: { status: 'ready'; me: Member; partner: Member | null; space: { id: string; name: string; createdAt: number; members: Member[] } };
@@ -176,7 +177,15 @@ export class FakePhone {
 
   /** Bring a collection up to date with the server. */
   pull(coll: string): void {
+    if (this.lost.has(coll)) return;
     this.cache.set(coll, new Map(this.server.table(coll)));
+    this.changed(coll);
+  }
+
+  /** This phone has lost a collection and does not get it back: a second device whose first load is still under way. */
+  forget(coll: string): void {
+    this.lost.add(coll);
+    this.cache.set(coll, new Map());
     this.changed(coll);
   }
 

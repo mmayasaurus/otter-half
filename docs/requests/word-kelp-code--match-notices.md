@@ -1,7 +1,4 @@
-Status: `notice` and `overKey` are in the Match kit and Kelp Code uses both. One wish is left: after a simultaneous step
-either phone may write the ending (`resolveSealed`), and `announce` tells only the writer's partner. When the first
-finisher's own phone writes it, the first finisher gets no `over` item. Kelp Code sends it itself (`Chores` in `store.ts`);
-other games with `turn: 'both'` have the same gap.
+Status: done. The Match kit has `notice` and `overKey`, and its lobby tells a member whose own phone wrote the ending.
 
 # word-kelp-code to the Match kit (`@/core/match`): let a game word its own notices
 

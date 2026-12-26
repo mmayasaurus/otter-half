@@ -19,13 +19,13 @@ export interface GlassProps {
   className?: string;
 }
 
-/** The shapes of one piece around 0,0, for use inside another drawing. */
-export function GlassArt({ seed, tone, radius, frosted = false, haze }: { seed: string; tone?: GlassTone; radius: number; frosted?: boolean; haze?: string }): ReactElement {
+/** The shapes of one piece around 0,0, for use inside another drawing. `edge` draws a firmer outline in that colour. */
+export function GlassArt({ seed, tone, radius, frosted = false, haze, edge }: { seed: string; tone?: GlassTone; radius: number; frosted?: boolean; haze?: string; edge?: string }): ReactElement {
   const outline = glassPath(seed, radius);
   const [a, b, c] = glassPoints(seed).slice(3).map(([x, y]) => [x * radius * 0.72, y * radius * 0.72] as const);
   return (
     <>
-      <path d={outline} style={{ fill: glassFill(frosted || !tone ? plainTone(seed) : tone), stroke: 'color-mix(in oklab, var(--oh-line-strong) 70%, transparent)' }} fillOpacity={frosted ? 0.7 : 1} strokeWidth={radius * 0.045} />
+      <path d={outline} style={{ fill: glassFill(frosted || !tone ? plainTone(seed) : tone), stroke: edge ?? 'color-mix(in oklab, var(--oh-line-strong) 70%, transparent)' }} fillOpacity={frosted ? 0.7 : 1} strokeWidth={radius * (edge ? 0.12 : 0.045)} />
       {frosted ? <path d={outline} fill={haze ?? '#fff'} fillOpacity={haze ? 1 : 0.28} /> : null}
       <path d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}L${c[0]} ${c[1]}Z`} fill="#fff" fillOpacity={frosted ? 0.26 : 0.3} stroke="#fff" strokeOpacity={0.2} strokeWidth={radius * 0.12} strokeLinejoin="round" />
     </>

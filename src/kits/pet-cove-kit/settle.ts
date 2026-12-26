@@ -1,15 +1,16 @@
 // The reconciler (spec 4.14): finishes whatever a closed app or a lost connection left undone. Idempotent.
 import { setGrowth } from '@/kits/pet-otter-kit';
 import { day } from '@/core/services';
-import { COVE } from './constants';
 import { addDays, prevWeek, weekOf } from './logic/dates';
 import { settleNight } from './nights';
-import { settlePearl } from './pearl';
+import { payBackOwed } from './payback';
+import { owedBefore, settlePearl } from './pearl';
 import { mirrorPearlMode } from './pearlMode';
 import { payTiers, sealWeek } from './pool';
 import { closeLowTide } from './rest';
-import { crewOrNull, ensureCove, knownTideDays, marks, nights, noNetwork, report } from './store';
+import { crewOrNull, ensureCove, knownTideDays, nights, noNetwork, report } from './store';
 import { tideDaysOf } from './tides';
+import { tidyNights, tidyPaws } from './tidy';
 
 let running: Promise<void> | null = null;
 let again = false;
@@ -29,8 +30,7 @@ async function pass(): Promise<void> {
     }],
   ];
   if (!noNetwork()) {
-    const from = addDays(today, -COVE.settleLookbackDays);
-    const owed = marks().filter((m) => m.by === me && m.p === 'pending' && m.n >= 1 && m.day >= from).map((m) => m.day).sort();
+    const owed = owedBefore(addDays(today, 1)).map((m) => m.day);
     const week = weekOf(today);
     const open = nights().filter((n) => Object.keys(n.holds).length >= 2).sort((a, b) => (a.night < b.night ? 1 : -1)).slice(0, 2).filter((n) => !n.paid);
     steps.push(
@@ -39,7 +39,10 @@ async function pass(): Promise<void> {
       ['the week', () => sealWeek(week)],
       ['last week’s tide marks', () => payTiers(prevWeek(week), today)],
       ['this week’s tide marks', () => payTiers(week, today)],
+      ['returning Shells', payBackOwed],
       ...open.map((n): [string, () => Promise<unknown>] => ['a rafted night', () => settleNight(n.night)]),
+      ['last night’s invitation', tidyNights],
+      ['a side-by-side invitation', tidyPaws],
     );
   }
   for (const [name, step] of steps) {

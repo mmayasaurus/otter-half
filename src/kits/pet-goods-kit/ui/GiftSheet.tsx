@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { go } from '@/core/nav';
 import { now, useConnection, useSession } from '@/core/sdk';
-import { Button, EmptyState, PartnerGate, SegmentedControl, Sheet, Stack, TextArea, TextField, cx, formatDay, formatTime, toast } from '@/core/ui';
+import { Button, EmptyState, PartnerGate, SegmentedControl, Sheet, Stack, TextArea, TextField, cx, toast } from '@/core/ui';
 import { Otter, equip } from '@/kits/pet-otter-kit';
 import { ItemArt } from '../art/ItemArt';
 import { DEFAULT_WRAP, findItems, getItem, itemName } from '../catalog';
@@ -49,6 +49,7 @@ function GiftSheetBody({ open, onClose, preset, onSent, ref, giftRef, ctx }: Gif
   const [sent, setSent] = useState<{ gift: Gift; itemIds: { itemId: ItemId; variant?: string }[]; online: boolean } | null>(null);
 
   const who = partner?.name ?? S.partner;
+  const title = S.gift.title(partner?.name ?? null);
   const chosen = things.filter((t) => picked.includes(t.item.id));
   const full = chosen.length >= MAX_GIFT_ITEMS;
   // a preset thing comes first, so it is in view
@@ -99,9 +100,9 @@ function GiftSheetBody({ open, onClose, preset, onSent, ref, giftRef, ctx }: Gif
     ) : undefined;
 
   return (
-    <Sheet open={open} onClose={onClose} title={sent ? undefined : S.gift.title(who)} {...(sent ? { label: S.gift.title(who) } : {})} dismissible={!busy} footer={footer}>
+    <Sheet open={open} onClose={onClose} title={sent ? undefined : title} {...(sent ? { label: title } : {})} dismissible={!busy} footer={footer}>
       {sent ? <SentLine sent={sent} who={who} meId={me?.id} /> : (
-        <PartnerGate compact title={S.gift.error.unpaired} body={null}>
+        <PartnerGate title={S.gift.alone} body={S.gift.aloneBody}>
           {things.length === 0 ? (
             <EmptyState compact icon="🧺" title={S.gift.empty} body={S.gift.emptyBody}
               action={ctx?.link ? <Button variant="secondary" onClick={() => { onClose(); go(ctx.link as string); }}>{S.gift.toMarket}</Button> : undefined} />
@@ -111,7 +112,7 @@ function GiftSheetBody({ open, onClose, preset, onSent, ref, giftRef, ctx }: Gif
               {chosen.filter((t) => t.worn).map((t) => <p key={t.item.id} className="-mt-2 text-sm text-ink-2">{S.gift.worn}</p>)}
               {chosen.filter((t) => t.stash).map((t) => (
                 <p key={t.item.id} className="-mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
-                  <span>{itemName(t.item.itemId, t.item.variant)}: {S.gift.boughtToGive.toLowerCase()}.</span>
+                  <span>{S.gift.boughtLine(itemName(t.item.itemId, t.item.variant))}</span>
                   <Button size="sm" variant="ghost" onClick={() => {
                     setPicked((p) => p.filter((x) => x !== t.item.id));
                     goods.gifts.unstash(t.item.id).catch((e: unknown) => goods.deps.report('keep it', e));
@@ -178,7 +179,7 @@ function SentLine({ sent, who, meId }: { sent: { gift: Gift; itemIds: { itemId: 
     return () => clearTimeout(t);
   }, [wrapped]);
   const { deliver, wrap } = sent.gift;
-  const text = deliver === 'now' ? S.gift.sentNow(who) : deliver === 'rainy-day' ? S.gift.sentRainy : S.gift.sentTimed(`${formatDay(deliver.at, now())}, ${formatTime(deliver.at)}`);
+  const text = deliver === 'now' ? S.gift.sentNow(who) : deliver === 'rainy-day' ? S.gift.sentRainy : S.gift.sentTimed(deliver.at, now());
   return (
     <div className="flex flex-col items-center gap-2 pt-3 pb-2 text-center">
       <div className="relative flex h-36 w-full items-end justify-center gap-1">

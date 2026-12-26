@@ -16,6 +16,7 @@ import { juice } from '../juice';
 import { PriceTag } from '../PriceTag';
 import { UnlockGate } from '../UnlockGate';
 import { WalletChip } from '../WalletChip';
+import { backToPurse } from './back';
 import { AtSea, spendProblem } from './shared';
 import { useMeOrNull } from '../who';
 
@@ -37,7 +38,7 @@ function DedicationSheet({ edit, onClose, onLit }: { edit: Lantern | null; onClo
     setBusy(false);
     if (result.ok) onLit();
     else if (result.reason === 'insufficient') toast(t('coast.short', { n: LANTERN.price }), { tone: 'shell' });
-    else spendProblem(result.reason);
+    else spendProblem(result.reason, () => void go());
   };
   return (
     <Sheet
@@ -141,7 +142,7 @@ function Coast(): ReactElement {
 
 export function CoastView(): ReactElement {
   return (
-    <Screen title={t('coast.title')} tone="shell" actions={<WalletChip currency="shells" />}>
+    <Screen title={t('coast.title')} tone="shell" back={backToPurse} actions={<WalletChip currency="shells" />}>
       <UnlockGate id={LANTERN.unlockId}><Coast /></UnlockGate>
     </Screen>
   );

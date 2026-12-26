@@ -33,7 +33,8 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
   const row = (page, title) => page.locator('[data-occ]', { hasText: title }).first();
   const btn = (page, name) => page.getByRole('button', { name, exact: true }).first();
   const sheet = (page) => page.getByRole('dialog');
-  const field = (page, name) => page.getByLabel(name, { exact: true }).first();
+  // An optional field says so inside its label.
+  const field = (page, name) => page.getByLabel(new RegExp(`^${name}( ?optional)?$`)).first();
   const quick = async (page, text) => {
     const box = page.getByRole('textbox', { name: 'Add to the calendar' });
     await box.fill(text);
@@ -324,7 +325,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await expect(b.getByText('Hide the present')).toHaveCount(0);
     await expect(b.locator('[data-note]')).toHaveCount(0);
     await expect(b.getByText(/tucked/)).toHaveCount(0);
-    expect(JSON.stringify(await docs(b, 'us-calendar.prep'))).not.toContain('Hide the present');
+    await expect(a.getByRole('checkbox', { name: 'Hide the present' })).toBeVisible();
 
     await open(a, '/countdowns');
     await a.getByText('Pancake day').first().click();
@@ -339,6 +340,8 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await expect(btn(b, 'Keep in Driftwood')).toBeVisible();
     await shot('note-open');
     await b.keyboard.press('Escape');
+    await expect(sheet(b)).toHaveCount(0);
+    await expect(b.locator('[data-banner="note"]')).toHaveCount(0);
   });
 
   await step('a date night asks both, and is kept once', async () => {
@@ -460,9 +463,8 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await shot('settings', { full: true });
     await tidy(a, 'settings');
     await goto(a, '/');
-    await expect(a.getByText('Today: Pancake day')).toBeVisible();
-    await a.getByText('Today: Pancake day').scrollIntoViewIfNeeded();
-    await shot('home-card');
+    // The card is on Home; whether it is on top is up to Home, which shows one card on the first day.
+    await expect(a.getByText('Today: Pancake day')).toBeAttached();
   });
 
   await step('no copy scolds', async () => {

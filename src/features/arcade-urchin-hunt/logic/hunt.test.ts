@@ -202,6 +202,28 @@ describe('the end', () => {
   });
 });
 
+describe('inbox items', () => {
+  const words = (state: HuntState, event: 'start' | 'turn' | 'over', status: 'active' | 'finished' = 'active') => HuntGame.notice!({
+    event, matchId: 'm1', from: { id: 'a', name: 'Mara' }, toSeat: 1, state, config: { seed: state.seed, starter: 0 }, status, result: null,
+    standard: { title: 'Kit title', body: 'Kit body', link: '/f/arcade-urchin-hunt/m/m1' },
+  });
+  const link = '/f/arcade-urchin-hunt/hunt/m/m1';
+  it('tells what the last turn left behind', () => {
+    const s = setup(7);
+    const c = numbered(s);
+    const n = huntBoard(s).counts[c]!;
+    const a = n === 8 ? 'an' : 'a';
+    expect(words(dipAt(s, c), 'turn')).toEqual({ title: 'Your dip in The Hunt', body: `Mara left you ${a} ${n}.`, link });
+    const lucky = dipAt(s, urchin(s));
+    const after = numbered(lucky);
+    expect(words(dipAt(lucky, after), 'turn')!.body).toBe(`Mara found 1 and left you ${a} ${huntBoard(s).counts[after]}.`);
+  });
+  it('invites to a new hunt and keeps the kit words for the end', () => {
+    expect(words(setup(7), 'start')).toMatchObject({ title: 'Mara started a hunt', link });
+    expect(words(setup(7), 'over', 'finished')).toEqual({ title: 'Kit title', body: 'Kit body', link });
+  });
+});
+
 describe('the match kit contract', () => {
   it('survives random hunts with both starters', () => {
     const configs = Array.from({ length: 40 }, (_, i) => ({ seed: i * 9_973 + 5, starter: (i % 2) as 0 | 1 }));

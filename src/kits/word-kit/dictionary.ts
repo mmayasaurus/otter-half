@@ -2,7 +2,7 @@
 // prefix descent (binary search, no trie) and lazily built indexes.
 import { letterMask, letterPattern } from './marks';
 import { lettersOf } from './normalize';
-import { derivedStems, isFormOf, stems } from './stems';
+import { derivedStems, formStems, stems } from './stems';
 import type { DictScope, DictSources, Dictionary, LexiconView, PrefixRange, Tier, Word } from './types';
 
 export const SCOPE_LENGTHS: Readonly<Record<DictScope, readonly [number, number]>> = {
@@ -111,8 +111,14 @@ export function createDictionary(sources: DictSources): Dictionary {
   };
 
   const isDenied = (word: Word): boolean => deny.has(word);
-  // The familiar list was read by a person, so a look-alike there ('spicy') is only what it seems.
-  const isDeniedForm = (word: Word): boolean => isDenied(word) || (!familiar.has(word) && isFormOf(word, isDenied));
+  // The familiar list was read by a person, so a look-alike there is only what it seems, and so are its forms:
+  // the longest base that is either denied or familiar decides ('hives' is from hive, 'raping' is not from rap).
+  const isDeniedForm = (word: Word): boolean => {
+    if (isDenied(word)) return true;
+    if (familiar.has(word)) return false;
+    const base = formStems(word).find((stem) => isDenied(stem) || familiar.has(stem));
+    return base !== undefined && isDenied(base);
+  };
 
   // ---- lazy indexes ---------------------------------------------------------------------------------------
   let wordMasks: Int32Array | null = null;

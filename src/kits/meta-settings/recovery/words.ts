@@ -87,6 +87,12 @@ export function suggestWords(typed: string, list: readonly string[], max = 4): s
   return out;
 }
 
+/** What Enter makes of a box: a whole word stays as typed ('map' is not 'maple'), a beginning becomes its first offer. */
+export function wordOnEnter(typed: string, list: readonly string[]): string {
+  const t = typed.normalize('NFKC').toLowerCase().trim();
+  return list.includes(t) ? t : (suggestWords(t, list)[0] ?? typed);
+}
+
 /** The single list word a typed fragment stands for: an exact match, or the only word with that 4-letter start. */
 export function resolveWord(typed: string, list: readonly string[]): string | null {
   const t = typed.normalize('NFKC').toLowerCase().replace(/[^a-z]/g, '');

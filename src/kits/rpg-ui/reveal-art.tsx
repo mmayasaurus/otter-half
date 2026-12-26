@@ -1,21 +1,41 @@
 // The three ways a sealed pair is drawn: a clam shell, the kettle's teacup and an envelope. Decorative only.
-import type { JSX } from 'react';
+import type { CSSProperties, JSX, ReactNode } from 'react';
 import { cx } from '@/core/ui';
-import { Fx } from '@/kits/rpg-art';
 import type { RevealStyle } from './types';
 
 const EDGE = { stroke: 'var(--oh-line-strong)', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
+const VALVE = 'M32 54C23 55 6 49 5 32 4.4 18.5 17 10 32 10s27.6 8.5 27 22c-1 17-18 23-27 22z';
+/** Growth rings: the outline again, smaller towards the hinge. */
+const RINGS = [0.76, 0.52, 0.28];
+const Rings = ({ color }: { color: string }): JSX.Element => (
+  <>{RINGS.map((k) => <path key={k} d={VALVE} transform={`translate(32 54) scale(${k}) translate(-32 -54)`} fill="none" stroke={color} strokeWidth="1.8" vectorEffect="non-scaling-stroke" />)}</>
+);
+/** A clam, hinge down. Opening drops the front half towards the viewer and leaves a pearl in the back half. */
 function Shell({ open, size }: { open: boolean; size: number }): JSX.Element {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" style={{ overflow: 'visible' }}>
-      <g className="rpgu-a-lid" style={{ transformOrigin: '32px 38px', transform: open ? 'translateY(-14px) rotate(-14deg)' : undefined }}>
-        <path d="M8 36C6 20 18 9 32 9s26 11 24 27c-6 3-10-1-16 2-5 2.5-11 2.5-16 0-6-3-10 1-16-2z" fill="var(--oh-shell-soft)" {...EDGE} />
-        <path d="M32 11v26M23 13c-3 7-4 15-3 24M41 13c3 7 4 15 3 24M15 19c-2 5-2 11-1 17M49 19c2 5 2 11 1 17" stroke="var(--oh-shell)" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+      <path d={VALVE} fill="var(--oh-pearl-soft)" {...EDGE} />
+      {open && <><circle cx="32" cy="38" r="8.5" className="fill-surface dark:fill-pearl" stroke="var(--oh-pearl)" strokeWidth="2" /><path d="M27.8 36.6c.6-2.2 2.2-3.5 4.4-3.7" className="stroke-pearl dark:stroke-ink" strokeWidth="2" fill="none" strokeLinecap="round" /></>}
+      <g className="rpgu-a-lid" style={{ transformOrigin: '32px 53px', transform: open ? 'scaleY(-0.3)' : undefined }}>
+        <path d={VALVE} fill="var(--oh-shell-soft)" {...EDGE} vectorEffect="non-scaling-stroke" /><Rings color="var(--oh-shell)" />
       </g>
-      {open && <><circle cx="33" cy="33" r="7.5" className="fill-pearl-soft dark:fill-pearl" stroke="var(--oh-pearl)" strokeWidth="2" /><path d="M29 32c.5-2 2-3.2 4-3.4" className="stroke-surface dark:stroke-ink" strokeWidth="2" fill="none" strokeLinecap="round" /></>}
-      <path d="M8 36c3 13 12 20 24 20s21-7 24-20c-6 3-10-1-16 2-5 2.5-11 2.5-16 0-6-3-10 1-16-2z" fill="var(--oh-shell-soft)" {...EDGE} />
-      <path d="M20 41c1 5 3 9 6 12M32 42v13M44 41c-1 5-3 9-6 12" stroke="var(--oh-shell)" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+      <path d="M26 53.5q6 4 12 0" fill="none" {...EDGE} strokeWidth="3.4" />
+    </svg>
+  );
+}
+
+const CHIPS: readonly (readonly [number, number, number])[] = [[-40, -22, -160], [-24, -42, 120], [2, -50, -90], [27, -41, 150], [41, -20, -130]];
+/** What flies off when a shell cracks: a ring of light and five chips, around the shell and never over it. */
+function Crack(): JSX.Element {
+  return (
+    <svg className="absolute inset-0 size-full" viewBox="0 0 64 64" aria-hidden="true" style={{ overflow: 'visible' }}>
+      <circle className="rpgu-a-halo" style={{ transformBox: 'fill-box', transformOrigin: 'center' }} cx="32" cy="32" r="34" fill="none" stroke="var(--oh-shell)" strokeWidth="2.5" />
+      {CHIPS.map(([x, y, turn]) => (
+        <g key={x} transform={`translate(${32 + x * 0.55} ${32 + y * 0.5})`}>
+          <path className="rpgu-a-shard" style={{ '--dx': `${x * 0.8}px`, '--dy': `${y * 0.7}px`, '--turn': `${turn}deg` } as CSSProperties} d="M-3-2 2.6-3.2 1.6 3z" fill="var(--oh-shell-soft)" {...EDGE} strokeWidth="1.4" />
+        </g>
+      ))}
     </svg>
   );
 }
@@ -84,28 +104,30 @@ export function SealArt({ style, size = 56 }: { style: RevealStyle; size?: numbe
   return style === 'kettle' ? <Cup size={size} /> : <Shell open={false} size={size} />;
 }
 
-/** The overlay of the reveal. `t` is the timeline position in ms; the panel owns the clock. */
-export function RevealStage({ style, t }: { style: RevealStyle; t: number }): JSX.Element {
-  const leaving = t >= 800 && 'rpgu-a-away';
-  if (style === 'kettle') {
-    return (
-      <span className="rpgu-stage" data-reveal="kettle" aria-hidden="true">
-        <span className={cx(leaving)}><span className="block rpgu-a-settle-in"><Kettle steaming={t >= 300} lively size={96} /></span></span>
-      </span>
-    );
-  }
+/**
+ * The overlay of the reveal. `t` is the timeline position in ms; the panel owns the clock. `children` (Skip) sit in the
+ * visible part as well. `lively={false}` draws the same frame with nothing in motion.
+ */
+export function RevealStage({ style, t, lively = true, children }: { style: RevealStyle; t: number; lively?: boolean; children?: ReactNode }): JSX.Element {
+  const go = (name: string, when = true): string | false => lively && when && `rpgu-a-${name}`;
+  const leaving = go('away', t >= 800);
   const open = t >= (style === 'shell' ? 540 : 450);
   const Art = style === 'shell' ? Shell : Envelope;
   return (
-    <span className="rpgu-stage" data-reveal={style} aria-hidden="true">
-      {(['l', 'r'] as const).map((side) => (
-        <span key={side} className={cx('relative', leaving)}>
-          <span className={cx('block', side === 'l' ? 'rpgu-a-from-l' : 'rpgu-a-from-r')}>
-            <span className={cx('block', style === 'shell' && t >= 300 && !open && 'rpgu-a-wobble')}><Art open={open} size={84} /></span>
+    <div className="rpgu-stage" data-reveal={style}>
+      <div className="rpgu-stage__view">
+        {style === 'kettle' ? (
+          <span className={cx(leaving)} aria-hidden="true"><span className={cx('block', go('settle-in'))}><Kettle steaming={t >= 300} lively={lively} size={96} /></span></span>
+        ) : (['l', 'r'] as const).map((side) => (
+          <span key={side} className={cx('relative', leaving)} aria-hidden="true">
+            <span className={cx('block', go(`from-${side}`))}>
+              <span className={cx('block', go('wobble', style === 'shell' && t >= 300 && !open))}><Art open={open} size={84} /></span>
+            </span>
+            {style === 'shell' && open && lively && <Crack />}
           </span>
-          {style === 'shell' && open && <Fx kind="shell-crack" at={[50, 50]} size={110} />}
-        </span>
-      ))}
-    </span>
+        ))}
+        {children}
+      </div>
+    </div>
   );
 }

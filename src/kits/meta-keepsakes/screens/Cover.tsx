@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { BookMarked, Hash } from 'lucide-react';
 import { dateLabel } from '@/core/copy';
 import { go } from '@/core/nav';
-import { Badge, Card, ListRow, Screen, Section, Stack } from '@/core/ui';
+import { useSession } from '@/core/sdk';
+import { Badge, Card, ListRow, OtterAvatar, Screen, Section, Stack } from '@/core/ui';
 import { Cairn, ItemArt, Medallion } from '../art';
 import { KeepsakeCardView } from '../components';
 import { useLogbook, useWorld } from '../context';
@@ -80,6 +81,7 @@ function Chapter({ title, line, extra, art, onOpen }: { title: string; line: str
 }
 
 export function Cover() {
+  const { me } = useSession();
   const world = useWorld();
   const { core, core: { registry } } = useLogbook();
   const sum = useLogbookSummary();
@@ -90,20 +92,20 @@ export function Cover() {
   const pinned = cards.filter((card) => card.pinned);
   const afloat = world.read('meta.days-afloat').r;
   const empty = latest.length === 0;
-  const shelf = registry.sets().find((def) => world.setView(def).have.length + world.setView(def).pool.length > 0) ?? registry.sets()[0];
+  const shelf = registry.sets().find((def) => world.setView(def).have.length + world.setView(def).pool.length > 0) ?? registry.set('meta-keepsakes.tideline-twins');
   return (
     <Screen
       title={t('cover.title')}
-      subtitle={t('cover.subtitle', { raft: world.who.raftName, n: afloat })}
+      subtitle={afloat === 0 ? t('cover.subtitle.first', { raft: world.who.raftName }) : t('cover.subtitle', { raft: world.who.raftName, n: afloat })}
     >
       <Stack gap={6}>
         {pinned.length > 0 && (
           <Section title={t('cover.pinned')}>
-            <div className="flex justify-center gap-3 px-1 py-2">
+            <div className="flex flex-wrap justify-center gap-3 px-1 py-2">
               {pinned.map((card, i) => (
                 <button
                   key={card.docId} type="button" onClick={() => openCard(card.docId)} aria-label={`${card.title}, ${dateLabel(card.day, 'long')}`}
-                  className={`w-1/3 max-w-36 min-w-0 ${['-rotate-3', 'rotate-2', '-rotate-1'][i % 3]} transition-transform active:scale-95`}
+                  className={`min-w-0 max-w-36 grow basis-[5.9rem] ${['-rotate-3', 'rotate-2', '-rotate-1'][i % 3]} transition-transform active:scale-95`}
                 >
                   <KeepsakeCardView card={card} size="thumb" />
                 </button>
@@ -113,7 +115,12 @@ export function Cover() {
         )}
 
         {empty ? (
-          <Card variant="inset"><p className="text-center text-ink-2">{t('cover.empty')}</p></Card>
+          <Card variant="inset">
+            <span className="flex items-center gap-3">
+              <span className="shrink-0"><OtterAvatar look={me?.otter} size={72} mood="happy" /></span>
+              <span className="min-w-0 flex-1 text-ink-2">{t('cover.empty')}</span>
+            </span>
+          </Card>
         ) : (
           <Section title={t('cover.latest')}>
             <Card padded={false}>

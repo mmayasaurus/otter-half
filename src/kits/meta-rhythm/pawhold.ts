@@ -1,7 +1,7 @@
 // Paw Hold actions: accept a hold at once, resolve it against the waiting print, follow up, heal (spec 4.5).
 import { getPref, setPref } from '@/core/prefs';
 import { casUpdate } from './cas';
-import { COLL, PREFS, STATE_COUNTS, STATE_PAW } from './config';
+import { COLL, PREFS, RHYTHM, STATE_COUNTS, STATE_PAW } from './config';
 import { today } from './clock';
 import type { PawState } from './docs';
 import { normalizePaw, resolvePress } from './paw';
@@ -46,11 +46,26 @@ export async function pressPaw(): Promise<void> {
   const c = crew();
   if (!c) return;
   const day = today();
-  if (pawState().seen[c.me] === day || pendingHolds().some((p) => p.day === day)) return;
+  if ((pawState().seen[c.me] ?? '') >= day || pendingHolds().some((p) => p.day >= day)) return;
   setPending([...readPending(), { by: c.me, day, at: serverNow() }]);
-  await db.merge(COLL.days, day, { day, pawPressed: { [c.me]: true } });
-  await resolvePending();
+  // From here on the hold is safe on this phone. Whatever goes wrong now is the reconcile loop's to repair.
+  try {
+    await db.merge(COLL.days, day, { day, pawPressed: { [c.me]: true } });
+    await resolvePending();
+  } catch (err) {
+    console.warn('[meta-rhythm] a hold is saved on this phone and will be sent again', err);
+    retryLater();
+  }
   wake();
+}
+
+let retry: ReturnType<typeof setTimeout> | undefined;
+/** Look again in a while: a server that answered "no" once sends no signal when it is well again. */
+function retryLater(): void {
+  retry ??= setTimeout(() => {
+    retry = undefined;
+    wake();
+  }, RHYTHM.retryMs);
 }
 
 let running: Promise<void> | null = null;
@@ -66,7 +81,10 @@ export function resolvePending(): Promise<void> {
         outcome = resolvePress(cur, press);
         return outcome.outcome === 'already' ? undefined : outcome.state;
       });
-      if (!result.ok) return;
+      if (!result.ok) {
+        if (result.reason !== 'offline') retryLater(); // coming back online asks for a run by itself
+        return;
+      }
       setPending(readPending().filter((p) => p.by !== press.by || p.day !== press.day));
       await followUp(press, outcome);
     }

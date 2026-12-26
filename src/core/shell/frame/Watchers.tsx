@@ -6,6 +6,7 @@ import { onSyncError, setPresenceRoute, useChannel, useDoc, useMe, usePartner, u
 import { toast } from '@/core/ui';
 import { celebrate, haptics, sfx } from '@/core/fx';
 import { rewards, useInbox, useWallet, type RewardEvent } from '@/core/services';
+import { useLiveNow } from '@/core/live/now';
 import { getFeature, useShellRoute } from '@/core/registry';
 import { go } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
@@ -17,11 +18,13 @@ import { sentence } from '../parts/common';
 
 /**
  * Tell the partner which screen we are on (top-level screen or feature id only, never a sub-path), as far as my
- * presence level in the privacy settings allows. While that level is still loading I read as unseen.
+ * presence level in the privacy settings allows. While that level is still loading I read as unseen. In a live
+ * session together we can see each other anyway, so someone who naps for the partner is simply here.
  */
 function usePresenceReporting(): void {
   const [path] = useLocation();
   const at = presenceAt(path);
+  const live = useLiveNow();
   const me = useMe();
   const privacy = useDoc('meta-settings.privacy', me.id);
   const level = privacy.data; // a new object whenever the document changes
@@ -31,7 +34,7 @@ function usePresenceReporting(): void {
     import('@/core/consent').then(
       ({ shapePresence }) => {
         if (!current) return;
-        setPresenceRoute(placeToShare(known, shapePresence({ area: at })));
+        setPresenceRoute(placeToShare(known, shapePresence({ area: at, live })));
       },
       (error: unknown) => {
         console.warn('[shell] privacy settings did not load; sharing no place', error);
@@ -41,7 +44,7 @@ function usePresenceReporting(): void {
     return () => {
       current = false;
     };
-  }, [at, level, known]);
+  }, [at, live, level, known]);
   useEffect(() => () => setPresenceRoute(null), []);
 }
 

@@ -206,7 +206,7 @@ export function StalkPortrait({ growing, fresh }: { growing: Growing; fresh?: nu
   const dark = timeOfDay === 'dusk' || timeOfDay === 'night';
   return (
     <div className={cx('hg overflow-hidden rounded-card border border-line', dark && 'hg-dark', reduced && 'hg-calm')}>
-      <svg role="img" aria-label={stalkLabel(growing, false)} className="h-[200px] w-full" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice">
+      <svg role="img" aria-label={stalkLabel(growing, false)} className="h-[200px] w-full" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid meet">
         <defs>
           <linearGradient id={`${uid}p`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="var(--hg-top)" />

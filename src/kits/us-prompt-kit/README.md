@@ -3,7 +3,7 @@
 The deck of cards behind every question Otter Half asks a couple: 1,024 original prompts, the consent rules that decide
 which may come up, a dealer that gives both phones the same card, and the components to ask, answer and compare.
 Import only from `@/kits/us-prompt-kit`. Demo: `/src/kits/us-prompt-kit/dev/demo.html` (add `?theme=dark`,
-`?part=Answers`, or `?bench=main` when signed in on two phones). Spec: `docs/specs/us/us-prompt-kit.md`.
+`?part=Answers`, `?text=200` for doubled text, or `?bench=main` when signed in on two phones). Spec: `docs/specs/us/us-prompt-kit.md`.
 
 ## Quick start
 
@@ -84,7 +84,8 @@ Options may be written inline: they are compared by content.
 `remove` reject with a plain `Error` when the text is not 8-200 characters, the author has 50 waiting, or the question was
 already asked); `pickEcho(answered, today, seed)`.
 
-**Answers** `emptyAnswer`, `isComplete`, `summarize` (one line, at most 80 characters), `compareGuess`.
+**Answers** `emptyAnswer`, `isComplete`, `summarize(prompt, answer, names?)` (one line, at most 80 characters),
+`compareGuess`. Pass `names` as `{ me: author, partner: the other one }`, or `{partner}` in an option reads "your partner".
 
 **Components** `PromptCard`, `AnswerInput`, `AnswerView`, `AnswerPairView`, `DepthBadge`, `DepthDial`, `TopicSwitches`,
 `DivePact`, `PromptComposer`, `PromptSettings`, `DealNotice`. Props are in `ui/*.tsx` and spec section 3.7.
@@ -102,7 +103,7 @@ Only the kit writes these. All ids and shapes are in `store.ts` and `deals.ts`.
 | `us-prompt-kit.seen` | prompt, or `echo.<prompt>` | `{ at, kind, scope }` |
 | `us-prompt-kit.retired` | prompt | `{ at, text }` |
 | `us-prompt-kit.custom` | `newId()` | the question, its author, `usedAt`, `usedSlot`, `passedAt`, `deletedAt` |
-| `us-prompt-kit.deals.<YYYY-MM>` | `<slot>.b / .s<i>.<n> / .h<i> / .p` + `.<a or b>` | write-once deal, swap, hold and Dive documents, resolved by `resolveDeal` |
+| `us-prompt-kit.deals.<YYYY-MM>` | `<slot>.b / .s<i>.<n> / .h<i> / .p` + `.<a or b>` | write-once deal, swap and Dive documents and each member's hold, resolved by `resolveDeal`. A hold that is taken back becomes `{ k: 'released', was: [{ promptId, from, to }] }` instead of being deleted |
 
 ## Do and don't
 
@@ -124,10 +125,17 @@ Only the kit writes these. All ids and shapes are in `store.ts` and `deals.ts`.
   rules.
 - **A written question is never lost to a clash.** When both phones deal one slot while apart and the other deal wins, a
   question that only the losing deal held goes back to waiting.
-- **The first week of Splash** is judged by the slot's day, not by the phone's own day, so time zones cannot split a deal.
+- **The first week of Splash** is judged by the slot's day, and join days are counted in UTC on every phone, so time zones
+  cannot split a deal. The dial shows the notice to someone alone on the Raft too.
+- **Taking an answer back** (`release`) keeps the hold's time span on record. Without it, a swap that lost against the hold
+  would come back to life and change the question.
+- **A session always ends on a closer** while its cards have one left: the arc never spends the last one, nor the last
+  room for its topic.
 - **A covered (veiled) card**: a card I have answered myself is never covered, nor is an answered card that was retired
-  later. Section 4.8 would cover both, with a sentence about switched-off topics that would be untrue.
+  later. Section 4.8 would cover both, with a sentence about switched-off topics that would be untrue. For the same reason
+  `card.veiledFor` says why a card is covered (`topic`, `depth` or `retired`), and each has its own sentence.
 - **A swap never goes past today's dials**, even if the deal was made when they were deeper.
-- **Dive on one phone** turns the pact panel lilac; it does not dim the whole screen to Night Cove (section 8). Themes are
-  set on the page root, which belongs to the app shell.
+- **Dive on one phone** lets night fall over the whole screen for a moment (not with reduced motion) and leaves a dark panel
+  with a lantern. It does not keep the screen in Night Cove (section 8): themes are set on the page root, which belongs to
+  the app shell.
 - **Waiting for the server** is capped at 5 seconds before a deal is proposed, so a bad connection cannot block a card.

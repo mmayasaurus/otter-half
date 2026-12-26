@@ -13,16 +13,16 @@ import { PartyError, barnacle, useSealedAll, useSession } from '@/kits/party-pla
 import type { PartySession } from '@/kits/party-play-kit';
 import { HostLine, SealedBubble, WaitingPanel } from '@/kits/party-stage-kit';
 import type { BubbleState } from '@/kits/party-stage-kit';
-import { COUNT_RETRY_MAX, DECK_ID, PACE_SETTING, QUICK_CARDS } from '../config';
+import { DECK_ID, PACE_SETTING, QUICK_CARDS } from '../config';
 import { dilemmaDeck } from '../deck';
 import { useCreate } from '../hooks/useCreate';
-import { countOnce, useTallies } from '../hooks/useFinish';
+import { countMissed, useTallies } from '../hooks/useFinish';
 import { nameOf, usePair, usePartnerHere } from '../hooks/usePair';
 import { useRatherSessions } from '../hooks/useRatherSessions';
 import type { SplitPace } from '../logic/run';
 import { totalLines } from '../logic/tallies';
-import type { DilemmaSummary, SplitSummary } from '../logic/types';
 import { startedId } from '../parts/Away';
+import { StormGlyph } from '../parts/StormGlyph';
 import { NewSheet } from './NewSheet';
 
 const RULES = [
@@ -36,6 +36,9 @@ const PACES = [{ value: 'brisk', label: 'Brisk' }, { value: 'easy', label: 'Easy
 const PACE_NOTES: Record<SplitPace, string> = {
   brisk: 'Three seconds for each pair.', easy: 'Five seconds for each pair.', untimed: 'No clock. A Skip button appears instead.',
 };
+const PITCH: Record<SplitPace, string> = {
+  brisk: '20 quick picks. Three seconds each.', easy: '20 quick picks. Five seconds each.', untimed: '20 quick picks. No clock on yours.',
+};
 type Panel = 'packs' | 'comfort' | 'pace' | 'rules' | 'floating' | null;
 
 const isSplit = (s: PartySession): boolean => s.mode === 'split-second';
@@ -47,7 +50,7 @@ export function Lobby({ dealing }: { dealing: boolean }) {
   const sessions = useRatherSessions();
   const create = useCreate();
   const { deck } = create;
-  const { pendingWrites } = useConnection();
+  const { online, pendingWrites } = useConnection();
   const { mine: bottles, partnerWaiting } = useCustomCards(DECK_ID);
   const tallies = totalLines(useTallies());
   const [pace, setPace] = useMySetting<SplitPace>(PACE_SETTING, 'brisk');
@@ -61,9 +64,7 @@ export function Lobby({ dealing }: { dealing: boolean }) {
   useEffect(() => {
     if (!sessions.ready || retried.current) return;
     retried.current = true;
-    for (const s of sessions.done.filter((d) => d.summary).slice(0, COUNT_RETRY_MAX)) {
-      countOnce(s.summary as DilemmaSummary | SplitSummary, s.id, me.id).catch((err) => console.warn('[party-rather] totals', err));
-    }
+    countMissed(sessions.done, me.id).catch((err) => console.warn('[party-rather] totals', err));
   }, [sessions, me.id]);
 
   const openDilemmas = sessions.resumeOf('dilemmas');
@@ -132,8 +133,13 @@ export function Lobby({ dealing }: { dealing: boolean }) {
 
         {!full || openSplit ? (
           <Card padded="lg">
-            <h2 className="font-display text-2xl font-semibold leading-tight">Split Second</h2>
-            <p className="mb-4 mt-0.5 text-[0.9375rem] leading-snug text-ink-2">{pace === 'brisk' ? '20 quick picks. Three seconds each.' : pace === 'easy' ? '20 quick picks. Five seconds each.' : '20 quick picks. No clock on yours.'}</p>
+            <Row gap={3} align="center" className="mb-4">
+              <StormGlyph />
+              <div className="min-w-0">
+                <h2 className="font-display text-2xl font-semibold leading-tight">Split Second</h2>
+                <p className="mt-0.5 text-[0.9375rem] leading-snug text-ink-2">{PITCH[pace]}</p>
+              </div>
+            </Row>
             {create.splitOpen || openSplit
               ? <Button block size="lg" variant="secondary" loading={create.busy === 'split-second'} onClick={() => void storm()}>{openSplit ? 'Your storm is ready' : 'Start a storm'}</Button>
               : <p className="font-semibold">The storm is resting tonight.</p>}
@@ -152,11 +158,14 @@ export function Lobby({ dealing }: { dealing: boolean }) {
         <Section title="Between you" action={<Button size="sm" variant="ghost" iconRight={ChevronRight} onClick={() => nav.go('/history')}>Past tides</Button>}>
           {tallies.length > 0 ? (
             <Card><Stack gap={1.5}>{tallies.map((t) => <p key={t} className="nums text-[0.9375rem] leading-snug">{t}</p>)}</Stack></Card>
-          ) : <p className="text-[0.9375rem] text-ink-2">{firstVisit ? 'Nothing sealed yet. Deal one?' : 'Your first tide is still coming in.'}</p>}
+          ) : <p className="text-[0.9375rem] text-ink-2">{!sessions.ready ? ' ' : firstVisit ? 'Nothing sealed yet. Deal one?' : 'Your first tide is still coming in.'}</p>}
         </Section>
 
-        <DeckProgress deck={dilemmaDeck as Deck<unknown>} compact />
-        {pendingWrites > 0 ? <p className="text-center text-sm text-ink-2">Saved on this phone, will sync</p> : null}
+        <div>
+          <p aria-hidden="true" className="mb-1.5 text-sm font-bold text-ink-2">Your way through the deck</p>
+          <DeckProgress deck={dilemmaDeck as Deck<unknown>} compact />
+        </div>
+        {!online && pendingWrites > 0 ? <p className="text-center text-sm text-ink-2">Saved on this phone, will sync</p> : null}
       </Stack>
 
       <NewSheet open={dealing} create={create} sessions={sessions} />

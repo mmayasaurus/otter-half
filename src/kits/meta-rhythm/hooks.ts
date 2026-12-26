@@ -2,11 +2,11 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useUnlock } from '@/core/rewards';
 import { awayNow, setAshore } from './ashore';
-import { dayLabel, subscribeDay } from './clock';
+import { dayLabel, localDay, subscribeDay } from './clock';
 import { RHYTHM } from './config';
 import { addDays, dayKeyAt } from './daykey';
 import { daysOfIsoWeek, isoWeekOf } from './isoweek';
-import { chartDays, nextMilestone, nextTideMark, tierFor, weekPoints } from './marks';
+import { ashoreLength, chartDays, nextMilestone, nextTideMark, tierFor, weekPoints } from './marks';
 import { padView } from './paw';
 import { isLive, isPartnerHolding, subscribePawLive } from './pawlive';
 import { pendingHolds, pressPaw } from './pawhold';
@@ -118,13 +118,15 @@ export function useAshore(memberId?: MemberId): AshoreView {
   const today = useLocalDay();
   return useMemo(() => {
     void version;
-    void today;
     const me = crew()?.me;
     const id = memberId ?? me;
     const away = id ? awayNow(id) : null;
     const set = id !== undefined && id === me ? setAshore : nobody;
     if (!away) return { ashore: false, set };
-    return { ashore: true, from: away.from, until: away.until, backOn: addDays(away.until, 1), set };
+    return {
+      ashore: true, from: away.from, until: away.until, backOn: addDays(away.until, 1),
+      length: ashoreLength(away.until, id === me ? today : localDay(id)), set,
+    };
   }, [version, today, memberId]);
 }
 

@@ -8,6 +8,7 @@ import { ShareDial } from '@/kits/pet-cove-kit';
 import { STATES } from '../content/states';
 import { wordLabel } from '../content/words';
 import { depth, depthPhrase } from '../pad';
+import { seenOn } from '../seen';
 import { buildShared } from '../share';
 import { clearInboxFor, deleteEntry, setShare, takeBack, useMyEntries, useMyEntry, useReactions, useSeen, useShared } from '../store';
 import type { Who } from '../store';
@@ -25,13 +26,13 @@ function OwnerView({ who, entry, reactions }: { who: Who; entry: EntryRow; react
   const nav = useNav();
   const { entries } = useMyEntries();
   const [seen, setSeen] = useSeen();
-  const [since] = useState(seen.reactAt); // what was new when I arrived stays new until I leave
+  const [since] = useState(() => seenOn(seen, entry.id)); // what was new when I arrived stays new until I leave
   const [editing, setEditing] = useState(false);
   const name = who.partner?.name;
   const newest = reactions.reduce((n, r) => Math.max(n, r.at), 0);
   useEffect(() => {
     if (!newest) return;
-    setSeen({ reactAt: newest });
+    setSeen({ entryId: entry.id, at: newest });
     clearInboxFor(entry.id, 'owner');
   }, [newest, entry.id, setSeen]);
 
@@ -49,7 +50,7 @@ function OwnerView({ who, entry, reactions }: { who: Who; entry: EntryRow; react
             <SeaBadge state={entry.state} size={72} />
             <div className="min-w-0">
               <p className={cx('font-display text-2xl font-semibold leading-tight', STATES[entry.state].text)}>{depthPhrase(entry.state, depth(entry.x, entry.y))}</p>
-              {entry.word && <p className="break-words text-lg font-bold text-ink">{wordLabel(entry.word, entry.wordCustom)}</p>}
+              {entry.word && <p className="wrap-anywhere text-lg font-bold text-ink">{wordLabel(entry.word, entry.wordCustom)}</p>}
             </div>
           </div>
           {(entry.note || entry.tags.length > 0 || entry.intent) && <div className="mt-4 grid gap-3">{entry.note && <Note text={entry.note} />}<TagRow tags={entry.tags} /><IntentLine intent={entry.intent} /></div>}

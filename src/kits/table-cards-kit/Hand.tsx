@@ -145,7 +145,7 @@ function useLatest<A extends unknown[]>(fn: (...args: A) => void): (...args: A) 
 export function Hand(p: HandProps): JSX.Element {
   const style = useCardStyle();
   const reduced = useReducedMotion();
-  const [box, width] = useBoxWidth<HTMLDivElement>(336);
+  const [box, width, measured] = useBoxWidth<HTMLDivElement>(336);
   const stage = useRef<HTMLDivElement | null>(null);
 
   const size = p.size ?? 'md';
@@ -357,10 +357,11 @@ export function Hand(p: HandProps): JSX.Element {
   const scrolls = layout.mode === 'scroll';
   const [hint, setHint] = useState(false);
   useEffect(() => {
-    if (!scrolls || getPref(HINT_PREF, false)) return;
+    // Shown once per phone, so not for a hand that only seems too big until its width is known.
+    if (!measured || !scrolls || getPref(HINT_PREF, false)) return;
     setPref(HINT_PREF, true);
     setHint(true);
-  }, [scrolls]);
+  }, [measured, scrolls]);
 
   const nextSlot = next.slots[n]!;
   // Never beyond the hand itself: that would widen the page, or the sliding part.
@@ -474,7 +475,7 @@ export function Hand(p: HandProps): JSX.Element {
             <CardView quiet id={shown[drag.index]!} size={cardW} />
           </div>
         )}
-        {hint && <p className="pt-1 text-center text-sm text-ink-2">{TEXT.scrollHint}</p>}
+        {hint && scrolls && <p className="pt-1 text-center text-sm text-ink-2">{TEXT.scrollHint}</p>}
       </div>
     </StyleScope>
   );

@@ -1,10 +1,10 @@
 // The one file of the kit's logic that touches the synced data layer. Everything else goes through here.
-import { ConflictError, OfflineError, channel, db, now, session } from '@/core/sdk';
+import { ApiError, ConflictError, OfflineError, channel, db, now, session } from '@/core/sdk';
 import type { BatchOp, Channel, Doc, Session } from '@/core/sdk';
 import { PAW_CHANNEL, RHYTHM } from './config';
 import type { MemberId } from './types';
 
-export { ConflictError, OfflineError, db };
+export { ApiError, ConflictError, OfflineError, db };
 export type { BatchOp, Doc };
 
 /** Server-synchronised epoch milliseconds. */

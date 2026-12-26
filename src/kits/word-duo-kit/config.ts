@@ -46,8 +46,11 @@ export const FEED_TEXT_MAX = 90;
 // Device ledger
 export const LEDGER_MAX = 400;
 
-/** The reveal, in milliseconds. `fade` replaces everything before the verdict when the curtain is skipped. */
-export const REVEAL = { lead: 400, count: 700, curtain: 600, verdict: 350, fade: 200 } as const;
+/**
+ * The reveal, in milliseconds. `fade` replaces everything before the verdict when the curtain is skipped. `settle` is
+ * how long the fingers must have been still, after a tap skipped the curtain, before Done appears under them.
+ */
+export const REVEAL = { lead: 400, count: 700, curtain: 600, verdict: 350, fade: 200, settle: 450 } as const;
 
 /**
  * What each moment pays. The platform still applies its daily caps. XP is always given explicitly so that a

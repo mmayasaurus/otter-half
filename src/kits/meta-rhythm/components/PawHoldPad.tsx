@@ -20,6 +20,8 @@ import { useSurface } from './surface';
 type Phase = 'idle' | 'holding' | 'filling';
 const MIN_SIZE = 96;
 const HUM_STEPS = 8;
+/** A member's colour, drawn towards the ink so that it reads on pale sand and on night sand alike. */
+const printColor = (color: string): string => `color-mix(in oklab, ${color}, var(--oh-ink) 22%)`;
 
 export function PawHoldPad({ size = 144 }: { size?: number }) {
   useSurface('pad');
@@ -94,7 +96,7 @@ export function PawHoldPad({ size = 144 }: { size?: number }) {
   }), []);
   useEffect(() => {
     if (!party) return;
-    const timer = setTimeout(() => setParty(null), 3600);
+    const timer = setTimeout(() => setParty(null), 5000);
     return () => clearTimeout(timer);
   }, [party]);
 
@@ -108,11 +110,12 @@ export function PawHoldPad({ size = 144 }: { size?: number }) {
   const active = phase !== 'idle';
   const caption = pawCaption(view, {
     phase, tapMode, almost: slipsToday === 1, live, solo: !partner, saved: saved && view.pending, joining: view.pending,
+    meeting: party !== null,
   });
   const name = partner ? shortName(partner.name) : null;
   const met = view.state === 'complete';
-  const mineColor = me?.color ?? 'var(--oh-primary)';
-  const theirColor = partner?.color ?? 'var(--oh-accent)';
+  const mineColor = printColor(me?.color ?? 'var(--oh-primary)');
+  const theirColor = printColor(partner?.color ?? 'var(--oh-accent)');
   const label = !view.canPress ? 'paw.pad.rest.aria' : tapMode ? 'paw.pad.tap.aria' : 'paw.pad.aria';
   const otterSize = Math.round(px * 0.42);
 

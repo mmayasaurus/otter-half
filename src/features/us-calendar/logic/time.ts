@@ -3,6 +3,7 @@ import { addDays, diffDays, weekdayOf } from '@/kits/us-plan-kit';
 import { DEFAULT_DURATION_MIN, type Clock, type LocalDay, type Occ } from '../model';
 
 const MIN = 60_000;
+const SMALL_HOURS: Clock = '06:00';
 const formats = new Map<string, Intl.DateTimeFormat | null>();
 
 function partsFormat(tz: string): Intl.DateTimeFormat | null {
@@ -130,10 +131,19 @@ export function rangeText(start: Clock, end: Clock, h12 = phoneIsTwelveHour()): 
 
 type Timed = Pick<Occ, 'allDay' | 'day' | 'endDay' | 'start' | 'end'>;
 
+/**
+ * The last day a plan is drawn on. An evening that runs into the small hours belongs to its evening: a concert until
+ * 1 am is not a two-day event.
+ */
+export function shownUntil(o: Timed): LocalDay {
+  const late = !o.allDay && !!o.start && !!o.end && o.end < o.start && o.end <= SMALL_HOURS && o.endDay === addDays(o.day, 1);
+  return late ? o.day : o.endDay;
+}
+
 /** The full "When" line of an occurrence. */
 export function whenText(o: Timed, today: LocalDay, h12 = phoneIsTwelveHour()): string {
   const day = dayText(o.day, today);
-  if (o.day === o.endDay) {
+  if (o.day === shownUntil(o)) {
     if (o.allDay || !o.start) return `${day} · all day`;
     return `${day} · ${o.end ? rangeText(o.start, o.end, h12) : clockText(o.start, h12)}`;
   }
@@ -152,7 +162,7 @@ export function shortWhen(o: Timed, today: LocalDay, h12 = phoneIsTwelveHour()):
 
 /** The time column of a row: "7 pm", "all day", "day 2 of 5". */
 export function rowTime(o: Timed, onDay: LocalDay, h12 = phoneIsTwelveHour()): string {
-  if (o.day !== o.endDay) return `day ${diffDays(onDay, o.day) + 1} of ${diffDays(o.endDay, o.day) + 1}`;
+  if (o.day !== shownUntil(o)) return `day ${diffDays(onDay, o.day) + 1} of ${diffDays(o.endDay, o.day) + 1}`;
   return o.allDay || !o.start ? 'all day' : clockText(o.start, h12);
 }
 

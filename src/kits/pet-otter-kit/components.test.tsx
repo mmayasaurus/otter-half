@@ -93,9 +93,31 @@ describe('OtterPair', () => {
   it('breathes as a raft, and redraws only for new data', () => {
     const { container, rerender } = render(<OtterPairView scene="raft-up" left={a} right={b} faces={['calm', 'calm']} breath={0} />);
     rerender(<OtterPairView scene="raft-up" left={{ ...a }} right={{ ...b }} faces={['calm', 'calm']} breath={1} />);
-    expect(container.querySelector<SVGElement>('.ok-raft-live')!.style.transform).toBe('rotate(1.200deg)');
+    expect(container.querySelector<SVGElement>('.ok-raft-live')!.style.transform).toBe('rotate(1.20deg)');
     expect(alike({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] })).toBe(true);
     for (const other of [{ a: [1, { b: 3 }] }, { a: [1] }, { c: 1 }, { a: { 0: 1, 1: { b: 2 } } }, null]) expect(alike({ a: [1, { b: 2 }] }, other)).toBe(false);
+  });
+  it('fades a new coat and drops in a new scarf, but only for the otter that changed', () => {
+    const [dressed, coated] = [structuredClone(a), structuredClone(a)];
+    dressed.profile.look.worn = { neck: 'scarf-kelp-frond' };
+    coated.profile.look = { ...dressed.profile.look, coat: a.profile.look.coat === 'ember' ? 'storm' : 'ember' };
+    for (const scene of ['float', 'hug'] as const) {
+      const { container, rerender } = render(<OtterPairView scene={scene} left={a} right={b} />);
+      const count = (c: string): number => container.querySelectorAll(c).length;
+      rerender(<OtterPairView scene={scene} left={dressed} right={b} />);
+      expect([count('.ok-equip'), count('.ok-fade-out')]).toEqual([1, 0]);
+      rerender(<OtterPairView scene={scene} left={coated} right={b} />);
+      expect(count('.ok-fade-out')).toBe(scene === 'hug' ? 2 : 1); // a hugging otter is drawn in two layers
+      rerender(<OtterPairView scene={scene} left={b} right={a} />);
+      expect(count('.ok-fade-out')).toBe(0);
+      unmountAll();
+    }
+    const guess = { ...a, loading: true };
+    const { container, rerender } = render(<OtterPairView scene="float" left={guess} right={b} />);
+    rerender(<OtterPairView scene="float" left={coated} right={b} />);
+    expect(container.querySelector('.ok-fade-out, .ok-equip')).toBeNull();
+    rerender(<OtterPairView scene="float" animate={false} left={a} right={b} />);
+    expect(container.querySelector('.ok-fade-out, .ok-equip')).toBeNull();
   });
   it('tells which otter was tapped', () => {
     const onTap = vi.fn();

@@ -77,13 +77,24 @@ function idbKV(name: string): KV {
  * browsing modes that forbid it, tests). Every operation of the durable store falls back to memory if the
  * database stops working mid-session, so the app keeps running — it just loses offline durability.
  */
-const HANG_AFTER = 10_000;
+const HANG_TICK = 500;
+const HANG_TICKS = 20;
 
-/** Some browsers occasionally never answer an IndexedDB request: treat that as a failure, not a wait. */
-function orHang<T>(work: Promise<T>): Promise<T> {
+/**
+ * Some browsers occasionally never answer an IndexedDB request: treat that as a failure, not a wait.
+ * The ten seconds are counted in ticks of a running page. A page that was frozen (the phone slept, or was very busy)
+ * wakes up with the answer and an overdue timer at once; one long pause must not count as "never answered".
+ */
+export function orHang<T>(work: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('IndexedDB did not answer')), HANG_AFTER);
-    work.then(resolve, reject).finally(() => clearTimeout(timer));
+    let left = HANG_TICKS;
+    const timer = setInterval(() => {
+      left -= 1;
+      if (left > 0) return;
+      clearInterval(timer);
+      reject(new Error('IndexedDB did not answer'));
+    }, HANG_TICK);
+    work.then(resolve, reject).finally(() => clearInterval(timer));
   });
 }
 

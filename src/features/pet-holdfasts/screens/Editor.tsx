@@ -19,7 +19,6 @@ import type { HoldfastMode, StalkDoc } from '../logic/types';
 import { useGarden } from '../logic/useGarden';
 import type { Growing } from '../logic/useGarden';
 import { PerDay, TinyField } from '../ui/TinyFields';
-import { useQuery } from '../ui/useQuery';
 import { explain } from '../ui/useTending';
 import { FullDialog } from './Garden';
 
@@ -55,7 +54,7 @@ function Full(): ReactNode {
 
 function Form({ g }: { g?: Growing }): ReactNode {
   const nav = useNav();
-  const query = useQuery();
+  const query = nav.query;
   const { me, partner, myOtter, today } = useGarden();
   const idea = template(g ? g.live.templateId : query.get('t'));
   const [draft, setDraft] = useState<Draft>(() => (g ? draftOf(g.item, me.id) : blankDraft(idea, { title: query.get('title'), icon: query.get('icon'), mode: query.get('mode') })));

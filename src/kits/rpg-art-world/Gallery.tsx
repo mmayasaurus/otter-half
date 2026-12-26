@@ -177,7 +177,7 @@ export function WorldArtGallery(): JSX.Element {
         {[...SNARL_IDS, 'misfile'].map((id, i) => (
           <Frame key={id}>
             <RegionBackdrop regionId={at(i)} variant="battle" still={still} />
-            <div className="absolute inset-0 grid place-items-end justify-center">
+            <div className="absolute inset-0 grid place-items-end justify-center pb-1.5">
               <SnarlFigure snarlId={`snarl-${id}`} phase={s.phase} staggered={s.staggered} windUpIn={s.windUp} settled={s.settled} size={280} still={still}
                 knots={KNOTS.map((k, n) => (n === 0 ? { ...k, untied: s.phase > 0 } : k)).concat(i === 0 ? KNOTS : [])} />
             </div>
@@ -241,7 +241,7 @@ export function WorldArtGallery(): JSX.Element {
     ),
     Mooring: () => (
       <>
-        <MooringKnot regionId={s.region} ends={{ a: s.pullA, b: s.pullB }} lit={s.lit} size={320} still={still} />
+        <div className="flex justify-center"><MooringKnot regionId={s.region} ends={{ a: s.pullA, b: s.pullB }} lit={s.lit} size={320} still={still} /></div>
         <Slider label="Left end" value={s.pullA} onChange={(pullA) => set({ pullA })} />
         <Slider label="Right end" value={s.pullB} onChange={(pullB) => set({ pullB })} />
         <Switch label="Lit" value={s.lit} onChange={(lit) => set({ lit })} />
@@ -276,7 +276,7 @@ export function WorldArtGallery(): JSX.Element {
         </Frame>
         <Frame>
           <RegionBackdrop regionId="the-mutterings" variant="battle" still={still} />
-          <div className="absolute inset-0 grid place-items-end justify-center"><SnarlFigure snarlId="rumor" phase={s.phase} knots={KNOTS} windUpIn={2} size={280} still={still} /></div>
+          <div className="absolute inset-0 grid place-items-end justify-center pb-1.5"><SnarlFigure snarlId="rumor" phase={s.phase} knots={KNOTS} windUpIn={2} size={280} still={still} /></div>
         </Frame>
       </>
     ),

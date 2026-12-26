@@ -169,7 +169,7 @@ export function ReaderLetter({ e, us, inSheet, onDone }: { e: Bottle; us: Us; in
           icon={<span ref={heart} className="inline-flex"><Heart size={18} aria-hidden="true" fill={kept ? 'currentColor' : 'none'} className={kept ? 'text-accent' : undefined} /></span>}>
           {kept ? 'Kept' : 'Keep'}
         </Button>
-        <Button className="flex-1" variant="ghost" onClick={onDone}>Tuck away</Button>
+        <Button className="flex-1 px-1 whitespace-nowrap" variant="ghost" onClick={onDone}>Tuck away</Button>
         {inSheet && <Menu label="More for this letter" items={menu} />}
       </div>
     </div>

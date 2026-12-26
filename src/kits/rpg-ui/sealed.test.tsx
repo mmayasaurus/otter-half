@@ -100,6 +100,41 @@ describe('SealedPairPanel', () => {
     await wait(2000);
     expect(onRevealed).toHaveBeenCalledTimes(1);
   });
+  it('keeps the footer out of reach while the reveal plays, and ignores a double tap', async () => {
+    const next = vi.fn();
+    const onRevealed = vi.fn();
+    const footer = <button type="button" onClick={next}>Next round</button>;
+    const held = (): boolean => s.host.querySelector('[data-testid="seal-footer"]')!.hasAttribute('inert');
+    await s.show(panel({ state: 'theirs-sealed', footer, onRevealed }));
+    expect(held()).toBe(false);
+    await s.show(panel({ state: 'both', footer, onRevealed }));
+    expect(held()).toBe(true);
+    const slot = s.host.querySelector<HTMLElement>('[data-testid="slot-theirs"]')!;
+    await act(async () => slot.click()); // the second half of a double tap does not skip either
+    expect(onRevealed).not.toHaveBeenCalled();
+    await wait(1000);
+    expect(held()).toBe(true);
+    await wait(200);
+    expect(held()).toBe(false);
+    expect(onRevealed).toHaveBeenCalledTimes(1);
+    await s.show(<div>{panel({ state: 'both', revealed: true, footer })}</div>);
+    expect(held()).toBe(false);
+  });
+  it('a later tap anywhere skips, and quick mode still survives a double tap', async () => {
+    const onRevealed = vi.fn();
+    await s.show(panel({ state: 'mine-sealed', onRevealed }));
+    await s.show(panel({ state: 'both', onRevealed }));
+    await wait(450);
+    await act(async () => s.host.querySelector<HTMLElement>('[data-testid="slot-mine"]')!.click());
+    expect(onRevealed).toHaveBeenCalledTimes(1);
+    setPref('rpg-ui.quickReveals', true);
+    await s.show(panel({ state: 'theirs-sealed', revealKey: '2', footer: 'x' }));
+    await s.show(panel({ state: 'both', revealKey: '2', footer: 'x' }));
+    const footer = s.host.querySelector('[data-testid="seal-footer"]')!;
+    expect(footer.hasAttribute('inert')).toBe(true);
+    await wait(400);
+    expect(footer.hasAttribute('inert')).toBe(false);
+  });
   it('open table and quick mode finish at once', async () => {
     const onRevealed = vi.fn();
     await s.show(panel({ state: 'both', open: true, onRevealed }));
@@ -232,6 +267,14 @@ describe('RewardSummary', () => {
     await show({ instant: true, bundle: {} });
     expect(columns()).toHaveLength(2);
     expect(s.text()).toContain('A quiet one. The sea noticed anyway.');
+  });
+  it('names no owner when no party is known', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await s.show(<RewardSummary instant bundle={S.RECEIPT} item={(uid) => S.ITEMS[uid]} onDone={() => undefined} />);
+    expect(columns()).toHaveLength(2);
+    expect(s.text()).not.toContain('Kitbag');
+    expect(warn.mock.calls.join()).toContain('no party is known');
+    warn.mockRestore();
   });
   it('finishes only from the button, which works from the start', async () => {
     const onDone = vi.fn();

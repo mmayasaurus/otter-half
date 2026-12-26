@@ -20,6 +20,7 @@ import { useArrive } from '../hooks/useArrive';
 import { useHere } from '../hooks/useHere';
 import { useLiveTicks } from '../hooks/useLiveTicks';
 import { useSetView } from '../hooks/useSets';
+import { useSettled } from '../hooks/useSettled';
 import { makeBoard } from '../logic/boards';
 import { EMPTY_TALLY, readDraft, tallyOf, type Draft } from '../logic/round';
 import type { BoardNo, BoardPayload, RunDoc, SetDoc, TidepoolEntry } from '../logic/types';
@@ -40,7 +41,8 @@ export function Play({ setId, n }: { setId: string; n: BoardNo }) {
   const nav = useNav();
   const { set, rows, runOf, loading } = useSetView(setId);
   const row = rows.find((r) => r.n === n);
-  const target = set && row?.state === 'locked' ? `/set/${setId}` : row?.state === 'sealed' || row?.state === 'revealed' ? `/set/${setId}/b/${n}/result` : null;
+  const locked = useSettled(row?.state === 'locked');
+  const target = locked ? `/set/${setId}` : row?.state === 'sealed' || row?.state === 'revealed' ? `/set/${setId}/b/${n}/result` : null;
   useEffect(() => {
     if (target) nav.go(target, { replace: true });
   }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -48,7 +50,7 @@ export function Play({ setId, n }: { setId: string; n: BoardNo }) {
   return (
     <Screen title={set?.name ?? 'Tidepool'} subtitle={set ? <span className="flex items-center gap-2">{STYLE_LABEL[set.style]} <Pips rows={rows} at={n} /></span> : undefined} back={() => nav.go(`/set/${setId}`)} actions={<Options />}>
       <PartnerGate>
-        {!set || !row ? (loading ? <PuzzleShimmer /> : <Drained />) : target ? null : <Board setId={setId} n={n} set={set} row={row} run={runOf(n)} />}
+        {!set || !row ? (loading ? <PuzzleShimmer /> : <Drained />) : target ? null : row.state === 'locked' ? <PuzzleShimmer /> : <Board setId={setId} n={n} set={set} row={row} run={runOf(n)} />}
       </PartnerGate>
     </Screen>
   );

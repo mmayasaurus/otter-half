@@ -63,6 +63,25 @@ export function GiftBox({ size = 28, className }: { size?: number; className?: s
   );
 }
 
+/** The same box a moment later: the lid is up and what was in it shines out. For gifts that are Shells or Pearls. */
+export function OpenedBox({ size = 96, pearl = false }: { size?: number; pearl?: boolean }): ReactElement {
+  const glow = pearl ? 'var(--oh-pearl)' : 'var(--oh-shell)';
+  return (
+    <svg width={size} height={size} viewBox="0 0 96 96" aria-hidden>
+      {[-52, -26, 0, 26, 52].map((deg, i) => (
+        <path key={deg} className="al-twinkle" style={{ animationDelay: `${-i * 0.7}s` }} d="M48 14v13" stroke={glow} strokeWidth="4" strokeLinecap="round" transform={`rotate(${deg} 48 58)`} />
+      ))}
+      <g className="al-lid">
+        <path d="M48 41c-8.6.3-15.8-2.7-14.2-8 1.6-5 11-2.2 14.2 8Zm0 0c8.6.3 15.8-2.7 14.2-8-1.6-5-11-2.2-14.2 8Z" fill="none" stroke="var(--oh-tone)" strokeWidth="4" strokeLinejoin="round" />
+        <rect x="19" y="41" width="58" height="11" rx="4" fill="var(--oh-tone)" />
+      </g>
+      <path d="M26 60h44l-5-7H31Z" fill={glow} opacity="0.55" />
+      <rect x="23" y="59" width="50" height="27" rx="5" fill="var(--oh-tone)" />
+      <path d="M48 59v27" stroke="var(--oh-tone-soft)" strokeWidth="6" />
+    </svg>
+  );
+}
+
 // ----- garland ----------------------------------------------------------------------------------------------
 
 /** Seven paper flags on a string, with the first letter of the label on the middle one. */

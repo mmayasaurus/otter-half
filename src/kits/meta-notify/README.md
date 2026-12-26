@@ -78,7 +78,7 @@ await feed.post({
 | Function | |
 |---|---|
 | `feed.post(p: FeedPost): Promise<void>` | One finished act, past tense, 90 characters. `weight` 2 is a highlight, 3 a milestone (pinned, kept for good). |
-| `feed.react(id, 'heart' \| 'laugh' \| 'wow' \| 'proud' \| 'hug' \| null): Promise<void>` | One each. The partner gets one quiet line, never a push. |
+| `feed.react(id, 'heart' \| 'laugh' \| 'wow' \| 'proud' \| 'hug' \| null): Promise<void>` | One each. The partner gets one quiet line per moment, never a push, however often it is changed or taken back. |
 | `feed.range(fromMs, toMs): Promise<FeedItem[]>` | Newest first. For recaps. |
 | `setShareResolver(fn)` | Tests only: the app asks `@/core/consent` by itself. |
 
@@ -95,7 +95,7 @@ The kit mounts itself through `shell.ts`: `/inbox`, `/wake` (also `/activity`), 
 | Component | |
 |---|---|
 | `<WaitingTray max={3} showEmpty={false} plainOverflow={false} />` | Chips for what waits. Nothing at all when empty, unless `showEmpty`. `plainOverflow` says "and more" without a number. |
-| `<BottleCard />` | Today's app news, five lines, until corked. Nothing when empty. |
+| `<BottleCard />` | Today's app news, five lines. A line stays until it is opened, corked or a week old. Nothing when empty. |
 | `<WakeFeed days={2} limit={8} />` | Today and yesterday, never further back. |
 | `<InboxBell onPress? />` | A number for waiting, a dot for new. |
 | `<DeliveryStamp state={…} size="sm" label={false} />` | `sending`, `on-raft`, `on-their-device`. |
@@ -110,7 +110,7 @@ The kit mounts itself through `shell.ts`: `/inbox`, `/wake` (also `/activity`), 
 | `useQuietTide()` | `{ until, set(1 \| 4 \| 24 \| null) }`; `until` is `null` when it is off |
 | `useNotifyPrefs()` | `[prefs, patch]` |
 | `useFeed({ days?, limit? })`, `useFeedDays({ days? })` | items · `{ days, hasEarlier, loadEarlier(), loading }` |
-| `useWakeTotals()` | `{ moments, reactions }` for the Raft, all-time, never per person. `moments` counts weights 2 and 3. These are not stats |
+| `useWakeTotals()` | `{ moments, reactions }` for the Raft, all-time, never per person. `moments` counts weights 2 and 3; `reactions` counts each member once per moment. These are not stats, and the hook is the only way to read them |
 
 ## For meta-push
 
@@ -127,7 +127,7 @@ goes to its link. Read bottles by joining `core.inbox` with `meta-notify.notices
 | `meta-notify.notices/{to}.{slug}.{hash}` | both | Class, count, seal, the real words of a sealed bottle, `resolvedAt` |
 | `meta-notify.moments/{id}` | both | Line templates, actors, sources, reactions |
 | `meta-notify.acks/{memberId}` | both | Which bottles reached a phone (never when), time zone |
-| `meta-notify.totals/raft` | both | `moments`, `reactions` |
+| `meta-notify.totals/{YYYY-MM}` | both | `moments`, `reactions`: one short hashed key for each thing counted, so both phones may count the same thing. `totals/raft` of earlier builds is still added in |
 | `meta-notify.state/{memberId}` | **only me** | Read, handled and tucked-away marks, the cork |
 | `meta-notify.prefs/{memberId}` | **only me** | Nudge settings, quiet tide |
 
@@ -190,9 +190,22 @@ Wake lines:
 5. Leaving the inbox sets `seenThrough` to the newest bottle on this phone, not to the clock, and "Cork it" does the same
    with `bottleCorkedAt`. A bottle that was still on its way would otherwise arrive as already read, without a toast.
 6. On the inbox itself, "+n more" opens the daily bottle further instead of linking to the inbox.
+7. A look round the inbox does not empty the daily bottle (spec 4.9 says "not read"): a line leaves when it is opened,
+   corked or a week old. "Mark everything as seen" corks it too.
+8. A reaction counts, and tells the partner, once per member per moment. The totals are keys rather than two running
+   numbers, so a milestone that both phones report at sea counts once.
+9. A toast that had to wait is checked again when its turn comes: quiet tide, a class switched off, "Keep it discreet"
+   and bottles read meanwhile all apply to it. Toasts that answer your own tap always show.
+10. Several bottles put aside in a row share one toast, and its Undo brings all of them back. The service hears that a
+    bottle was set adrift 30 seconds later, so Undo can restore it as unread.
+11. Days in the inbox start at 04:00, like everywhere else, and a row says its day only where the heading does not.
 
-**Known limit.** A bottle written at sea keeps the time it was written. If a newer one was looked at before it lands, it
-arrives without a dot; one that waits for an answer is still in "Waiting for you".
+12. The three seconds that `/?n=` waits for its bottle start when the inbox has loaded (itself three seconds at most), not
+    at launch: on a slow start the app would otherwise give up before it had looked.
+
+**Bottles written at sea** keep the time they were written. One that lands after a newer one was looked at is marked as
+new by hand (`u` in `state.marks`), so it still gets its dot and its toast. The phone remembers only the 40
+newest bottles it has had; one that is older than all of those still arrives without a dot.
 
 ## Working on the kit
 

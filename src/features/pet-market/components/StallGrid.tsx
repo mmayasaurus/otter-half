@@ -21,9 +21,11 @@ export interface StallGridProps {
   onHeart(itemId: ItemId): void;
   /** The cards turn over one after another, from this place in the row; left out, they simply lie there. */
   dealt?: { from: number; reduced: boolean };
+  /** Sits in the free place of an odd table, or peeks over the edge below an even one. */
+  corner?: ReactNode;
 }
 
-export function StallGrid({ slots, dealt, ...rest }: StallGridProps): ReactNode {
+export function StallGrid({ slots, dealt, corner, ...rest }: StallGridProps): ReactNode {
   return (
     <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 p-0">
       {slots.map((s, i) => (
@@ -32,11 +34,12 @@ export function StallGrid({ slots, dealt, ...rest }: StallGridProps): ReactNode 
           <MarketCard slot={s} {...rest} />
         </li>
       ))}
+      {corner && slots.length % 2 === 1 && <li aria-hidden="true" className="pointer-events-none -mr-4 flex items-end justify-center overflow-hidden">{corner}</li>}
     </ul>
   );
 }
 
-function MarketCard({ slot, ctx, partner, onOpen, onHeart }: { slot: TableSlot } & Omit<StallGridProps, 'slots' | 'dealt'>): ReactNode {
+function MarketCard({ slot, ctx, partner, onOpen, onHeart }: { slot: TableSlot } & Omit<StallGridProps, 'slots' | 'dealt' | 'corner'>): ReactNode {
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
   const held = useRef(false);
   const { itemId, variant } = slot;

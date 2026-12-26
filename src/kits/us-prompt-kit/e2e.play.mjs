@@ -219,7 +219,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
       await goto(b, `${gallery}?part=${encodeURIComponent(part)}&text=200`);
       await expect(b.getByRole('heading', { name: part, exact: true })).toBeVisible();
       const outside = await b.evaluate(() => [...document.querySelectorAll('#root *')].filter((e) => {
-        if (e.closest('svg, .oh-sr, .pk-hidden-input')) return false;
+        if (e.closest('svg, .oh-sr, .pk-hidden-input, .pk-line')) return false;
         const edge = Math.min(innerWidth, e.closest('.oh-card')?.getBoundingClientRect().right ?? innerWidth);
         const cut = getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1;
         return cut || e.getBoundingClientRect().right > edge + 1;

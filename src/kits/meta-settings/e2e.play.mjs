@@ -84,6 +84,20 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
   });
   await shot('one-key');
 
+  await step('A takes the key back: the invitation leaves B\'s Bottle Post, unread or not', async () => {
+    const invited = () => b.evaluate(async () => {
+      const { db, session } = await import('/src/core/sdk/index.ts');
+      await db.load('core.inbox');
+      return db.list('core.inbox').filter((d) => d.data.key === 'consent:tier.spicy' && d.data.to === session.get().me.id).length;
+    }).catch(() => null);
+    await expect.poll(invited, NOTICE).toBe(1);
+    await a.getByRole('switch', { name: SPICY }).uncheck();
+    await expect.poll(invited, NOTICE).toBe(0);
+    await a.getByRole('switch', { name: SPICY }).check();
+    await expect(a.getByText("Your key is in. This opens when you've both turned yours.")).toBeVisible();
+    expect(await invited()).toBe(0); // turning it again says nothing by itself
+  });
+
   await step('B turns theirs: open on both, at once', async () => {
     await b.getByRole('switch', { name: SPICY }).check();
     for (const page of [a, b]) await expect(page.getByText('Open for you both.', { exact: false })).toBeVisible(FIRST);
@@ -128,6 +142,53 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await a.getByLabel("The Raft's name").fill('Driftwood Two');
     await a.getByLabel("The Raft's name").blur();
     await expect(b.getByLabel("The Raft's name")).toHaveValue('Driftwood Two', FIRST);
+  });
+
+  await step('both take the same colour at once: only the later one to come aboard gives way', async () => {
+    await Promise.all([to(a, '/settings/you', 'You'), to(b, '/settings/you', 'You')]);
+    const colours = (page) => page.evaluate(async () => {
+      const { me, partner } = (await import('/src/core/sdk/index.ts')).session.get();
+      return [me.color, partner.color];
+    });
+    await b.getByRole('radio', { name: 'Shell gold' }).check({ force: true });
+    await expect.poll(async () => (await colours(a))[1], FIRST).toBe('#d99a1c');
+    // Both changes are held back until both phones have made theirs, so neither can see the other's coming.
+    let open;
+    const both = new Promise((resolve) => (open = resolve));
+    let held = 0;
+    for (const page of [a, b]) {
+      await page.route('**/api/me', async (r) => {
+        if (r.request().method() === 'PATCH' && held < 2) {
+          held += 1;
+          if (held === 2) open();
+          await both;
+        }
+        await r.continue();
+      });
+    }
+    await Promise.all([a, b].map((page) => page.getByRole('radio', { name: 'Moss' }).check({ force: true })));
+    await expect(b.getByText("Same colour, same moment.", { exact: false })).toBeVisible(FIRST);
+    await expect.poll(() => colours(b), FIRST).toEqual(['#d99a1c', '#7ba43a']);
+    await expect.poll(() => colours(a), FIRST).toEqual(['#7ba43a', '#d99a1c']);
+    await Promise.all([a, b].map((page) => page.unroute('**/api/me')));
+  });
+  await shot('colours');
+
+  await step('a name that did not save stays in the field, with a way to try again', async () => {
+    allowErrors(/503|Failed to load resource/);
+    await a.route('**/api/me', (r) => (r.request().method() === 'PATCH' ? r.fulfill({ status: 503, body: '' }) : r.continue()));
+    await a.getByLabel('Your name').fill('Marigold');
+    await a.getByLabel('Your name').blur();
+    await expect(a.getByText("Didn't save.")).toBeVisible(FIRST);
+    await expect(a.getByLabel('Your name')).toHaveValue('Marigold');
+    await shot('name-refused', { only: 'a' });
+    await a.unroute('**/api/me');
+    await a.getByRole('button', { name: 'Try again' }).tap();
+    await expect(a.getByText("Didn't save.")).toHaveCount(0);
+    await expect(b.getByText("Marigold's colour")).toBeVisible(FIRST);
+    await a.getByLabel('Your name').fill(pair.a.name);
+    await a.getByLabel('Your name').blur();
+    await expect(b.getByText(`${pair.a.name}'s colour`)).toBeVisible(FIRST);
   });
 
   await step('offline, a key stays on this phone and goes out later', async () => {
@@ -204,7 +265,15 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     const next = await sixWords(a);
     expect(next).toHaveLength(6);
     await onNewDevice(a, `${baseUrl}/aboard`, async (page) => {
-      await page.getByLabel('Word 1').fill(words.join(' '), FIRST); // all six at once
+      // Typed one by one, Enter after each: a whole word stays as typed, a beginning is finished.
+      for (const [i, word] of ['map', 'tea', 'hat', 'jug', 'pie', 'zigz'].entries()) {
+        await page.getByLabel(`Word ${i + 1}`).fill(word, FIRST);
+        await page.keyboard.press('Enter');
+      }
+      for (const [i, word] of ['map', 'tea', 'hat', 'jug', 'pie', 'zigzag'].entries()) {
+        await expect(page.getByLabel(`Word ${i + 1}`)).toHaveValue(word);
+      }
+      await page.getByLabel('Word 1').fill(words.join(' ')); // all six at once
       await page.getByRole('button', { name: 'Come aboard' }).click();
       await expect(page.getByText("That didn't match.", { exact: false })).toBeVisible(FIRST);
       expect(await who(page)).toBe(null);

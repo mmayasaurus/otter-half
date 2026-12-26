@@ -4,6 +4,7 @@ import { go } from '@/core/nav';
 import { Badge, Button, Currency, EmptyState, ProgressBar, Screen, Skeleton, Stack } from '@/core/ui';
 import { TIER_SHELLS } from '../config';
 import { useLogbook } from '../context';
+import { needsBoth } from '../evaluate';
 import { t } from '../strings';
 import type { KeystoneDef, KeystoneView, TierKey } from '../types';
 
@@ -37,8 +38,7 @@ export function KeystoneBar({ view, size = 'md' }: { view: KeystoneView; size?: 
 }
 
 /** Does it wait for a partner who has not come aboard yet? */
-export const waitsForTwo = (def: KeystoneDef, aboard: number): boolean =>
-  aboard < 2 && ('mirror' in def.source || def.source.combine === 'each');
+export const waitsForTwo = (def: KeystoneDef, aboard: number): boolean => aboard < 2 && needsBoth(def);
 
 export function Reward({ k }: { k: TierKey }) {
   return <Badge tone="shell"><Currency kind="shells" amount={TIER_SHELLS[k]} size="sm" signed /></Badge>;

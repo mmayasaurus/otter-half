@@ -316,6 +316,88 @@ describe('ashore', () => {
   });
 });
 
+describe('a tally only ever grows', () => {
+  it('keeps the earlier days when two scopes are bumped before the documents are read', async () => {
+    const first = await boot(server, 'a');
+    for (const day of [0, 1]) {
+      server.nowMs = Date.UTC(2026, 2, 10 + day, 12);
+      await first.kit.bumpTally('x.one');
+      await first.kit.bumpTally('x.two');
+    }
+    server.nowMs += DAY;
+    const slow = await boot(server, 'a', { slow: ['meta-rhythm.tally'] });
+    const reading = slow.store.loadTallies();
+    await Promise.all([slow.kit.bumpTally('x.one'), slow.kit.bumpTally('x.two')]);
+    slow.finishLoading();
+    await reading;
+    for (const scope of ['x.one', 'x.two']) {
+      expect(slow.kit.readTally(scope, 'raft')).toMatchObject({ total: 3, daysTakenPart: 3 });
+      expect(slow.kit.readTally(scope, 'raft').last7.slice(-3)).toEqual(['one', 'one', 'one']);
+    }
+  });
+  it('gives every caller the same reading, and it is over only when the documents are here', async () => {
+    const a = await boot(server, 'a', { slow: ['meta-rhythm.tally'] });
+    let done = 0;
+    const both = [a.store.loadTallies(), a.store.loadTallies()].map((p) => p.then(() => void (done += 1)));
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(done).toBe(0);
+    a.finishLoading();
+    await Promise.all(both);
+    expect(done).toBe(2);
+  });
+  it('adds up days from two offline devices of one member', async () => {
+    const [phone, tablet] = [await boot(server, 'a'), await boot(server, 'a')];
+    phone.setOnline(false);
+    tablet.setOnline(false);
+    await phone.kit.bumpTally('x.one', 'me');
+    server.nowMs += DAY;
+    await tablet.kit.bumpTally('x.one', 'me');
+    phone.setOnline(true);
+    tablet.setOnline(true);
+    expect(tablet.kit.readTally('x.one', 'me')).toMatchObject({ total: 2, daysTakenPart: 2 });
+  });
+});
+
+describe('the line fits the day it is about', () => {
+  it('does not say "today" the morning after', async () => {
+    const [a, b] = [await boot(server, 'a'), await boot(server, 'b')];
+    await a.kit.stampDay('care', 'x');
+    await a.kit.pressPaw();
+    server.nowMs += 9 * 3_600_000; // 21:00
+    a.setOnline(false);
+    await b.kit.stampDay('care', 'x');
+    await b.kit.pressPaw();
+    await b.kit.reconcileNow();
+    expect(b.bodies.at(-1)).toBe('Your print found its pair today.');
+    server.nowMs += 10 * 3_600_000; // 07:00
+    a.kit.check();
+    a.setOnline(true);
+    await a.kit.reconcileNow();
+    expect(a.toasts).toEqual(['A Together Day', 'Paws held']);
+    expect(a.bodies[0]).toMatch(/yesterday/i);
+    expect(a.bodies.join(' ')).not.toMatch(/today/i);
+    expect(a.bodies[1]).toBe('Your print found its pair.');
+  });
+});
+
+describe('a server that says no', () => {
+  it('keeps the hold, does not throw, and sends it again by itself', async () => {
+    const a = await boot(server, 'a');
+    vi.useFakeTimers();
+    try {
+      server.refuseCas = 1;
+      await a.kit.pressPaw();
+      expect(a.kit.pendingHolds()).toHaveLength(1);
+      expect(paw()).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(a.kit.pendingHolds()).toEqual([]);
+      expect(paw()).toMatchObject({ waiting: { by: 'a', day: TODAY } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('private things stay private', () => {
   it('keeps pace, stamp kinds and own tallies from the partner', async () => {
     const [a, b] = [await boot(server, 'a'), await boot(server, 'b')];

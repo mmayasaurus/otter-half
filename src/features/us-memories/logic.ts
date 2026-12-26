@@ -333,3 +333,22 @@ export function widgetState(o: { echoes: readonly Echo[]; laugh: Laugh | null; t
 
 export const kindEmoji = (k: Pick<Keepsake, 'kind'>): string => kindInfo(k.kind).emoji;
 export const isFormKind = (kind: string): kind is FormKind => Object.hasOwn(KINDS, kind) && (FORM_KINDS as readonly string[]).includes(kind);
+
+// ------------------------------------------------------------------------------------------------- long lists
+
+/**
+ * The same list with every unchanged entry as the very object it was before. The kit makes new objects for all
+ * keepsakes whenever one changes; without this one arrival would draw every card on the beach again.
+ */
+export function steady<T extends { id: string }>(before: readonly T[], next: readonly T[]): T[] {
+  const old = new Map(before.map((x) => [x.id, x]));
+  return next.map((x) => {
+    const was = old.get(x.id);
+    return was && same(was, x) ? was : x;
+  });
+}
+const same = (a: object, b: object): boolean => {
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((key) => Object.is(x[key], y[key]) || (typeof x[key] === 'object' && JSON.stringify(x[key]) === JSON.stringify(y[key])));
+};

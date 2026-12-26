@@ -89,6 +89,8 @@ function Kettle(): ReactNode {
   return (
     <Stack gap={2}>
       <p data-testid="kettle">{`${pair.status} ${pair.theirs ?? 'nothing yet'}`}</p>
+      <p data-testid="draft">{pair.mine?.payload ?? 'no draft'}</p>
+      <Button onClick={() => pair.draft('half a thought')}>Start an answer</Button>
       <Button onClick={() => say(pair.lock(`answer of ${window.rpgSave?.read.me()?.slice(-4)}`))}>Seal an answer</Button>
     </Stack>
   );
@@ -103,8 +105,10 @@ function Bench(): ReactNode {
   const items = useItems({ ownerId: window.rpgSave?.read.me() ?? '' });
   const yarn = useYarn({ limit: 8 });
   const notices = useReceipts({ kinds: ['notice'] });
-  // what really arrived in this partner's inbox
-  const spots = useInbox().items.filter((i) => i.title === STRINGS['notice.together.title']);
+  // what really arrived in this partner's inbox, and what still asks for something
+  const { items: inbox } = useInbox();
+  const spots = inbox.filter((i) => i.title === STRINGS['notice.together.title']);
+  const asks = (['together', 'vote', 'two-key', 'plan'] as const).filter((k) => inbox.some((i) => !i.readAt && i.title === STRINGS[`notice.${k}.title`]));
   if (!party.me) return <Screen title="Bench" back={false}><HeroMaker /></Screen>;
   return (
     <Screen title="Bench" back={false}>
@@ -116,6 +120,7 @@ function Bench(): ReactNode {
           <p data-testid="items">{`${items.length} items`}</p>
           <p data-testid="notices">{`${notices.length} notices`}</p>
           <p data-testid="inbox">{`${spots.length} together`}</p>
+          <p data-testid="asks">{asks.length ? asks.join(' ') : 'nothing asked'}</p>
         </Card>
         {campaign && !expedition && (
           <Button onClick={() => say(rpg.startExpedition({ chapterId: campaign.chapterId, index: 0, kind: 'short' }))}>Set out</Button>

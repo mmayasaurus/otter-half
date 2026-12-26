@@ -45,11 +45,9 @@ export function PawPad({ color, holding, view, tapMode, describedBy, onPress, on
     e.preventDefault();
     if (!tapMode) onRelease();
   };
-  // A touch of the ink colour keeps a deep partner colour readable on the dark theme.
-  const mark = `color-mix(in oklab, ${color} 76%, var(--oh-ink))`;
   const style: CSSProperties = {
     touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', WebkitTapHighlightColor: 'transparent',
-    background: `color-mix(in oklab, ${color} ${holding ? 34 : 20}%, var(--oh-surface))`, borderColor: mark,
+    background: `color-mix(in oklab, ${color} ${holding ? 34 : 20}%, var(--oh-surface))`, borderColor: color,
   };
 
   return (
@@ -70,11 +68,11 @@ export function PawPad({ color, holding, view, tapMode, describedBy, onPress, on
         ) : null}
       </svg>
       <motion.span
-        key={linked ? `${view.sid}:${view.beat}` : 'rest'} className="grid place-items-center"
+        key={linked ? `${view.sid}:${view.beat}` : 'rest'} className="grid place-items-center dark:brightness-150"
         initial={false} animate={linked ? (reduced ? { opacity: [0.5, 1] } : { scale: [1, 1.14, 0.98, 1.06, 1] }) : { scale: 1, opacity: 1 }}
         transition={{ duration: linked ? 0.5 : 0.2 }}
       >
-        <Paw color={mark} size={128} warm={holding} />
+        <Paw color={color} size={128} warm={holding} />
       </motion.span>
     </motion.button>
   );

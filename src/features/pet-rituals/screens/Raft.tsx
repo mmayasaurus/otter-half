@@ -146,7 +146,7 @@ export function Raft(): ReactNode {
     patchSettings({ tapToHold }).catch((error: unknown) => { warn('saving a setting', error); toast(LANTERN_COPY.hiccup); });
   };
   return (
-    <Screen title={RAFT_COPY.title} back padded={false} className={cx(asleep && 'rt-asleep')}>
+    <Screen night title={RAFT_COPY.title} back padded={false} className={cx(asleep && 'rt-asleep')}>
       <div className="flex min-h-full flex-col" data-raft={view} data-moment={moment}>
         <div ref={water} className="relative min-h-64 flex-1">
           <NightStage className="absolute inset-0" timeOfDay="night" weather="glimmer" kelp={kelp} label={scene ? fill(scene, names) : undefined}

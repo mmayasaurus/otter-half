@@ -1,15 +1,11 @@
 // Party notification preferences (spec 4.11): `party-sandbar.notifyPrefs/{memberId}`, written only by that member
-// and meant to be read by play-kit's notifyPartner before it sends.
+// and read by play-kit (`notices.ts`) before it sends that member anything.
 import { useCallback, useMemo } from 'react';
 import { db, useDoc, useMe } from '@/core/sdk';
 import { NOTIFY_ROWS } from '../strings';
 
-/**
- * Ship gate. Play-kit's `notices.ts` does not look at this collection yet (docs/requests/
- * party-sandbar--notify-prefs.md). A switch that does nothing must never ship, so Comfort renders the section only
- * when this is true: flip it once `sendNotice` consults the recipient's document.
- */
-export const PREFS_HONOURED: boolean = false;
+/** Ship gate: a switch that does nothing must never ship. Play-kit's `deliver()` obeys the recipient's document. */
+export const PREFS_HONOURED: boolean = true;
 
 export const PREFS = 'party-sandbar.notifyPrefs';
 export type NotifyKey = (typeof NOTIFY_ROWS)[number]['key'];

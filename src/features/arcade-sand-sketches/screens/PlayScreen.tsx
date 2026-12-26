@@ -68,7 +68,7 @@ function Play({ puzzle: source, saved }: { puzzle: PackPuzzle; saved: WorkDoc | 
     setPaused(false);
   };
   return (
-    <Frame
+    <Frame saved
       title={`${puzzleLabel(source)} · ${source.size}×${source.size}`} count={`${countTraced(grid.cells)} of ${clueTotal(puzzle.clues)} grains`}
       paused={paused} onPausedChange={setPaused} onQuit={nav.back}
       settings={!solved && <Button variant="ghost" block onClick={() => void smooth()}>Smooth it over</Button>}

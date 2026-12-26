@@ -10,12 +10,17 @@ import { firstUsableGrantId, purchaseDocId, wishDocId } from '../logic/ids';
 import { toOwnedItem } from '../logic/visibility';
 import { S } from '../strings';
 import { itemName } from '../catalog';
-import type { BuyResult, ItemId, MemberId, PurchaseOpts } from '../types';
+import type { BuyFor, BuyResult, ItemId, MemberId, PurchaseOpts } from '../types';
 import type { Boot } from './boot';
-import { clearMarker, dropDocs, releaseHolds, writeMarker } from './boot';
+import { clearMarker, dropDocs, writeMarker } from './boot';
 import type { Cache } from './cache';
 import type { GoodsDeps } from './deps';
 import { isConflict, isOffline } from './errors';
+import { pause } from './retry';
+
+/** How often, and how many times, to look whether another purchase of the same thing has finished. */
+export const LOOK_MS = 250;
+const LOOKS = 12;
 
 /** An ask that was said yes to: skip the ask step, and buy for the one who asked. */
 export interface Approval { beneficiary: MemberId }
@@ -25,9 +30,15 @@ export interface Purchases {
   buyApproved(itemId: ItemId, opts: PurchaseOpts, approval: Approval): Promise<BuyResult>;
 }
 
+/** What buying needs from asking. */
+export interface AskSide {
+  create: CreateAsk;
+  /** the thing is here now: asks for it are answered */
+  close(itemId: ItemId, variant: string | undefined, target: BuyFor, ownedIds: string[]): Promise<void>;
+}
 export type CreateAsk = (itemId: ItemId, opts: PurchaseOpts, pearls: number) => Promise<BuyResult>;
 
-export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, createAsk: () => CreateAsk, busy: { count: number }): Purchases {
+export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, asks: () => AskSide, busy: { count: number }): Purchases {
   let line: Promise<unknown> = Promise.resolve();
   /** One purchase at a time per phone, so the crash marker always describes the one in flight. */
   function inTurn<T>(job: () => Promise<T>): Promise<T> {
@@ -36,7 +47,21 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
     return run;
   }
 
-  async function carryOut(itemId: ItemId, plan: BuyPlan, opts: PurchaseOpts, me: MemberId): Promise<BuyResult> {
+  /**
+   * Somebody's document has the id this purchase wanted. 'again': it is settled now, so check afresh whether the thing
+   * is owned or free; 'busy': another purchase of it is still under way.
+   */
+  async function whatIsThere(ids: readonly string[]): Promise<'again' | 'busy'> {
+    if (ids.every((id) => !cache.ownedRow(id))) await d.db.refresh(COLL.owned);
+    for (let look = 0; ; look++) {
+      const rows = ids.flatMap((id) => cache.ownedRow(id) ?? []);
+      if (rows.every((r) => !r.data.hold) || await boot().freeStale(ids)) return 'again';
+      if (look >= LOOKS) return 'busy';
+      await pause(LOOK_MS);
+    }
+  }
+
+  async function carryOut(itemId: ItemId, plan: BuyPlan, opts: PurchaseOpts, me: MemberId): Promise<BuyResult | 'again'> {
     const at = d.now();
     const payKey = `pet-goods-kit:buy:${d.newId()}`;
     const ids = plan.docs.map((p) => {
@@ -59,6 +84,7 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
       return doc;
     });
 
+    const settleSoon = (): void => { boot().settle().catch((e: unknown) => d.report('unfinished purchase', e)); };
     const cancel = async (): Promise<void> => {
       await d.db.batch(dropDocs(ids));
       clearMarker(d);
@@ -67,10 +93,19 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
     try {
       await d.db.batch(docs.map((data, i): BatchOp => ({ op: 'set', coll: COLL.owned, id: ids[i] as string, data: data as unknown as Json, opts: { ifRev: 0 } })));
     } catch (error) {
-      clearMarker(d); // a claim that did arrive without an answer is swept up by recover() after ten minutes
-      if (isConflict(error)) return { ok: false, reason: 'owned' };
-      if (isOffline(error)) return { ok: false, reason: 'offline' };
-      throw error;
+      if (isOffline(error)) {
+        // The claim may have arrived all the same. The marker stays, and settle() takes the claim away again.
+        settleSoon();
+        return { ok: false, reason: 'offline' };
+      }
+      clearMarker(d);
+      if (!isConflict(error)) throw error;
+      try {
+        return await whatIsThere(ids) === 'again' ? 'again' : { ok: false, reason: 'offline' };
+      } catch (why) {
+        if (isOffline(why) || isConflict(why)) return { ok: false, reason: 'offline' };
+        throw why;
+      }
     }
 
     let paid: boolean;
@@ -82,7 +117,7 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
         return { ok: false, reason: 'offline' };
       }
       // No answer is not a no: the wallet may have paid. settle() asks for it back, now or when the signal returns.
-      boot().settle().catch((e: unknown) => d.report('unfinished purchase', e));
+      settleSoon();
       if (isOffline(error)) return { ok: false, reason: 'offline' };
       throw error;
     }
@@ -92,13 +127,20 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
     }
     writeMarker(d, { ids, phase: 'spent', at, by: me, payKey });
 
-    const confirm = releaseHolds(ids);
-    if (plan.for !== 'gift' && d.db.get(COLL.wishes, wishDocId(me, itemId))) {
-      confirm.push({ op: 'del', coll: COLL.wishes, id: wishDocId(me, itemId) });
+    try {
+      for (const id of ids) {
+        if (await boot().finish(id, me) === 'home') continue;
+        clearMarker(d); // undone on another device while this one was asleep, money and all
+        return { ok: false, reason: 'offline' };
+      }
+      clearMarker(d);
+    } catch (error) {
+      // Paid, and noted down as paid: settle() lifts the hold when the signal is back.
+      settleSoon();
+      if (!isOffline(error) && !isConflict(error)) throw error;
     }
-    await d.db.batch(confirm);
-    clearMarker(d);
 
+    if (plan.for !== 'gift' && d.db.get(COLL.wishes, wishDocId(me, itemId))) await d.db.del(COLL.wishes, wishDocId(me, itemId));
     if (plan.price.pearls !== undefined) {
       d.postActivity({
         feature: opts.feature ?? 'pet-cove', text: S.feedPearl(itemName(itemId, opts.variant)), icon: '🪢', together: true,
@@ -108,7 +150,7 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
     return { ok: true, owned: docs.map((data, i) => toOwnedItem({ id: ids[i] as string, data })) };
   }
 
-  async function buy(itemId: ItemId, opts: PurchaseOpts, approval?: Approval): Promise<BuyResult> {
+  async function buy(itemId: ItemId, opts: PurchaseOpts, approval?: Approval, turn = 1): Promise<BuyResult> {
     await boot().ready();
     const me = d.me()?.id;
     if (!me) return { ok: false, reason: 'offline' };
@@ -124,10 +166,17 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
       ...(approval ? { approved: true, beneficiary: approval.beneficiary } : {}),
     });
     if (!check.ok) {
-      if (check.reason === 'needs-partner-ok') return createAsk()(itemId, opts, def?.price?.pearls ?? 0);
+      if (check.reason === 'needs-partner-ok') return asks().create(itemId, opts, def?.price?.pearls ?? 0);
       return { ok: false, reason: check.reason };
     }
-    return carryOut(itemId, check.plan, opts, me);
+    const result = await carryOut(itemId, check.plan, opts, me);
+    if (result !== 'again') {
+      if (result.ok && check.plan.price.pearls !== undefined && !approval) {
+        asks().close(itemId, opts.variant, check.plan.for, result.owned.map((o) => o.id)).catch((e: unknown) => d.report('ask state', e));
+      }
+      return result;
+    }
+    return turn < 3 ? buy(itemId, opts, approval, turn + 1) : { ok: false, reason: 'owned' };
   }
 
   const guarded = (job: () => Promise<BuyResult>): Promise<BuyResult> => inTurn(async () => {

@@ -2,6 +2,7 @@
 // Kits may claim any path outside /f/ through shell extensions (PLATFORM.md section 16); the built-in screens
 // below answer everything else and stand in when a kit screen fails.
 import { useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { useKeyboardInset } from '@/core/ui';
 import { useReducedMotion } from '@/core/fx';
@@ -58,8 +59,8 @@ export function MainFrame() {
   const inbox = useInbox();
   const reduced = useReducedMotion();
   const keyboard = useKeyboardInset();
-  const mainRef = useRef<HTMLElement>(null);
-  useScrollRestoration(mainRef, path);
+  const screenRef = useRef<HTMLDivElement>(null);
+  useScrollRestoration(screenRef, path);
 
   const badges = useMemo(
     () => badgesByCategory(new Map(Object.entries(inbox.unreadByFeature)), features),
@@ -71,18 +72,20 @@ export function MainFrame() {
 
   return (
     <div className="flex h-full flex-col">
-      <main ref={mainRef} className="relative min-h-0 flex-1">
+      {/* not a <main>: each Screen brings its own, and so does Home */}
+      <div ref={screenRef} className="relative min-h-0 flex-1">
         <div className="absolute inset-0">
           <ErrorBoundary resetKey={path} fallback={(error, reset) => <CrashFallback error={error} onRetry={reset} />}>
             {match ? <ShellRouteView match={match} fallback={<FeatureLoading back={!showsTabBar(path)} />} errorFallback={builtIn} /> : builtIn}
           </ErrorBoundary>
         </div>
         <UpdatePrompt />
-      </main>
+      </div>
       {!match?.route.showsConnection && <ConnectionBanner bottomInset={!tabs} />}
-      {tabs && <TabBar active={match?.route.tab ?? tabForPath(path, features)} badges={badges} onReselect={() => scrollToTop(mainRef.current, !reduced)} />}
+      {tabs && <TabBar active={match?.route.tab ?? tabForPath(path, features)} badges={badges} onReselect={() => scrollToTop(screenRef.current, !reduced)} />}
       <Watchers />
-      <ShellBlocks slot="app.overlay" />
+      {/* Beside #root, like every sheet: inside it, a kit's toast would lie under the sheet's dimmed background. */}
+      {createPortal(<ShellBlocks slot="app.overlay" />, document.body)}
     </div>
   );
 }

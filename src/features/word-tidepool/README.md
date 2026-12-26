@@ -34,6 +34,15 @@ Things worth knowing before a change:
 - Deep finds of a versus round are shared only at the reveal. Sharing them earlier would give words away.
 - Rewards are guarded by `reported` on my run or dip document through a compare-and-set, so they fire once and are
   tried again on the next visit when offline.
+- My run and the set hear of a sealed board in one batch. If the app closes between the sealed entry and that batch, the
+  board's result page finishes the job on the next visit (`finishSealing`).
+- After a write, move on with `useArrive`, not `nav.go`: it does nothing once the player has left the screen, so a slow
+  connection cannot pull anybody back.
+- `loading` ends with the local cache, which can lag behind the server after a cold start. Anything that acts on
+  something being *absent* (locked, not played, no such pool) goes through `useSettled`.
+- Reports of a finished board (`reportBoard`, `reportPool`, `bankSet`) send the keyed things first (rewards, stats, feed)
+  and set `reported` last, so an app that closes half way starts over. Only the word count comes after the flag.
+- Rewards and "seen" wait until the reel is over; leaving in the middle of it means watching it next time.
 - Notices use keys that end in the recipient's id: clearing a key clears it in both inboxes.
 - In development builds `window.__tidepool.words(n)` returns common words of the board on screen. It is for
   `e2e.play.mjs` and is not in production builds.

@@ -6,7 +6,7 @@ import { Archive, Settings as SettingsIcon } from 'lucide-react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { link, useNav } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
-import { newId, now, useMe, usePartner } from '@/core/sdk';
+import { newId, now, useConnection, useMe, usePartner } from '@/core/sdk';
 import { Button, Card, Chip, IconButton, ListRow, PartnerGate, Screen, Sheet } from '@/core/ui';
 import { useCoveSettings, useSheltering, useWarmth } from '@/kits/pet-cove-kit';
 import { GiftSheet, usePocket, useRainyDayRelease } from '@/kits/pet-goods-kit';
@@ -24,7 +24,6 @@ import { Palette } from '../ui/Palette';
 import { Scene } from '../ui/Scene';
 import type { Performance } from '../ui/Scene';
 import { Tray } from '../ui/Tray';
-import { useQuery } from '../ui/useQuery';
 import { useReel } from '../ui/useReel';
 import { Opening } from './Open';
 
@@ -34,9 +33,10 @@ const COME_IN = { chirp: 'chirp', pocket: 'pocket', jar: 'jar' } as const;
 
 export function Home({ openKey }: { openKey: string | null }): ReactNode {
   const nav = useNav();
-  const query = useQuery();
+  const { query } = nav;
   const me = useMe();
   const partner = usePartner();
+  const { online } = useConnection();
   const theirOtter = usePartnerOtter();
   const reduced = useReducedMotion();
   const [cove] = useCoveSettings();
@@ -115,14 +115,14 @@ export function Home({ openKey }: { openKey: string | null }): ReactNode {
     if (!send(id, re)) return;
     setMineNow({ key, call: id, answering: re !== undefined });
     setAway(key);
-    setSentAt(Date.now());
+    setSentAt(now());
   };
   const myCallDone = (): void => {
     if (mineNow?.answering) reel.cheer();
     setMineNow(null);
   };
 
-  const caption = !partner ? S.palette.practice : sentAt ? S.palette.sent : !breath.ok ? S.palette.resting : S.palette.idle;
+  const caption = !partner ? S.palette.practice : sentAt ? (online ? S.palette.sent : `${S.palette.sent} ${S.offlineLine}`) : !breath.ok ? S.palette.resting : S.palette.idle;
   const shownCaptions = reduced ? reel.captions : reel.captions.slice(-1);
   const captions = shownCaptions.length > 0 && shownCaptions.map((c) => (
     <span key={c.id} data-testid="caption" className="pk-caption max-w-full rounded-card bg-surface px-3 py-1.5 text-base font-bold text-ink shadow-pop [overflow-wrap:anywhere]">

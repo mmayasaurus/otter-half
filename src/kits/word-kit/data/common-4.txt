@@ -149,7 +149,6 @@ dill
 dime
 dine
 dish
-disk
 dive
 dock
 dome

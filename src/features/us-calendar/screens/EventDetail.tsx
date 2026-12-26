@@ -4,12 +4,13 @@ import { CalendarPlus2, Copy, Pencil, Share2, Sparkles, Trash2, Undo2 } from 'lu
 import { Badge, Button, Card, EmptyState, IconButton, Menu, Screen, Section, Skeleton, confirmDialog, toast, type MenuItem } from '@/core/ui';
 import { sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
-import { ReactionRow, RefChip, ThreadButton, canHandoff, handoff, whoName } from '@/kits/us-common-kit';
+import { ReactionRow, RefChip, ThreadButton, canHandoff, handoff } from '@/kits/us-common-kit';
 import { describeRepeat } from '@/kits/us-plan-kit';
 import { isWrapped, occRef, routes, type LocalDay, type Occ } from '../model';
 import { COPY, OUTCOME, SURPRISE, remindLabel } from '../content/copy';
 import { outcomeView } from '../logic/outcome';
 import { apartLine, dayText, whenText } from '../logic/time';
+import { nameOf } from '../logic/face';
 import { cancelOcc, endSeriesBefore, moveToSomeday, removeEvent, restoreEvent, restoreOcc, unsayYes } from '../data/store';
 import { markUnwrapped, removeSurprise } from '../data/surprise';
 import { useCalendar, useNowTick, useOcc } from '../data/hooks';
@@ -192,10 +193,10 @@ const everyLabel = (first: LocalDay | undefined, today: LocalDay): string => (fi
 const shouldUnwrap = (o: Occ, me: string): boolean => !!o.surprise && o.surprise.revealedAt != null && o.surprise.seenAt == null && o.surprise.by !== me;
 
 type People = Pick<ReturnType<typeof useCalendar>, 'me' | 'partner'>;
-const ownerLine = (o: Occ, { me, partner }: People): string => (o.who === 'both' ? 'Ours' : o.who === me.id ? 'Mine' : `${whoName(o.who, me, partner)}'s`);
+const ownerLine = (o: Occ, { me, partner }: People): string => (o.who === 'both' ? 'Ours' : o.who === me.id ? 'Mine' : `${nameOf(o.who, me, partner)}'s`);
 function remindFor(o: Occ, { me, partner }: People): string {
   if (!partner) return '';
-  return o.remindWho === 'both' ? 'for both of you' : o.remindWho === me.id ? 'for you' : `for ${whoName(o.remindWho, me, partner)}`;
+  return o.remindWho === 'both' ? 'for both of you' : o.remindWho === me.id ? 'for you' : `for ${nameOf(o.remindWho, me, partner)}`;
 }
 
 function CopyButton({ text }: { text: string }): ReactElement {

@@ -99,6 +99,8 @@ export interface AshoreView {
   from?: DayKey;
   /** until + 1 */
   backOn?: DayKey;
+  /** 1..14: the `set(days)` that would keep the present date. Start a "stay longer" stepper just above it; never show it. */
+  length?: number;
 }
 
 export type Pace = 'light' | 'regular' | 'lots';

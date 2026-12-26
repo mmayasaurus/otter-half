@@ -130,7 +130,7 @@ function HoldButton({ name, held, onHeld }: { name: string; held: boolean; onHel
       }}
     >
       <span className="pk-hold__tide" aria-hidden="true" />
-      <span className="relative flex min-w-0 items-center justify-center gap-1.5">{held && <Check size={18} strokeWidth={3} aria-hidden="true" />}<span className="min-w-0 truncate">{name}</span></span>
+      <span className="relative flex min-w-0 items-center justify-center gap-1.5">{held && <Check size={18} strokeWidth={3} aria-hidden="true" />}<span className="min-w-0 leading-tight [overflow-wrap:anywhere]">{name}</span></span>
     </button>
   );
 }

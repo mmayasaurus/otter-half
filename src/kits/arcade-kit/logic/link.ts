@@ -17,6 +17,9 @@ export type BestOf = 1 | 3 | 5;
 export interface LinkResult { score: number; survived: boolean; at: number; }
 export interface LinkRound { winner: MemberId | 'tie' | null; void?: true; scores?: Record<MemberId, number>; }
 
+/** How a series ended, kept while the next one runs: the partner's phone may not have seen it yet. */
+export interface SeriesEnd { epoch: string; winner: MemberId | 'tie'; at: number; }
+
 /** `arcade-kit.links/<gameId>.<variantId>` */
 export interface LinkDoc {
   v: 1; epoch: string; bestOf: BestOf; phase: 'lobby' | 'round' | 'ended';
@@ -25,6 +28,7 @@ export interface LinkDoc {
   results: Record<MemberId, LinkResult>;
   rounds: LinkRound[];
   winner?: MemberId | 'tie'; savedAt?: number;
+  last?: SeriesEnd;
   /** Last write, on the shared clock: decides when an old lobby is stale. */
   touchedAt: number;
 }
@@ -34,6 +38,12 @@ export function freshLink(bestOf: BestOf, now: number): LinkDoc {
     v: 1, epoch: '', bestOf, phase: 'lobby', ready: {}, versions: {}, round: 0, seed: 0, startAt: 0,
     results: {}, rounds: [], touchedAt: now,
   };
+}
+
+/** The latest end a document knows about: this series, or the one before it once a new one has been asked for. */
+export function seriesEnd(doc: LinkDoc | undefined): SeriesEnd | undefined {
+  if (doc?.phase === 'ended' && doc.winner) return { epoch: doc.epoch, winner: doc.winner, at: doc.touchedAt };
+  return doc?.last;
 }
 
 const realRounds = (doc: LinkDoc): LinkRound[] => doc.rounds.filter((r) => !r.void && r.winner !== null);
@@ -51,7 +61,8 @@ export function setReady(
     // A partner who already tapped ready for this very lobby keeps their mark when the series starts over.
     const ready = base && base.phase === 'lobby' && now - base.touchedAt <= LOBBY_STALE_MS ? base.ready : {};
     const versions = base?.versions ?? {};
-    base = { ...freshLink(bestOf, now), ready, versions };
+    const last = seriesEnd(base);
+    base = { ...freshLink(bestOf, now), ready, versions, ...(last ? { last } : {}) };
   }
   if (base.phase !== 'lobby') return base;
   return {
@@ -137,6 +148,17 @@ export function voidRound(doc: LinkDoc, round: number, now: number, save: boolea
   };
   if (save) next.savedAt = now;
   return next;
+}
+
+/**
+ * My result is in and the partner's never came: a round nobody can finish. It floats free and I am ready for a new one.
+ * Anything else about the round leaves the document as it is.
+ */
+export function leaveRound(
+  doc: LinkDoc, round: number, me: MemberId, partner: MemberId, now: number, version: number, bestOf: BestOf,
+): LinkDoc {
+  if (doc.phase !== 'round' || doc.round !== round || doc.results[partner]) return doc;
+  return setReady(voidRound(doc, round, now, false), me, now, version, bestOf);
 }
 
 /** Both phones are back in the same round: go again on a shared 3-2-1. Whoever writes first wins. */

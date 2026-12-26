@@ -5,17 +5,18 @@ import {
   readActivityItem, readMoment,
 } from '../logic/feed';
 import type { ActivityItem, MomentContext, MomentNames } from '../logic/feed';
-import { adoptedMomentId, mergedMomentKey, momentIdFor, plainMomentKey, sourceKey } from '../logic/ids';
+import { adoptedMomentId, fnv1a, mergedMomentKey, momentIdFor, plainMomentKey, sourceKey } from '../logic/ids';
 import { addMonths, monthsBetween, utcMonth } from '../logic/time';
 import { FeedInputError, validatePost } from '../logic/validate';
 import type { Platform } from '../platform';
 import { t } from '../strings';
 import type {
   AdoptedMomentDoc, FeedItem, FeedPost, MemberId, MomentExtraDoc, NoticeInput, ReactionId, ShareLevel, ShareResolver,
-  WakeTotalsDoc,
+  WakeMonthDoc, WakeTotalsDoc,
 } from '../types';
 
-const TOTALS_ID = 'raft';
+/** The counters of earlier builds, still part of the sum. */
+const OLD_TOTALS_ID = 'raft';
 
 export interface FeedDeps {
   raftDay(ms: number): string;
@@ -27,6 +28,7 @@ interface Joined { moments: Map<string, MomentExtraDoc>; adopted: Map<string, Ad
 
 export class FeedStore {
   private chain: Promise<unknown> = Promise.resolve();
+  private reactions: Promise<unknown> = Promise.resolve();
   private resolver: ShareResolver | null = null;
   private joinedFrom: unknown = null;
   private joined: Joined = { moments: new Map(), adopted: new Map() };
@@ -95,8 +97,23 @@ export class FeedStore {
   }
 
   totals(): { moments: number; reactions: number } {
-    const d = this.p.get<WakeTotalsDoc>(COLL.totals, TOTALS_ID)?.data;
-    return { moments: d?.moments ?? 0, reactions: d?.reactions ?? 0 };
+    const old = this.p.get<WakeTotalsDoc>(COLL.totals, OLD_TOTALS_ID)?.data;
+    const sum = { moments: old?.moments ?? 0, reactions: old?.reactions ?? 0 };
+    for (const { id, data } of this.p.list<WakeMonthDoc | null>(COLL.totals)) {
+      if (id === OLD_TOTALS_ID || data?.v !== 1) continue;
+      sum.moments += Object.keys(data.moments ?? {}).length;
+      sum.reactions += Object.keys(data.reactions ?? {}).length;
+    }
+    return sum;
+  }
+
+  /** Adds one thing to the totals, once and for good. False when it was there already. */
+  private async count(what: 'moments' | 'reactions', month: string, thing: string): Promise<boolean> {
+    await this.p.load(COLL.totals);
+    const key = fnv1a(thing);
+    if (this.p.get<WakeMonthDoc>(COLL.totals, month)?.data?.[what]?.[key] === 1) return false;
+    await this.p.merge(COLL.totals, month, { v: 1, [what]: { [key]: 1 } });
+    return true;
   }
 
   // ---- posting ------------------------------------------------------------------------------------------------
@@ -166,7 +183,7 @@ export class FeedStore {
       feature: p.moduleId, text: said.text, together: said.together, key,
       icon: p.icon, link: p.link ?? '/wake',
     });
-    if (!cached && weight > 1) await this.p.inc(COLL.totals, TOTALS_ID, 'moments', 1);
+    if (Math.max(weight, cached?.weight ?? 1) > 1) await this.count('moments', (cached?.bucket ?? bucket).slice(0, 7), key);
   }
 
   // ---- reactions ------------------------------------------------------------------------------------------------
@@ -181,7 +198,14 @@ export class FeedStore {
     return null;
   }
 
-  async react(id: string, r: ReactionId | null): Promise<void> {
+  /** One after the other, so that quick taps end where the last one pointed. */
+  react(id: string, r: ReactionId | null): Promise<void> {
+    const run = this.reactions.then(() => this.reactNow(id, r));
+    this.reactions = run.catch(() => undefined);
+    return run;
+  }
+
+  private async reactNow(id: string, r: ReactionId | null): Promise<void> {
     const me = this.p.me();
     const item = this.locate(id);
     if (!me || !item) return;
@@ -197,8 +221,10 @@ export class FeedStore {
       await this.p.merge(COLL.moments, docId, { v: 1, id: docId, adopted: true, itemId: item.id, reactions: { [me.id]: r } });
     }
     if (had || r === null) return;
-    await this.p.inc(COLL.totals, TOTALS_ID, 'reactions', 1);
-    if (!this.p.partner()) return;
+    // On, off and on again is still one reaction: it counts once and the partner hears of it once.
+    const month = moment ? moment.bucket.slice(0, 7) : utcMonth(item.at);
+    const first = await this.count('reactions', month, `${item.key ?? item.id}|${me.id}`);
+    if (!first || !this.p.partner()) return;
     await this.deps.sendNotice({
       to: 'partner', cls: 'partner', kind: 'wake.react', moduleId: 'meta-notify', tag: 'wake.react',
       title: t('wake.react', { me: me.name }),

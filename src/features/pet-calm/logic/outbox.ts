@@ -18,9 +18,9 @@ export function takeOutbox(list: OutboxRecord[]): { record: OutboxRecord | null;
   return { record: record ?? null, rest };
 }
 
-/** Puts a record that was refused back at the front, under its own try id. */
+/** Puts a record that was refused back at the front, under its own try id. A full list still loses its oldest. */
 export function restoreOutbox(list: OutboxRecord[], record: OutboxRecord): OutboxRecord[] {
-  return [record, ...list.filter((r) => r.tryId !== record.tryId)].slice(0, OUTBOX_MAX);
+  return [record, ...list.filter((r) => r.tryId !== record.tryId)].slice(-OUTBOX_MAX);
 }
 
 export function cleanOutbox(raw: unknown): OutboxRecord[] {

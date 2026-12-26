@@ -135,23 +135,28 @@ async function finishNow(row: GalleryRow, me: MemberId): Promise<FinishResult | 
 
 // ---- tidying up -----------------------------------------------------------------------------------------------------
 
+/** Rounds waiting for my guess whose word rests are let go, whoever put it to rest. */
+async function dropResting(me: MemberId, resting: ReadonlySet<string>): Promise<number> {
+  const mine = (await loadRounds(me))
+    .filter((r) => r.status === 'active' && !r.iDraw && r.config.cardId && resting.has(r.config.cardId)).slice(0, HOUSEKEEPING_WRITES);
+  for (const r of mine) await playRound(r.id, { t: 'drop' });
+  return mine.length;
+}
+
 let lastTidy = 0;
-/** At most ten writes, best effort, at most once every few minutes. Resting words are let go here as well. */
+/** At most ten writes, best effort. Everything but the resting words waits a few minutes between two rounds of tidying. */
 export async function housekeeping(me: MemberId, resting: ReadonlySet<string>): Promise<void> {
   const t = now();
-  if (t - lastTidy < 5 * 60_000) return;
-  lastTidy = t;
-  let budget = HOUSEKEEPING_WRITES;
   const old = (since: number, days: number): boolean => t - since > days * DAY_MS;
   try {
+    let budget = HOUSEKEEPING_WRITES - (resting.size ? await dropResting(me, resting) : 0);
+    if (t - lastTidy < 5 * 60_000) return;
+    lastTidy = t;
     await Promise.all([loadRounds(me), db.load(COLL.sets)]);
     for (const r of roundsNow(me)) {
       if (budget <= 0) return;
       if (r.status === 'active') {
-        if (!r.iDraw && r.config.cardId && resting.has(r.config.cardId)) {
-          await playRound(r.id, { t: 'drop' });
-          budget -= 1;
-        } else if (old(r.updatedAt, STALE_DAYS)) {
+        if (old(r.updatedAt, STALE_DAYS)) {
           await forgetRound(r, { ink: true });
           budget -= 3;
         }

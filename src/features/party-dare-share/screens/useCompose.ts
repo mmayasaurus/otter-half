@@ -32,6 +32,7 @@ export function useCompose(i: { draftKey: string; draft: Draft | undefined; card
 
   // Half a sentence survives a reload and a change of phone.
   const pending = useRef<(() => void) | null>(null);
+  const lastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => { pending.current?.(); }, [holds]);
   const keep = (next: Work) => {
     setWork(next);
@@ -46,7 +47,6 @@ export function useCompose(i: { draftKey: string; draft: Draft | undefined; card
     lastTimer.current = timer;
     pending.current = save;
   };
-  const lastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const check = how === 'text' ? card?.apart?.check : undefined;
   const text = how === 'report' ? cleanNote(work.text) : cleanText(work.text);

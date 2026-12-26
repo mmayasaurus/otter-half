@@ -1,6 +1,7 @@
-// Two phones, two otters: creation, live updates, offline edits, the nudge queue, growth and refusals.
+// Two phones, two otters: creation, live updates, offline edits, the nudge queue, growth and refusals, and a third phone
+// that signs in as A while the data cannot be reached.
 export const route = '/src/kits/pet-otter-kit/dev/live.html';
-export const timeout = 600;
+export const timeout = 900;
 
 const read = async (page, who) => JSON.parse((await page.getByTestId(who).innerText()).replace(/^none$/, 'null'));
 /** Call the kit the way a feature would; returns the value, or { error: code } when it refuses. */
@@ -12,7 +13,7 @@ const call = (page, name, ...args) => page.evaluate(async ([fn, list]) => {
   }
 }, [name, args]);
 
-export default async function ({ a, b, shot, step, expect, reload }) {
+export default async function ({ a, b, pair, shot, step, expect, reload, allowErrors }) {
   const patient = { timeout: 30_000 };
   await expect(a.getByTestId('theirs')).toContainText('"v":1', patient);
   await expect(b.getByTestId('theirs')).toContainText('"v":1', patient);
@@ -53,6 +54,19 @@ export default async function ({ a, b, shot, step, expect, reload }) {
     expect(await bib(b, 'theirs-art')).toBe(await bib(a, 'mine-art'));
   });
   await shot('kombu');
+
+  await step('B is watching when A changes coat: the scene and the single otter both fade', async () => {
+    await b.evaluate(() => {
+      window.fades = new Set();
+      new MutationObserver((all) => {
+        for (const m of all) for (const n of m.addedNodes) if (n.classList?.contains('ok-fade-out')) window.fades.add(n.closest('.ok-pair') ? 'pair' : 'single');
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    expect(await call(a, 'saveLook', { coat: 'storm' })).toBe(null);
+    await expect.poll(() => b.evaluate(() => [...window.fades].sort()), patient).toEqual(['pair', 'single']);
+    expect(await call(a, 'saveLook', { coat: 'ember' })).toBe(null);
+    await expect(b.getByTestId('theirs')).toContainText('"coat":"ember"', patient);
+  });
 
   await step('B’s first equip creates a whole otter, and A sees the scarf', async () => {
     expect(await call(b, 'equip', 'neck', 'scarf-kelp-frond')).toBe(null);
@@ -100,6 +114,39 @@ export default async function ({ a, b, shot, step, expect, reload }) {
     expect((await b.evaluate(() => window.otterKit.feed)).filter((t) => t.includes('Kombu')).length).toBe(2);
   });
 
+  await step('a new phone that cannot reach the data yet never costs Kombu anything', async () => {
+    allowErrors(/api\/|WebSocket|Failed to load|ERR_FAILED/);
+    expect(await call(a, 'setGrowth', idA, 95)).toEqual({ stage: 'keystone', stageChanged: true });
+    expect(await call(a, 'equip', 'head', 'hat-limpet')).toBe(null);
+    await expect(b.getByTestId('theirs')).toContainText('hat-limpet', patient);
+    await expect.poll(() => b.evaluate(() => window.otterKit.feed.length), patient).toBe(3);
+    const [was, feed] = [await read(b, 'theirs'), await b.evaluate(() => window.otterKit.feed)];
+    const context = await a.context().browser().newContext({ viewport: { width: 360, height: 740 } });
+    let blocked = true;
+    await context.route('**/api/docs**', (r) => (blocked ? r.abort() : r.continue()));
+    await context.route('**/api/docs/**', (r) => (blocked ? r.abort() : r.continue()));
+    await context.routeWebSocket(/\/api\/ws/, (ws) => { if (blocked) ws.close(); else ws.connectToServer(); });
+    const phone = await context.newPage();
+    await phone.goto(new URL(`${route}#devtoken=${pair.a.token}`, a.url()).href, { waitUntil: 'load', timeout: 120_000 });
+    await expect(phone.getByTestId('mine')).toContainText('"provisional":true', { timeout: 60_000 });
+    expect(await call(phone, 'setGrowth', idA, 5)).toEqual({ stage: 'fluff', stageChanged: false });
+    await call(phone, 'nudgeTraits', idA, { mischief: 2 }, 'pet-otter-kit:e2e:2');
+    await phone.evaluate(async (id) => { const k = window.otterKit; await k.createOtter({ ...k.defaultDraft(id), name: 'Second' }); }, idA);
+    blocked = false;
+    await phone.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')); });
+    await expect(b.getByTestId('theirs')).toContainText('"name":"Second"', { timeout: 90_000 });
+    await expect(b.getByTestId('theirs')).toContainText(`"mischief":${was.traits.mischief + 2}`, { timeout: 90_000 });
+    await b.waitForTimeout(2000);
+    const is = await read(b, 'theirs');
+    expect({ stage: is.stage, tideDays: is.tideDays, worn: is.look.worn, bornAt: is.bornAt, stageAt: is.stageAt, leaning: is.leaning })
+      .toEqual({ stage: 'keystone', tideDays: 95, worn: was.look.worn, bornAt: was.bornAt, stageAt: was.stageAt, leaning: was.leaning });
+    expect(is.traits).toEqual({ ...was.traits, mischief: was.traits.mischief + 2 });
+    expect(await b.evaluate(() => window.otterKit.feed)).toEqual(feed);
+    await context.close();
+    expect(await call(a, 'saveOtter', { name: 'Kombu' })).toBe(null);
+    await expect(b.getByTestId('theirs')).toContainText('"name":"Kombu"', patient);
+  });
+
   await step('nobody can write the other one’s otter, or wear something in the wrong place', async () => {
     const before = await read(b, 'mine');
     expect(await call(a, 'setGrowth', idB, 90)).toEqual({ error: 'not-yours' });
@@ -132,6 +179,40 @@ export default async function ({ a, b, shot, step, expect, reload }) {
     await a.evaluate(() => window.otterKit.setSound(false));
     expect(await heard()).toEqual([]);
     await a.evaluate(() => window.otterKit.setSound(true));
+  });
+
+  await step('a pair fits whatever holds it, and its tap targets stay on the otters', async () => {
+    const fits = await a.evaluate(() => {
+      const el = document.querySelector('.ok-pair__tap').closest('.ok-pair');
+      const [home, next] = [el.parentElement, el.nextSibling];
+      const out = {};
+      for (const [name, css] of [['block', ''], ['grid', 'display:grid'], ['centred', 'display:grid;place-items:center'], ['flex', 'display:flex'], ['column', 'display:flex;flex-direction:column;align-items:center']]) {
+        for (const width of [250, 500]) {
+          const box = document.body.appendChild(document.createElement('div'));
+          box.style.cssText = `position:absolute;top:0;left:0;width:${width}px;${css}`;
+          box.append(el);
+          const [span, art, tap] = [el, el.querySelector('svg'), el.querySelector('.ok-pair__tap')].map((x) => x.getBoundingClientRect());
+          out[`${name} ${width}`] = [Math.round(art.width), Math.round(span.width - art.width), Math.round(span.height - art.height), Math.round(((tap.left + tap.width / 2 - art.left) / art.width) * 100)];
+          home.insertBefore(el, next);
+          box.remove();
+        }
+      }
+      return out;
+    });
+    for (const [name, [width, extraWidth, extraHeight, centre]] of Object.entries(fits)) {
+      expect([name, width, extraWidth, extraHeight, centre]).toEqual([name, name.endsWith('250') ? 250 : 330, 0, 0, 33]);
+    }
+  });
+
+  await step('with reduced motion only the slow blink is left', async () => {
+    const running = () => a.evaluate(() => [...new Set(document.getAnimations().filter((x) => x.effect?.target?.closest?.('.ok-svg, .ok-backdrop')).map((x) => `${x.animationName} ${x.effect.getComputedTiming().duration >= 6000}`))]);
+    await a.emulateMedia({ reducedMotion: 'reduce' }); // the phone's own setting
+    await expect.poll(running, patient).toEqual(['ok-blink-soft true']);
+    await a.emulateMedia({ reducedMotion: null });
+    await expect.poll(async () => (await running()).length, patient).toBeGreaterThan(3);
+    await a.evaluate(() => window.otterKit.setStill(true)); // the switch in the app
+    await expect.poll(running, patient).toEqual(['ok-blink-soft true']);
+    await a.evaluate(() => window.otterKit.setStill(false));
   });
 
   await step('a tap is a tap on that otter, and everything survives a reload', async () => {

@@ -1,7 +1,7 @@
 # rpg-pack-deeps: The Deeps, chapters 7 to 9
 
 Pure data: Winterline, Belowdecks and The First Mooring, the finale, and everything that opens after it (visits, Far Lines
-conditions, Storied recipes). No logic, no React, no storage, no demo page. Features never import this kit: `rpg-content`'s registry finds
+conditions, Storied recipes). No logic, no React, no storage; `dev/` holds a reading bench for writers. Features never import this kit: `rpg-content`'s registry finds
 it by its folder name and loads all three chapters as one lazy chunk (about 63 KB gzipped; each chapter is under 26).
 
 ## Public API
@@ -44,6 +44,11 @@ const index = buildIndex(await loadCore(), packs);          // all three
 const alone = buildIndex(await loadCore(), [packs[2]!]);    // or any one
 ```
 
+## Reading bench
+
+`/src/kits/rpg-pack-deeps/dev/demo.html?ch=ch7|ch8|ch9&view=scene|cast|gear&scene=<id>&theme=light|dark&apart=1`, on the dev server. It reads any scene
+as it is written, shares its flags between two phones, and `apart` pretends that the partner is not in the app. No dice, seals or Fray.
+
 ## What is in it
 
 | | Ch. 7 Lanterns | Ch. 8 Lost and Found | Ch. 9 The Long Hold |
@@ -69,7 +74,7 @@ const alone = buildIndex(await loadCore(), [packs[2]!]);    // or any one
 | The unsaid pages | the `unsaid` beat is in `ch8-tieup` and again in `ch8-tend-two-pages` |
 | "Add your paw", for a partner who was away | `ch9-tieup` |
 | Visits (Tending) | `ch7-tend-*` (3), `ch8-tend-*` (4), `ch9-tend-*` (3): the `tending` list and `chapter.tendingIds` |
-| Twins, one half each, granted once when the Snarl is first settled (key `twin.<chapterId>`) | `ch7-twin-knobs`, `ch8-twin-labels` |
+| Twins, one half to each hero, in a `give` beat of `ch7-tieup` and `ch8-tieup`. **Grant none when the Snarl settles**, or a pair gets two | `ch7-twin-knobs`, `ch8-twin-labels` |
 | Found things | `ch8-loot-found`, already the `lootTableId` of `ch8-enc-name-tags` |
 | Storied recipes, two-key, after `sys-tied-ch9` | `ch9-rc-lantern`, `ch9-rc-gansey`, `ch9-rc-compass`, `ch9-rc-strand` |
 | Fair conditions | `ch9-far-following-wind`, `-clear-night`, `-slack-tide`, `-high-spirits`, `-warm-current`, `-kelp-bloom` |
@@ -95,23 +100,31 @@ Local to each chapter. A test keeps this table and the content the same. `sys-*`
 | `ch7:asked-sorrel` | 1 | `ch7-s-perfect-hitch` | `ch7-tieup`, `ch9-tieup` |
 | `ch7:count` | 1 | `ch7-s-roll-call` | `ch7-plan`, `ch7-tend-roll-call` |
 | `ch7:favor-oil` | 1 | `ch7-s-oil`, mixed | opens `ch7-q-stranger` |
-| `ch7:stranger` | 1 | `ch7-q-stranger` | itself, `ch7-tend-lantern` |
+| `ch7:stranger` | 1 half done, 2 both | `ch7-q-stranger` | itself, `ch7-tend-lantern` |
 | `ch7:way` | 1 two big lanterns, 2 many small ones | `ch7-plan` | `ch7-tieup`, `ch7-tend-lantern` |
 | `ch8:form` | 1 filled in, 2 walked past | `ch8-settle` | `ch8-s-forms`, `ch8-tieup`, two errands |
 | `ch8:spoon`, `ladder`, `boot` | 1 | `ch8-s-pigeonholes` | `ch8-tend-shelves`, `ch8-tieup` |
 | `ch8:dill` | 1 | `ch8-s-small-lamp` | `ch8-plan`, `ch8-tend-shelves` |
 | `ch8:favor-label` | 1 | `ch8-s-labels`, mixed | opens `ch8-q-unclaimed` |
-| `ch8:unclaimed` | 1 | `ch8-q-unclaimed` | itself, `ch8-tend-desk` |
+| `ch8:unclaimed` | 1 half done, 2 both | `ch8-q-unclaimed` | itself, `ch8-tend-desk` |
 | `ch8:way` | 1 read aloud, 2 waited | `ch8-plan` | `ch8-tieup` |
 | `ch9:hale-word` | 1 hums, 2 mug, 3 goose | `ch9-hale` | `ch9-far-light`, `ch9-word-back`, `ch9-tieup`, opens `ch9-q-spare-chair` |
 | `ch9:hartley-word` | 1 heard, 2 coming, 3 shortly | `ch9-far-light` | `ch9-word-back`, `ch9-tieup` |
-| `ch9:chair` | 1 | `ch9-q-spare-chair` | itself, `ch9-tend-porch` |
+| `ch9:chair` | 1 half done, 2 both | `ch9-q-spare-chair` | itself, `ch9-tend-porch` |
 | `ch9:way` | 1 heroes first, 2 the old pair first | `ch9-word-back` | `ch9-tieup`, `ch9-tend-porch` |
 
 `ch8-s-pigeonholes` also reads `ch0:way`, `ch4:spoon`, `ch5:heard-sorrel` and `ch6:stayed`. Each label has a plain version for a campaign without them.
 
-An errand that both partners do (`ch7-q-stranger`, `ch8-q-unclaimed`, `ch9-q-spare-chair`) is one scene: it plays its first half until its
-flag is set, and its second half after that.
+An errand that both partners do (`ch7-q-stranger`, `ch8-q-unclaimed`, `ch9-q-spare-chair`) is one scene in two halves, and its flag counts them.
+
+| When the scene opens | It plays | It leaves |
+|---|---|---|
+| flag 0, partner not in the Adventure | the first half | 1 |
+| flag 0, `sys-both-here` | both halves in one sitting, because a joint run completes the step for both | 2 |
+| flag 1 | the second half | 2 |
+| flag 2 (you were about, but did not join in) | the second half, with an opening line of its own | 2 |
+
+The visits (`ch7-tend-lantern`, `ch8-tend-desk`, `ch9-tend-porch`) remember it at 2 only. `halfway()` in `_kit.ts` is the join.
 
 ## Content notes
 
@@ -181,10 +194,11 @@ Chapter 9 is as the spec has it: `root-threads`, `old-habits`, `slack-water` (22
 **Numbers the gates changed**
 
 - The eight foe lists marked above. As written, they ran a round or two outside their band, at the authored level or at one level either side.
-- Both Snarls hit harder than the starting values: `hitPct` 140. The Long Quiet starts at 80 percent Tangle, The Unsaid at 70.
-- The practice policy settles nearly everything here: 98 to 100 percent, above the upper figure of the Snarl band (92) and the knotty one (98).
-  `balanceGate` checks the floor and the rounds, not that upper figure. Hitting harder would break the safety rule: a Snarl's wind-up already
-  takes up to 43 of the 45 percent of Poise it is allowed.
+- Both Snarls hit harder than the starting values: The Long Quiet has `{ tanglePct: 75, hitPct: 120 }`, The Unsaid `{ tanglePct: 70, hitPct: 140 }`.
+  The Long Quiet asks for both lanterns in the same round, so it forgives less: a gate lets each hero do something random in 15 and 30
+  percent of turns, and wants 85 and 65 percent settled from both Snarls.
+- Bands say 65 to 100 percent for a Snarl and 80 to 100 for a knotty untangling, where spec 4.3 has 92 and 98 at the top. The practice policy
+  settles 99 to 100 percent of everything, and `rpg-content/AUTHORING.md` advises these bands for that reason. Floors and rounds are the spec's.
 - Dig In Further covers 40 (90 in the spec).
 - So I Heard, Same Time Tomorrow, Old Chestnut and Sweet Nothing wait for 2 Focus. Loose Ends gain 1 a round, so with 1 they would only
   ever use that one move.
@@ -194,10 +208,17 @@ Chapter 9 is as the spec has it: `root-threads`, `old-habits`, `slack-water` (22
 **Data**
 
 - `ch8-enc-name-tags` is not in Belowdecks' Far Line pool, because its loot is the found things, which are meant to come once with the story.
-- `ch8:unclaimed` and `ch9:chair` are two extra flags, so that a two-part errand knows which half to play and a later visit can remember it.
+- `ch8:unclaimed` and `ch9:chair` are two extra flags, and `ch7:stranger` also takes the value 2, so that a two-part errand knows which half to
+  play and a later visit can remember it.
+- The Twins come in the tie-ups, as in the Shallows, because no feature spec takes the job of granting them
+  (`docs/requests/rpg-pack-deeps--spec-corrections.md`). Somebody who plays with Fray gets both halves.
+- The three chapters travel as one lazy chunk; the spec wants one each. That needs a change in the registry of `rpg-content`
+  (`docs/requests/rpg-pack-deeps--chapter-chunks.md`).
 - `ch7:side`, `ch7:count`, `ch8:form` and `ch9:hale-word` are read in a few more places than spec 5.2 lists.
-- `chapter.unsaid.later` and `finale.latePaw`, which the `rpg-quests` spec mentions, are not fields of the published types. The ids are in the table above.
-- The Mitts are drawn as a scarf; the art kit has no mitten.
+- `chapter.unsaid.later` and `finale.latePaw`, which the `rpg-quests` spec reads for its "Always open" row, are not fields of the published types,
+  so that row has no data yet (`docs/requests/rpg-pack-deeps--unsaid-later-and-late-paw.md`). The ids are in the table above.
+- Some things are drawn as something else until the art exists: mitts as a scarf, doorknobs as bells, a trunk as a sock, and Hale and Hartley as two
+  hooded islanders that other chapters use too (`docs/requests/rpg-pack-deeps--drawings.md`).
 - `gansey`, `compass` and the other items use the art kit's `gear-<shape>-<tint>` ids. 42 of the art ids used here are planned and draw a stand-in for now.
 - The epilogue counts as a fixed scene, so chapter 9 has 7 fixed scenes and 1 errand scene where spec 6.1 says 6 and 2.
 
@@ -211,4 +232,9 @@ Chapter 9 is as the spec has it: `root-threads`, `old-habits`, `slack-water` (22
 
 - The safety test counts every foe's strongest roll on each hero in play, not on a hero who never guards; it also plays a second run of each Snarl
   with two heroes who only guard, so that the wind-up lands.
-- `testing.ts` is the seed data for the two-phone scenario of spec 10.15. The scenario itself is played by `rpg-battle` and `rpg-story`.
+- The normal run uses fewer seeds than spec 4.8 and 10 ask for. All the full numbers were run once (`RPG_GATE_FULL=1`, about half an hour on a busy
+  machine) and passed: 504 seeds an untangling, 100 seeds for each of the 36 pairs of Far Line conditions (100 percent settled in every pair), 105
+  for "never more than two rounds". Slips with 420 seeds: The Long Quiet 93.8 and 78.6 percent, The Unsaid 99.3 and 96.0.
+- `testing.ts` is the seed data for the two-phone scenario of spec 10.15. The scenario itself needs `rpg-battle` and `rpg-story`, which are
+  still being built. Until then `node scripts/play.mjs rpg-pack-deeps` plays the reading bench: an errand in two halves on two days and in one sitting,
+  what a visit remembers, and every chapter's Crossroads, cast, Snarl and gear at 360 and 430 px in both themes.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARCADE_GAMES, findVariant, getVariant } from '../catalog';
 import type { ArcadeGameId } from '../types';
-import { acceptsEntry, dailyView, isSplit, nextDailyAction, pairBand, pairScoreFor, pairScoreOf, pickDaily, tideFor } from './daily';
+import { acceptsEntry, dailyView, isSplit, nextDailyAction, pairBand, pairScoreFor, pairScoreOf, pickDaily, shoreline, tideFor } from './daily';
 import type { DailyEntry, DayDoc } from './daily';
 import { pairView } from './sealed';
 import { shiftDay } from './seeds';
@@ -124,6 +124,30 @@ describe('the view of a day', () => {
     const old = view({ today: '2027-02-01', pin: { ...pin, both: true, pairScore: 71, scores: { me: 5, you: 6 }, revealedAt: 4 } });
     expect(old).toMatchObject({ revealed: true, pairScore: 71, theirsIn: true });
     expect([old.mine?.score, old.theirs?.score]).toEqual([5, 6]);
+  });
+
+  it('keeps both scores, comfort and lateness when only one phone has pruned its entry', () => {
+    const kept = { me: { comfort: 'calm' as const, at: 7 }, you: { comfort: 'choppy' as const, at: 9, onDay: false } };
+    const both = { ...pin, both: true, pairScore: 71, scores: { me: 5, you: 6 }, revealedAt: 4, kept };
+    for (const left of [{ theirs: 'locked' as const }, { mine: entry(5) }]) {
+      const old = view({ today: '2027-02-01', pin: both, ...left });
+      expect([old.mine?.score, old.theirs?.score, old.theirsIn]).toEqual([5, 6, true]);
+    }
+    const old = view({ today: '2027-02-01', pin: both });
+    expect(old.mine).toEqual({ score: 5, durationMs: 0, comfort: 'calm', at: 7 });
+    expect(old.theirs).toEqual({ score: 6, durationMs: 0, comfort: 'choppy', at: 9, onDay: false });
+  });
+
+  it('never fills in a kept score while the pair is only half in', () => {
+    const half = view({ theirs: 'locked', pin: { ...pin, scores: { you: 6 } } });
+    expect(half.theirs).toBeUndefined();
+  });
+
+  it('collects the days both dipped across years, newest first', () => {
+    const d = (id: string, both = true) => ({ id, data: { ...pin, both, pairScore: 50 } });
+    const years = [[d('2028-01-02'), d('2028-01-05', false), d('2028-01-09')], [], [d('2026-12-30'), d('2026-12-31')]];
+    expect(shoreline(years, 9).map((x) => x.raftDay)).toEqual(['2028-01-09', '2028-01-02', '2026-12-31', '2026-12-30']);
+    expect(shoreline(years, 3)).toHaveLength(3);
   });
 
   it('marks different pools and different rules', () => {

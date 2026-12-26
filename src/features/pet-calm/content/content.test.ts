@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANES, SWEEP_COPY, SWEEP_OUTRO_LINES } from './lanes';
+import { LANES, SWEEP_COPY, SWEEP_EMPTY_LINES, SWEEP_OUTRO_LINES } from './lanes';
 import * as entries from './entries';
 import * as lines from './lines';
 import * as unknot from './unknot';
@@ -14,7 +14,7 @@ const all = [
   ...strings({ ...lines }, 'lines'),
   ...strings({ ...entries }, 'entries').filter(([p]) => !p.includes('ENTRY_ORDER')),
   ...strings({ ...unknot }, 'unknot'),
-  ...strings({ LANES, SWEEP_COPY, SWEEP_OUTRO_LINES }, 'lanes'),
+  ...strings({ LANES, SWEEP_COPY, SWEEP_OUTRO_LINES, SWEEP_EMPTY_LINES }, 'lanes'),
 ].filter(([path]) => !IDS.test(path));
 
 const BANNED = /\b(streaks?|missed|failed|lapsed|forgot|forgotten|overdue|lonely|sad|come back|should|must|pets?)\b/i;

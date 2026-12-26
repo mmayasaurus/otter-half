@@ -1,14 +1,15 @@
 // The Locker's pieces without a session: the row primitives feature sections are built from, and the parts of its own
 // screens that need no Raft. The screens themselves live in the app at /settings and /aboard.
-// http://127.0.0.1:5173/src/kits/meta-settings/dev/demo.html   ?theme=dark  ?part=rows|recovery|data
+// http://127.0.0.1:5173/src/kits/meta-settings/dev/demo.html   ?theme=dark  ?part=rows|keys|map|recovery|data  ?text=200 (percent)
 import { StrictMode, useState } from 'react';
 import type { ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Screen, UiRoot, toast } from '@/core/ui';
 import { RolledChart, TidePool } from '../data/art';
 import { TOPICS } from '../privacy/levels';
-import { SHARE_ORDER } from '../index';
+import { MutualSwitchRow, SHARE_ORDER, ShareLevelPicker, listMutualSwitches } from '../index';
 import { topicLine } from '../privacy/map-lines';
+import { WhatTheySeeMap } from '../privacy/WhatTheySeeMap';
 import { Qr } from '../recovery/Qr';
 import { WordInputs } from '../recovery/WordInputs';
 import { linkAddress, showLinkCode } from '../recovery/linkCode';
@@ -18,6 +19,7 @@ import {
 
 const query = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = query.get('theme') ?? 'light';
+document.documentElement.style.fontSize = `${Number(query.get('text') ?? 100)}%`;
 const part = query.get('part');
 
 function Rows(): ReactElement {
@@ -44,6 +46,18 @@ function Rows(): ReactElement {
         <HoldButton label="Hold to confirm" onConfirm={() => void toast('Held')} />
         <HoldButton label="Hold, carefully" tone="calm-danger" onConfirm={() => void toast('Held')} />
       </div>
+    </>
+  );
+}
+
+/** Nobody is signed in here, so these rest; the layout is the real one. */
+function Keys(): ReactElement {
+  return (
+    <>
+      <SettingsGroup title="Levels">{TOPICS.slice(0, 2).map((t) => <ShareLevelPicker key={t} topic={t} />)}</SettingsGroup>
+      <SettingsGroup title="Two keys">
+        {listMutualSwitches().map((s) => <MutualSwitchRow key={s.id} id={s.id} title={s.title} blurb={s.blurb} />)}
+      </SettingsGroup>
     </>
   );
 }
@@ -82,6 +96,8 @@ createRoot(document.getElementById('root')!).render(
       <Screen title="The Locker, in pieces" back={false}>
         <div className="flex flex-col gap-10">
           {(!part || part === 'rows') && <Rows />}
+          {(!part || part === 'keys') && <Keys />}
+          {(!part || part === 'map') && <WhatTheySeeMap />}
           {(!part || part === 'recovery') && <Recovery />}
           {(!part || part === 'data') && <Data />}
         </div>

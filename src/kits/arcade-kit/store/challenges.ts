@@ -5,6 +5,7 @@ import { activity, day, notify, stats } from '@/core/services';
 import { findVariant, getGame, getVariant } from '../catalog';
 import { feed, push } from '../copy';
 import { ArcadeError, ChallengeError } from '../errors';
+import type { BestDoc } from '../logic/bests';
 import {
   CHALLENGE_LIFETIME_MS, NO_ENTRIES, attemptsLeft, blindEntries, challengeView, chaseEntries, cleanNote, hasRoomFor,
   mayCall, mayWithdraw, nextChallengeActions, roleOf,
@@ -18,6 +19,7 @@ import { newSeed } from '../logic/seeds';
 import type { ChallengeEntry, ChallengeInput, ChallengeView, GhostBlob, MemberId } from '../types';
 import { usableGhost, writeChallengeGhostOp } from './ghosts';
 import { C, background, guarded, id, incOps, json, loadLocal, readData, readDoc, updateIf, who, whoOrNull } from './io';
+import { sealNews, tellNews } from './quiet';
 import { CHALLENGE_SHELLS, grantCouple, grantMine } from './rewards';
 import { putVoid, readPair } from './sealed';
 import { localRules, sweepNow, sweepSoon } from './signal';
@@ -80,7 +82,7 @@ export async function createChallenge(input: ChallengeInput): Promise<ChallengeV
   const { me, partner } = who();
   if (!partner) throw new ChallengeError('not-paired', 'Challenges need a partner on the Raft');
   if (!variant.duel) throw new ChallengeError('not-duel', `${input.variantId} cannot be used for a challenge`);
-  await loadLocal(...CHALLENGE_COLLECTIONS);
+  await loadLocal(...CHALLENGE_COLLECTIONS, C.bests);
   if (!hasRoomFor(listHeaders(), me.id, input.gameId)) {
     throw new ChallengeError('too-many', 'Too many open challenges');
   }
@@ -102,12 +104,30 @@ export async function createChallenge(input: ChallengeInput): Promise<ChallengeV
   if (first) ops.push(...firstEntryOps(challengeId, input.style, first, me.id));
   const ghost = first && variant.ghost ? usableGhost(input.first?.ghost) : undefined;
   if (ghost) ops.push(writeChallengeGhostOp(challengeId, me.id, ghost));
+  const run = first && { gameId: input.gameId, variantId: input.variantId, seed, score: first.score };
+  if (run && input.style === 'blind') ops.push(...sealBestOps(run, challengeId, me.id));
   await db.batch(ops);
+  if (run && input.style === 'blind') sealNews(run);
+  else tellNews(); // a chase shows its pace, so there is nothing left to keep
 
   const view = readChallenge(challengeId) ?? challengeView({ id: challengeId, createdBy: me.id, data }, NO_ENTRIES, me.id);
   // A chase without a pace has nothing to play yet: the partner hears about it once the pace is set.
   if (input.style === 'blind' || first) sendTurn(view, first?.score);
   return view;
+}
+
+/**
+ * The run that goes into the shell is also my best: the partner goes back to seeing the one before it until the pair
+ * opens. A best that already belongs to another sealed pair stays with that pair.
+ */
+function sealBestOps(run: { gameId: string; variantId: string; seed: number; score: number }, challengeId: string, me: MemberId): BatchOp[] {
+  const docId = id(run.gameId, run.variantId, me);
+  const best = readData<BestDoc>(C.bests, docId);
+  if (!best || best.hold || best.score !== run.score || best.seed !== run.seed) return [];
+  return [{
+    op: 'merge', coll: C.bests, id: docId,
+    patch: json({ hold: challengeScope(challengeId), prev: best.before ?? null, before: null, until: null }),
+  }];
 }
 
 function firstEntryOps(challengeId: string, style: 'blind' | 'chase', entry: ChallengeEntry, me: MemberId): BatchOp[] {
@@ -202,14 +222,14 @@ export async function settleChallenges(): Promise<void> {
       localRulesVersion: localRules(header.data.gameId),
     });
     for (const action of actions) {
-      if (action.type === 'void') await putVoid(challengeScope(header.id));
+      if (action.type === 'void') await guarded(() => putVoid(challengeScope(header.id)));
       else if (action.type === 'drift') await guarded(() => drift(header.id, action.reason));
       else {
         const incs = outcomeIncs({ gameId: header.data.gameId, kind: 'versus', winner: action.winner }, day.weekKey(now()));
         const result = await guarded(() => db.batch([
           {
             op: 'merge', coll: C.challenges, id: id(header.id), opts: { ifRev: doc.rev },
-            patch: { status: 'revealed', winner: action.winner, closedAt: now(), scores: action.scores },
+            patch: { status: 'revealed', winner: action.winner, closedAt: now(), payDay: day.today(), scores: action.scores },
           },
           ...incOps(incs),
         ]));
@@ -219,6 +239,9 @@ export async function settleChallenges(): Promise<void> {
     if (header.data.status !== 'open') tidyClosed(header);
   }
 }
+
+/** `arcade-kit.outcomes/pearl-<day>`: the duel that has that day's Pearl. */
+interface PearlClaim { challengeId: string; at: number; }
 
 const tidied = new Set<string>();
 const paying = new Set<string>();
@@ -244,23 +267,43 @@ async function afterReveal(challengeId: string, settledHere: boolean): Promise<v
     if (!view || view.status !== 'revealed' || !partner || !view.mine || !view.theirs) return;
     const game = getGame(view.gameId);
 
-    // The later dipper just finished; the other one has been waiting and deserves the news.
+    // Neither a push nor the feed holds up the payout: the shells may be opened a second from now.
     if (settledHere && view.mine.at >= view.theirs.at) {
-      await notify.partner({
+      // The later dipper just finished; the other one has been waiting and deserves the news.
+      background('challenge ready', () => notify.partner({
         feature: view.gameId, kind: 'info', key: readyKey(challengeId), link: challengeLink(view),
         title: push.challengeReady(game.title), body: push.challengeReadyBody,
-      });
+      }));
     }
-    await activity.post({
+    background('duel feed line', () => activity.post({
       feature: view.gameId, icon: game.icon, together: true, link: challengeLink(view), key: routineFeedKey(view.gameId),
       text: feed.duel(game.title),
+    }));
+    const payDay = readHeader(challengeId)?.data.payDay ?? day.today();
+    const claim = await claimPearl(payDay, challengeId);
+    const couple = await grantCouple('challenge.both-played', {
+      gameId: view.gameId, key: challengeId, today: payDay, pearl: claim !== 'theirs',
     });
-    const couple = await grantCouple('challenge.both-played', { gameId: view.gameId, key: challengeId });
-    const payout: Payout = { shellsEach: CHALLENGE_SHELLS, pearls: couple.pearls, xp: couple.xp || 6 };
+    // Claimed earlier and already paid: the other phone paid it for this very duel and closed before it could say so.
+    const pearls = couple.pearls || (claim === 'ours' ? 1 : 0);
+    const payout: Payout = { shellsEach: CHALLENGE_SHELLS, pearls, xp: couple.xp || 6 };
     if (!readHeader(challengeId)?.data.payout) await db.merge(C.challenges, challengeId, { payout: { ...payout } });
   } finally {
     paying.delete(challengeId);
   }
+}
+
+/**
+ * One Pearl a day goes to a duel. Which one is written down before it is paid, so whichever phone finishes the payout
+ * knows whether the Pearl belongs on it: 'new' when this call wrote it, 'ours' when it already named this duel.
+ */
+async function claimPearl(payDay: string, challengeId: string): Promise<'new' | 'ours' | 'theirs'> {
+  let owner: string | undefined;
+  const written = await updateIf<PearlClaim>(C.outcomes, `pearl-${payDay}`, (cur) => {
+    owner = cur?.challengeId;
+    return cur ? undefined : { challengeId, at: now() };
+  });
+  return written ? 'new' : owner === challengeId ? 'ours' : 'theirs';
 }
 
 /** At most one routine arcade post per game per day. */

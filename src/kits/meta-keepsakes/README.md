@@ -140,7 +140,7 @@ Written only by this kit. `types.ts` holds the exact shapes.
 | `.marks` | `<name>__<key>` | who did it, and when |
 | `.items` | item id | draws, `placed` when joined, `comp` for spares paid |
 | `.sets` | set id | completion, who was paid, reward delivered |
-| `.cards` | `<kind>.<id or day>` | the card, `pinned`, `tucked` |
+| `.cards` | `<kind>.<id or day>` | the card, `pinned`, `pinnedAt`, `tucked` |
 | `.seen` | `<memberId>` | private: banner, reveal, largest numbers shown, bests |
 
 Everything merges key by key, so two phones never undo each other. Payments use one keyed grant per share, with `xp: 0`.
@@ -158,9 +158,16 @@ Everything merges key by key, so two phones never undo each other. Payments use 
   and removes the draw. It needs a signal; without one the half stays. A bought half that both partners got at once is
   repaid in full through the same receipt, so a price can never come back twice.
 - **Days turn at 04:00**, as in the Tide Chart (`localDay`), not at midnight.
-- **Two toasts for one payment.** The app's own Shell toast also announces what the Logbook pays. The change is asked for
-  in `docs/requests/meta-keepsakes--quiet-grants.md`; amounts are right.
-- **Tiers are raised before the platform is fully loaded.** Everything behind an unlock waits for it.
+- **The Logbook tells its own payments.** Every grant is `quiet`, so the app adds no toast of its own. A stone's toast
+  shows its Shells and, for the top stone of something that takes both, the Raft's 2 Pearls. A finished shelf gets a small
+  toast (off with "Keystone toasts") and says it on its page. Everything waits for `useQuietScreen()`.
+- **Tiers are raised once levels and unlocks are known**, a moment after the start. Until then a stone could be raised
+  without its line in the feed.
+- **Two pins at once.** Each pin carries its time and only the newest three count, on both phones alike. Pins that
+  slipped off are let go at the next change of the cover.
+- **The banner of the chapter** counts the shared stones for "you two" and names my own apart; the Shells are my total.
+- **A page is at least 4:5.** Long text makes it longer instead of cutting it. A thumbnail is a small picture of the
+  page: its text follows its width, and the button around it carries title and date.
 - **Rule C1** (60 to 80 Keystones in the app) is a warning until the tree has 60.
 - **`src/kits/us-common-kit/keepsakes.ts`** is left out of discovery. It is that kit's stream of shared moments.
 - **Toasts gather for 0.35 seconds** (`TOAST_GATHER_MS`), so that stones raised in one breath become one summary.
@@ -178,5 +185,4 @@ Everything merges key by key, so two phones never undo each other. Payments use 
 
 ## Open
 
-- The app's Shell toast doubles the Logbook's own: `docs/requests/meta-keepsakes--quiet-grants.md`.
 - Later, by the spec: saving a card as a picture, a yearly book, search.

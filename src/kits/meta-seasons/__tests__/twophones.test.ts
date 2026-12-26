@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Member } from '@/core/sdk';
 import { addDays } from '../calendar/dates';
 import {
-  addYourDay, answerRaftDay, confirmSeasons, raftAnswers, removeYourDay, savePrep, switchPath, updateYourDay,
+  addYourDay, answerRaftDay, confirmSeasons, raftAnswers, removeYourDay, savePrep, saveSettings, switchPath, updateYourDay,
 } from '../actions';
 import { type Core, createCore, resolveHemisphere } from '../core';
 import { memoryServer, type MemoryPhone, type MemoryServer } from '../dev/memory';
 import { COLL, stepsColl } from '../docs';
 import { pathView, prepPrompts, raftDayInfo } from '../hooks';
 import * as claims from '../paths/claims';
+import { catalogStatusFor } from '../paths/tidegifts';
 import { createRunner, type Runner } from '../runner';
 import type { AlmanacPorts, ChartDayIn, FeedPost, NoticeInput } from '../types';
 
@@ -38,10 +39,15 @@ interface World {
   server: MemoryServer; day: string; ms: number; chart: ChartDayIn[]; openedAt: number | null;
   paid: Map<string, string>; purse: { shells: number; pearls: number }; grantFails: boolean; grantPending: boolean; grantGate?: Promise<void>; onGrant?: () => void;
   notices: NoticeInput[]; feed: FeedPost[]; stats: Record<string, number>; cards: string[]; cardFails: boolean; resolved: string[];
+  /** Notices and what clears them, in order: what each member still finds waiting. */
+  waiting: Map<string, NoticeInput>; resolveFails: boolean;
 }
 interface Phone { core: Core; data: MemoryPhone; run: Runner['run'] }
 
 let w: World;
+const other = (id: string) => (id === 'ma' ? 'mb' : 'ma');
+/** Kinds one member's inbox still shows, the ones that ask for something first. */
+const inbox = (id: string) => [...w.waiting].filter(([k]) => k.startsWith(`${id} raftday.`)).map(([, n]) => `${n.kind}${n.actionable ? '!' : ''}`);
 function phone(id: string): Phone {
   const data = w.server.phone(id);
   const p: AlmanacPorts = {
@@ -61,8 +67,18 @@ function phone(id: string): Phone {
       return { shells: 1 };
     },
     preview: () => ({ shells: 0, pearls: 0, bondXp: 0 }),
-    notify: async (n) => void w.notices.push(n), post: async (f) => void w.feed.push(f),
-    resolve: async (tag, whose = 'me') => void w.resolved.push(`${tag} ${whose}`), bump: (s, by = 1) => void (w.stats[s] = (w.stats[s] ?? 0) + by),
+    async notify(n) {
+      w.notices.push(n);
+      const to = n.to === 'both' ? ['ma', 'mb'] : [n.to === 'partner' ? other(id) : n.to];
+      for (const m of to) w.waiting.set(`${m} ${n.tag}`, n);
+    },
+    post: async (f) => void w.feed.push(f),
+    async resolve(tag, whose = 'me') {
+      if (w.resolveFails) throw new Error('no line');
+      w.resolved.push(`${tag} ${whose}`);
+      for (const m of whose === 'both' ? ['ma', 'mb'] : [id]) w.waiting.delete(`${m} ${tag}`);
+    },
+    bump: (s, by = 1) => void (w.stats[s] = (w.stats[s] ?? 0) + by),
     async saveCard(c) {
       if (w.cardFails) throw new Error('no room');
       w.cards.push(c.id);
@@ -89,7 +105,7 @@ let b: Phone;
 beforeEach(() => {
   w = {
     server: memoryServer({ members: [A, B], createdAt: A.joinedAt, now: T0 }), day: '2027-01-04', ms: T0, chart: [], openedAt: T0,
-    paid: new Map(), purse: { shells: 0, pearls: 0 }, grantFails: false, grantPending: false, notices: [], feed: [], stats: {}, cards: [], cardFails: false, resolved: [],
+    paid: new Map(), purse: { shells: 0, pearls: 0 }, grantFails: false, grantPending: false, notices: [], feed: [], stats: {}, cards: [], cardFails: false, resolved: [], waiting: new Map(), resolveFails: false,
   };
   a = phone('ma');
   b = phone('mb');
@@ -336,6 +352,52 @@ describe('Raft Day', () => {
     expect(w.notices.filter((n) => n.kind === 'raftday.reveal')).toHaveLength(1);
   });
 
+  it('leaves nothing waiting when both sealed without knowing of the other', async () => {
+    goTo('2027-01-06');
+    await both(a, b);
+    a.data.setOnline(false);
+    b.data.setOnline(false);
+    await answerRaftDay(a.core, 1, 'Rain');
+    await answerRaftDay(b.core, 1, 'Soup');
+    expect([inbox('ma'), inbox('mb')]).toEqual([['raftday.answer!'], ['raftday.answer!']]);
+    a.data.setOnline(true);
+    await a.run();
+    b.data.setOnline(true);
+    await both(a, b);
+    // the one whose answer arrived first hears that it opened; the other one is looking at it
+    expect([...inbox('ma'), ...inbox('mb')]).toEqual(['raftday.reveal']);
+    expect(w.purse.pearls).toBe(3);
+    const sent = w.notices.length;
+    await both(a, b);
+    expect(w.notices).toHaveLength(sent);
+    expect(w.resolved.filter((r) => r === 'raftday.1 both')).toHaveLength(2);
+  });
+
+  it('clears the request on both phones and keeps the news of the reveal', async () => {
+    goTo('2027-01-06');
+    await both(a, b);
+    await answerRaftDay(a.core, 1, 'Rain');
+    await answerRaftDay(b.core, 1, 'Soup');
+    await both(a, b);
+    expect([inbox('ma'), inbox('mb')]).toEqual([['raftday.reveal'], []]);
+  });
+
+  it('pays also while notices cannot be cleared, and clears them later', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    goTo('2027-01-06');
+    await both(a, b);
+    w.resolveFails = true;
+    await answerRaftDay(a.core, 1, 'Rain');
+    await answerRaftDay(b.core, 1, 'Soup');
+    await both(a, b);
+    expect(w.purse.pearls).toBe(3);
+    expect(inbox('mb')).toEqual(['raftday.answer!']);
+    w.resolveFails = false;
+    await both(a, b);
+    expect(inbox('mb')).toEqual([]);
+    warn.mockRestore();
+  });
+
   it('does not exist during solo float', async () => {
     w.server = memoryServer({ members: [A], createdAt: A.joinedAt, now: T0 });
     const solo = phone('ma');
@@ -377,6 +439,19 @@ describe('Your Days', () => {
     expect(await addYourDay(b.core, { label: 'Sixth', month: 5, day: 9, kind: 'custom' })).toMatchObject({ label: 'Sixth' });
   });
 
+  it('keeps a date whole when both change it at once', async () => {
+    const day = await addYourDay(a.core, { label: 'First swim', month: 3, day: 1, kind: 'custom' });
+    if ('error' in day) throw new Error(day.error);
+    a.data.setOnline(false);
+    await updateYourDay(a.core, day.id, { month: 2, label: 'The swim' });
+    await updateYourDay(b.core, day.id, { day: 31, kind: 'anniversary' });
+    a.data.setOnline(true);
+    for (const p of [a, b]) expect(p.core.snap().yourDays[0]).toMatchObject({ month: 2, day: 1, label: 'The swim', kind: 'anniversary' });
+    // one that an older version left behind still falls on a real day
+    await a.data.merge(COLL.yourdays, day.id, { day: 31 });
+    expect(b.core.snap().yourDays[0]).toMatchObject({ month: 2, day: 29 });
+  });
+
   it('gives the honoured partner no sign at all', async () => {
     await both(a, b);
     await addYourDay(b.core, { label: "Ada's birthday", month: 1, day: 10, kind: 'birthday', honours: 'ma' });
@@ -389,6 +464,30 @@ describe('Your Days', () => {
     await both(a, b);
     expect(prepPrompts(b.core, b.core.snap())).toEqual([]);
     expect(new Set(w.notices.filter((n) => n.kind === 'yours.today').map((n) => n.title))).toEqual(new Set(["Today is Ada's birthday"]));
+  });
+});
+
+describe('the catalog', () => {
+  const RAMP = 'tide.first-slides.ramp'; // north: January; south: July
+  const status = (p: Phone, day = w.day) => catalogStatusFor(p.core, RAMP, day);
+  it.each([['north', 'south', '2027-03-01'], ['south', 'north', '2027-09-01']] as const)('keeps selling after a move from %s to %s', async (from, to, day) => {
+    await confirmSeasons(a.core, { hemisphere: from, names: 'nature' });
+    goTo(addDays(day, -60));
+    await both(a, b);
+    expect(status(a)).toBe('gift-only');
+    goTo(day);
+    expect(status(a)).toBe('catalog');
+    await saveSettings(b.core, { hemisphere: to }); // before any runner had its turn
+    for (const p of [a, b]) expect(status(p)).toBe('catalog');
+    await both(a, b);
+    await saveSettings(a.core, { hemisphere: from });
+    expect(status(b, addDays(day, 1))).toBe('catalog');
+  });
+  it('does not open early because of the other hemisphere', async () => {
+    await confirmSeasons(a.core, { hemisphere: 'south', names: 'nature' });
+    goTo('2027-03-01');
+    await both(a, b);
+    expect(status(b)).toBe('gift-only');
   });
 });
 

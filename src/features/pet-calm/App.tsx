@@ -66,20 +66,16 @@ function useHousekeeping(): void {
 /** One toast for every screen: a session that ends on the way out is still celebrated on the next one. */
 function ResultToast() {
   const result = useShownResult();
-  const { online } = useConnection();
   if (!result) return null;
   return (
-    <>
-      {!online && <span hidden className="pcl-offline" />}
-      <CareToast
-        key={result.entry.id}
-        result={result}
-        onDone={() => hideToast(result)}
-        onUndo={(ok) => {
-          if (ok) forgetResult(result.entry.id);
-        }}
-      />
-    </>
+    <CareToast
+      key={result.entry.id}
+      result={result}
+      onDone={() => hideToast(result)}
+      onUndo={(ok) => {
+        if (ok) forgetResult(result.entry.id);
+      }}
+    />
   );
 }
 

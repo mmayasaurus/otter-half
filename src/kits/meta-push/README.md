@@ -138,12 +138,13 @@ await store.ask(); // 'denied'
 
 - `./node_modules/.bin/vitest run src/kits/meta-push`: unit tests. The dispatcher runs its real SQL on Node's SQLite.
 - `node scripts/play.mjs meta-push`: the demo on two phones, light and dark.
-- The mounting patch was also run in a scratch copy of the Worker under `wrangler dev` (last on 2026-12-26, against that day's Worker), against a
-  local stand-in for the push service that checked the signature and decrypted the message: a bottle rang 2.6 s after it
-  was written; a member in the app with proof was not rung; one that only looked present was rung after 14.6 s; three spread-out sends of one bottle to a phone that confirmed them
-  never rang; a key that is no key was refused; a phone pushed out by the device limit lost its row; four
-  quick edits of one bottle rang once; a held turn sent again as a note rang once; nothing rang after switching off,
-  signing out, or deleting the Raft.
+- The mounting patch was also run in a scratch copy of the Worker under `wrangler dev` (last on 2026-12-26, against
+  that day's Worker), against a local stand-in for the push service that checked the signature and decrypted the
+  message: a bottle rang 2.6 s after it was written; a member in the app with proof was not rung; one that only looked
+  present was rung after 14.6 s; three spread-out sends of one bottle to a phone that confirmed them never rang; a key
+  that is no key was refused; a phone pushed out by the device limit lost its row; four quick edits of one bottle rang
+  once; nothing rang after switching off, signing out, or deleting the Raft. A held turn sent again as a note was last
+  checked there with the patch before this one; the unit tests cover it.
 - **Not tested:** a real push service, a real phone, and the system's own handling of the payload on iOS.
 
 ## Deviations from the spec

@@ -460,8 +460,8 @@ export function Chores({ duels }: { duels: readonly Duel[] }): null {
     }
   }, [duels, secrets.docs, online, me.id]);
 
-  // Either phone may write the ending, and the kit tells only the other one. When the first finisher's phone was quicker,
-  // its owner would hear nothing, so I send the same item under the same key.
+  // Either phone may write the ending, and the kit tells only the other one. When the first finisher's own Settler was
+  // quicker, its owner would hear nothing, so I send the same item under the same key.
   useEffect(() => {
     if (!online) return;
     for (const duel of duels) {

@@ -126,6 +126,19 @@ describe('Bottle Post', () => {
     expect(box.textContent).toContain('cove 1');
     expect(box.textContent).not.toContain('more');
   });
+  it('a row says its day only where the heading does not, and by the same 04:00 day', async () => {
+    const { raft, a } = await start({ startAt: Date.UTC(2026, 5, 10, 1) }); // one in the night: still Tuesday here
+    await a.notify.send(note({ tag: 'night', title: 'Ada left a night note' }));
+    raft.setNow(raft.now() - 3 * DAY);
+    await a.notify.send(note({ tag: 'old', title: 'Ada left an older note' }));
+    raft.setNow(raft.now() + 3 * DAY + 9 * 3_600_000);
+    await show(<InboxScreen />);
+    const text = box.textContent!;
+    expect(text).toMatch(/Yesterday.*night note/);
+    expect(text).not.toMatch(/today|Today/);
+    expect(text.match(/Yesterday/g)).toHaveLength(1);
+    expect(text).toMatch(/Earlier this week.*older note.*(day|June)/);
+  });
   it('says so when it is empty, and when it is at sea', async () => {
     const { pb } = await start();
     await show(<InboxScreen />);
@@ -253,7 +266,7 @@ describe('small print', () => {
     expect(pb.path()).toBe('/f/word-dive/m1');
     let undone = 0;
     await does(async () => {
-      b.undoToast('Set adrift', () => { undone += 1; });
+      b.undoToast('adrift', () => { undone += 1; });
       await live!.raft.advance(1_000);
       await new Promise((r) => setTimeout(r, 400));
     });

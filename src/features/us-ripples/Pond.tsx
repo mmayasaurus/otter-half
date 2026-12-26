@@ -15,7 +15,7 @@ import { ANSWERS, COPY, RIPPLES, fill } from './catalog';
 import { COLL, LIVE_CHANNEL, POKE_MIN_GAP_MS, PREF_ARRIVAL_SOUND, PREF_VISITED, TAKE_BACK_TOAST_MS, hoursSettingKey } from './constants';
 import { CustomSheet } from './CustomSheet';
 import { ForYou, type Note } from './ForYou';
-import { useArrivals, useInboxSweep, useRaft, useRows, useWater, useWaterClock } from './hooks';
+import { useArrivals, useInboxSweep, useRaft, useRouteSheet, useRows, useWater, useWaterClock } from './hooks';
 import { LookSheet } from './LookSheet';
 import { Palette } from './Palette';
 import { PartnerSky } from './PartnerSky';
@@ -274,12 +274,19 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
       </div>
       <p className="sr-only" aria-live="polite">{said}</p>
       <Sheet open={gate} onClose={() => setGate(false)} label="Invite your partner"><PartnerGate>{null}</PartnerGate></Sheet>
-      {sheet?.name === 'look' ? <LookSheet onSend={(photo, words) => release({ kind: 'look', photo, note: words })} online={online} /> : null}
+      {sheet?.name === 'look' && !partner ? <LookGate /> : null}
+      {sheet?.name === 'look' && partner ? <LookSheet onSend={(photo, words) => release({ kind: 'look', photo, note: words })} online={online} /> : null}
       {sheet?.name === 'sky' ? <SkySheet current={mySky} /> : null}
       {sheet?.name === 'settings' ? <SettingsSheet custom={custom} /> : null}
       {sheet?.name === 'custom' ? <CustomSheet key={sheet.slot} slot={sheet.slot} current={custom[sheet.slot]} loading={customRows.loading} /> : null}
     </Screen>
   );
+}
+
+/** A photo has nobody to go to yet, so the route opens the invitation instead of the picker. */
+function LookGate(): ReactElement {
+  const { open, close } = useRouteSheet();
+  return <Sheet open={open} onClose={close} label="Invite your partner"><PartnerGate>{null}</PartnerGate></Sheet>;
 }
 
 function SendBar({ sent, onTakeBack, onWords }: { sent: { id: string; line: string } | null; onTakeBack: () => void; onWords: () => void }): ReactElement {

@@ -201,17 +201,36 @@ export function secretOfCore<S>(doc: Doc<unknown> | undefined): S | null {
 
 // ---- public ----------------------------------------------------------------------------------------------------------
 
-const sweeping = new Map<string, Promise<number>>();
+interface Sweep {
+  /** asked for again while running: mail may have become due that this pass has already gone past */
+  again: boolean;
+  job: Promise<number>;
+}
+const sweeping = new Map<string, Sweep>();
 
+/** One sweep at a time per module; a call during a sweep adds another pass to it and gets the total count. */
 export function sweepMail(moduleId: string): Promise<number> {
-  let job = sweeping.get(moduleId);
-  if (!job) {
-    job = Promise.resolve()
-      .then(() => sweepMailCore(realIO(), moduleId))
-      .finally(() => sweeping.delete(moduleId));
-    sweeping.set(moduleId, job);
+  const running = sweeping.get(moduleId);
+  if (running) {
+    running.again = true;
+    return running.job;
   }
-  return job;
+  const sweep: Sweep = { again: false, job: Promise.resolve(0) };
+  const run = async (): Promise<number> => {
+    let count = 0;
+    try {
+      do {
+        sweep.again = false;
+        count += await sweepMailCore(realIO(), moduleId);
+      } while (sweep.again);
+    } finally {
+      sweeping.delete(moduleId);
+    }
+    return count;
+  };
+  sweeping.set(moduleId, sweep);
+  sweep.job = Promise.resolve().then(run);
+  return sweep.job;
 }
 
 export function usePuzzleMail<Pub extends JsonLike, Secret extends JsonLike = never>(moduleId: string): PuzzleMailHandle<Pub, Secret> {

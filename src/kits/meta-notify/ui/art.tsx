@@ -118,7 +118,7 @@ const REACTION_TINT: Record<ReactionId, string> = {
   heart: 'text-together', laugh: 'text-shell', wow: 'text-pearl', proud: 'text-good', hug: 'text-play',
 };
 
-/** Heart, laughing otter, starburst, raised paw, two paws meeting. */
+/** Heart, laughing otter, starburst, raised paw, a heart in two arms. They have to read at 18 px. */
 export function ReactionArt({ id, size = 24, className }: ArtProps & { id: ReactionId }) {
   return (
     <Svg size={size} box="0 0 24 24" className={`${REACTION_TINT[id]} ${className ?? ''}`} stroke="currentColor" strokeWidth="1.700">
@@ -142,15 +142,14 @@ export function ReactionArt({ id, size = 24, className }: ArtProps & { id: React
       )}
       {id === 'proud' && (
         <>
-          <Paw transform="translate(12 12.300) scale(1.350)" />
-          <path d="M8.200 21.300h7.600M4 9.200 2.600 8.300M20 9.200l1.400-.9M12 2.700V1.500" strokeWidth="1.800" />
+          <Paw transform="translate(12 14.200) scale(1.600)" />
+          <path d="M4.700 4.900 3.500 3.700M19.300 4.900l1.200-1.200M12 3V1.500" strokeWidth="1.900" />
         </>
       )}
       {id === 'hug' && (
         <>
-          <Paw transform="translate(7.200 13.300) rotate(38) scale(.980)" />
-          <Paw transform="translate(16.800 13.300) rotate(-38) scale(.980)" />
-          <path d="M12 5.700c-1.500-1-2.400-1.800-2.400-2.900 0-1.400 1.700-1.700 2.400-.5.700-1.200 2.400-.9 2.400.5 0 1.100-.9 1.900-2.400 2.900Z" fill="currentColor" stroke="none" />
+          <path d="M12 14.300c-3.300-2.200-5.200-4-5.200-6.400C6.800 6 8.200 4.900 9.600 4.900c1 0 1.900.6 2.400 1.500.5-.9 1.400-1.500 2.400-1.500 1.400 0 2.800 1.100 2.800 3 0 2.400-1.900 4.200-5.200 6.400Z" fill="currentColor" stroke="none" />
+          <path d="M3.500 10.500c0 4.900 2.700 8.300 6.700 9.200M20.500 10.500c0 4.900-2.700 8.300-6.700 9.200" strokeWidth="3.600" />
         </>
       )}
     </Svg>

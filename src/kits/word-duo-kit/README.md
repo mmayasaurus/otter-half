@@ -86,7 +86,7 @@ useSealedRound<R>(moduleId, roundId, opts?: { sealing = 'casual' | 'strict', clo
 | `opening` | both have, theirs is not readable yet | `SealedRevealCard ready={false}` |
 | `ready` | both have, not watched here | `SealedRevealCard` |
 | `seen` | watched | `SealedRevealCard instant` |
-| `closed` | closed with at most one result | `SealedWaiting`, plus `round.theirs` if there is one |
+| `closed` | closed with at most one result | `SealedWaiting` (it shows `mine`, or `theirs` if only they played) |
 
 ```tsx
 const day = useRaftDay();
@@ -99,11 +99,12 @@ const finish = async (result: Pick): Promise<void> => {
   await wordMoment(M, { type: 'finished', ref: roundId, mode: 'versus' });
   if (completedPair) await together();
 };
-// Also after the reveal: when both finish in the same second, neither submit sees a complete pair. Paid once.
+// Also after the reveal: when both finish in the same second, neither submit sees a complete pair. Paid once, and
+// counted for the day the round was completed, even if one of you watches the reveal tomorrow (see Moments).
 const together = () => wordMoment(M, { type: 'together', ref: roundId, reason: 'both-played' });
 
 <SealedWaiting
-  round={round} moduleId={M} closesAt={closesAt} mine={<MyResult r={round.mine} />}
+  round={round} moduleId={M} closesAt={closesAt} mine={<MyResult r={round.mine} />} theirs={<MyResult r={round.theirs} />}
   actions={[{ label: 'Practise a tide', icon: '🐚', onPress: openPractice }]}
   tease={{ current: puzzle?.tease, onSend: (text) => void setTease(text) }}
 />
@@ -116,8 +117,11 @@ const together = () => wordMoment(M, { type: 'together', ref: roundId, reason: '
 ```
 
 - `submit` works offline. It rejects with `DuoError` `closed`, `already-submitted` or `too-large` (2 KB).
+- `SealedWaiting` shows `mine` only when I have a result, and `theirs` only when the round closed without one.
 - `SealedWaiting` always offers three things to do: yours first, then a waiting word turn, other word games and the
   Word Shore. Make the first one solo practice. The tease field is hidden without a partner or once the round is closed.
+- After a tap that skips the curtain, Done appears only once the tapping has stopped for a moment, so nobody closes
+  results they have not read. In a test, wait for the button.
 - Slots stack by themselves for wide content and at large text sizes; `stack` forces it. `verdictTone` is from the
   point of view of the member holding the phone.
 - `TeaseBanner({ tease })` shows the partner's tease above the game. Show it only when `tease.by` is not me.
@@ -182,6 +186,10 @@ planMoment(moduleId, event, { meId, hasPartner, title }): MomentPlan   // pure
 `wordMoment` never throws and pays once per `ref` per member, so it is safe to call again after a reload. Give two
 different games on the same day different refs. Pass `score` with `finished` if you want it in the stats.
 
+**Which day the tally counts.** The day the round was completed. If `ref` is the id of your sealed round, the kit looks
+that up by itself. Otherwise pass `at` (server ms) with `finished` or `together` if the call may come later than the game
+ended, for example when a result is opened the next morning. Without either, only the first report of a `ref` counts.
+
 ## Settings
 
 `<DuoSettings />` has no props. Put it in your settings sheet: the shared puzzle-day clock and "Skip reveal countdown".
@@ -194,7 +202,7 @@ different games on the same day different refs. Pass `score` with `finished` if 
 |---|---|---|
 | `word-duo-kit.config/day` | zone, offset, rollover hour, floor key | compare-and-set |
 | `M.daily/<key>` | kind, seed, payload, versions, tease | created once with compare-and-set |
-| `M.sealed/r.<round>.<member>` | casual: scrambled blob; strict: platform-sealed result, or a `pass` | plain write |
+| `M.sealed/r.<round>.<member>` | casual: scrambled blob; strict: platform-sealed result, or a `pass` | plain write; a `pass` is compare-and-set |
 | `M.sealed/c.<round>` | who closed the round early | plain write |
 | `M.ghosts/r.<round>.<member>` | packed events, duration, score | plain write |
 | `M.hints/<id>` | from, to, puzzle, payload, note, `openedAt` | plain write |
@@ -216,9 +224,21 @@ On the device only: which rounds were watched and which moments were paid (the l
 - **Co-op** results are recorded in the stats as `done`, not as a win or a loss.
 - **Quiet repeats.** An `instant` reveal has no sound or burst. The replay button is hidden under reduced motion.
 - **Copy.** The second `opening` line appears only when this phone is offline, and `closed.theirs` never says "yesterday".
+- **A pass** (strict round closed with only the partner's result) is written with compare-and-set and therefore needs the
+  connection. As a plain write, an out-of-date second device could replace my real result with it.
+- **Both-played day.** The spec marks the current day. The kit marks the day the round was completed, and `WordEvent` has
+  an optional `at`.
+- **`SealedWaiting.theirs`** is an addition, so that "Here is what they found" is followed by what they found.
+- **Changing the clock.** The question in `DuoSettings` says so when the move would end today's puzzles at once; the spec
+  has one sentence for both cases.
 - **Recall** also removes the recipient's inbox item, and refuses mail that has not reached the server yet.
 - **Very wide results** scroll sideways inside their stacked slot. `MailList` moves the status under the title at large text sizes.
 - `strings.ts` also exports the flat `STRINGS` record that the repository's copy lint (`meta-voice`) reads.
+
+## Known gap
+
+Results are write-once per phone, not per member: if I play the same round on two of my own devices while one of them is
+offline, the write that reaches the server last wins. Refusing it would need the connection, and finishing must not.
 
 ## Later (not built)
 

@@ -18,8 +18,16 @@ export function WalletPill({ ref }: { ref?: Ref<HTMLSpanElement> }): ReactNode {
   );
 }
 
-/** 'Get it for me · 60' and the currency glyph. The amount is spoken with its unit. */
-export function PricedLabel({ text, price, currency }: { text: string; price: number; currency: 'shells' | 'pearls' }): ReactNode {
+/** 'Get it for me · 60' and the currency glyph. The amount is spoken with its unit. `stacked` is for narrow buttons. */
+export function PricedLabel({ text, price, currency, stacked = false }: { text: string; price: number; currency: 'shells' | 'pearls'; stacked?: boolean }): ReactNode {
+  if (stacked) {
+    return (
+      <span className="flex flex-col items-center leading-tight">
+        <span className="[overflow-wrap:anywhere]">{text}</span>
+        <span className="inline-flex items-center gap-1 text-sm tabular-nums"><span className="sr-only">, </span>{price}<span className="sr-only"> {currency === 'shells' ? 'Shells' : 'Pearls'}</span><CurrencyIcon kind={currency} size={16} /></span>
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-1.5">
       <span>{text} · {price}<span className="sr-only"> {currency === 'shells' ? 'Shells' : 'Pearls'}</span></span>

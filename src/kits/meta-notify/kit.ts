@@ -2,14 +2,15 @@
 // The app has a single live kit; tests and the demo page make one per phone.
 import { LABEL } from '@/core/copy';
 import { DEVICE_PREF, NOTIFY_CONFIG } from './config';
-import { isConsumed, isRead } from './logic/notice';
+import { isConsumed } from './logic/notice';
 import type { Platform } from './platform';
+import { refreshToast } from './runtime/noticeToast';
 import { Runtime } from './runtime/runtime';
 import { ToastQueue } from './runtime/toasts';
 import { FeedStore } from './store/feed';
 import { InboxStore } from './store/inbox';
 import { t } from './strings';
-import type { FeedItem, FeedPost, NoticeInput, ReactionId, ToastInput } from './types';
+import type { FeedItem, FeedPost, Notice, NoticeInput, ReactionId, ToastInput } from './types';
 
 export interface NotifyApi {
   /** Write one bottle. Resolves with the notice id as soon as the local write is queued ('' in solo float). */
@@ -37,9 +38,12 @@ export interface Kit {
   runtime: Runtime;
   notify: NotifyApi;
   feed: FeedApi;
-  /** A toast with a button, for Undo. */
-  undoToast(title: string, undo: () => void): void;
+  /** Says what happened to a bottle, with Undo. Several in a row share one toast, and its button brings them all back. */
+  undoToast(what: PutAside, undo: () => void): void;
 }
+
+export type PutAside = 'adrift' | 'tucked';
+const UNDO_KEY = 'undo';
 
 const devBuild = (): boolean => (import.meta as { env?: { DEV?: boolean } }).env?.DEV ?? true;
 
@@ -60,29 +64,33 @@ export function createKit(platform: Platform, opts: { strict?: () => boolean } =
       if (platform.getPref(DEVICE_PREF.longToasts, false)) return longMs;
       return toast.action ? undoMs : ms;
     },
-    valid(toast) {
-      if (toast.noticeId === undefined) return true;
-      const n = inbox.find(toast.noticeId);
-      return n !== undefined && n.resolvedAt === undefined && !isRead(n, inbox.state());
-    },
+    refresh: (toast) => refreshToast(platform, inbox, toast),
     shown(toast) {
       const now = platform.now();
       if (now - lastChime >= NOTIFY_CONFIG.toast.chimeGapMs && !inbox.quietTide()) {
         lastChime = now;
         platform.cue(toast.sealed ? 'sealed' : 'toast');
       }
-      const n = toast.noticeId === undefined ? undefined : inbox.find(toast.noticeId);
-      if (n && !isConsumed(n, inbox.state())) {
-        inbox.mark([n], { c: 1 }).catch((error: unknown) => console.warn('[meta-notify]', error));
-      }
+      const state = inbox.state();
+      const announced = (toast.noticeIds ?? [toast.noticeId ?? '']).map((id) => inbox.find(id))
+        .filter((n) => n !== undefined && !isConsumed(n, state)) as Notice[];
+      if (announced.length > 0) inbox.mark(announced, { c: 1 }).catch((error: unknown) => console.warn('[meta-notify]', error));
     },
     summaryTitle: (n) => t('toast.many', { n }),
   });
   const runtime = new Runtime(platform, inbox, wake, toasts);
 
   let localSeq = 0;
-  const local = (input: ToastInput, action?: { label: string; run: () => void }): void => {
-    toasts.push({ ...input, key: `local:${++localSeq}`, kind: 'local', action, createdAt: platform.now() });
+  let aside: { what: PutAside; undo: () => void }[] = [];
+  const undoToast = (what: PutAside, undo: () => void): void => {
+    const batch = [...(toasts.has(UNDO_KEY) ? aside : []), { what, undo }];
+    aside = batch;
+    const mixed = batch.some((x) => x.what !== what);
+    toasts.urgent({
+      key: UNDO_KEY, kind: 'local', icon: '⛵', createdAt: platform.now(),
+      title: batch.length === 1 ? t(`toast.${what}`) : t(mixed ? 'toast.aside.many' : `toast.${what}.many`, { n: batch.length }),
+      action: { label: LABEL.undo, run: () => batch.forEach((x) => x.undo()) },
+    });
   };
 
   return {
@@ -90,7 +98,7 @@ export function createKit(platform: Platform, opts: { strict?: () => boolean } =
     notify: {
       send: (n) => inbox.send(n),
       resolve: (x, o) => inbox.resolve(x, o?.for ?? 'me'),
-      toast: (input) => local(input),
+      toast: (input) => toasts.push({ ...input, key: `local:${++localSeq}`, kind: 'local', createdAt: platform.now() }),
       holdToasts: (reason) => toasts.hold(reason),
     },
     feed: {
@@ -98,6 +106,6 @@ export function createKit(platform: Platform, opts: { strict?: () => boolean } =
       react: (id, r) => wake.react(id, r),
       range: (from, to) => wake.range(from, to),
     },
-    undoToast: (title, undo) => local({ title, icon: '⛵' }, { label: LABEL.undo, run: undo }),
+    undoToast,
   };
 }

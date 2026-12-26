@@ -7,18 +7,21 @@ import { t } from '../../strings';
 import type { LedgerEntry } from '../../types';
 import { undoWithToast } from '../Host';
 import { hidesAmount, ledgerVerb } from './parts';
+import { PouchSheet } from './PouchSheet';
 import { useMoments } from './useClock';
 import { useMeOrNull } from '../who';
 
 const ICON: Record<LedgerEntry['kind'], string> = { spend: '🛍️', gift: '🎁', pouch: '👝', lantern: '🏮' };
 
-function Entry({ entry, me, at }: { entry: LedgerEntry; me: string; at: number }): ReactElement {
+function Entry({ entry, me, at, onRead }: { entry: LedgerEntry; me: string; at: number; onRead: () => void }): ReactElement {
   const [busy, setBusy] = useState(false);
   const undo = canUndo(entry, me, at);
   const verb = ledgerVerb(entry, me);
   const back = Boolean(entry.undoneAt);
   const secret = hidesAmount(entry, me);
-  const when = undo ? t('ledger.undo', { time: timeLabel(new Date(entry.undoUntil)) }) : cap(dateLabel(new Date(entry.at)));
+  const readable = entry.kind === 'pouch' && entry.pouch === 'opened';
+  const date = cap(dateLabel(new Date(entry.at)));
+  const when = undo ? t('ledger.undo', { time: timeLabel(new Date(entry.undoUntil)) }) : readable && entry.note ? t('ledger.pouch.read', { date }) : date;
   return (
     <li>
       <ListRow
@@ -26,6 +29,8 @@ function Entry({ entry, me, at }: { entry: LedgerEntry; me: string; at: number }
         leading={ICON[entry.kind]}
         title={<span className={cx(back && 'text-ink-2')}>{entry.label ? `${verb}: ${entry.label}` : verb}</span>}
         subtitle={when}
+        chevron={readable}
+        onClick={readable ? onRead : undefined}
         trailing={
           <span className="flex items-center gap-2">
             {undo && (
@@ -54,13 +59,17 @@ function Entry({ entry, me, at }: { entry: LedgerEntry; me: string; at: number }
 
 export function LedgerList({ entries }: { entries: readonly LedgerEntry[] }): ReactElement {
   const me = useMeOrNull()?.id ?? '';
+  const [reading, setReading] = useState<LedgerEntry | null>(null);
   const at = useMoments(entries.map((entry) => entry.undoUntil));
   if (entries.length === 0) {
     return <Card variant="flat"><EmptyState compact icon="🧾" title={t('ledger.empty.title')} body={t('ledger.empty.body')} /></Card>;
   }
   return (
     <Card padded={false}>
-      <ul className="divide-y divide-line">{entries.map((entry) => <Entry key={entry.id} entry={entry} me={me} at={at} />)}</ul>
+      <ul className="divide-y divide-line">
+        {entries.map((entry) => <Entry key={entry.id} entry={entry} me={me} at={at} onRead={() => setReading(entry)} />)}
+      </ul>
+      {reading && <PouchSheet key={reading.id} entry={reading} onClose={() => setReading(null)} />}
     </Card>
   );
 }

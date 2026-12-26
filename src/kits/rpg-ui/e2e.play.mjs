@@ -37,19 +37,29 @@ export default async function ({ a, b, step, shot, expect, allowErrors }) {
     for (const p of phones) {
       await p.evaluate(() => {
         window.__reveals = 0;
+        window.__wide = 0;
+        const watch = () => { window.__wide = Math.max(window.__wide, document.documentElement.scrollWidth - document.documentElement.clientWidth); requestAnimationFrame(watch); };
+        watch();
         new MutationObserver((list) => {
           for (const m of list) for (const n of m.addedNodes) if (n instanceof Element && (n.matches('[data-reveal="shell"]') || n.querySelector('[data-reveal="shell"]'))) window.__reveals += 1;
         }).observe(document.body, { childList: true, subtree: true });
       });
     }
     pickB = await pickFirst(b);
-    await seal(b);
+    // A hurried double tap: the second one lands where the button for the next round appears, and must not start it.
+    const button = await demo(b).getByRole('button', { name: 'Seal my pick' }).boundingBox();
+    const [x, y] = [button.x + button.width / 2, button.y + button.height / 2];
+    await b.mouse.click(x, y);
+    await b.waitForTimeout(150);
+    await b.mouse.click(x, y);
     for (const p of phones) {
       await state(p, 'both');
       await expect(panel(p).getByText(pickA)).toBeVisible();
       await expect(panel(p).getByText(pickB)).toBeVisible();
       await expect(p.getByRole('heading', { name: 'Both picks' })).toBeFocused();
       expect(await p.evaluate(() => window.__reveals)).toBe(1);
+      expect(await p.evaluate(() => window.__wide)).toBe(0); // the shells come in from the sides without widening the page
+      await expect(demo(p)).toHaveAttribute('data-round', '1');
     }
   });
   await shot('both');
@@ -108,6 +118,12 @@ export default async function ({ a, b, step, shot, expect, allowErrors }) {
         await a.screenshot({ path: `.shots/rpg-ui/360-${page}-${theme}.png`, fullPage: true });
         problems.push(...await a.evaluate(([name]) => {
           const out = [];
+          for (const el of document.querySelectorAll('.rpgu-screen .oh-screen__title, .rpgu-card svg, [data-testid="reward-column"] svg')) {
+            const r = el.getBoundingClientRect();
+            const drawn = Number(el.getAttribute('width'));
+            if (drawn > 0 && r.width > 0 && r.width < drawn - 0.5) out.push(`${name}: a ${drawn} px picture is squeezed to ${Math.round(r.width)}`);
+            if (!drawn && el.scrollWidth > el.clientWidth + 1) out.push(`${name}: the title is cut`);
+          }
           const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
           if (wide > 0) out.push(`${name}: scrolls sideways by ${wide} px`);
           for (const el of document.querySelectorAll('.rpgu-press')) {
@@ -117,6 +133,22 @@ export default async function ({ a, b, step, shot, expect, allowErrors }) {
           return out;
         }, [`${page} ${theme}`]));
       }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  await step('text at double size stays on the page', async () => {
+    const problems = [];
+    for (const page of ['cards', 'rewards', 'sealed', 'screen', 'notices']) {
+      await a.goto(url(page));
+      await expect(a.getByRole('tab', { selected: true })).toBeVisible({ timeout: 30_000 });
+      await a.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      await a.waitForTimeout(900);
+      await a.screenshot({ path: `.shots/rpg-ui/big-${page}.png`, fullPage: true });
+      problems.push(...await a.evaluate((name) => [...document.querySelectorAll('.rpgu-screen p, .rpgu-screen h2, .rpgu-card, .rpgu-slot, [role="status"], [data-testid="reward-column"]')]
+        .map((el) => [el, el.getBoundingClientRect()])
+        .filter(([, r]) => r.width > 0 && (r.left < -1 || r.right > document.documentElement.clientWidth + 1))
+        .map(([el, r]) => `${name}: "${el.textContent.slice(0, 30)}" from ${Math.round(r.left)} to ${Math.round(r.right)}`), page));
     }
     expect(problems).toEqual([]);
   });

@@ -52,8 +52,8 @@ function Diver({ who, side, mark, clam, mood, score, text, half, progress, starf
       <p className="mt-0.5 max-w-full truncate font-bold text-ink">{who.name}</p>
       <div className="mt-1 flex h-[90px] items-end"><Clam color={who.color} look={clam} wiggle={clam === 'closed' && !score} still={still} size={98} /></div>
       {score && (
-        <div className={cx('mt-1.5 flex w-full flex-col items-center', still ? 'dip-fade-quick' : 'dip-fade')}>
-          <p className="flex min-h-9 max-w-full flex-wrap items-center justify-center gap-1 text-center font-display text-xl leading-tight tabular-nums text-ink" data-testid={testId}>
+        <div className={cx('flex w-full flex-col items-center', still ? 'dip-fade-quick' : 'dip-fade')}>
+          <p className="flex min-h-8 max-w-full flex-wrap items-center justify-center gap-1 text-center font-display text-xl leading-tight tabular-nums text-ink" data-testid={testId}>
             {text}
           </p>
           {half !== undefined && (
@@ -223,7 +223,7 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
       )}
     >
       {/* Tapping anywhere skips; the Skip button is the same thing for keyboards and screen readers. */}
-      <div onClick={skip} className="flex min-h-full flex-col items-center gap-3 pb-3 [@media(min-height:800px)]:gap-4 [@media(min-height:800px)]:pb-4 [@media(min-height:880px)]:gap-7 [@media(min-height:880px)]:pt-4" data-testid="dip-ceremony" data-phase={phase} data-kind={kind}>
+      <div onClick={skip} className="flex min-h-full flex-col items-center gap-2 pb-2 [@media(min-height:800px)]:gap-4 [@media(min-height:800px)]:pb-4 [@media(min-height:880px)]:gap-7 [@media(min-height:880px)]:pt-4" data-testid="dip-ceremony" data-phase={phase} data-kind={kind}>
         {/* The closed shells sit mid-screen and float up to make room once they open. */}
         <motion.div
           className="grid w-full grid-cols-[minmax(0,1fr)_60px_minmax(0,1fr)] items-start gap-2"
@@ -281,8 +281,8 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
           <p className={cx('max-w-[34ch] text-center text-lg leading-snug text-ink', quick ? 'dip-fade-quick' : 'dip-fade')} data-testid="reveal-line">{show.line}</p>
         )}
         {rewardsOn && (
-          <div ref={rewardsRef} className={cx('mt-auto w-full scroll-mb-6', quick ? 'dip-fade-quick' : 'dip-fade')}>
-            <p className="mb-2 text-center text-ink-2" data-testid="reveal-caption">{rewardCaption(show, raftDay === today)}</p>
+          <div ref={rewardsRef} className={cx('mt-auto w-full scroll-mb-4', quick ? 'dip-fade-quick' : 'dip-fade')}>
+            <p className="mb-1.5 text-center leading-snug text-ink-2" data-testid="reveal-caption">{rewardCaption(show, raftDay === today)}</p>
             {/* Until the ceremony is over a tap here means what it means everywhere else: skip. */}
             <button
               type="button" onClick={() => { if (phase === 'done') ways.toShore(); }} data-testid="reveal-shore"

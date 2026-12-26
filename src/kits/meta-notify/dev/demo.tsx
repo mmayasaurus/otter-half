@@ -157,7 +157,7 @@ const ACTIONS: Record<string, { label: string; run: () => unknown }> = {
   gift: { label: 'Gift', run: () => theirs?.notify.send(notices.gift) },
   chirp: { label: 'Chirp', run: () => theirs?.notify.send({ ...notices.chirp, tag: 'chirp' }) },
   mine: { label: 'I move', run: () => mine.notify.resolve('m1') },
-  undo: { label: 'Undo toast', run: () => mine.undoToast('Set adrift', () => undefined) },
+  undo: { label: 'Undo toast', run: () => mine.undoToast('adrift', () => undefined) },
   many: { label: 'Five at once', run: () => { for (let i = 0; i < 5; i++) void theirs?.notify.send({ ...notices.note, tag: `x${Math.random()}` }); } },
   wake: { label: 'Milestone', run: () => theirs?.feed.post(moments.bond) },
   sea: { label: 'At sea on/off', run: () => raft.a.setOnline(!raft.a.isOnline()) },

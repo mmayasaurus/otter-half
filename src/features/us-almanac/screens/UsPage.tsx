@@ -3,7 +3,7 @@ import { CalendarPlus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { useNav } from '@/core/nav';
 import { useConnection } from '@/core/sdk';
-import { Fab, Screen, Stack } from '@/core/ui';
+import { cx, Fab, Screen, Stack } from '@/core/ui';
 import { SyncWave, useUs } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
 import { useShareMyPresence } from '../presence';
@@ -12,6 +12,7 @@ import { CounterCard } from '../parts/CounterCard';
 import { Header } from '../parts/Header';
 import { KeyDateStrip } from '../parts/KeyDateStrip';
 import { MilestoneStrip } from '../parts/MilestoneStrip';
+import { HOLDER } from '../parts/narrow';
 import { NumbersGrid } from '../parts/NumbersGrid';
 import { OnThisDay } from '../parts/OnThisDay';
 import { PlacesCard } from '../parts/PlacesCard';
@@ -45,7 +46,7 @@ export function UsPage(): ReactElement {
 
   return (
     <Screen title={<TitleWithSync>{COPY.title}</TitleWithSync>}>
-      <Stack gap={6} className="pb-24">
+      <Stack gap={6} className={cx(HOLDER, 'pb-24')}>
         <Header cheering={cheering} />
         <Stack gap={4}>
           {since ? <CelebrationCard since={since} onCheer={cheer} /> : null}

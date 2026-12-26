@@ -1,5 +1,5 @@
 // What a finished player sees while the other half is still to come: their own result, a tease, three things to do.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { now, useConnection } from '@/core/sdk';
@@ -18,6 +18,7 @@ function headline(round: SealedRound<unknown>, p: string | null, online: boolean
   const vars = { p: p ?? '' };
   switch (round.phase) {
     case 'closed':
+      if (!round.myDone && round.theirDone && !round.revealed) return LINES.opening[online ? 0 : 1];
       return duoLine(round.myDone ? 'closed.mine' : round.theirDone ? 'closed.theirs' : 'closed.none', round.id, vars);
     case 'opening':
       return LINES.opening[online ? 0 : 1];
@@ -93,7 +94,17 @@ function TeaseSent({ text, still }: { text: string; still: boolean }) {
   );
 }
 
-export function SealedWaiting({ round, moduleId, mine, actions: own, tease, closesAt }: SealedWaitingProps) {
+function Result({ label, children }: { label: string; children: ReactNode }) {
+  if (children === undefined || children === null) return null;
+  return (
+    <Card as="section" aria-label={label}>
+      <h3 className="text-sm font-bold text-ink-2">{label}</h3>
+      <div className="mt-1">{children}</div>
+    </Card>
+  );
+}
+
+export function SealedWaiting({ round, moduleId, mine, theirs, actions: own, tease, closesAt }: SealedWaitingProps) {
   const { me, partner } = useDuoMembers();
   const { online } = useConnection();
   const still = useReducedMotion();
@@ -117,11 +128,10 @@ export function SealedWaiting({ round, moduleId, mine, actions: own, tease, clos
         )}
       </div>
 
-      {mine !== undefined && mine !== null && (
-        <Card as="section" aria-label={S.mineLabel}>
-          <h3 className="text-sm font-bold text-ink-2">{S.mineLabel}</h3>
-          <div className="mt-1">{mine}</div>
-        </Card>
+      {round.myDone ? (
+        <Result label={S.mineLabel}>{mine}</Result>
+      ) : (
+        round.phase === 'closed' && round.revealed && <Result label={fill(S.theirsLabel, { p: partner?.name ?? '' })}>{theirs}</Result>
       )}
 
       {showTease && (

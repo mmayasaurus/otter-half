@@ -4,17 +4,17 @@ import { db, newId, now, useSession } from '@/core/sdk';
 import type { Json } from '@/core/sdk';
 import { link } from '@/core/nav';
 import { day, notify, useToday as useDayKey } from '@/core/services';
-import { countingOn, logCareWith, onMyList } from './care';
-import { COLL, COVE, KIT_ID } from './constants';
+import { isDone, logCareWith, onMyList, recentCare, sbsKey } from './care';
+import { COLL, COVE } from './constants';
 import { CARE_KIND_COPY, TODAY, fill } from './content/copy';
 import { CoveError } from './errors';
 import { useEngine, useLists, useMinute } from './hooks';
 import { addMonths, isLocalDay, monthOf, partOfDay, wallClock } from './logic/dates';
-import { targetOf } from './logic/due';
+import { countedDay } from './logic/due';
 import { patchTo } from './logic/parse';
 import { isCareKind, isRaftMode, itemIsPrivate, shareFor } from './logic/share';
 import { pawFor, todayRows } from './logic/today';
-import { careOf, crew, ensureCove, entriesIn, items, itemsIn, memberOf, report } from './store';
+import { crew, ensureCove, entriesIn, items, itemsIn, memberOf, report } from './store';
 import type { CareItem, CareItemFilter, CareItemInput, CareResult, MemberId, Schedule, TodayRow } from './types';
 import { lowTideOn } from './warmth';
 
@@ -107,9 +107,14 @@ export async function saveCareItem(input: CareItemInput): Promise<CareItem> {
     ...(next.owner === 'raft' ? { ...(before.owner === 'raft' ? {} : { acceptedBy: [me.id] }), ...(mySize ? { per: { [me.id]: mySize } } : {}) } : raftFields),
   } as unknown as Record<string, unknown>);
   if (mySize && isRecord(patch.per)) patch.per = { [me.id]: patchTo(before.per?.[me.id], { tiny: undefined, perDay: undefined, pausedUntil: undefined, ...mySize }) };
-  await db.merge(COLL.items, before.id, patch);
+  // A caller hands back the whole item, so whatever it did not touch stays out of the way of the other phone. That
+  // also keeps `archivedAt` out of the document when it only follows from who has the item (logic/parse.ts).
+  for (const key of Object.keys(next)) if (same(before[key as keyof CareItem], next[key as keyof typeof next])) delete patch[key];
+  if (before.owner !== next.owner) patch.seats = null;
+  if (Object.keys(patch).length) await db.merge(COLL.items, before.id, patch);
   return after;
 }
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 async function stepBack(id: string, archiveEmpty: boolean): Promise<void> {
@@ -121,8 +126,8 @@ async function stepBack(id: string, archiveEmpty: boolean): Promise<void> {
     await db.merge(COLL.items, item.id, { archivedAt: now() });
     return;
   }
-  const acceptedBy = (item.acceptedBy ?? []).filter((m) => m !== me.id);
-  await db.merge(COLL.items, item.id, { acceptedBy, ...(archiveEmpty && acceptedBy.length === 0 ? { archivedAt: now() } : {}) });
+  // Only my own seat: my partner may be joining or leaving in the same moment.
+  await db.merge(COLL.items, item.id, { seats: { [me.id]: { in: false, away: archiveEmpty ? now() : null } } });
 }
 /** Put an item away. A shared one leaves only my list, and is archived once nobody has it. History stays. */
 export const archiveCareItem = (id: string): Promise<void> => stepBack(id, true);
@@ -140,7 +145,7 @@ export async function joinCareItem(id: string): Promise<void> {
   if (!item || item.owner !== 'raft') throw new CoveError('not-yours');
   if (onMyList(item, me.id)) return;
   if (items().filter((i) => onMyList(i, me.id) && !i.archivedAt).length >= COVE.itemsMax) throw invalid(`A list holds at most ${COVE.itemsMax} items`);
-  await db.merge(COLL.items, item.id, { acceptedBy: [...(item.acceptedBy ?? []), me.id], ...(item.archivedAt ? { archivedAt: null } : {}) });
+  await db.merge(COLL.items, item.id, { seats: { [me.id]: { in: true, away: null } }, ...(item.archivedAt ? { archivedAt: null } : {}) });
 }
 
 /** Every item this phone can see: mine, shared ones, and those my partner shows me. Oldest first. */
@@ -164,19 +169,18 @@ export async function completeCareItem(itemId: string, opts: { tiny?: boolean; m
   if (!item || item.archivedAt || !onMyList(item, me.id)) throw new CoveError('not-yours');
   const t = now();
   const today = day.key(t);
-  const recent = [monthOf(today), addMonths(monthOf(today), -1)].flatMap(careOf);
-  const paw = pawFor(item, recent, me.id, today, t);
-  if (!paw && item.schedule.kind !== 'anytime' && countingOn(item, me.id, today).length >= targetOf(item, me.id)) throw new CoveError('done-for-today');
+  const paw = pawFor(item, recentCare(today), me.id, today, t);
+  if (!paw && isDone(item, me.id, today)) throw new CoveError('done-for-today');
 
   const together = item.mode === 'side-by-side';
   const result = await logCareWith(
     { kind: item.kind, source: item.module, refId: item.id, tiny: opts.tiny, minutes: opts.minutes, together },
-    paw ? { confirms: paw.id } : {},
+    paw ? { confirms: { id: paw.id, day: countedDay(paw) } } : {},
   );
   if (together && !paw && partner && (item.acceptedBy ?? []).includes(partner.id)) {
     void notify.partner({
       feature: item.module, kind: 'nudge', title: fill(TODAY.pawNudgeTitle, { title: item.title }),
-      link: item.launch ?? link(item.module), key: `${KIT_ID}:sbs:${result.entry.id}`,
+      link: item.launch ?? link(item.module), key: sbsKey(result.entry.id),
     }).catch((error: unknown) => report('telling my partner', error));
   }
   return result;

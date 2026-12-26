@@ -21,7 +21,7 @@ import { DAILY_LINES, REACTIONS } from '../content/lines';
 import { useHearts } from '../hooks/useHearts';
 import { DAYS } from '../hooks/useMarket';
 import type { Market } from '../hooks/useMarket';
-import { useQuery, withQuery } from '../hooks/useQuery';
+import { withQuery } from '../logic/query';
 import { PEEK } from '../hooks/wrap';
 import { fingerprint } from '../logic/availability';
 import { FAMILIAR_AT, MAX_TABLES, REACTION_MS, WELCOME_SHELLS } from '../logic/constants';
@@ -31,7 +31,7 @@ import type { KeeperId } from '../logic/types';
 
 export function Stall({ m, welcomed }: { m: Market; welcomed: boolean }): ReactNode {
   const nav = useNav();
-  const query = useQuery();
+  const { query } = nav;
   const { ctx, tables, partner, ready, dayRead, askFresh } = m;
   const { today } = ctx;
   const pages = tables.length;
@@ -133,8 +133,8 @@ export function Stall({ m, welcomed }: { m: Market; welcomed: boolean }): ReactN
       <Card className="relative flex flex-col gap-3 overflow-hidden" key={keeper}>
         <h2 className="sr-only">{COPY.stall.side[keeper]}</h2>
         <KeeperSays keeper={keeper} text={text} wearing={wearing} sayKey={`${text}#${pops}`} onTap={() => tapKeeper(keeper)} />
-        {ready ? mine.length > 0 && <StallGrid key={`${today}#${page}#${dealt}`} {...grid} slots={mine} {...(dealt !== null ? { dealt: { from, reduced } } : {})} /> : <Waiting />}
-        {keeper === 'quill' && <PeekingOtter id={m.me.id} />}
+        {ready ? mine.length > 0 && <StallGrid key={`${today}#${page}#${dealt}`} {...grid} slots={mine} corner={keeper === 'quill' ? <PeekingOtter id={m.me.id} /> : <KelpPot />} {...(dealt !== null ? { dealt: { from, reduced } } : {})} /> : <Waiting />}
+        {keeper === 'quill' && (!ready || mine.length % 2 === 0) && <span className="pointer-events-none -mt-1 -mb-4 flex h-14" aria-hidden="true"><PeekingOtter id={m.me.id} /></span>}
         {dealt !== null && !reduced && <span key={dealt} aria-hidden="true" className="tm-cloth pointer-events-none absolute inset-0 bg-tone-soft" />}
       </Card>
     );
@@ -175,8 +175,24 @@ export function Stall({ m, welcomed }: { m: Market; welcomed: boolean }): ReactN
   );
 }
 
+/** Only the head shows: the rest of the drawing is below the edge of the panel. */
 function PeekingOtter({ id }: { id: string }): ReactNode {
-  return <span className="pointer-events-none -mb-4 -ml-1 flex h-12 items-start overflow-hidden" aria-hidden="true"><Otter memberId={id} pose="peek" face="curious" size={76} /></span>;
+  return <span className="flex h-16 w-32 items-start justify-center overflow-hidden"><span className="-mt-4"><Otter memberId={id} pose="peek" face="curious" size={150} /></span></span>;
+}
+
+/** Marigold fills the free place of an odd table: a pot of kelp, exactly level. */
+function KelpPot(): ReactNode {
+  return (
+    <svg viewBox="0 0 90 110" width={104} height={127} focusable="false" className="mb-2">
+      <g fill="none" stroke="#5f8f3e" strokeWidth="6" strokeLinecap="round"><path d="M45 74C40 56 52 46 44 14" /><path d="M39 74C30 62 32 48 20 34" /><path d="M51 74c10-12 6-24 20-36" /></g>
+      <g fill="#7fae4f" stroke="#3f5a2a" strokeWidth="1.8" strokeLinejoin="round">
+        <path d="M44 16c-8-3-9-10-3-14 6 3 8 9 3 14ZM46 36c9 0 13-5 11-12-7 0-12 5-11 12ZM43 52c-8 1-13-3-12-10 7-1 12 3 12 10ZM21 36c-8 1-13-4-12-11 7 0 12 4 12 11ZM29 52c-7 4-13 1-15-5 6-3 12-1 15 5ZM70 40c-1-8 4-13 11-12 0 7-4 12-11 12ZM61 55c4-7 10-8 15-5-2 6-8 9-15 5Z" />
+      </g>
+      <path d="M22 72h46l-6 32c0 2-2 3-4 3H32c-2 0-4-1-4-3Z" fill="#ff9d2e" stroke="#7a3208" strokeWidth="2.2" strokeLinejoin="round" />
+      <rect x="18" y="67" width="54" height="11" rx="5" fill="#ffb95c" stroke="#7a3208" strokeWidth="2.2" />
+      <path d="M31 90c5-4 9 4 14 0s9 4 14 0" fill="none" stroke="#fff1d6" strokeWidth="2.4" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 function Waiting(): ReactNode {

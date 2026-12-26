@@ -1,5 +1,5 @@
 // Everything drawn for Driftwood, in code, from the app's own colours (spec 6.7). No words baked into any picture.
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { getPref, setPref } from '@/core/prefs';
 import { EmptyState, cx, type EmptyStateProps } from '@/core/ui';
@@ -36,12 +36,16 @@ function Knot({ className }: { className?: string }): ReactElement {
 
 /** A piece of driftwood on the tideline, a photo propped against it, one paw print. */
 export function TidelineArt({ size = 188 }: { size?: number }): ReactElement {
+  const shore = useId();
   return (
     <svg width={size} height={(size * 130) / 200} viewBox="0 0 200 130" aria-hidden="true">
-      <path d="M0 76 Q48 66 100 74 T200 70 V130 H0 Z" fill="var(--oh-shell-soft)" />
-      <path d="M0 74 Q26 62 52 70 T104 69 T156 66 T200 62 V50 Q150 56 100 52 T0 56 Z" fill="var(--oh-cove-soft)" />
-      <path d="M0 74 Q26 62 52 70 T104 69 T156 66 T200 62" fill="none" stroke="var(--oh-surface)" strokeWidth="4" strokeLinecap="round" />
-      <path d="M8 60 Q18 55 28 60 T48 60 M150 55 Q160 50 170 55 T190 54" fill="none" stroke="var(--oh-cove)" strokeWidth="2" strokeLinecap="round" opacity="0.45" />
+      <clipPath id={shore}><path d="M22 58 Q50 44 100 48 T178 50 Q200 62 197 88 Q194 122 150 126 Q100 132 50 127 Q6 124 3 92 Q2 70 22 58 Z" /></clipPath>
+      <g clipPath={`url(#${shore})`}>
+        <path d="M0 76 Q48 66 100 74 T200 70 V130 H0 Z" fill="var(--oh-shell-soft)" />
+        <path d="M0 74 Q26 62 52 70 T104 69 T156 66 T200 62 V50 Q150 56 100 52 T0 56 Z" fill="var(--oh-cove-soft)" />
+        <path d="M0 74 Q26 62 52 70 T104 69 T156 66 T200 62" fill="none" stroke="var(--oh-surface)" strokeWidth="4" strokeLinecap="round" />
+        <path d="M8 60 Q18 55 28 60 T48 60 M150 55 Q160 50 170 55 T190 54" fill="none" stroke="var(--oh-cove)" strokeWidth="2" strokeLinecap="round" opacity="0.45" />
+      </g>
       <ellipse cx="102" cy="110" rx="70" ry="6" fill="var(--oh-ink)" opacity="0.08" />
       <path d="M30 104 Q24 92 38 90 L70 86 Q74 70 86 66 Q92 66 88 74 L84 85 L140 82 Q162 74 172 80 Q176 85 164 89 L176 96 Q176 103 166 101 L150 98 Q100 112 52 108 Q36 110 30 104 Z"
         fill={wood.fill} stroke={wood.edge} strokeWidth="2" strokeLinejoin="round" />
@@ -53,7 +57,7 @@ export function TidelineArt({ size = 188 }: { size?: number }): ReactElement {
         <circle cx="28" cy="13" r="4" fill="var(--oh-select)" />
         <path d="M4.500 34.500 V28 Q12 20 19 27 Q26 19 37.500 29 V34.500 Z" fill="var(--oh-together)" opacity="0.65" />
       </g>
-      <g fill="var(--oh-ink)" opacity="0.28" transform="translate(24 118) rotate(-18)">
+      <g fill="var(--oh-ink)" opacity="0.28" transform="translate(36 118) rotate(-18)">
         <ellipse cx="0" cy="0" rx="5" ry="4" /><circle cx="-6" cy="-5" r="1.800" /><circle cx="-2" cy="-7" r="1.900" /><circle cx="2.600" cy="-7" r="1.900" /><circle cx="6.300" cy="-4.500" r="1.800" />
       </g>
     </svg>

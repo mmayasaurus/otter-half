@@ -33,10 +33,25 @@ of a pool (and extend `toneOf` in `logic/arc.ts` when a pack grows past its numb
 
 - `nextView` has one extra case: both halves are sealed but the server has not opened them on this phone yet. The
   screen then waits for the pop instead of jumping to the next card. A skipped card never makes a live player wait.
-- A card without a lead shows "Which one, honestly?", because stage-kit's `PromptCard` draws a loading line for empty text.
+- A card without a lead gets one of ten short openers ("Left paw or right paw?"), never the same twice in a set, because
+  stage-kit's `PromptCard` draws a loading line for empty text. The reveal shows the same line again.
+- The reveal that leads to the summary is reported to play-kit (`markWatched`) after the finish sequence, not when it
+  is shown. Play-kit lists a session only while something in it is unwatched or it is finished, so reporting it earlier
+  made a set vanish from the lobby when somebody left between the last reveal and the summary.
+- A revealed step that somebody skipped is marked watched at once, so the lobby never promises an empty reveal.
+- "Saved on this phone, will sync" shows only while offline: online, the app frame has its own strip for pending writes.
 - The reveal repeats both options in small print, so the option nobody picked stays visible.
 - Otter moods during a reveal and the reward count-up are stage-kit's own (no "smug" otter, no `floatText`).
 - The "a storm is waiting" row in the lobby has no k-of-n count: a storm is sealed as one answer.
+
+## Checking it
+
+- `node scripts/check.mjs party-rather`: rules, both scorers, the flow, the run reducer and the content lint.
+- `node scripts/play.mjs party-rather`: the main scenario (`e2e.play.mjs`).
+- `node scripts/play.mjs party-rather --keep --file src/features/party-rather/dev/apart.play.mjs`: phones that are never
+  online together, the bank, totals counted once, offline play, both Moonpath modes, a topic fenced after the deal.
+- `node scripts/play.mjs party-rather --keep --w 360 --theme dark --file src/features/party-rather/dev/alone.play.mjs`:
+  before the partner has joined, on the narrowest phone, with the real three-second clock.
 
 ## Later
 

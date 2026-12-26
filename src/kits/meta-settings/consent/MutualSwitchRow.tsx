@@ -23,7 +23,8 @@ function KeySlot({ on }: { on: boolean }): ReactElement {
   );
 }
 
-export function MutualSwitchRow({ id, title, blurb }: { id: MutualSwitchId; title: string; blurb: string }): ReactElement {
+/** `quietAlone`: the place already says that keys wait for a partner, so the row does not repeat it. */
+export function MutualSwitchRow({ id, title, blurb, quietAlone }: { id: MutualSwitchId; title: string; blurb: string; quietAlone?: boolean }): ReactElement {
   const key = useMutualSwitch(id);
   const { partner } = useNames();
   const still = useReducedMotion();
@@ -32,6 +33,8 @@ export function MutualSwitchRow({ id, title, blurb }: { id: MutualSwitchId; titl
   const domId = useId();
   const def = switchDef(id);
   const state = rowState({ mine: key.mine, active: key.active, partnerExists: partner !== null });
+
+  const silent = quietAlone === true && state === 'solo';
 
   // The chime belongs to a turn made here: an opening that arrives from the other phone stays quiet.
   const turned = useRef(false);
@@ -56,15 +59,15 @@ export function MutualSwitchRow({ id, title, blurb }: { id: MutualSwitchId; titl
   };
 
   return (
-    <div className="lk" data-still={still}>
-      <label htmlFor={domId} className="lk-row items-start">
+    <div className="lk lk-fit" data-still={still}>
+      <label htmlFor={domId} className="lk-row" data-top="true">
         {def && <IconTile icon={def.icon} />}
         <span className="lk-row__text">
           <span className="lk-label block">{title}</span>
           <span className="lk-hint block">{blurb}</span>
         </span>
-        <span className="flex flex-none flex-col items-end gap-2">
-          <SwitchInput id={domId} value={key.mine} disabled={!key.ready} describedBy={`${domId}s`} onChange={turn} />
+        <span className="lk-row__end flex flex-none flex-col items-end gap-2">
+          <SwitchInput id={domId} value={key.mine} disabled={!key.ready} describedBy={silent ? undefined : `${domId}s`} onChange={turn} />
           <span className="lk-keys" data-open={key.active} data-glow={glow} aria-hidden="true">
             <KeySlot on={key.mine} />
             <KeySlot on={key.active} />
@@ -72,9 +75,11 @@ export function MutualSwitchRow({ id, title, blurb }: { id: MutualSwitchId; titl
         </span>
       </label>
       <div className="px-4 pb-2">
-        <p id={`${domId}s`} key={state} role="status" className="lk-fade text-sm font-semibold text-ink-2">
-          {str(`switch.${state}`)}
-        </p>
+        {!silent && (
+          <p id={`${domId}s`} key={state} role="status" className="lk-fade text-sm font-semibold text-ink-2">
+            {str(`switch.${state}`)}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-x-4">
           {key.canLetThemKnow && (
             <button type="button" className="min-h-11 text-sm font-bold text-primary underline" onClick={() => save(key.letThemKnow)}>

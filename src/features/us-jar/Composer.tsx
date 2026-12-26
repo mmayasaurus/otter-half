@@ -22,6 +22,8 @@ import { PART_KEYS } from './pieces';
 
 const SAVE_MS = 500;
 const FALL_MS = 260;
+/** How soon after a handoff is found its disappearance means it was an old copy. Later than this it has only run out. */
+const STALE_MS = 30_000;
 
 export function Composer({ hold }: { hold: boolean }): ReactElement {
   const { partner } = useJar();
@@ -47,19 +49,29 @@ function Form({ partner, hold }: { partner: Member; hold: boolean }): ReactEleme
   // A handoff is read once, then belongs to this screen; it is finished when I send or leave.
   const h = useHandoff('new-thanks');
   const [about, setAbout] = useState<UsRef | undefined>(undefined);
-  const taken = useRef(false);
+  const taken = useRef<{ at: number; current?: Draft['current'] } | null>(null);
+  const sent = useRef(false);
   const finish = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
-    if (!h) return;
+    if (!h) {
+      // Gone moments after it was found, and not by me: a used handoff this phone had not yet forgotten.
+      const stale = taken.current;
+      if (!stale || sent.current || now() - stale.at > STALE_MS) return;
+      taken.current = null;
+      finish.current = undefined;
+      setAbout(undefined);
+      if (stale.current) setDraft((d) => (d.current === stale.current ? { ...d, current: undefined } : d));
+      return;
+    }
     finish.current = h.done;
     if (taken.current) return;
-    taken.current = true;
+    const { current: tag } = h.draft;
+    const current = tag && Object.hasOwn(CARE_CURRENTS, tag) ? tag : undefined;
+    taken.current = { at: now(), current };
     setAbout(h.draft.about);
-    const { current } = h.draft;
-    if (current && Object.hasOwn(CARE_CURRENTS, current)) setDraft((d) => ({ ...d, current }));
+    if (current) setDraft((d) => ({ ...d, current }));
   }, [h]);
 
-  const sent = useRef(false);
   const latest = useRef(words);
   useEffect(() => {
     latest.current = words;
@@ -154,7 +166,7 @@ function Form({ partner, hold }: { partner: Member; hold: boolean }): ReactEleme
           </Row>
           <div className="flex flex-wrap gap-x-1.5" data-starters>
             {starters.map((s) => (
-              <button key={s.id} type="button" className="group inline-flex min-h-11 max-w-full items-center" onClick={() => applyStarter(s)}>
+              <button key={s.id} type="button" className="group inline-flex min-h-11 max-w-full items-center py-1" onClick={() => applyStarter(s)}>
                 <span className="inline-flex min-h-9 items-center rounded-pill border border-line-strong/60 bg-surface px-3 py-1 text-left text-sm font-semibold text-ink-2 transition-transform duration-150 group-active:scale-95 motion-reduce:transition-none">{s.chip}</span>
               </button>
             ))}
@@ -167,7 +179,7 @@ function Form({ partner, hold }: { partner: Member; hold: boolean }): ReactEleme
           <Fields words={words} change={change} first={first} />
         </Stack>
 
-        <Section title="How did it land?" description={COPY.currentHelp}>
+        <Section title="How did it land?" description={COPY.currentHelp} className="mt-1">
           <CurrentChips value={words.current} onChange={(current) => change({ current })} />
           {words.current ? <p className="usj-in mt-1 text-ink-2" role="status">You {CARE_CURRENTS[words.current].feeling}</p> : null}
         </Section>

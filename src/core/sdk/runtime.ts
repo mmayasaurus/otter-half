@@ -292,6 +292,34 @@ function adopt(payload: SessionPayload): Space {
   return payload.space;
 }
 
+// Answers about the session can overtake each other. Requests are numbered as they start; an answer older than the
+// one applied last is dropped, and when requests overlapped the session is read once more after the last of them.
+let sessionAsks = 0;
+let sessionApplied = 0;
+let sessionUnderway = 0;
+let sessionOverlap = false;
+
+/** Reads or changes my session as this device, and applies the answer. */
+async function askSession(method: string, path: string, body?: unknown): Promise<SessionPayload> {
+  const ask = ++sessionAsks;
+  const token = getToken();
+  if (sessionUnderway++ > 0) sessionOverlap = true;
+  try {
+    const payload = await request<SessionPayload>(method, path, body === undefined ? {} : { body });
+    // else: signed out or switched while we were asking, or overtaken by a newer answer
+    if (getToken() === token && ask > sessionApplied) {
+      sessionApplied = ask;
+      adopt(payload);
+    }
+    return payload;
+  } finally {
+    if (--sessionUnderway === 0 && sessionOverlap) {
+      sessionOverlap = false;
+      if (token && getToken() === token) void refreshSession();
+    }
+  }
+}
+
 /** Re-reads who we are from the server. Offline: keeps what we have and tries again later. */
 async function refreshSession(): Promise<void> {
   if (!getToken()) {
@@ -299,10 +327,8 @@ async function refreshSession(): Promise<void> {
     return;
   }
   lastSessionCheck = Date.now();
-  const token = getToken();
   try {
-    const payload = await request<SessionPayload>('GET', '/api/me');
-    if (getToken() === token) adopt(payload); // else: signed out or switched while we were asking
+    await askSession('GET', '/api/me');
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return; // handled by signedOutByServer()
     if (sessionState.status === 'loading' && !sessionRetry) {
@@ -393,13 +419,11 @@ export const session = {
   },
   /** Changes your name, colour or otter. */
   async updateMe(patch: Partial<MemberInit>): Promise<Member> {
-    const payload = await request<SessionPayload>('PATCH', '/api/me', { body: patch });
-    adopt(payload);
-    return payload.me;
+    return (await askSession('PATCH', '/api/me', patch)).me;
   },
   /** Renames the Raft. */
   async updateSpace(patch: { name: string }): Promise<Space> {
-    return adopt(await request<SessionPayload>('PATCH', '/api/space', { body: patch }));
+    return (await askSession('PATCH', '/api/space', patch)).space;
   },
   /** A short-lived code that signs another of your devices in as you. */
   linkDevice(): Promise<CodeTicket> {
@@ -414,7 +438,7 @@ export const session = {
    * digits derived from the member's words on the phone; the words themselves never leave it.
    */
   async setRecoveryKey(keyHash: string | null): Promise<void> {
-    adopt(await request<SessionPayload>('PUT', '/api/recovery/key', { body: { keyHash } }));
+    await askSession('PUT', '/api/recovery/key', { keyHash });
   },
   /** Signs this device in as the member whose Raft key has this hash. ApiError 'bad_code' when there is none. */
   async redeemRecoveryKey(keyHash: string): Promise<Space> {

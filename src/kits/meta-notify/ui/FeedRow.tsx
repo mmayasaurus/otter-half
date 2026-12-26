@@ -83,7 +83,7 @@ export function FeedRow({ item, highlight = false }: FeedRowProps) {
 
   const milestone = item.weight === 3;
   const icon = item.icon ?? platform.featureIcon(item.moduleId) ?? '🌊';
-  const words = <span className={cx('min-w-0 flex-1 leading-snug break-words text-ink', milestone ? 'font-extrabold' : 'font-semibold')}>{item.displayLine}{item.count > 1 && item.lineMany === undefined && <Times n={item.count} />}</span>;
+  const words = <span className={cx('min-w-0 flex-1 leading-snug text-pretty break-words text-ink', milestone ? 'font-extrabold' : 'font-semibold')}>{item.displayLine}{item.count > 1 && item.lineMany === undefined && <Times n={item.count} />}</span>;
   const rowClass = 'flex min-h-12 min-w-0 flex-1 select-none items-center gap-3 py-1.5 text-left [-webkit-touch-callout:none]';
   return (
     <li ref={ref} className="relative" data-moment={item.id}>

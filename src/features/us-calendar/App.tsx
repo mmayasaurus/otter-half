@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { useNav } from '@/core/nav';
 import { useHandoff } from '@/kits/us-common-kit';
 import { isLocalDay } from '@/kits/us-plan-kit';
-import { refRoute, routes, type LocalDay, type Occ } from './model';
+import { refRoute, routes, type LocalDay, type Occ, type Row, type SlotIndex } from './model';
 import { CalendarContext, useArrivalNotice, useCalendar, useCalendarValue } from './data/hooks';
 import { DateDetail } from './screens/DateDetail';
 import { DateEditor } from './screens/DateEditor';
@@ -15,16 +15,21 @@ import { Settings } from './screens/Settings';
 import { Shelf } from './screens/Shelf';
 import { Someday } from './screens/Someday';
 import { ThankContext, ThankYouSheet } from './ui/KindCards';
+import { NoteSheet, ReadNoteContext } from './ui/NoteCard';
 
 export default function App(): ReactElement {
   const calendar = useCalendarValue();
   const [thanked, setThanked] = useState<Occ | null>(null);
+  const [reading, setReading] = useState<Row<SlotIndex> | null>(null);
   return (
     <CalendarContext value={calendar}>
       <ThankContext value={setThanked}>
-        <Routes />
+        <ReadNoteContext value={setReading}>
+          <Routes />
+        </ReadNoteContext>
         <Arrivals />
         <ThankYouSheet occ={thanked} onClose={() => setThanked(null)} />
+        <NoteSheet slot={reading} onClose={() => setReading(null)} />
       </ThankContext>
     </CalendarContext>
   );

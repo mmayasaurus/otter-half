@@ -139,7 +139,7 @@ export function Home(): ReactElement {
             ) : null}
 
             {tray.length ? (
-              <Section title="For you">
+              <Section title="For you" className="mt-1">
                 <div className="flex flex-wrap items-center gap-2" data-tray>
                   {tray.map((t) => (
                     <button key={t.id} type="button" className="grid min-h-11 min-w-11 place-items-center active:scale-95" aria-label={`Turn over a ${t.kind === 'stamp' ? 'chip' : 'piece'} from ${memberOf(jar, t.from)?.name ?? 'your partner'}`} onClick={() => setReveal({ id: t.id, open: true, turned: false })}>
@@ -153,7 +153,7 @@ export function Home(): ReactElement {
             {mine.held.length ? <p className="text-center text-ink-2">{COPY.tucked}</p> : null}
 
             {landed.length ? (
-              <Section title="Just landed">
+              <Section title="Just landed" className="mt-1">
                 <div className="flex flex-wrap gap-3">
                   {landed.map((t) => <Landed key={t.id} t={t} jar={jar} onOpen={() => nav.go(`/note/${t.id}`)} />)}
                 </div>

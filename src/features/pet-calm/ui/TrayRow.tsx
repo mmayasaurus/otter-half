@@ -7,7 +7,7 @@ const STATE = { waiting: '', open: '', filled: ', full', skipped: ', skipped' } 
 
 export function TrayRow({ trays, active }: { trays: Tray[]; active: number | null }) {
   return (
-    <ul className="flex flex-wrap justify-center gap-2" aria-label="Trays">
+    <ul className="pcl-trays" aria-label="Trays">
       {trays.map((tray, i) => {
         const on = i === active;
         const { glyph, short } = LANES[tray.lane];
@@ -17,11 +17,11 @@ export function TrayRow({ trays, active }: { trays: Tray[]; active: number | nul
             aria-current={on ? 'step' : undefined}
             aria-label={`Tray ${i + 1} of ${trays.length}: ${short}, ${tray.got} of ${tray.need} found${STATE[tray.status]}`}
             data-tray={tray.status}
-            className="flex w-13 flex-col items-center gap-1"
+            className="flex min-w-0 flex-col items-center gap-1"
           >
             <span
               aria-hidden="true"
-              className={`relative flex h-12 w-12 items-center justify-center rounded-t-2xl rounded-b-[1.75rem] ring-inset ${
+              className={`relative flex aspect-square w-full max-w-[48px] items-center justify-center rounded-t-2xl rounded-b-[1.75rem] ring-inset ${
                 on ? 'bg-surface ring-3 ring-cove' : tray.status === 'filled' ? 'bg-cove-soft ring-1 ring-cove' : 'bg-surface-2 ring-1 ring-line-strong'
               }`}
             >
@@ -30,7 +30,7 @@ export function TrayRow({ trays, active }: { trays: Tray[]; active: number | nul
               ) : tray.status === 'skipped' ? (
                 <Minus size={20} strokeWidth={3} className="text-ink-2" />
               ) : (
-                <span className="nums font-display text-xl leading-none text-ink">{tray.need}</span>
+                <span className="nums font-display text-[min(1.25rem,1.75em)] leading-none text-ink">{tray.need}</span>
               )}
               {tray.status === 'filled' && (
                 <span className="absolute -right-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-pill bg-cove text-cove-ink">
@@ -38,7 +38,7 @@ export function TrayRow({ trays, active }: { trays: Tray[]; active: number | nul
                 </span>
               )}
             </span>
-            <span aria-hidden="true" className={`text-xs leading-none font-bold ${on ? 'text-ink' : 'text-ink-2'}`}>{short}</span>
+            <span aria-hidden="true" data-tray-name className={`text-xs leading-none font-bold ${on ? 'text-ink' : 'text-ink-2'}`}>{short}</span>
           </li>
         );
       })}

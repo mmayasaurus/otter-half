@@ -18,7 +18,7 @@ export function TagRow({ tags, className }: { tags: readonly string[]; className
     </ul>
   );
 }
-export const Note = ({ text }: { text: string }): ReactNode => <p className="whitespace-pre-wrap break-words text-lg leading-snug text-ink">“{text}”</p>;
+export const Note = ({ text }: { text: string }): ReactNode => <p className="whitespace-pre-wrap wrap-anywhere text-lg leading-snug text-ink">“{text}”</p>;
 
 /** What the day was pointed at. A direction, so nothing here says whether it happened. */
 export function IntentLine({ intent }: { intent: string | undefined }): ReactNode {
@@ -34,7 +34,7 @@ export function SharedCard({ shared, name, label }: { shared: SharedEntry; name:
         <SeaGlyph state={shared.state} size={44} className={s.text} />
         <div className="min-w-0">
           <p className={cx('font-display text-2xl font-semibold leading-tight', s.text)}>{s.name}</p>
-          {shared.word && <p className="break-words text-lg font-bold text-ink">{wordLabel(shared.word)}</p>}
+          {shared.word && <p className="wrap-anywhere text-lg font-bold text-ink">{wordLabel(shared.word)}</p>}
         </div>
       </div>
       <div className="grid gap-3 px-4 py-3.5">
@@ -43,7 +43,7 @@ export function SharedCard({ shared, name, label }: { shared: SharedEntry; name:
         <IntentLine intent={shared.intent} />
         <div>
           <p className="font-bold text-ink">{wishHeader(shared.wish, name)}</p>
-          {shared.oneThing && <p className="mt-1 break-words text-ink-2">The one thing: <span className="font-bold text-ink">{shared.oneThing}</span></p>}
+          {shared.oneThing && <p className="mt-1 wrap-anywhere text-ink-2">The one thing: <span className="font-bold text-ink">{shared.oneThing}</span></p>}
         </div>
       </div>
     </Card>

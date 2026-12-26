@@ -19,7 +19,7 @@ import { useOpening } from './useOpening';
 
 /** After this long a purchase that is still on its way no longer holds the sheet. */
 const HOLD_SHEET = 8000;
-type Phase = { is: 'ready' | 'working' | 'slow' | 'done' | 'asked' } | { is: 'wrap'; result: BuyResult; ownedIds: string[] };
+type Phase = { is: 'ready' | 'working' | 'slow' | 'asked' } | { is: 'done'; result: BuyResult } | { is: 'wrap'; result: BuyResult; ownedIds: string[] };
 
 export function BuySheet(props: BuySheetProps): ReactNode {
   // a fresh start for every opening and every item
@@ -67,6 +67,7 @@ function BuySheetBody({ itemId, variant, open, onClose, onDone, allowFor, ctx }:
   const busy = phase.is === 'working' || phase.is === 'slow';
 
   function finish(result: BuyResult): void {
+    clearTimeout(after.current);
     onDone?.(result);
     onClose();
   }
@@ -109,7 +110,7 @@ function BuySheetBody({ itemId, variant, open, onClose, onDone, allowFor, ctx }:
       setPhase({ is: 'wrap', result: done, ownedIds: done.owned.map((o) => o.id) });
       return;
     }
-    setPhase({ is: 'done' });
+    setPhase({ is: 'done', result: done });
     after.current = setTimeout(() => finish(done), reduced ? 500 : 900);
   }
 
@@ -130,12 +131,14 @@ function BuySheetBody({ itemId, variant, open, onClose, onDone, allowFor, ctx }:
         {canGift && <Button block variant="secondary" onClick={() => setPicked('gift')}>{S.buy.giftOne(who)}</Button>}
       </div>
     );
+  } else if (phase.is === 'done') {
+    footer = <Button block size="lg" onClick={() => finish(phase.result)}>{S.gift.done}</Button>;
   } else {
     const label = asksFirst ? (theirAsk ? S.buy.sayYes : S.buy.ask(who)) : target === 'gift' ? S.buy.gift : have ? S.buy.another : S.buy.primary;
     const cannotPay = short > 0 && !(asksFirst && !theirAsk);
     footer = (
       <div className="flex items-center gap-2">
-        <Button className="flex-1" size="lg" loading={busy} disabled={!online || cannotPay || phase.is === 'done'} onClick={() => { void buy(); }}>{label}</Button>
+        <Button className="flex-1" size="lg" loading={busy} disabled={!online || cannotPay} onClick={() => { void buy(); }}>{label}</Button>
         <WishButton itemId={itemId} />
       </div>
     );

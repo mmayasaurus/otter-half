@@ -5,6 +5,8 @@ import { loadavg } from 'node:os';
 const PAGE = '/src/kits/party-stage-kit/dev/demo.html';
 export const route = `${PAGE}?only=phones`;
 export const timeout = 420;
+/** gallery/Gallery.tsx, GALLERY_SECTIONS */
+const SECTIONS = 11;
 
 const demo = (page) => page.getByTestId('two-phone-demo');
 const bubble = (page, state) => demo(page).locator(`[data-stage="SealedBubble"][data-state="${state}"]`);
@@ -133,7 +135,7 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors, lo
     await step(`the whole gallery at ${width} px: 44 px targets, no sideways scroll`, async () => {
       await a.setViewportSize({ width, height: 844 });
       await goto(a, PAGE);
-      await expect(a.locator('[data-gallery]')).toHaveCount(11);
+      await expect(a.locator('[data-gallery]')).toHaveCount(SECTIONS);
       const report = await a.evaluate(() => {
         const main = document.querySelector('main');
         const small = [];
@@ -325,7 +327,7 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors, lo
       const problems = [];
       guest.on('pageerror', (e) => problems.push(String(e)));
       await guest.goto(new URL(PAGE, a.url()).href);
-      await expect(guest.locator('[data-gallery]')).toHaveCount(10, { timeout: 60000 });
+      await expect(guest.locator('[data-gallery]')).toHaveCount(SECTIONS, { timeout: 60000 });
       await expect(guest.getByText('Open this page from a signed-in Raft to try it with both phones.')).toBeVisible();
       await expect(guest.locator('[data-reveal-content]').first()).toBeAttached({ timeout: 5000 });
       expect(problems).toEqual([]);

@@ -36,8 +36,8 @@ export function resolveGate(ctx: GateCtx): GateDecision {
   const underInstall = path === '/install' || path.startsWith('/install/');
   const underWelcome = path === '/welcome' || path.startsWith('/welcome/');
 
-  // 1. Removed members land on the calm "back ashore" screen.
-  if (ctx.removed) return path === '/welcome/adrift' ? ALLOW : redirect('/welcome/adrift');
+  // 1. Removed members land on the calm "back ashore" screen. Its way back aboard (another kit's screen) stays open.
+  if (ctx.removed) return path === '/welcome/adrift' || (path === '/aboard' && !ctx.hasSession) ? ALLOW : redirect('/welcome/adrift');
 
   // 2. The install coach is for browser tabs only.
   if (underInstall) return ctx.standalone ? redirect('/') : ALLOW;

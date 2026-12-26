@@ -3,13 +3,14 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
-import { now } from '@/core/sdk';
+import { now, useConnection } from '@/core/sdk';
 import { Button, Card, Row, Screen, Skeleton, Stack, cx, formatTime, toast } from '@/core/ui';
-import { CareToast } from '@/kits/pet-cove-kit';
+import { CareToast, useCareItems } from '@/kits/pet-cove-kit';
 import { Otter, playOtterCall } from '@/kits/pet-otter-kit';
 import type { OtterCall, OtterFace } from '@/kits/pet-otter-kit';
 import { savedLine } from '../content/lines';
 import { STATES } from '../content/states';
+import { leftUnticked } from '../goals';
 import { isRough } from '../pad';
 import { deleteEntry, forgetOutcome, todayCount, undoEntry, undoUntil, useCareOutcome, useMyEntries, useMyEntry, useSkyOf, useWakeAt } from '../store';
 import type { Who } from '../store';
@@ -20,6 +21,7 @@ import { SeaGlyph } from '../ui/SeaGlyph';
 import { NothingHere } from '../ui/NothingHere';
 import { Waves } from '../ui/Waves';
 import { confirmTakeDown } from '../ui/sky';
+import { useSettled } from '../ui/useSettled';
 import { useLaunch } from '../useLaunch';
 import '../ui/fluff.css';
 
@@ -31,6 +33,7 @@ const MOOD: Record<SeaState, { face: OtterFace; call: OtterCall }> = {
 };
 const GROOM_MS = 1600;
 const LATE_MS = 4000;
+const ON_ITS_WAY = 'Saved. Your Warmth is on its way.';
 const LATER = "Saved. Your Warmth will catch up when you're back online.";
 const PUFFS = Array.from({ length: 8 }, (_, i) => {
   const a = (i / 8) * Math.PI * 2 + 0.3;
@@ -86,6 +89,7 @@ function FluffingOtter({ entry, who }: { entry: EntryRow; who: Who }): ReactNode
 function CareNews({ entry, onUndone }: { entry: EntryRow; onUndone(): void }): ReactNode {
   const outcome = useCareOutcome(entry.id);
   const status = outcome?.status;
+  const { online } = useConnection();
   const [late, setLate] = useState(false);
   useEffect(() => {
     if (status !== 'pending') return undefined;
@@ -93,7 +97,7 @@ function CareNews({ entry, onUndone }: { entry: EntryRow; onUndone(): void }): R
     return () => clearTimeout(t);
   }, [status]);
   if (!outcome) return null;
-  if (outcome.status === 'later' || (outcome.status === 'pending' && late)) return <p role="status" className="text-center text-ink-2">{LATER}</p>;
+  if (outcome.status === 'later' || (outcome.status === 'pending' && late)) return <p role="status" className="text-center text-ink-2">{online ? ON_ITS_WAY : LATER}</p>;
   if (outcome.status !== 'done') return null;
   const { result } = outcome;
   if (!isRough(entry.state)) return <CareToast result={result} onDone={() => forgetOutcome(entry.id)} onUndo={(ok) => { if (ok) onUndone(); }} />;
@@ -111,13 +115,20 @@ function WhoSees({ entry, who }: { entry: EntryRow; who: Who }): ReactNode {
   if (!sky || left) return null;
   return (
     <Card variant="flat">
-      <p className="font-semibold text-ink">Your sky still shows {STATES[sky.state].name} from {formatTime(sky.at)}.</p>
+      <p className="text-pretty font-semibold text-ink">Your sky still shows {STATES[sky.state].name} from {formatTime(sky.at)}.</p>
       <Row gap={2} className="mt-2" wrap>
         <Button size="sm" variant="secondary" onClick={() => setLeft(true)}>Leave it</Button>
         <Button size="sm" variant="ghost" onClick={() => void confirmTakeDown(who)}>Take it down</Button>
       </Row>
     </Card>
   );
+}
+
+/** A goal my partner can see would have shown them this check-in, so it was left alone. Say so, or it looks broken. */
+function GoalNote({ entry }: { entry: EntryRow }): ReactNode {
+  const goal = leftUnticked(useCareItems(), entry.item);
+  if (!goal) return null;
+  return <p className="wrap-anywhere text-balance text-center text-ink-2">“{goal.title}” is a goal you share, so this private note didn't tick it. Tick it by hand if you like.</p>;
 }
 
 export default function Fluffed({ id, who }: { id: string; who: Who }): ReactNode {
@@ -129,6 +140,7 @@ export default function Fluffed({ id, who }: { id: string; who: Who }): ReactNod
   const [undoing, setUndoing] = useState(false);
   const undoEnds = entry ? undoUntil(entry) : 0;
   useWakeAt(undoEnds);
+  const settled = useSettled();
 
   if (loading) return <Screen title="Fluffed"><Skeleton className="mx-auto size-56 rounded-pill" /></Screen>;
   if (!entry) return undoing ? <Screen title="Fluffed"><span /></Screen> : <NothingHere title="Fluffed" />;
@@ -150,13 +162,14 @@ export default function Fluffed({ id, who }: { id: string; who: Who }): ReactNod
     <Screen title="Fluffed" back={done}
       footer={(
         <Row gap={2}>
-          {more && <Button variant="secondary" onClick={() => nav.go(`/new${query}`, { replace: true })}>Add another</Button>}
-          <Button className="flex-1" size="lg" onClick={done}>Done</Button>
+          {more && <Button variant="secondary" className="disabled:opacity-100" disabled={!settled} onClick={() => nav.go(`/new${query}`, { replace: true })}>Add another</Button>}
+          <Button className="flex-1 disabled:opacity-100" size="lg" disabled={!settled} onClick={done}>Done</Button>
         </Row>
       )}>
       <Stack gap={4}>
         <FluffingOtter key={entry.id} entry={entry} who={who} />
         <CareNews entry={entry} onUndone={() => void undoneByToast()} />
+        <GoalNote entry={entry} />
         <WhoSees entry={entry} who={who} />
         {isRough(entry.state) && <HardDayCard who={who} />}
         {now() < undoEnds && !toastHasUndo && <Button variant="ghost" size="sm" className="mx-auto" loading={undoing} onClick={() => void undo()}>Undo</Button>}

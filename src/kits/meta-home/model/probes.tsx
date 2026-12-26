@@ -52,7 +52,7 @@ const TodayProbe = memo(function TodayProbe({ feature }: { feature: Feature }) {
 });
 
 /** Runs every manifest's `todayItem` hook. */
-export function TodayProbes({ features }: { features: readonly Feature[] }) {
+export const TodayProbes = memo(function TodayProbes({ features }: { features: readonly Feature[] }) {
   return features
     .filter((f) => typeof f.todayItem === 'function' && f.status !== 'hidden')
     .map((f) => (
@@ -60,7 +60,7 @@ export function TodayProbes({ features }: { features: readonly Feature[] }) {
         <TodayProbe feature={f} />
       </Isolate>
     ));
-}
+});
 
 const latest = new Map<number, HomeCard>();
 function SystemCardProbe({ index, useCard }: { index: number; useCard: () => HomeCard | null }) {
@@ -83,10 +83,10 @@ function SystemCardProbe({ index, useCard }: { index: number; useCard: () => Hom
 }
 
 /** Runs every card hook of `configureHome({ systemCards })`. The list is static, so an index is a stable key. */
-export function SystemCardProbes({ hooks }: { hooks: readonly (() => HomeCard | null)[] }) {
+export const SystemCardProbes = memo(function SystemCardProbes({ hooks }: { hooks: readonly (() => HomeCard | null)[] }) {
   return hooks.map((useCard, index) => (
     <Isolate key={index} label={`system card ${index}`} onFail={() => put(systemCardProbes, index, null)}>
       <SystemCardProbe index={index} useCard={useCard} />
     </Isolate>
   ));
-}
+});

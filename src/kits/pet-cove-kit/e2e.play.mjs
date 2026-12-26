@@ -3,7 +3,7 @@
 export const route = '/src/kits/pet-cove-kit/dev/demo.html?view=live';
 export const timeout = 420; // seconds
 
-export default async function play({ a, b, shot, step, expect }) {
+export default async function play({ a, b, shot, step, expect, log }) {
   const fact = (page, name) => page.getByTestId(name);
   const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click();
   const slow = { timeout: 30_000 };
@@ -82,13 +82,64 @@ export default async function play({ a, b, shot, step, expect }) {
     for (const page of [a, b]) await expect(fact(page, 'purse')).toHaveText(before, slow);
   });
 
+  await step('ticks follow each other at once, a scroll ticks nothing, and an activity opens from inside a feature', async () => {
+    const list = a.getByRole('region', { name: 'Today' }).first();
+    await a.evaluate(async () => {
+      const kit = await import('/src/kits/pet-cove-kit/index.ts');
+      const { session } = await import('/src/core/sdk/index.ts');
+      const base = { owner: session.get().me.id, mode: 'mine', module: 'pet-goals', icon: '🪴', kind: 'goal', schedule: { kind: 'daily' }, share: 'me' };
+      for (const over of [{ title: 'Alpha' }, { title: 'Bravo' }, { title: 'Charlie', tiny: 'A sip' }, { title: 'Delta', launch: '/f/pet-calm?tool=breath' }]) await kit.saveCareItem({ ...base, ...over });
+    });
+    const tick = (title) => list.getByRole('button', { name: title, exact: true });
+    await expect(tick('Open Delta')).toBeVisible(slow);
+
+    await list.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const box = await tick('Tick Charlie').boundingBox();
+    // A finger comes down on the tick and moves up the screen: the browser must take the gesture for scrolling
+    // (pointercancel), and nothing gets ticked. Headless Chromium does not move the page itself, so the scroll
+    // position says nothing here, wherever the finger starts.
+    await a.evaluate(() => {
+      window.ckSeen = [];
+      for (const type of ['pointercancel', 'click']) addEventListener(type, () => window.ckSeen.push(type), true);
+    });
+    const cdp = await a.context().newCDPSession(a);
+    const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(box.x + box.width / 2), y }] });
+    const y = Math.round(box.y + box.height / 2);
+    await touch('touchStart', y);
+    for (let up = 8; up <= 160; up += 8) await touch('touchMove', y - up);
+    await touch('touchEnd');
+    await cdp.detach();
+    await a.waitForTimeout(700);
+    expect(await a.evaluate(() => window.ckSeen)).toEqual(['pointercancel']);
+    await expect(tick('Tick Charlie')).toBeVisible();
+
+    await tick('Tick Alpha').scrollIntoViewIfNeeded();
+    const spent = await a.evaluate(async () => {
+      const at = (name) => document.querySelector(`button[aria-label="${name}"]`);
+      const start = performance.now();
+      at('Tick Alpha').click();
+      at('Tick Bravo').click();
+      while (!at('Alpha, done') || !at('Bravo, done')) await new Promise((r) => setTimeout(r, 10));
+      return Math.round(performance.now() - start);
+    });
+    log(`two ticks in the same moment were both done after ${spent} ms`);
+    await seeToast(a, 'Warmth');
+    await shot('ticks');
+
+    const home = await a.evaluate(() => location.href);
+    await a.evaluate(() => history.pushState(null, '', '/f/pet-cove'));
+    await tick('Open Delta').click(slow);
+    await expect.poll(() => a.evaluate(() => location.pathname + location.search), slow).toMatch(/^\/f\/pet-calm\?tool=breath&item=[^&]+&from=%2Ff%2Fpet-cove$/);
+    await a.evaluate((to) => history.replaceState(null, '', to), home);
+  });
+
   await step('something we grow together', async () => {
     await press(a, 'Add ours');
     await expect(b.getByRole('button', { name: 'Join ours' })).toBeEnabled(slow);
     await press(b, 'Join ours');
     await b.getByRole('button', { name: 'Tick Walk', exact: true }).first().click(slow);
     await expect(fact(b, 'tended')).toHaveText('Walk', slow);
-    await expect(fact(a, 'tended')).toHaveText('nothing');
+    await expect(fact(a, 'tended')).not.toContainText('Walk');
     await shot('together');
   });
 

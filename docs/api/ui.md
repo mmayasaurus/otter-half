@@ -1,5 +1,10 @@
 # UI kit (`@/core/ui`)
 
+**New here? Read [FEATURE_GUIDE.md](FEATURE_GUIDE.md) first: the quick start, and what everybody must know.**
+
+**Must know:** every screen renders one `<Screen>`. Overlays render beside the app, not inside your screen. With reduced
+motion `transitionend` never fires. Tailwind's stock colours do not exist here.
+
 The design system: tokens, components, overlays, otters and small formatters. Everything below is exported from
 `@/core/ui`; never import a file inside `src/core/ui`. The live gallery is at
 `http://127.0.0.1:5173/src/core/ui/dev/gallery.html` (`?theme=dark`, `#inputs`, `#overlays` …).
@@ -63,6 +68,10 @@ In canvas code read tokens as CSS variables: `getComputedStyle(document.document
 
 A dark patch in a light app: put the class `oh-night` on the element. Every token and `dark:` variant inside it is the
 night one. For a whole screen use `<Screen night>`.
+
+**Large text** (up to 200%): sizes are in rem, so everything grows with the phone's setting. In little room the kit rearranges
+by itself: a `Screen` title takes two lines, a `ListRow`'s `trailing` and a `Section`'s `action` move under the text, a
+`SegmentedControl` stacks. For rows of your own use `flex-wrap` with a minimum width in rem on the text, never a fixed width.
 
 **Reduced motion** (the phone's setting or ours) switches every CSS transition off, so **`transitionend` never fires**:
 do not wait for it without a timer. CSS animations jump to their last frame and still fire `animationend`.

@@ -104,7 +104,7 @@ export const pull: PullDef = {
 /** Two lanterns, one for each seat, in rounds 2, 5, 8 and 11. Both have to be lit in the same round. Never change this rhythm. */
 const lanterns = { count: 2 as const, rounds: 2 as const, every: 3, firstAt: 2, sameRound: true as const, effectId: 'ch7-mv-gutter' };
 export const longQuiet = snarl('ch7', {
-  id: 'ch7-long-quiet', name: 'The Long Quiet', art: 'snarl-long-quiet', center: 'center-two-lanterns', pull, scale: { tanglePct: 80, hitPct: 140 },
+  id: 'ch7-long-quiet', name: 'The Long Quiet', art: 'snarl-long-quiet', center: 'center-two-lanterns', pull, scale: { tanglePct: 75, hitPct: 120 },
 }, [
   { belowPct: 100, knots: lanterns, ai: [rule(saved(2), 'ch7-mv-hush', 'mostTangled'), rule(ALWAYS, 'ch7-mv-white-breath', 'mostTangled')] },
   { belowPct: 66, knots: lanterns, ai: [rule(saved(2), 'ch7-mv-settle-in', 'self'), rule(ALWAYS, 'ch7-mv-white-breath', 'mostTangled')] },

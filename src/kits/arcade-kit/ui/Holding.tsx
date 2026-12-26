@@ -10,7 +10,7 @@ import { nameOf, useCalm, usePeople } from './common';
 
 /** Overlay for a paused live round: a grace ring first, then three ways on. Fills its nearest positioned parent. */
 export function HoldingYourSpot({
-  status, awayReason = 'silent', graceMs = GRACE_MS, onKeepWaiting, onContinueSolo, onSaveForLater,
+  status, awayReason = 'silent', graceMs = GRACE_MS, finished = false, onKeepWaiting, onContinueSolo, onSaveForLater,
 }: HoldingYourSpotProps) {
   const { partner } = usePeople();
   const name = nameOf(partner);
@@ -51,6 +51,7 @@ export function HoldingYourSpot({
         <p className="text-ink-2">
           {awayReason === 'round-void' ? copy.holding.voided(name) : awayReason === 'left' ? copy.holding.left(name) : copy.holding.silent}
         </p>
+        {finished && awayReason !== 'round-void' && <p className="text-sm text-ink-2">{copy.holding.done(name)}</p>}
         {choose && (
           <div className="mt-1 flex w-full flex-col gap-2">
             <Button
@@ -60,9 +61,12 @@ export function HoldingYourSpot({
                 onKeepWaiting();
               }}
             >
-              {copy.holding.keep}
+              {awayReason === 'round-void' ? copy.holding.again : copy.holding.keep}
             </Button>
-            <Button block variant="secondary" onClick={onContinueSolo}>{copy.holding.solo}</Button>
+            {/* A round that has already floated free has counted a finished board; there is no second button to offer. */}
+            {!(finished && awayReason === 'round-void') && (
+              <Button block variant="secondary" onClick={onContinueSolo}>{finished ? copy.holding.keepScore : copy.holding.solo}</Button>
+            )}
             <Button block variant="ghost" onClick={onSaveForLater}>{copy.holding.save}</Button>
           </div>
         )}

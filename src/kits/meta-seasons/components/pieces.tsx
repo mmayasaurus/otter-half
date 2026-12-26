@@ -7,6 +7,7 @@ import { NOTE_MAX, saveMine } from '../actions';
 import { lineOfTheDay, SEASON_ICONS } from '../calendar/compose';
 import { longDate } from '../calendar/dates';
 import { openPathGifts } from '../core';
+import { keepDraft, prepDraft, readDraft } from '../drafts';
 import { useAlmanac, useSeasonPath, useSnap } from '../hooks';
 import { almanacCore } from '../store';
 import { t } from '../strings';
@@ -34,7 +35,7 @@ export function SeasonBadge({ size = 'sm', showMoon = true, onPress }: { size?: 
       <span className={cx('grid flex-none place-items-center rounded-full bg-tone-soft', flip && 'al-flip')} style={{ width: big ? 48 : 28, height: big ? 48 : 28, fontSize: big ? 24 : 15 }} aria-hidden>
         {SEASON_ICONS[now.season]}
       </span>
-      <span className={cx('font-display font-bold text-ink', big ? 'text-2xl' : 'text-base')}>{now.seasonName}</span>
+      <span className={cx('font-display font-bold text-ink', big ? 'al-title' : 'text-base')}>{now.seasonName}</span>
       {moon && (
         <span className="grid place-items-center rounded-full grid-flow-col gap-1" style={now.moon === 'full' ? { boxShadow: '0 0 0 4px color-mix(in oklab, var(--oh-shell) 24%, transparent)' } : undefined}>
           <MoonGlyph age={now.moonAge} size={big ? 26 : 20} south={now.hemisphere === 'south'} />
@@ -140,23 +141,45 @@ export function CalendarCard(): ReactElement {
 /** Only on the preparing phone. The note saves itself, privately, a moment after typing stops. */
 export function PrepCard({ prompt, onDone }: { prompt: PrepPrompt; onDone?: () => void }): ReactElement {
   const { yourDay, date, idea } = prompt;
-  const [note, setNote] = useState(prompt.note);
-  const [dirty, setDirty] = useState(false);
+  const draftId = prepDraft(useSnap().people.me?.id ?? '', yourDay.id, date);
+  const [draft] = useState(() => readDraft(draftId));
+  const [note, setNote] = useState(draft ?? prompt.note);
+  const [dirty, setDirty] = useState(draft !== null);
+  const [failed, setFailed] = useState(false);
   const save = useRef<() => void>(() => undefined);
   save.current = () => {
     if (!dirty) return;
     setDirty(false);
-    prompt.setNote(note).catch(() => setDirty(true));
+    prompt.setNote(note).then(
+      () => {
+        setFailed(false);
+        if (readDraft(draftId) === note) keepDraft(draftId, null);
+      },
+      (e: unknown) => {
+        console.warn('[almanac] the plan was not saved', e);
+        setFailed(true);
+      },
+    );
   };
   useEffect(() => {
-    if (!dirty) setNote(prompt.note);
-  }, [prompt.note, dirty]);
+    if (!dirty && !failed) setNote(prompt.note);
+  }, [prompt.note, dirty, failed]);
   useEffect(() => {
     if (!dirty) return;
     const timer = setTimeout(() => save.current(), 700);
     return () => clearTimeout(timer);
   }, [note, dirty]);
-  useEffect(() => () => save.current(), []);
+  useEffect(() => {
+    // a phone that puts the app away may not give the timer its turn
+    const away = () => {
+      if (document.visibilityState === 'hidden') save.current();
+    };
+    document.addEventListener('visibilitychange', away);
+    return () => {
+      document.removeEventListener('visibilitychange', away);
+      save.current();
+    };
+  }, []);
   const label = t('prep.title', { label: yourDay.label, date: longDate(date) });
   return (
     <Card as="section" tone={entryTone({ kind: 'your-day', tags: [yourDay.kind] })} className="flex flex-col gap-3 bg-surface" aria-label={label}>
@@ -170,10 +193,11 @@ export function PrepCard({ prompt, onDone }: { prompt: PrepPrompt; onDone?: () =
       </div>
       <TextArea
         label={t('prep.note')} placeholder={t('prep.note.placeholder')} hint={t('prep.private')} value={note} minRows={2} maxLength={NOTE_MAX}
-        onBlur={() => save.current()}
+        error={failed ? t('raft.failed') : undefined} onBlur={() => save.current()}
         onChange={(value) => {
           setNote(value);
           setDirty(true);
+          keepDraft(draftId, value);
         }}
       />
       {!prompt.dismissed && (

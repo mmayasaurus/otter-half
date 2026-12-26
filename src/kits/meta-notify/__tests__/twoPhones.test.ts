@@ -513,3 +513,300 @@ describe('the daily tidy', () => {
     expect(b.platform.getPref(DEVICE_PREF.lastPruneDay, '')).toBe('2026-09-18');
   });
 });
+
+describe('a toast that had to wait answers to the settings of the moment it shows', () => {
+  const three = async (a: Pair['a']): Promise<void> => {
+    for (const tag of ['n1', 'n2', 'n3']) await a.notify.send(note({ tag }));
+  };
+  it('a quiet tide clears the one on screen and all that wait, and a hold lets nothing slip through', async () => {
+    const { raft, a, b, pb } = await open();
+    await three(a);
+    await raft.settle();
+    expect(b.toasts.current()).not.toBeNull();
+    expect(b.toasts.waiting()).toHaveLength(2);
+    await b.inbox.setQuietTide(1);
+    await raft.settle();
+    expect(b.toasts.current()).toBeNull();
+    await raft.advance(20_000);
+    expect(b.toasts.current()).toBeNull();
+    expect(pb.cues).toHaveLength(1);
+    expect(b.inbox.snapshot().unread).toBe(3);
+
+    await b.inbox.setQuietTide(null);
+    await raft.advance(MIN);
+    const release = b.notify.holdToasts('breathing');
+    await a.notify.send(turn());
+    await raft.advance(1_000);
+    await b.inbox.setQuietTide(1);
+    release();
+    await raft.advance(1_000);
+    expect(b.toasts.current()).toBeNull();
+    b.notify.toast({ title: 'Saved' }); // an answer to my own tap still shows
+    expect(b.toasts.current()?.title).toBe('Saved');
+  });
+  it('a class switched off, queued and held', async () => {
+    const { raft, a, b } = await open();
+    await three(a);
+    await a.notify.send(turn());
+    await raft.settle();
+    await b.inbox.setPrefs({ classes: { partner: false, turn: true, app: false } });
+    await raft.advance(1_000);
+    expect(b.toasts.current()?.title).toBe('Your move in Word Dive');
+    await raft.advance(10_000);
+    expect(b.toasts.current()).toBeNull();
+    const release = b.notify.holdToasts('reveal');
+    await a.notify.send(turn({ tag: 'm2' }));
+    await raft.settle();
+    await b.inbox.setPrefs({ classes: { partner: false, turn: false, app: false } });
+    release();
+    expect(b.toasts.current()).toBeNull();
+  });
+  it('"Keep it discreet" seals the one on screen, the next and a held one', async () => {
+    const { raft, a, b } = await open();
+    const plain = /Ada|note/;
+    await three(a);
+    await raft.settle();
+    expect(b.toasts.current()?.title).toMatch(plain);
+    await b.inbox.setPrefs({ discreet: true });
+    await raft.settle();
+    expect(b.toasts.current()).toMatchObject({ sealed: true });
+    expect(JSON.stringify([b.toasts.current(), b.toasts.waiting()])).not.toMatch(/Ada|tucked/);
+    await b.inbox.setPrefs({ discreet: false });
+    await raft.advance(MIN);
+    const release = b.notify.holdToasts('reveal');
+    await a.notify.send(note({ tag: 'n4' }));
+    await raft.settle();
+    await b.inbox.setPrefs({ discreet: true });
+    release();
+    expect(b.toasts.current()).toMatchObject({ sealed: true });
+    expect(b.toasts.current()?.from).toBeUndefined();
+  });
+  it('a summary counts what is still new, and goes when nothing is', async () => {
+    const { raft, a, b } = await open();
+    const crowd = async (run: string): Promise<() => void> => {
+      const release = b.notify.holdToasts('reveal');
+      for (let i = 0; i < 5; i++) await a.notify.send(note({ tag: `${run}${i}` }));
+      await raft.settle();
+      return release;
+    };
+    let release = await crowd('a');
+    await b.inbox.markRead(b.inbox.snapshot().items[0]!.id);
+    release();
+    expect(b.toasts.current()?.title).toBe('4 bottles washed up');
+    await b.inbox.markAllRead();
+    await raft.settle();
+    expect(b.toasts.current()).toBeNull();
+    await raft.advance(1_000);
+    release = await crowd('b');
+    await b.inbox.markAllRead();
+    release();
+    await raft.advance(1_000);
+    expect(b.toasts.current()).toBeNull();
+  });
+});
+
+describe('setting adrift and tucking away', () => {
+  it('several in a row share one Undo that shows at once and brings them all back', async () => {
+    const { raft, a, b } = await open();
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) ids.push(await a.notify.send(turn({ tag: `m${i}` })));
+    await raft.advance(1_000);
+    for (const id of ids) {
+      await b.inbox.adrift(id);
+      b.undoToast('adrift', () => void b.inbox.unresolve(id));
+    }
+    expect(waiting(b)).toHaveLength(0);
+    expect(b.toasts.current()?.title).toBe('4 set adrift');
+    const { action, key } = b.toasts.current()!;
+    b.toasts.dismiss(key);
+    action!.run();
+    await raft.settle();
+    expect(waiting(b)).toHaveLength(4);
+    b.undoToast('tucked', () => undefined);
+    expect(b.toasts.current()?.title).toBe('Tucked away');
+    b.undoToast('adrift', () => undefined);
+    expect(b.toasts.current()?.title).toBe('2 bottles put aside');
+  });
+  it('a bottle brought back is not on the service\'s read list; one left adrift is, half a minute later', async () => {
+    const { raft, a, b, pa } = await open();
+    const readAt = (id: string) => raft.documents(CORE_INBOX).find((d) => d.id === id)?.data.readAt;
+    const id = await a.notify.send(turn());
+    await b.inbox.adrift(id);
+    await b.inbox.unresolve(id);
+    await raft.advance(MIN);
+    expect(readAt(id)).toBeNull();
+    // Sent straight through the services, a gift waits until it is read: Undo has to bring that back too.
+    await pa.sendItem('partner', { feature: 'us-gifts', title: 'Something small', link: '/f/us-gifts', kind: 'gift', key: 'g' });
+    const gift = waiting(b).find((n) => n.kind === 'gift.core')!;
+    await b.inbox.adrift(gift.id);
+    await b.inbox.unresolve(gift.id);
+    expect(waiting(b)).toHaveLength(2);
+    await b.inbox.adrift(id);
+    expect(readAt(id)).toBeNull();
+    await raft.advance(MIN);
+    expect(readAt(id)).not.toBeNull();
+  });
+});
+
+describe('being on a bottle\'s own screen reads it', () => {
+  it('on a cold start and on the way back, however old it is', async () => {
+    const raft = createFakeRaft({ members: [ADA, BO], startAt: NOON });
+    const a = createKit(raft.a, { strict: () => true });
+    await a.notify.send(note());
+    await raft.advance(5 * MIN);
+    raft.b.go('/f/us-notes');
+    const b = createKit(raft.b, { strict: () => true });
+    const stop = b.runtime.start();
+    await raft.advance(1_000);
+    expect(b.inbox.snapshot().unread).toBe(0);
+    raft.b.setVisible(false);
+    await a.notify.send(note({ tag: 'later' }));
+    await raft.advance(5 * MIN);
+    expect(b.inbox.snapshot().unread).toBe(1);
+    raft.b.setVisible(true);
+    await raft.advance(1_000);
+    expect(b.inbox.snapshot().unread).toBe(0);
+    stop();
+  });
+  it('a tapped notification finds its bottle also when that is the third of a pile, and when the inbox is slow to load', async () => {
+    const raft = createFakeRaft({ members: [ADA, BO], startAt: NOON });
+    const a = createKit(raft.a, { strict: () => true });
+    let id = '';
+    for (let i = 0; i < 3; i++) id = await a.notify.send(note());
+    await raft.settle();
+    const merged = createKit(raft.b, { strict: () => true });
+    expect(merged.inbox.find(id)).toMatchObject({ count: 3 });
+
+    raft.b.go(`/?n=${id}`);
+    let loaded = false;
+    const list = raft.b.list.bind(raft.b);
+    const slow = {
+      ...raft.b,
+      list: ((coll: string) => (loaded ? list(coll) : [])) as typeof raft.b.list,
+      load: () => new Promise<void>((resolve) => {
+        raft.b.later(() => {
+          loaded = true;
+          resolve();
+        }, 3_500);
+      }),
+    };
+    const b = createKit(slow, { strict: () => true });
+    const stop = b.runtime.start();
+    await raft.advance(5_000);
+    expect(raft.b.path()).toBe('/f/us-notes');
+    stop();
+  });
+  it('an unknown ?n= still ends in Bottle Post when the toast host is mounted twice, and blocks nothing after', async () => {
+    const raft = createFakeRaft({ members: [ADA, BO], startAt: NOON, path: '/?n=nowhere' });
+    const a = createKit(raft.a, { strict: () => true });
+    const b = createKit(raft.b, { strict: () => true });
+    b.runtime.start()();
+    const stop = b.runtime.start();
+    await raft.advance(4_000);
+    expect(raft.b.path()).toBe('/inbox');
+    await a.notify.send(note());
+    await raft.settle();
+    raft.b.go('/f/us-notes');
+    b.runtime.onLocation();
+    await raft.settle();
+    expect(b.inbox.snapshot().unread).toBe(0);
+    stop();
+  });
+});
+
+describe('written at sea', () => {
+  it('a bottle older than the last one I looked at is new when it lands, stays new after a restart, and settles after a look', async () => {
+    const { raft, a, b, pa, pb } = await open();
+    pa.setOnline(false);
+    const early = await a.notify.send(note({ tag: 'early' }));
+    await raft.advance(5 * MIN);
+    await b.notify.send({ ...turn(), to: BO.id, tag: 'own' });
+    await raft.advance(MIN);
+    await b.inbox.glance();
+    expect(b.inbox.snapshot().unread).toBe(0);
+    pa.setOnline(true);
+    await raft.advance(5_000);
+    expect(b.inbox.snapshot().unread).toBe(1);
+    expect(b.inbox.find(early)?.readAt).toBeUndefined();
+    live!.stop();
+    const again = createKit(pb, { strict: () => true });
+    const stop = again.runtime.start();
+    await raft.advance(5_000);
+    expect(again.inbox.snapshot().unread).toBe(1);
+    await again.inbox.glance();
+    await raft.advance(5_000);
+    expect(again.inbox.snapshot().unread).toBe(0);
+    expect(again.inbox.state().marks[early]?.u).toBeUndefined();
+    stop();
+  });
+  it('and toasts when it is less than a minute old', async () => {
+    const { raft, a, b, pa } = await open();
+    pa.setOnline(false);
+    await a.notify.send(note());
+    await raft.advance(10_000);
+    await b.notify.send({ ...turn(), to: BO.id, tag: 'own' });
+    await raft.advance(10_000);
+    await b.inbox.glance();
+    pa.setOnline(true);
+    await raft.advance(1_000);
+    expect(b.toasts.current()?.title).toBe('Ada tucked a note in a bottle');
+  });
+});
+
+describe('today\'s bottle after a look round', () => {
+  it('keeps its lines until they are opened or corked; "Mark everything as seen" corks', async () => {
+    const { raft, a, b } = await open();
+    for (let i = 0; i < 7; i++) await a.notify.send(news({ tag: `n${i}` }));
+    await raft.advance(1_000);
+    await b.inbox.glance();
+    const { bottle } = b.inbox.snapshot();
+    expect(bottle).toHaveLength(7);
+    b.runtime.open(bottle[0]!);
+    await raft.advance(1_000);
+    expect(b.inbox.snapshot().bottle).toHaveLength(6);
+    await b.inbox.markAllRead();
+    expect(b.inbox.snapshot().bottle).toHaveLength(0);
+    expect(b.inbox.snapshot().items).toHaveLength(7);
+  });
+});
+
+describe('the Raft totals', () => {
+  it('on and off again is one reaction and one line for the partner', async () => {
+    const { raft, a, b } = await open();
+    await a.feed.post(post({ dedupeKey: 'x' }));
+    const [m] = await today(a, raft);
+    for (let i = 0; i < 5; i++) {
+      await a.feed.react(m!.id, 'heart');
+      await a.feed.react(m!.id, null);
+    }
+    await Promise.all([a.feed.react(m!.id, 'heart'), a.feed.react(m!.id, null), a.feed.react(m!.id, 'hug')]);
+    expect((await today(b, raft))[0]!.reactions).toEqual({ [ADA.id]: 'hug' });
+    expect(b.inbox.snapshot().items.map((n) => n.displayTitle)).toEqual(['Ada left a reaction on the Wake']);
+    expect(b.wake.totals().reactions).toBe(1);
+    await b.feed.react(m!.id, 'wow');
+    expect(a.wake.totals().reactions).toBe(2);
+  });
+  it('a moment both phones report at sea counts once; a small one that grows into a highlight counts too', async () => {
+    const { raft, a, b, pa, pb } = await open();
+    const big = post({ dedupeKey: 'maze', sourceId: 's1', weight: 2 });
+    pa.setOnline(false);
+    pb.setOnline(false);
+    await a.feed.post(big);
+    await b.feed.post(big);
+    pa.setOnline(true);
+    pb.setOnline(true);
+    await raft.settle();
+    expect(await today(a, raft)).toHaveLength(1);
+    expect(a.wake.totals().moments).toBe(1);
+    await a.feed.post(post({ dedupeKey: 'dive', sourceId: 's2' }));
+    expect(a.wake.totals().moments).toBe(1);
+    await b.feed.post(post({ dedupeKey: 'dive', sourceId: 's3', weight: 2 }));
+    expect(b.wake.totals().moments).toBe(2);
+  });
+  it('adds the counters of earlier builds', async () => {
+    const { a, b, pa } = await open();
+    await pa.merge(COLL.totals, 'raft', { moments: 3, reactions: 4 });
+    await a.feed.post(post({ weight: 3 }));
+    expect(b.wake.totals()).toEqual({ moments: 4, reactions: 4 });
+  });
+});

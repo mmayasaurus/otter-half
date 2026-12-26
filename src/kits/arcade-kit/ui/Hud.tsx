@@ -11,7 +11,7 @@ const MAX_PILLS = 3;
 function Pill({ label, children }: { label: string; children: ReactNode }) {
   return (
     <span className="flex min-w-0 shrink flex-col leading-none">
-      <span className="truncate text-[0.625rem] font-extrabold tracking-wide text-ink-2">{label}</span>
+      <span className="truncate text-xs font-extrabold leading-none text-ink-2">{label}</span>
       <span className="whitespace-nowrap font-display text-lg leading-tight nums">{children}</span>
     </span>
   );

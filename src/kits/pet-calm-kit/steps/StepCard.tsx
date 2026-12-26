@@ -57,8 +57,8 @@ export function StepCardView(props: StepCardViewProps) {
   }, [finished, autoAdvance]);
 
   return (
-    <article className="flex min-h-0 w-full flex-1 flex-col" data-still={reduced ? 'true' : undefined}>
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-x-hidden overflow-y-auto rounded-card bg-surface px-5 pt-4 pb-6 text-center shadow-card">
+    <article className="pck-card flex min-h-0 w-full flex-1 flex-col" data-still={reduced ? 'true' : undefined}>
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-x-hidden overflow-y-auto rounded-card bg-surface px-5 pt-4 pb-5 text-center shadow-card">
         {step && step.total > 0 && (
           <div className="flex w-full items-center justify-center gap-3 text-sm font-bold text-ink-2">
             {step.total <= 10 && (
@@ -91,7 +91,7 @@ export function StepCardView(props: StepCardViewProps) {
           </div>
         )}
         <Fragment key={`extra-${visit}`}>{props.children}</Fragment>
-        <span className="mb-auto" />
+        <span className="-mt-3 mb-auto" />
       </div>
       <div className="pck-foot shrink-0">
         <div className="flex items-center gap-2">

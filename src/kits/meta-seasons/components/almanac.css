@@ -84,6 +84,10 @@
 
 .al-pip { width: 14px; height: 14px; border-radius: 999px; border: 2px solid var(--oh-tone); background: transparent; }
 .al-pip[data-on='true'] { background: var(--oh-tone); }
+.al-pip[data-on='other'] { background: color-mix(in oklab, var(--oh-tone) 35%, transparent); }
+
+/* A name that grows with the text size, but never past the longest word a phone has room for. */
+.al-title { font-size: min(1.5rem, 9.5vw); overflow-wrap: break-word; }
 
 .al-draw { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
 
@@ -111,6 +115,8 @@
 }
 .al-choice[aria-checked='true'] .al-choice__mark { border: 7px solid var(--oh-primary); }
 
+.al-lid { transform: rotate(9deg); transform-origin: 76px 52px; }
+
 .al-paper {
   background: var(--oh-surface-2);
   border-radius: 18px;
@@ -128,6 +134,7 @@
   :root:not([data-reduced-motion]) .al-spin { animation: al-spin 26s linear infinite; transform-origin: center; }
   :root:not([data-reduced-motion]) .al-flip { animation: al-flip 0.8s ease-out both; transform-origin: 50% 50%; }
   :root:not([data-reduced-motion]) .al-pop { animation: al-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+  :root:not([data-reduced-motion]) .al-lid { animation: al-lid 0.6s 0.15s cubic-bezier(0.3, 1.5, 0.5, 1) both; transform-origin: 76px 52px; }
   :root:not([data-reduced-motion]) .al-draw { animation: al-draw 3.2s ease-in-out both; }
   :root:not([data-reduced-motion]) .al-fold { animation: al-fold 0.7s ease-in both; }
 }
@@ -139,6 +146,7 @@
 @keyframes al-spin { to { transform: rotate(360deg); } }
 @keyframes al-flip { 0% { transform: perspective(320px) rotateY(-92deg); } 100% { transform: perspective(320px) rotateY(0); } }
 @keyframes al-pop { 0% { transform: scale(0.3) rotate(-8deg); } 60% { transform: scale(1.12) rotate(3deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes al-lid { 0% { transform: translateY(8px); } 100% { transform: rotate(9deg); } }
 @keyframes al-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 80% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
 @keyframes al-fold { 0% { transform: none; opacity: 1; } 60% { transform: scale(0.5, 0.18) translateY(20px); opacity: 1; } 100% { transform: scale(0.1) translateY(60px); opacity: 0; } }
 

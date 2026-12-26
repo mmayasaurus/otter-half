@@ -1,6 +1,6 @@
 // Two phones, one question a day (spec section 10, items 1, 3–13, 15–17).
 //   node scripts/play.mjs us-tide-question            (phone B runs at 360 px in the dark theme)
-export const timeout = 600;
+export const timeout = 900; // 17 steps: about four minutes on a quiet machine, twice that on a busy one
 
 const SDK = '/src/core/sdk/index.ts';
 const PROMPTS = '/src/kits/us-prompt-kit/index.ts';
@@ -33,7 +33,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
       await box.fill(words);
       return words;
     }
-    if (await radio.count()) await radio.first().click();
+    if (await radio.count()) await p.locator('label').filter({ has: radio }).first().click();
     else if (await slider.count()) { await slider.focus(); await slider.press('ArrowRight'); }
     else await moods.getByRole('button').first().click();
     await p.getByRole('textbox', { name: /Add a few words/ }).fill(words);
@@ -151,18 +151,10 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
   await shot('04-open', b);
 
   await step('A comes back to two clamshells ready to open', async () => {
-    // Home shows a few cards and folds the rest away; which ones depends on what else the couple uses.
-    const today = a.getByRole('button', { name: /^Tide Question/ }).first();
-    await expect(today).toBeVisible();
+    // Home shows one card on the first day and folds the rest away. The widget must have the line either way.
     const card = a.getByText('Two clamshells ready to open').first();
     await expect(card).toBeAttached();
-    if (!(await card.isVisible())) {
-      const more = a.getByRole('button', { name: /^\d+ more/ });
-      if (await more.count()) await more.click();
-    }
-    const seen = await card.isVisible();
-    log('ready card on Home', seen ? 'shown' : 'folded away');
-    await (seen ? card : today).scrollIntoViewIfNeeded();
+    log('ready card on Home', (await card.isVisible()) ? 'shown' : 'folded away');
     await shot('05-home-widget', a);
     await open(a, '/');
     await expect(btn(a, 'Open together')).toBeVisible();
@@ -222,7 +214,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(a.getByText('This side is empty now.')).toBeVisible();
     await expect(a.getByText(mineB)).toHaveCount(0);
     await expect(a.getByText(mineA)).toBeVisible();
-    expect((await dayDoc(a)).starred).toEqual({});
+    await expect.poll(async () => (await dayDoc(a)).starred ?? {}).toEqual({});
     await shot('10-taken-back');
     for (const words of ['Second thoughts', 'Third thoughts']) {
       await btn(b, 'Answer again').click();
@@ -324,8 +316,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     const old = (await dayDoc(a, id)).promptId;
     await a.context().setOffline(true);
     await answer(a, 'Written at sea');
-    await btn(a, 'Tuck it in').click();
-    await sheet(a).getByRole('button', { name: 'Tuck it in' }).click();
+    await tuck(a);
     await expect(a.getByText('Written at sea')).toBeVisible();
     await btn(b, 'Swap this question').click();
     await expect.poll(async () => (await dayDoc(b, id)).promptId).not.toBe(old);

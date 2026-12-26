@@ -8,7 +8,8 @@ import { useMySetting } from '@/core/services';
 import { Badge, Button, Card, Chip, EmptyState, IconButton, Screen, Tabs } from '@/core/ui';
 import { CardMenu, eligible, needsMet, packActive, useComfort, useDeck, usePackToggles, useRaftFacts, useResolved, useTonight } from '@/kits/party-deck-kit';
 import type { Card as DeckCard, DeckHandle } from '@/kits/party-deck-kit';
-import { DepthBadge, FilterChips, PromptCard } from '@/kits/party-stage-kit';
+import { barnacle } from '@/kits/party-play-kit';
+import { DepthBadge, FilterChips, HostLine, PromptCard } from '@/kits/party-stage-kit';
 import { anyDeck, deepDeck } from '../deck';
 import type { DiveCard } from '../deck';
 import { findFrom, nextPlace, PONDER_START, ponderOrder, prevPlace } from '../logic/ponder';
@@ -80,6 +81,7 @@ function Browse({ deck }: { deck: DeckHandle<DiveCard> }) {
   const order = useMemo(() => ponderOrder(ids, me.id, place.shuffleN), [ids, me.id, place.shuffleN]);
   const ok = useMemo(() => okFor(place.depths), [okFor, place.depths]);
   const [dir, setDir] = useState<1 | -1>(1);
+  const [moved, setMoved] = useState(false);
   const ahead = findFrom(order, ok, place.index, 1);
   const at = ahead >= 0 ? ahead : findFrom(order, ok, place.index, -1);
   const card = at >= 0 ? cards?.find((c) => c.id === order[at]) : undefined;
@@ -89,6 +91,7 @@ function Browse({ deck }: { deck: DeckHandle<DiveCard> }) {
   const move = (to: PonderPlace | null, way: 1 | -1): void => {
     if (!to) return;
     setDir(way);
+    setMoved(way === 1);
     sfx.play('slide', { volume: 0.4 });
     haptics.tap();
     void setPlace(to);
@@ -116,6 +119,8 @@ function Browse({ deck }: { deck: DeckHandle<DiveCard> }) {
             <Button variant="secondary" size="lg" className="flex-1" icon={<ChevronLeft aria-hidden="true" />} disabled={!before} onClick={back}>Back</Button>
             <Button size="lg" className="flex-1" iconRight={<ChevronRight aria-hidden="true" />} onClick={forward}>Next</Button>
           </div>
+          {/* The host keeps to the shallows: never a word beside a Swim or Dive card. */}
+          {card.depth <= 2 ? <HostLine text={barnacle.line(moved ? 'skip' : 'welcome', `${place.shuffleN}:${card.id}`)} /> : null}
         </>
       )}
     </div>

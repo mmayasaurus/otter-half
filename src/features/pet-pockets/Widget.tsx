@@ -3,13 +3,14 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { haptics } from '@/core/fx';
+import { useNav } from '@/core/nav';
 import { now, useMe, usePartner } from '@/core/sdk';
 import { cx } from '@/core/ui';
 import { useCoveSettings } from '@/kits/pet-cove-kit';
 import { OtterAvatar, playOtterCall, usePartnerOtter } from '@/kits/pet-otter-kit';
 import { useSendChirp } from './act/chirp';
 import { S } from './content/strings';
-import { useChirps, useMeDoc, useMeanings, useOpened, useParcels, usePrefsOf } from './data';
+import { FEATURE, useChirps, useMeDoc, useMeanings, useOpened, useParcels, usePrefsOf } from './data';
 import { isQuiet, labelFor, pendingChirps, quickCalls } from './logic/chirps';
 import { buildTray } from './logic/parcels';
 import type { OtterCall } from './types';
@@ -18,6 +19,7 @@ import { CallGlyph } from './ui/CallGlyph';
 const REST_MS = 1_800;
 
 export default function Widget(): ReactNode {
+  const nav = useNav();
   const me = useMe();
   const partner = usePartner();
   const theirs = usePartnerOtter();
@@ -49,10 +51,11 @@ export default function Widget(): ReactNode {
 
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-center gap-2.5">
+      <button type="button" onClick={() => nav.open(FEATURE)}
+        className="flex min-h-11 w-full items-center gap-2.5 rounded-control text-left focus-visible:outline-3 focus-visible:outline-cove">
         <OtterAvatar memberId={partner?.id ?? me.id} size={40} />
-        <p className="min-w-0 flex-1 font-bold text-ink">{line}</p>
-      </div>
+        <span className="min-w-0 flex-1 font-bold text-ink">{line}</span>
+      </button>
       {partner && (
         <div className="grid grid-cols-3 gap-2" role="group" aria-label={S.widget.quick}>
           {quickCalls(mine.data?.fav).map((id) => {

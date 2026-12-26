@@ -61,6 +61,8 @@ export class Server {
   halfCalls = 0;
   /** How many of the next writes the server turns down. */
   refuse = 0;
+  /** How many of the next compare-and-sets it answers with an error. */
+  refuseCas = 0;
   feed = new Map<string, { by: Who; text: string }>();
   notices: { by: Who; title: string; body?: string; key?: string }[] = [];
   readonly listeners = new Set<(coll?: string) => void>();
@@ -74,8 +76,19 @@ export class Server {
 
 class ConflictError extends Error {}
 class OfflineError extends Error {}
+class ApiError extends Error {}
 
-function makeSdk(server: Server, who: Who) {
+function makeSdk(server: Server, who: Who, slow: readonly string[] = []) {
+  // Collections this phone has not read yet: nothing of them is in the cache until `finishLoading`.
+  const unread = new Set(slow);
+  let finishLoading = (): void => {};
+  const read = new Promise<void>((resolve) => {
+    finishLoading = () => {
+      unread.clear();
+      lists.clear();
+      resolve();
+    };
+  });
   const link = { online: true };
   let known = server.docs; // while offline: what this phone last saw, plus its own waiting writes
   const outbox: Op[][] = [];
@@ -120,6 +133,7 @@ function makeSdk(server: Server, who: Who) {
   const cache = () => (link.online ? server.docs : known);
   const db = {
     get(coll: string, id: string) {
+      if (unread.has(coll)) return undefined;
       const s = cache().get(`${coll}/${id}`);
       return readable(s) ? toDoc(coll, id, s) : undefined;
     },
@@ -132,7 +146,7 @@ function makeSdk(server: Server, who: Who) {
       }
       return list;
     },
-    async load() {}, // offline it resolves with what the cache has, like the real one
+    load: (coll: string) => (unread.has(coll) ? read : Promise.resolve()), // offline it resolves with what the cache has, like the real one
     isLoading: () => false,
     subscribe(coll: string, cb: () => void) {
       if (!listeners.has(coll)) listeners.set(coll, new Set());
@@ -144,6 +158,10 @@ function makeSdk(server: Server, who: Who) {
     inc: (coll: string, id: string, field: string, by = 1) => batch([{ op: 'inc', coll, id, field, by }]),
     batch,
     async update(coll: string, id: string, fn: (cur: Json) => Json) {
+      if (server.refuseCas > 0) {
+        server.refuseCas -= 1;
+        throw new ApiError('server error');
+      }
       for (let i = 0; i < 5; i++) {
         const cur = db.get(coll, id);
         const next = fn(cur?.data);
@@ -170,7 +188,7 @@ function makeSdk(server: Server, who: Who) {
   readSession();
   return {
     module: {
-      db, ConflictError, OfflineError, now: () => server.nowMs,
+      db, ApiError, ConflictError, OfflineError, now: () => server.nowMs,
       session: { get: () => session, subscribe: (cb: () => void) => (sessionListeners.add(cb), () => sessionListeners.delete(cb)) },
       useSession: () => session, useMe: () => session.me, usePartner: () => session.partner, useSpace: () => session.space,
       channel: () => ({ send() {}, on: () => () => {} }),
@@ -196,6 +214,7 @@ function makeSdk(server: Server, who: Who) {
       fire();
     },
     isOnline: () => link.online,
+    finishLoading: () => finishLoading(),
   };
 }
 
@@ -204,12 +223,13 @@ const receipt = (over: Json): Json => ({
 });
 
 /** A freshly started app for one member. `prefs` survive a restart when the same map is passed again. */
-export async function boot(server: Server, who: Who, opts: { zone?: string; prefs?: Map<string, Json>; offline?: boolean } = {}) {
+export async function boot(server: Server, who: Who, opts: { zone?: string; prefs?: Map<string, Json>; offline?: boolean; slow?: readonly string[] } = {}) {
   const prefs = opts.prefs ?? new Map<string, Json>();
-  const sdk = makeSdk(server, who);
+  const sdk = makeSdk(server, who, opts.slow);
   if (opts.offline) sdk.setOnline(false, true);
   const events: Json[] = [];
   const toasts: string[] = [];
+  const bodies: string[] = [];
   vi.resetModules();
   vi.doMock('@/core/sdk', () => sdk.module);
   vi.doMock('@/core/prefs', () => ({
@@ -267,11 +287,14 @@ export async function boot(server: Server, who: Who, opts: { zone?: string; pref
     onRhythm(type, (e) => events.push(e));
   }
   store.start();
-  kit.configureRhythm({ toast: (x) => void toasts.push(x.title) });
+  kit.configureRhythm({ toast: (x) => {
+    toasts.push(x.title);
+    bodies.push(x.body ?? '');
+  } });
   if (!opts.offline) await store.markCaughtUp();
   await store.whenLoaded();
   await kit.reconcileNow();
-  return { kit, store, events, toasts, prefs, setOnline: sdk.setOnline, refreshSession: sdk.refreshSession };
+  return { kit, store, events, toasts, bodies, prefs, finishLoading: sdk.finishLoading, setOnline: sdk.setOnline, refreshSession: sdk.refreshSession };
 }
 export type Phone = Awaited<ReturnType<typeof boot>>;
 

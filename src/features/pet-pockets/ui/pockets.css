@@ -24,6 +24,9 @@
 .pk-drop { animation: pk-drop 620ms cubic-bezier(0.5, 0, 0.8, 0.6) both; }
 .pk-stamp { animation: pk-stamp 260ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 
+/* Five calls to a row, fewer once large text needs the room. */
+.pk-calls { grid-template-columns: repeat(auto-fit, minmax(max(3.4rem, calc((100% - 1.5rem) / 5 - 0.5px)), 1fr)); }
+
 /* A torn ticket: notches punched into both short sides, and a perforation. */
 .pk-ticket {
   --notch: 9px;

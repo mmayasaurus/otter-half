@@ -16,14 +16,13 @@ import type { KeptTab } from '../logic/kept';
 import type { KeptDoc } from '../types';
 import { cashIn } from '../ui/cashIn';
 import { Ticket } from '../ui/Ticket';
-import { useQuery } from '../ui/useQuery';
 
 const PAGE = 40;
 const quiet = (e: unknown): void => console.warn('pet-pockets: kept drawer', e);
 
 export function Kept(): ReactNode {
   const nav = useNav();
-  const asked = useQuery().get('tab');
+  const asked = nav.query.get('tab');
   const tab: KeptTab = isKeptTab(asked) ? asked : 'notes';
   const { loading } = useCollection(C.kept);
   const rows = useKept();

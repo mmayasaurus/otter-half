@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planMoment, wordMomentCore } from './moment';
-import { pair, solo } from './testing/fake-io';
+import { submitCore } from './sealed';
+import { FakePhone, pair, solo } from './testing/fake-io';
 import type { MomentPlan, WordEvent } from './types';
 
 const M = 'word-tide-table';
@@ -103,6 +104,47 @@ describe('wordMoment', () => {
     expect(await wordMomentCore(robin, M, e)).toEqual({ shells: 0, pearls: 0, xp: 0, skipped: 'no-partner' });
     robin.partner = pair().sam.me;
     expect(await wordMomentCore(robin, M, e)).toMatchObject({ pearls: 1, xp: 10 });
+  });
+
+  describe('counts the day a round was completed', () => {
+    const together: WordEvent = { type: 'together', ref: 'r1', reason: 'daily' };
+    const days = (phone: FakePhone): unknown => phone.db.get<{ d: object }>(`${M}.tally`, 'y2026')?.data;
+    const morningAfter = (raft: { clock: number }): void => {
+      raft.clock += 20 * 3_600_000; // 08:00 the next day
+    };
+
+    it('when the first reveal is watched the next morning', async () => {
+      const { raft, robin, sam } = pair();
+      await submitCore(robin, M, 'r1', { n: 1 });
+      raft.clock += 3_600_000;
+      await submitCore(sam, M, 'r1', { n: 2 });
+      morningAfter(raft);
+      expect(await wordMomentCore(robin, M, together)).toMatchObject({ pearls: 1 });
+      raft.clock += 86_400_000;
+      expect(await wordMomentCore(sam, M, together)).toMatchObject({ pearls: 0 });
+      expect(days(robin)).toEqual({ d: { '12-25': 1 } });
+    });
+
+    it('when the feature says when that was', async () => {
+      const { raft, robin } = pair();
+      const at = raft.clock;
+      morningAfter(raft);
+      await wordMomentCore(robin, M, { ...together, at });
+      await wordMomentCore(robin, M, { type: 'finished', ref: 'r2', mode: 'versus', outcome: 'draw', at });
+      expect(days(robin)).toEqual({ d: { '12-25': 1 } });
+    });
+
+    it('and without any time, only at the first report', async () => {
+      const { raft, robin, sam } = pair();
+      await wordMomentCore(sam, M, together);
+      morningAfter(raft);
+      await wordMomentCore(robin, M, together);
+      const tablet = new FakePhone(raft, 'm_sam', 'Sam');
+      tablet.partner = robin.me;
+      tablet.pull();
+      await wordMomentCore(tablet, M, together);
+      expect(days(robin)).toEqual({ d: { '12-25': 1 } });
+    });
   });
 
   it('survives a platform that fails', async () => {

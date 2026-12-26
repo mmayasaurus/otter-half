@@ -4,8 +4,8 @@ import { tools } from './tools.mjs';
 export const timeout = 480;
 
 export default async function (ctx) {
-  const { a, b, shot, step, expect, open, goto } = ctx;
-  const { btn, gameId, hold, docs, fits, waiting, cardId, wallet } = tools(ctx);
+  const { a, b, shot, step, expect, open } = ctx;
+  const { btn, chip, feed, gameId, hold, docs, fits, waiting, cardId, wallet } = tools(ctx);
   const loaded = [];
   for (const p of [a, b]) p.on('request', (r) => { if (/\.warm/.test(r.url())) loaded.push(r.url()); });
   const comfort = async (p, act) => {
@@ -42,7 +42,7 @@ export default async function (ctx) {
     await open(a, '/start');
     const sheet = a.getByRole('dialog');
     await expect(sheet.getByRole('switch', { name: /^Warm deck/ })).toBeChecked();
-    await btn(sheet, 'Apart').click();
+    await chip(sheet, 'Apart').click();
     await fits(a, 'the sheet');
     await shot('warm-row', { only: 'a' });
     await btn(sheet, 'Deal').click();
@@ -68,7 +68,7 @@ export default async function (ctx) {
     await expect(btn(b, 'Add a photo')).toHaveCount(0);
     await expect(btn(b, 'Take a photo')).toHaveCount(0);
     await shot('warm-card', { only: 'b' });
-    const toasts = b.locator('[data-toast]');
+    const toasts = b.locator('.oh-toasts__list > *');
     await comfort(a, async (sheet) => { await warmSwitch(sheet).click(); });
     await expect(b.locator(`[data-card="${warmCard}"]`)).toHaveCount(0);
     await cardId(b);
@@ -113,33 +113,27 @@ export default async function (ctx) {
     await btn(a, "That's enough").click();
     await expect(a.getByText('Cards down.')).toBeVisible();
     await expect.poll(() => wallet(a), { timeout: 15000 }).not.toBe(was);
-    for (const p of [a, b]) {
-      const posts = await p.evaluate(async () => {
-        const { db } = await import('/src/core/sdk/index.ts');
-        await db.load('core.feed');
-        return JSON.stringify(db.list('core.feed'));
-      });
-      expect(posts).not.toContain('party-dare-share');
-    }
+    await a.waitForTimeout(1500);
+    for (const p of [a, b]) expect(await feed(p)).toEqual([]);
     expect(JSON.stringify(await docs(a, 'party-play-kit.storyQueue'))).not.toContain('party-dare-share');
   });
 
   await step('a topic B leaves out is gone from A’s phone too', async () => {
-    const pick = await a.evaluate(async () => {
-      const { daresDeck } = await import('/src/features/party-dare-share/decks.ts');
-      const pack = await daresDeck.def.packs[0].load();
-      const card = pack.find((c) => c.topics?.includes('family') && c.setting !== 'together');
-      return card?.id ?? null;
-    });
-    ctx.log('fenced card', pick);
-    if (!pick) throw new Error('the dares have no family card to test with');
-    await hold(a, 'new', { ...holding(1, pick), pending: { config: { warm: false, cap: null } } });
+    const pick = 'dss-0050';
+    const tagged = await a.evaluate(async (id) => {
+      const { sharesDeck } = await import('/src/features/party-dare-share/decks.ts');
+      return (await sharesDeck.def.packs[0].load()).find((c) => c.id === id)?.topics?.includes('loss');
+    }, pick);
+    expect(tagged, `${pick} is still a card about loss`).toBe(true);
+    await hold(a, 'new', { ...holding(1, pick, 'share'), pending: { config: { warm: false, cap: null } } });
     await open(a, '/new');
     await expect(a.locator(`[data-card="${pick}"]`)).toBeVisible();
-    await comfort(b, async (sheet) => { await sheet.getByRole('group', { name: 'Topics to leave out' }).getByRole('button', { name: /family/i }).click(); });
+    await comfort(b, async (sheet) => {
+      await btn(sheet, 'Topics to leave out', false).click();
+      await btn(sheet, 'Loss and grief').click();
+    });
     await expect(a.locator(`[data-card="${pick}"]`)).toHaveCount(0);
     await cardId(a);
     await expect(a.getByText("That card is resting. Here's another.")).toBeVisible();
   });
-  void goto;
 }

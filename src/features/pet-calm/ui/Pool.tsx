@@ -6,7 +6,7 @@ export function Pool({ children, flat }: { children: ReactNode; flat?: boolean }
   return (
     <div className="relative -mx-4 overflow-hidden pt-1">
       <div className="relative z-1 flex justify-center">{children}</div>
-      <WaterLine className="-mt-13" height={56} flat={flat} />
+      <WaterLine className="-mt-[52px]" height={56} flat={flat} />
     </div>
   );
 }

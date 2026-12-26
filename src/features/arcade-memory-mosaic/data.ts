@@ -12,9 +12,10 @@ import { planFinish, readBoardDocs, resolveBoard } from './logic/board';
 import type { Board } from './logic/board';
 import { edgeCount } from './logic/cut';
 import type { DropWrite } from './logic/drop';
+import { finishText, soloShells } from './logic/finish';
 import { chooseGrid, sourceSize } from './logic/grid';
 import { FEATURE, RULES_VERSION } from './types';
-import type { ClockDoc, DraftDoc, NoteDoc, PictureSource, PieceCount, PuzzleDoc, Seat, SeenDoc, VisitDoc, WrapId } from './types';
+import type { ClockDoc, DraftDoc, NoteDoc, OwedShells, PictureSource, PieceCount, PuzzleDoc, Seat, SeenDoc, VisitDoc, WrapId } from './types';
 
 export const PUZZLES = `${FEATURE}.puzzles`;
 export const NOTES = `${FEATURE}.notes`;
@@ -136,7 +137,7 @@ export function puzzleDoc(input: NewPuzzle, seats: Pick<Seats, 'mySeat' | 'their
 }
 
 export async function createPuzzle(input: NewPuzzle, seats: Seats): Promise<string> {
-  const active = db.list<PuzzleDoc>(PUZZLES).filter((d) => d.data?.status === 'active' && d.id !== input.replaces).length;
+  const active = db.list<PuzzleDoc>(PUZZLES).filter((d) => valid(d) && d.data.status === 'active' && d.id !== input.replaces).length;
   if (active >= MAX_ACTIVE) throw new TableFullError('The table is full');
   const id = newId();
   const doc = puzzleDoc(input, seats);
@@ -187,7 +188,19 @@ export const openGift = (id: string, gift: NonNullable<PuzzleDoc['gift']>): void
 export const setHelper = (id: string, helper: boolean): Promise<unknown> => db.merge(PUZZLES, id, { gift: { helper } });
 export const setCaption = (id: string, caption: string): Promise<unknown> =>
   db.merge(PUZZLES, id, { caption: caption.trim().slice(0, CAPTION_MAX) });
-export const markSeen = (id: string, seat: Seat): void => quietly(db.set(SEEN, perSeat(id, seat), { at: now() } satisfies SeenDoc));
+/** I have seen the finish; `owed` are my Shells for it, paid by payOwed() as soon as the server is there. */
+export const markSeen = (id: string, seat: Seat, owed?: OwedShells): void =>
+  quietly(db.set(SEEN, perSeat(id, seat), json({ at: now(), owed } satisfies SeenDoc)));
+/** Rejects when the server is out of reach. Paying twice is harmless: both grants carry a key. */
+export async function payOwed(id: string, seat: Seat, owed: OwedShells): Promise<void> {
+  await db.load(PUZZLES);
+  const puzzle = db.get<PuzzleDoc>(PUZZLES, id);
+  if (puzzle && valid(puzzle)) {
+    if (owed === 'gift') await rewardMoment('gift.solved', { gameId: FEATURE, key: id });
+    else await rewards.grant({ feature: FEATURE, reason: 'mosaic-finished', shells: soloShells(countOf(puzzle.data)), key: doneKey(id) });
+  }
+  await db.merge(SEEN, perSeat(id, seat), { owed: null });
+}
 export const markVisit = (id: string, seat: Seat): void => quietly(db.set(VISITS, perSeat(id, seat), { t: now() } satisfies VisitDoc));
 export const addTime = (id: string, seat: Seat, ms: number): void => {
   if (ms >= 1) quietly(db.inc(CLOCKS, perSeat(id, seat), 'ms', Math.round(ms)));
@@ -204,12 +217,14 @@ export interface FinishContext {
   partnerHere: boolean;
 }
 
+/** Finishes sent without an answer (`OfflineError`): the server may have them, and then the rest is still owed. */
+const unanswered = new Map<string, number>();
+export const finishOwed = (id: string): boolean => unanswered.has(id);
+
 /**
  * active → done, exactly once per puzzle (spec 4.7). Resolves true on the one phone whose write went through; rejects
  * with OfflineError when the server is out of reach, so the caller can try again once it is back.
  */
-/** Finishes sent without an answer (`OfflineError`): the server may have them, and then the rest is still owed. */
-const unanswered = new Map<string, number>();
 
 export async function finishPuzzle(id: string, board: Board, ctx: FinishContext): Promise<boolean> {
   const plan = planFinish(board);
@@ -217,7 +232,8 @@ export async function finishPuzzle(id: string, board: Board, ctx: FinishContext)
   if (plan.home) await db.set(boardOf(id), plan.home.id, json(plan.home.doc));
   for (let i = 0; i < TRIES; i++) {
     const doc = db.get<PuzzleDoc>(PUZZLES, id);
-    if (!doc) return false;
+    if (!doc || !valid(doc)) return false;
+    if (i === 0 && doc.data.stopwatch) await db.load(CLOCKS).catch(() => undefined);
     if (doc.data.status === 'done') {
       const mine = unanswered.get(id) === doc.data.doneAt;
       unanswered.delete(id);
@@ -250,18 +266,19 @@ function onceOnly(id: string, puzzle: PuzzleDoc, { seats, partnerHere }: FinishC
   const gift = !!puzzle.gift;
   const author = seats.at(puzzle.by)?.name ?? 'your partner';
   if (both || gift) quietly(rewardMoment('coop.milestone', { gameId: FEATURE, key: id }));
-  else quietly(rewards.grant({ feature: FEATURE, reason: 'mosaic-finished', shells: n <= 24 ? 5 : 10, key: doneKey(id) }));
   quietly(Promise.resolve(recordOutcome({ gameId: FEATURE, kind: 'coop', key: id })));
-  const finished = db.list<PuzzleDoc>(PUZZLES).filter((d) => d.data?.status === 'done').length;
+  const finished = db.list<PuzzleDoc>(PUZZLES).filter((d) => valid(d) && d.data.status === 'done').length;
   quietly(Promise.resolve(submitCoopRecord(FEATURE, 'finished', finished, 'higher')));
   if (puzzle.stopwatch && puzzle.elapsedMs) quietly(Promise.resolve(submitCoopRecord(FEATURE, `time-${n}`, puzzle.elapsedMs, 'lower')));
   quietly(Promise.resolve(stats.record(FEATURE, { result: 'done', vs: both ? 'partner' : 'solo', mode: `p${n}`, key: id })));
   const to = link(FEATURE, `/gallery/${id}`);
+  const mine = puzzle.doneBy === seats.mySeat;
   quietly(activity.post({
     feature: FEATURE, icon: '🧩', link: to, together: both || gift, key: doneKey(id),
-    text: gift ? `finished a surprise mosaic from ${author}` : `finished a ${n}-piece mosaic${both ? ' together' : ''}`,
+    text: finishText({ mine, pieces: n, both, surpriseFrom: gift ? author : undefined }),
   }));
-  if (seats.partner && !partnerHere) {
+  // Whoever placed the last piece has just seen it go in.
+  if (seats.partner && !partnerHere && mine) {
     quietly(notify.partner({
       feature: FEATURE, kind: 'info', link: to, key: doneKey(id),
       title: gift && puzzle.by === seats.theirSeat ? `${seats.me.name} finished your surprise` : 'Your mosaic is finished',

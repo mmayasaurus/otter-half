@@ -51,6 +51,7 @@
 
   .oh-screen__header {
     --hdr-bg: color-mix(in srgb, var(--oh-tone-soft) 62%, var(--oh-bg));
+    container: oh-header / inline-size;
     position: relative;
     z-index: 3;
     flex: none;
@@ -114,6 +115,20 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* Text at 150% and more on a phone: the title takes two lines instead of losing its end. */
+  @container oh-header (max-width: 16rem) {
+    .oh-screen__title {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      font-size: 1.0625rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .oh-screen__subtitle {
+      white-space: normal;
+    }
   }
   .oh-screen__actions {
     display: flex;
@@ -215,6 +230,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+  }
+  /* The action moves under the heading when it would leave the heading less than a few words (large text). */
+  .oh-section__head:has(> .oh-section__action) {
+    flex-wrap: wrap;
+  }
+  .oh-section__head:has(> .oh-section__action) > :first-child {
+    flex: 1 1 0;
+    min-width: min(100%, 7rem);
   }
   .oh-section__title {
     font-family: var(--font-display);
@@ -369,8 +392,18 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* The trailing slot moves under the text when it would squeeze the text to a few letters (large text). */
+  .oh-row:has(> .oh-row__trail) {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+  .oh-row:has(> .oh-row__trail) > .oh-row__text {
+    min-width: min(100%, 4.5rem);
+  }
   .oh-row__trail {
     flex: none;
+    max-width: 100%;
+    margin-left: auto;
     display: flex;
     align-items: center;
     gap: 0.375rem;

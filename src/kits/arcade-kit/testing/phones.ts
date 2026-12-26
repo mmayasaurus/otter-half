@@ -14,12 +14,13 @@ async function boot(phone: FakePhone, installed: () => readonly string[]) {
     getFeature: (id: string) => (installed().includes(id) ? { id, status: 'ready' } : undefined),
     useFeatures: () => ({ features: [], loading: false }),
   }));
-  const [services, kit, challenges, daily, outcomes, runs, sealed, ghosts, drafts, rewards, engine, comfort] = await Promise.all([
+  const [services, kit, challenges, daily, outcomes, runs, sealed, ghosts, drafts, rewards, engine, comfort, quiet] = await Promise.all([
     import('@/core/services'), import('../store/kit'), import('../store/challenges'), import('../store/daily'),
     import('../store/outcomes'), import('../store/runs'), import('../store/sealed'), import('../store/ghosts'),
     import('../store/drafts'), import('../store/rewards'), import('../store/linkEngine'), import('../store/comfort'),
+    import('../store/quiet'),
   ]);
-  return { phone, services, kit, ...challenges, ...daily, ...outcomes, ...runs, ...sealed, ...ghosts, ...drafts, ...rewards, ...comfort, ...engine };
+  return { phone, services, kit, ...challenges, ...daily, ...outcomes, ...runs, ...sealed, ...ghosts, ...drafts, ...rewards, ...comfort, ...engine, ...quiet };
 }
 
 export type Phone = Awaited<ReturnType<typeof boot>>;

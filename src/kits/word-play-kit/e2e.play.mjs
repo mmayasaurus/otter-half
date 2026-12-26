@@ -80,7 +80,6 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
   await step('a verdict can be undone, then it stands, and A hears about it', async () => {
     const row = b.locator('[data-word="snorfle"]').first();
     await row.getByRole('button', { name: 'Not this time, snorfle' }).click();
-    await b.waitForTimeout(500); // sooner would count as a double tap
     await row.getByRole('button', { name: 'Undo' }).click();
     await row.getByRole('button', { name: 'Vouch for snorfle' }).click();
     await expect(row.getByText('Vouched')).toBeVisible();
@@ -122,7 +121,6 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await key(b, 'Enter').click();
     await b.getByRole('button', { name: "That's a word!" }).click();
     await b.getByRole('button', { name: `Ask ${A} to vouch` }).click();
-    await b.waitForTimeout(500);
     await b.getByRole('button', { name: 'Done' }).click();
     await expect(a.getByTestId('who')).toHaveText(`${A} · 1 waiting`);
     await key(a, 'Delete letter').click({ delay: 700 });

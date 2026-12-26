@@ -10,6 +10,7 @@ import type { Dive } from '../hooks';
 import { useCardTexts } from '../hooks';
 import { isDrifted, isQuiet, needsKeep } from '../logic/plan';
 import type { Plan, Sum } from '../logic/plan';
+import { DepthScene } from './DepthScene';
 import { KeepToggle } from './KeepToggle';
 import { storyTextOf } from './RevealView';
 
@@ -71,6 +72,8 @@ export function Summary({ dive, plan, onDone, onAnother }: { dive: Dive; plan: P
   ].filter((l): l is string => l !== null);
 
   return (
+    <>
+    <DepthScene caption={null} />
     <SummaryCard title="Back at the surface" lines={lines} rewards={rewards ? { shells: rewards.shells, pearls: rewards.pearls } : undefined}
       primary={{ label: dive.session?.launch ? 'Back to your evening' : 'Done', onPress: onDone }}
       secondary={onAnother ? { label: 'Another dive', onPress: onAnother } : undefined}>
@@ -82,5 +85,6 @@ export function Summary({ dive, plan, onDone, onAnother }: { dive: Dive; plan: P
         </div>
       ) : null}
     </SummaryCard>
+    </>
   );
 }

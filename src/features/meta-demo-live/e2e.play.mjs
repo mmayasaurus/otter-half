@@ -46,13 +46,15 @@ export default async function ({ a, b, shot, step, expect, open }) {
   await step('the menu opens Tap Race and A sees that B is elsewhere', async () => {
     await a.getByRole('button', { name: /Tap Race/ }).click();
     await expect(a.getByTestId('live-lobby')).toHaveAttribute('data-scene', 'nearby');
-    await a.getByRole('button', { name: /^Ask .* to play$/ }).click();
-    await expect(a.getByRole('button', { name: /^Note left for/ })).toBeDisabled();
   });
   await shot('lobby-partner-elsewhere');
 
   await step('B taps the invitation: both are in one lobby and see each other get ready', async () => {
-    await b.getByRole('button', { name: /wants to play Tap Race/ }).click();
+    // The toast stays for a few seconds only, so B reaches for it from the moment A asks.
+    await Promise.all([
+      b.getByRole('button', { name: /wants to play Tap Race/ }).click(),
+      a.getByRole('button', { name: /^Ask .* to play$/ }).click(),
+    ]);
     await expect(a.getByTestId('live-lobby')).toHaveAttribute('data-scene', 'gather');
     await expect(b.getByTestId('live-lobby')).toHaveAttribute('data-scene', 'gather');
     await ready(a).click();

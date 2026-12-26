@@ -91,8 +91,15 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await shot('late-pair-waits');
     await chip.tap();
     await b.getByTestId('reveal-open').tap();
-    await expect(b.getByRole('button', { name: 'Skip' })).toBeFocused();
-    await b.getByRole('button', { name: 'Skip' }).tap();
+    // Reduced motion has no count-up to skip: the result is there at once and takes the focus.
+    const calm = await b.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (calm) {
+      await expect(b.getByRole('button', { name: 'Back to the Dip' })).toBeFocused();
+      await expect(b.getByRole('button', { name: 'Skip' })).toHaveCount(0);
+    } else {
+      await expect(b.getByRole('button', { name: 'Skip' })).toBeFocused();
+      await b.getByRole('button', { name: 'Skip' }).tap();
+    }
     await expect(b.getByTestId('reveal-caption')).toHaveText('This one came in on a later tide. The pearl and the shell still count.');
     await expect(b.getByTestId('reveal-spoken')).toContainText('Pair score');
     await shot('late-reveal', { only: 'b' });
@@ -154,11 +161,11 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   });
   await shot('hub-pair-ready');
 
-  const record = (page, title) => page.getByTestId('records-wall').getByRole('button', { name: title });
+  const record = (page, title) => page.getByTestId('records-wall').getByRole('heading', { level: 3 }).getByRole('button', { name: title });
   await step('the records wall does not tell before the reveal has', async () => {
     const title = await a.getByTestId('dip-game').innerText();
     await record(a, title).tap();
-    // Partner and Raft best, for every way to play the game.
+    // Partner and Raft best, for each variant that can be the day's pool.
     const hidden = a.getByTestId('records-wall').getByText('Under the shell');
     await expect(hidden.first()).toBeVisible();
     expect(await hidden.count() % 2).toBe(0);
@@ -273,6 +280,6 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     const next = new Date(Date.parse(secondDay) + 86_400_000).toISOString().slice(0, 10);
     await visit(b, `/reveal/${next}`);
     await expect(b.getByTestId('reveal-shut')).toHaveAttribute('data-state', 'not-yet', { timeout: 15_000 });
-    await expect(b.getByRole('banner')).not.toContainText(' · ');
+    await expect(b.locator('.oh-screen__subtitle')).toHaveCount(0);
   });
 }

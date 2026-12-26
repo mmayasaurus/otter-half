@@ -1,5 +1,5 @@
 // Two phones at the market: the same tables, a heart, a wrapped surprise, a fresh table and a purchase.
-export const timeout = 420;
+export const timeout = 720;
 // Any screen but the stall itself: the welcome basket waits there, and the wallet has to be read before it.
 export const route = '/f/pet-market/staples';
 
@@ -21,9 +21,16 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
   let table = [];
 
   await step('each of us finds a welcome basket, once', async () => {
-    await expect(wallet(a)).toBeVisible();
+    // a new Raft gets its first Shells from the platform, one hello per phone: wait until both have landed
+    let last = '';
+    let since = Date.now();
+    await expect.poll(async () => {
+      const [x, y] = await both(shells);
+      const seen = `${x}/${y}`;
+      if (seen !== last) { last = seen; since = Date.now(); }
+      return x > 0 && x === y && Date.now() - since > 8000;
+    }, { timeout: 60_000, intervals: [1000] }).toBe(true);
     start = await shells(a);
-    expect(await shells(b)).toBe(start);
     await goto(a, M);
     await expect(a.getByTestId('marigold-line')).toContainText('New neighbours!');
     await holds(a, start + 30);
@@ -106,7 +113,7 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
     await expect(a.getByTestId('pocket')).toBeVisible({ timeout: 20_000 });
     await shot('pocket');
     await a.getByTestId('pocket').getByRole('button').first().click();
-    await button(a, 'Untie it').click();
+    await a.getByRole('dialog').getByRole('button', { name: 'Untie it' }).last().click();
     await expect(a.getByText(NOTE)).toBeVisible({ timeout: 20_000 });
     await shot('unwrapped');
     await a.getByRole('button', { name: 'Done' }).click();
@@ -166,13 +173,36 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
   });
 
   await step('when the raft is short, the shortfall is right', async () => {
-    await goto(b, `${M}/item/${DISH}`);
-    await expect(b.getByTestId('short')).toHaveText(`The raft is ${20 - (start + 15)} Shells short for this one. It'll keep.`);
+    await goto(a, `${M}?table=1`);
+    await expect(a.locator('button[data-item]')).toHaveCount(8);
+    const goods = (await a.locator('button[data-item]').evaluateAll((all) => all.map((x) => ({
+      id: x.getAttribute('data-item'), price: Number(/(\d+) Shell/.exec(x.getAttribute('aria-label') ?? '')?.[1] ?? 0),
+    })))).sort((x, y) => y.price - x.price);
+    const dear = goods[0];
+    let left = start + 15;
+    // spend the purse down until the dearest thing is out of reach
+    for (const g of goods) {
+      if (left < dear.price) break;
+      if (g.price > left) continue;
+      await goto(a, `${M}/item/${g.id}`);
+      await expect(a.getByTestId('where')).toBeVisible();
+      if ((await button(a, /^Get it for me/).count()) === 0) continue;
+      await button(a, /^Get it for me/).click();
+      await button(a, 'Bring it home').click();
+      await expect(a.getByRole('heading', { name: "It's yours." })).toBeVisible({ timeout: 30_000 });
+      left -= g.price;
+      await holds(a, left);
+    }
+    expect(left).toBeLessThan(dear.price);
+    await goto(b, `${M}/item/${dear.id}`);
+    await holds(b, left);
+    await expect(b.getByTestId('short')).toHaveText(`The raft is ${dear.price - left} Shell${dear.price - left === 1 ? '' : 's'} short for this one. It'll keep.`);
     await expect(button(b, /^Get it for me/)).toBeDisabled();
   });
+  await shot('short');
 
   await step('a fourth heart offers a swap', async () => {
-    const free = table.filter((id) => id !== ROPE).slice(0, 5);
+    const free = table.filter((id) => id !== ROPE);
     let hearts = 0;
     for (const id of free) {
       await goto(b, `${M}/item/${id}`);

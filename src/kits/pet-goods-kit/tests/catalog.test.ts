@@ -161,6 +161,21 @@ describe('lookups', () => {
     expect(itemName('no-such-thing')).toBe('A wrapped something');
     expect(theItem('The Raft Knot')).toBe('the Raft Knot');
     expect(S.ask.yesTitle('Tandem Float')).toBe('The Tandem Float is ours');
+    expect(S.buy.done('Mossy Stones')).toBe('The Mossy Stones are home.');
+    expect(S.buy.done('Jar of Buttons')).toBe('The Jar of Buttons is home.');
+    expect(S.buy.done('Horizon Glass')).toBe('The Horizon Glass is home.');
+    expect(S.wishAdd("Climber's Shell")).toBe("Wish for Climber's Shell");
+  });
+});
+
+describe('when a parcel arrives', () => {
+  it('reads like a sentence', () => {
+    const now = new Date(2026, 2, 10, 8).getTime();
+    const on = (d: number, h: number) => S.gift.sentTimed(new Date(2026, 2, d, h, 30).getTime(), now).replace(/ at .*/, '');
+    expect(on(10, 18)).toBe('It will arrive today');
+    expect(on(11, 9)).toBe('It will arrive tomorrow');
+    expect(on(13, 9)).toBe('It will arrive on Friday');
+    expect(on(28, 9)).toMatch(/^It will arrive on (March 28|28 March)$/);
   });
 });
 

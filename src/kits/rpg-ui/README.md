@@ -82,6 +82,10 @@ expect(LINES.flatMap((t) => lintTemplate(t, ['hero', 'partner']))).toEqual([]);
 - **Don't** pass the partner's plan as `theirs` and expect secrecy: the panel does not mount it before both seals, but the document is on the phone.
 - **Don't** play the level-up, dice or reveal sound yourself; the components do. `TetherMeter` and the bars are silent: the battle plays `sfxForEvent`.
 - **Don't** write your own "waiting" sentence. Copy that mentions how long somebody was elsewhere fails the lint.
+- **Do** put the next step in the panel's `footer`. It keeps its room during the reveal but cannot be pressed until the reveal is over, so a double tap on
+  Seal never skips past the partner's side. A button you place outside the panel has no such guard.
+- **Do** give `RewardSummary` a `party` (its provider or `RpgScreen`) when a bundle has two owners. Without one it cannot name the Kitbags, says so in
+  the console during development, and leaves the labels out.
 - A pressed Seal, choice, Next, invite or Fray button stays busy until the props change or 4 seconds pass.
 
 ## Data
@@ -97,6 +101,14 @@ Preferences of this phone: `rpg-ui.quickReveals`, `rpg-ui.typewriter` (and `rpg-
 - `HeroCard compact` shows the level badge and crest on the name line, and the bar and pips on a second line, to leave the name room at 360 px.
 - `SceneFrame` with `onNext`: the button always reads "Next", also while the line is typing; there is no separate Skip. Its first tap completes the line.
 - In calm mode the dice show their faces, total and band at once; the taps, sounds and `onSettled` follow within 300 ms.
+- `cleanName` keeps a joiner (U+200C, U+200D) that stands between two visible characters, so family emoji and Persian names stay whole. All other
+  invisible characters go. Lengths count characters as a reader sees them, and at most four accents stay on one letter.
+- The shell reveal draws its own shards instead of `rpg-art`'s `Fx kind="shell-crack"`, which draws a second, different shell over the kit's. Both slot
+  headings wait with the content until 800 ms, because the art lies over them. On a panel taller than the phone, the art and Skip stay in view.
+- A pressable `HeroCard` reads its live Poise, Focus and "held by Fray" as part of the button's name.
+- After a shortened name `fmt` drops the full stop, so a sentence never ends in four dots.
+- `RpgScreen` gives a title up to two lines, and a smaller size from 17 characters, so the Step chip cuts nothing off at 360 px. With
+  very large text the chip shows only its picture and number; its label keeps the words.
 - The gallery uses its own small samples (`gallery/samples.ts`) rather than the engine's `fixtures`, so that it can show edge cases (a very long name, an
   empty hero, a gift note).
 

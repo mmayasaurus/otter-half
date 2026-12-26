@@ -4,6 +4,11 @@
 .wd-hill { position: absolute; inset-inline: -6%; bottom: calc(38% - 2px); height: 26%; color: var(--color-surface-2); }
 .wd-water { position: absolute; inset-inline: 0; bottom: 0; height: 38%; background: linear-gradient(var(--color-primary-soft), var(--color-surface-2)); }
 .wd-rim { position: absolute; inset-inline: 0; bottom: calc(38% - 9px); height: 18px; width: 100%; fill: var(--color-surface-2); stroke: var(--color-line-strong); stroke-width: 1.4; }
+.wd-reeds { position: absolute; left: 5%; bottom: calc(38% - 3px); height: 34%; color: var(--color-primary); opacity: 0.42; }
+.wd-reeds-far { left: auto; right: 7%; height: 24%; opacity: 0.3; transform: scaleX(-1); }
+.wd-reed-head { fill: var(--color-line-strong); }
+.wd-scene[data-moving] .wd-stem, .wd-dusk[data-moving] .wd-stem { animation: wd-sway 5.2s ease-in-out infinite alternate; }
+@keyframes wd-sway { from { transform: rotate(-1.6deg); } to { transform: rotate(2deg); } }
 .wd-otter { position: absolute; left: 50%; transform: translateX(-50%); display: block; line-height: 0; }
 .wd-mirror { position: absolute; left: 50%; overflow: hidden; line-height: 0; opacity: 0.28; transform: translateX(-50%);
   -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
@@ -34,10 +39,23 @@
 .wd-pieces { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(min(5.9rem, 46%), 1fr)); }
 .wd-looks { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(9.25rem, 100%), 1fr)); }
 
-/* The ceremony, at dusk. */
-.wd-dusk { min-height: 100%; background: linear-gradient(var(--color-cove-soft), var(--color-pearl-soft) 52%, var(--color-primary-soft) 52.2%, var(--color-surface-2)); }
-.wd-dusk .wd-ring { bottom: auto; top: 50%; width: 300px; height: 64px; margin-left: -150px; }
+/* The ceremony, at dusk: sky above, water below, and the otter always at the line between them. */
+.wd-dusk { background: linear-gradient(var(--color-cove-soft), var(--color-pearl-soft) 50%, var(--color-primary-soft) 50%, var(--color-surface-2)); }
+.wd-sky { position: relative; display: flex; flex: none; min-height: 50%; flex-direction: column; align-items: center; justify-content: flex-end; width: 100%; }
+.wd-sea { position: relative; display: flex; flex: 1 0 auto; flex-direction: column; align-items: center; width: 100%; padding-inline: 1rem;
+  background: linear-gradient(var(--color-primary-soft), var(--color-surface-2)); }
+.wd-moon { position: absolute; left: 50%; bottom: -70px; width: 250px; height: 250px; margin-left: -125px; border-radius: 50%; background: var(--color-surface); opacity: 0.55; }
+.wd-dusk .wd-reeds { left: 6%; bottom: -3px; height: 96px; }
+.wd-dusk .wd-reeds-far { left: auto; right: 7%; height: 66px; }
+.wd-dusk .wd-rim { bottom: auto; top: -9px; }
+.wd-stage { position: relative; z-index: 1; display: grid; line-height: 0; }
+.wd-stage > * { grid-area: 1 / 1; }
+.wd-dusk .wd-ring { bottom: auto; top: 0; width: 320px; height: 64px; margin-left: -160px; }
 .wd-dusk[data-moving] .wd-ring[data-now] { animation: wd-ripple 2.2s ease-out 1 both; border-width: 3px; }
+.wd-fade-in { animation: wd-fade-in 0.6s ease-out both; }
+@keyframes wd-fade-in { from { opacity: 0; } }
+.wd-fade-out { animation: wd-fade-out 0.6s ease-in both; }
+@keyframes wd-fade-out { to { opacity: 0; } }
 .wd-lean { animation: wd-lean 3.6s ease-in-out both; transform-origin: 50% 90%; }
 @keyframes wd-lean { 0%, 25% { transform: none; } 70%, 100% { transform: rotate(4deg) translateY(4px); } }
 .wd-draw { animation: wd-draw 0.7s var(--ease-squish) both; }

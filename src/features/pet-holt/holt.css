@@ -11,21 +11,22 @@
 }
 .holt[data-tod='dawn'] { --h-sky: #f7cfae; --h-sky-2: #fbe9bf; --h-wash: rgb(255 196 140 / 0.12); }
 .holt[data-tod='dusk'] { --h-sky: #d98a7a; --h-sky-2: #f3c07a; --h-wash: rgb(196 92 74 / 0.14); }
-.holt[data-tod='night'] { --h-sky: #274a63; --h-sky-2: #f4e6b0; --h-wash: rgb(16 58 78 / 0.3); --h-water: #35808f; --h-water-2: #266878; --h-cave: #3d7387; }
+.holt[data-tod='night'] { --h-sky: #274a63; --h-sky-2: #f4e6b0; --h-wash: radial-gradient(circle at 50% 62%, rgb(255 190 105 / 0.2), rgb(20 62 88 / 0.36)); --h-water: #35808f; --h-water-2: #266878; --h-cave: #3d7387; }
 :root[data-theme='dark'] .holt {
-  --h-earth: #2c2a2a; --h-earth-2: #201f22; --h-root: #54463a; --h-root-2: #6b5a48; --h-moss: #566a48;
-  --h-wall: #4b4a48; --h-wall-2: #413f40; --h-pebble: #5d5a55; --h-pebble-2: #6a6a68;
-  --h-floor: #5f4a37; --h-floor-2: #4b3a2c; --h-floor-3: #725a42; --h-wood: #7a5c3f; --h-wood-2: #4e3a28; --h-wood-3: #937150;
+  --h-earth: #24333a; --h-earth-2: #18262d; --h-root: #6a5440; --h-root-2: #866c52; --h-moss: #56704f;
+  --h-wall: #35525a; --h-wall-2: #2c464f; --h-pebble: #456670; --h-pebble-2: #52737a;
+  --h-floor: #6d5038; --h-floor-2: #553d2b; --h-floor-3: #846346; --h-wood: #8b6542; --h-wood-2: #573d28; --h-wood-3: #a98055;
   --h-rope: #a08c66; --h-rope-2: #6b5638; --h-water: #2b7283; --h-water-2: #1d5767; --h-foam: #a9d6d3; --h-cave: #2f5c70;
   --h-chalk: #d9d3bf; --h-outline: #17120e; --h-plaque: #3a342d; --h-plaque-ink: #f3e6cc;
   --h-fit: #84d9a2; --h-fit-soft: rgb(110 220 150 / 0.24); --h-nofit: #f7b55f; --h-nofit-soft: rgb(247 181 95 / 0.28);
 }
+:root[data-theme='dark'] .holt[data-tod='night'] { --h-wash: radial-gradient(circle at 50% 62%, rgb(255 190 105 / 0.12), rgb(8 30 44 / 0.3)); }
 :root[data-theme='dark'] .holt[data-tod='day'] { --h-sky: #4f8a9c; --h-sky-2: #d8c98e; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) .holt {
-    --h-earth: #2c2a2a; --h-earth-2: #201f22; --h-root: #54463a; --h-root-2: #6b5a48; --h-moss: #566a48;
-    --h-wall: #4b4a48; --h-wall-2: #413f40; --h-pebble: #5d5a55; --h-pebble-2: #6a6a68;
-    --h-floor: #5f4a37; --h-floor-2: #4b3a2c; --h-floor-3: #725a42; --h-wood: #7a5c3f; --h-wood-2: #4e3a28; --h-wood-3: #937150;
+    --h-earth: #24333a; --h-earth-2: #18262d; --h-root: #6a5440; --h-root-2: #866c52; --h-moss: #56704f;
+    --h-wall: #35525a; --h-wall-2: #2c464f; --h-pebble: #456670; --h-pebble-2: #52737a;
+    --h-floor: #6d5038; --h-floor-2: #553d2b; --h-floor-3: #846346; --h-wood: #8b6542; --h-wood-2: #573d28; --h-wood-3: #a98055;
     --h-rope: #a08c66; --h-rope-2: #6b5638; --h-water: #2b7283; --h-water-2: #1d5767; --h-foam: #a9d6d3; --h-cave: #2f5c70;
     --h-chalk: #d9d3bf; --h-outline: #17120e; --h-plaque: #3a342d; --h-plaque-ink: #f3e6cc;
     --h-fit: #84d9a2; --h-fit-soft: rgb(110 220 150 / 0.24); --h-nofit: #f7b55f; --h-nofit-soft: rgb(247 181 95 / 0.28);

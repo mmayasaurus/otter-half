@@ -111,10 +111,13 @@ export function growthOf(all: readonly CoralRow[], sessionId: string): { before:
 }
 
 export const FRESH_MS = 10 * 60_000;
-/** Pieces of each area revealed in the last ten minutes. */
-export function freshPieces(rows: readonly CoralRow[], nowMs: number): KyAreas {
+/**
+ * Pieces of each area from the last ten minutes: just revealed, or from a round whose reveal I have only now watched.
+ * Whoever comes to a round later sees it grow too.
+ */
+export function freshPieces(rows: readonly CoralRow[], nowMs: number, watchedAt: ReadonlyMap<string, number> = new Map()): KyAreas {
   const out: KyAreas = {};
-  for (const { c } of rows) if (nowMs - c.at < FRESH_MS) out[c.area] = (out[c.area] ?? 0) + 1;
+  for (const { c } of rows) if (nowMs - Math.max(c.at, watchedAt.get(c.sessionId) ?? 0) < FRESH_MS) out[c.area] = (out[c.area] ?? 0) + 1;
   return out;
 }
 

@@ -5,7 +5,7 @@ import { add, addAll, base, button, dev, moveRaft, noSideScroll, playable, setTh
 export const timeout = 720;
 
 export default async function ({ a, b, pair, shot, step, expect, goto, reload }) {
-  await step('a full day for two', async () => {
+  await step('a full day for two: brimming, then crowned by the third word', async () => {
     await skipHowTo(a);
     await skipHowTo(b);
     await moveRaft(a, 'Pacific/Pago_Pago', -660); // 24 hours behind Tongatapu, where this Raft goes at the end
@@ -14,10 +14,19 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload })
     await goto(b, base);
     await playable(a);
     await playable(b);
-    await addAll(b, await dev(b, 'words', 3));
-    await expect(strip(a)).toContainText('3 words');
+    // A fills the whole ring: the tide brims, and three words of B's crown it, deep finds too.
+    const rare = await dev(b, 'deep', 3);
+    if (rare.length < 3) {
+      await addAll(b, await dev(b, 'words', 3 - rare.length));
+      await expect(strip(a)).toContainText(new RegExp(`${3 - rare.length} words?`));
+    }
     await addAll(a, await dev(a, 'words', 100));
-    await expect(b.getByRole('heading', { name: 'King Tide' }).first()).toBeVisible();
+    for (const page of [a, b]) await expect(page.getByRole('heading', { name: 'Spring Tide' })).toBeVisible();
+    await expect(a.getByText(`Brimming. King Tide needs three words from ${pair.b.name}`, { exact: false })).toBeVisible();
+    await expect(b.getByText(`${pair.a.name} filled the ring. Three words of yours crown it`, { exact: false })).toBeVisible();
+    await shot('brimming');
+    await addAll(b, rare);
+    for (const page of [a, b]) await expect(page.getByRole('heading', { name: 'King Tide' }).first()).toBeVisible();
   });
 
   await step('the day turns: the old ring closes, its card and the archive open', async () => {
@@ -61,7 +70,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload })
     await expect(a.getByText('5 different letters so far. A ring needs exactly 7.').first()).toBeVisible();
     await field.fill('Bridgeta');
     await expect(a.getByText('8 different letters: one too many.').first()).toBeVisible();
-    await field.fill('Lindarae');
+    await field.fill('Bramblik');
     await expect(a.getByText(/everyday words hide in this ring/).first()).toBeVisible({ timeout: 30_000 });
     await expect(a.getByText("Not in our dictionary, which is fine: it's your word.")).toBeVisible();
     await a.getByLabel('Note').fill('The name of our imaginary boat.');
@@ -78,7 +87,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload })
     await button(b, 'More').click();
     await b.getByRole('menuitem', { name: 'A little help' }).click();
     await b.getByRole('button', { name: 'Show it' }).click();
-    await expect(b.getByText('The secret starts with L.')).toBeVisible();
+    await expect(b.getByText('The secret starts with B.')).toBeVisible();
     const [plain] = await dev(b, 'words', 1);
     await add(b, plain);
     await goto(a, `${base}/archive?tab=gifts`);
@@ -86,8 +95,8 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload })
     await shot('gift-list', { only: 'a' });
     await a.getByText(`A ring for ${pair.b.name}`).first().click();
     await expect(a.getByText(`${pair.b.name} is 1 word in and hasn't found your bloom yet.`)).toBeVisible();
-    await add(b, 'lindarae');
-    await expect(b.getByTestId('gift-note')).toContainText(`${pair.a.name}'s word was LINDARAE.`);
+    await add(b, 'bramblik');
+    await expect(b.getByTestId('gift-note')).toContainText(`${pair.a.name}'s word was BRAMBLIK.`);
     await expect(b.getByTestId('gift-note')).toContainText('The name of our imaginary boat.', { timeout: 30_000 });
     await shot('gift-solved', { only: 'b' });
     await expect(a.getByText(`${pair.b.name} found it.`)).toBeVisible();

@@ -4,6 +4,7 @@ import { ConflictError, OfflineError, db, now, useCollection } from '@/core/sdk'
 import { CATALOG, STARTER_KIT, goodsReady, grantItem, type OwnedItem } from '@/kits/pet-goods-kit';
 import { MINE_WANTS, RAFT_WANTS, cratePool, pickCrate, type PoolItem } from '../logic/crates';
 import { pieceDef } from '../logic/pieces';
+import { useSettled } from './settled';
 import type { CrateDoc, ItemId, MemberId } from '../types';
 
 export const BUILDS = 'pet-holt.builds';
@@ -34,7 +35,8 @@ const haveOf = (owned: readonly OwnedItem[], me: MemberId) => new Set<ItemId>([
 export interface Crates { mine: boolean; raft: boolean; open(kind: CrateKind): Promise<OpenResult> }
 
 export function useCrates(me: MemberId, spaceId: string, owned: readonly OwnedItem[], ready: boolean): Crates {
-  const { docs, loading } = useCollection<CrateDoc>(BUILDS);
+  const { docs } = useCollection<CrateDoc>(BUILDS);
+  const settled = useSettled(BUILDS);
   const [busy, setBusy] = useState<CrateKind | null>(null);
   const crates = useMemo(() => new Map(docs.filter((d) => isCrate(d.data)).map((d) => [d.id, d.data])), [docs]);
   const mineId = `crate-${me}`;
@@ -76,7 +78,8 @@ export function useCrates(me: MemberId, spaceId: string, owned: readonly OwnedIt
     }
   }, [me, spaceId, owned]);
 
-  const drawn = ready && !loading;
+  // a new phone knows of no crates at first: wait for the real answer instead of flashing an opened one
+  const drawn = ready && settled;
   const stock = useMemo(() => {
     const have = haveOf(owned, me);
     return { mine: cratePool(POOL, MINE_WANTS, have).length > 0, raft: cratePool(POOL, RAFT_WANTS, have).length > 0 };

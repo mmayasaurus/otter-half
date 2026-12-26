@@ -5,7 +5,10 @@ import { amountText } from '../ui/amount';
 import { lateText } from '../ui/lateText';
 import { shorePoints } from '../ui/shore';
 import { comingUp, hidesAmount, ledgerVerb, pearlNouns, shellsByFamily } from '../ui/purse/parts';
+import { surprises } from '../ui/purse/surprises';
+import { midSentence, t } from '../strings';
 import { UNLOCKS } from '../unlocks';
+import type { PurseLine } from '../workers';
 import type { GrantDoc, LedgerEntry, PairDoc, PairKey } from '../types';
 
 const news = (pair: PairKey, pearls = 1): LateNews => ({ pair, backlog: false, receipt: { grantId: pair, shells: 0, pearls, bondXp: 0, duplicate: false, resting: false } });
@@ -20,8 +23,13 @@ describe('ceremony words', () => {
   it('fit one level or several', () => {
     expect(ceremonyTitle(4, 5)).toBe('Bond 5');
     expect(ceremonyTitle(4, 6)).toBe('Bond 4 → 6');
-    for (let level = 2; level < 140; level++) expect(ceremonyLine(level)).not.toBe('');
-    expect(ceremonyLine(33)).toBe(ceremonyLine(33));
+    for (let level = 2; level < 140; level++) expect(ceremonyLine(level - 1, level)).not.toBe('');
+    expect(ceremonyLine(32, 33)).toBe(ceremonyLine(32, 33));
+  });
+  it('explain Bond the first time, however many levels came at once', () => {
+    expect(ceremonyLine(1, 2)).toContain('Bond');
+    for (const level of [3, 5, 9]) expect(ceremonyLine(1, level)).toBe(ceremonyLine(1, 2));
+    expect(ceremonyLine(2, 3)).not.toBe(ceremonyLine(1, 2));
   });
   it('mention a band only when it starts', () => {
     expect(bandLine(4, 5)).toContain('Paw in Paw');
@@ -55,6 +63,22 @@ describe('the purse', () => {
     expect(comingUp(next, created, true)).toMatch(/open at Bond 5.*December/);
     expect(comingUp(next, created, false)).not.toMatch(/Bond/);
     expect(comingUp([], created, true)).not.toBe('');
+  });
+  it('puts a title inside a sentence', () => {
+    const said = UNLOCKS.map((def) => t('wake.unlock', { title: midSentence(def.title) }));
+    expect(said).toContain('opened the Shell shop');
+    expect(said.filter((line) => /^opened [A-Z]/.test(line))).toEqual([]);
+  });
+  it('gives every rung a way to it', () => {
+    expect(UNLOCKS.filter((def) => !def.link).map((def) => def.id)).toEqual([]);
+  });
+  it('shows a gift from the partner as a surprise, and drops it when it was taken back', () => {
+    const line = (over: Partial<PurseLine>): PurseLine => ({ id: 'l', kind: 'spend', by: 'b', feature: 'pet-shop', reason: 'A surprise', at: 10, shells: -60, pearls: 0, ...over });
+    const back = line({ id: 'k', kind: 'grant', reason: 'A surprise, taken back', at: 20, shells: 60 });
+    expect(surprises([line({}), line({ id: 'm', by: 'a' }), line({ id: 'n', reason: 'kelp hammock' })], 'a')).toEqual([expect.objectContaining({ amount: 60, kind: 'gift', by: 'b' })]);
+    expect(surprises([back, line({})], 'a')).toEqual([]);
+    expect(surprises([back, line({}), line({ id: 'later', at: 30 })], 'a')).toHaveLength(1);
+    expect(ledgerVerb(surprises([line({})], 'a')[0]!, 'a')).toBe('A surprise');
   });
   it('keeps a closed pouch a surprise', () => {
     const pouch = { kind: 'pouch', by: 'a', giftTo: 'b', pouch: 'sent', state: 'done' } as LedgerEntry;

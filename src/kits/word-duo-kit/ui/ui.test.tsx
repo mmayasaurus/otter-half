@@ -13,6 +13,7 @@ vi.mock('../platform', () => ({
 }));
 
 import type { Member } from '@/core/sdk';
+import { REVEAL } from '../config';
 import type { SealedPhase, SealedRound } from '../types';
 import { GhostBar } from './GhostBar';
 import { HintGiftSheet } from './HintGiftSheet';
@@ -32,13 +33,18 @@ const show = (node: ReactNode, alone = false): Promise<void> =>
   act(async () => root.render(<DuoMembersContext value={{ me, partner: alone ? null : partner }}>{node}</DuoMembersContext>));
 const button = (name: string): HTMLButtonElement | undefined =>
   [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim() === name);
-/** Let time pass in small steps, so that React renders between one timer and the next. */
-async function pass(ms: number): Promise<void> {
-  for (let left = ms; left > 0; left -= 50) await act(async () => vi.advanceTimersByTimeAsync(Math.min(left, 50)));
+/** Let time pass. Each step is one render, so a step may hold one stage of the reveal, not two. */
+async function pass(...steps: number[]): Promise<void> {
+  for (const ms of steps) await act(async () => vi.advanceTimersByTimeAsync(ms));
 }
+const { lead, count, curtain, verdict, settle } = REVEAL;
+
+// Rendering takes seconds, not milliseconds, on a machine that is busy with something else.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  document.body.replaceChildren(); // whatever a broken test left behind
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
 });
@@ -57,11 +63,11 @@ describe('SealedRevealCard', () => {
     expect(slots()).not.toBeNull();
     expect(box.querySelector('[aria-live]')?.textContent).toBe('Revealing');
     expect(button('Done')).toBeUndefined();
-    await pass(400 + 3 * 700 - 50);
+    await pass(lead, count, count, count - 50);
     expect(slots()).not.toBeNull();
     await pass(60);
     expect(slots()).toBeNull();
-    await pass(1000);
+    await pass(curtain, verdict);
     expect(box.querySelector('[aria-live]')?.textContent).toBe('Robin: 4 rows. Sam: 5 rows. Robin, by 1.');
     expect(document.activeElement).toBe(button('Done'));
   });
@@ -70,10 +76,28 @@ describe('SealedRevealCard', () => {
     await show(card());
     await act(async () => button('Skip to the reveal')?.click());
     expect(slots()).toBeNull();
-    await pass(400);
-    expect(button('Done')).toBeDefined();
+    await pass(verdict, settle);
+    expect(document.activeElement).toBe(button('Done'));
     await act(async () => button('Watch it again')?.click());
     expect(slots()).not.toBeNull();
+    await pass(lead, count, count, count, curtain, verdict);
+    expect(button('Done')).toBeDefined(); // watched to the end this time: no extra wait
+  });
+
+  it('holds Done back while somebody is still tapping at the curtain', async () => {
+    await show(card());
+    await act(async () => button('Skip to the reveal')?.click());
+    await pass(verdict);
+    expect(box.textContent).toContain('Robin, by 1.');
+    const tap = (): Promise<void> => act(async () => box.querySelector('[data-taps]')?.dispatchEvent(new Event('pointerdown', { bubbles: true })) as unknown as void);
+    for (let i = 0; i < 5; i++) {
+      await pass(settle - 100);
+      expect(button('Done')).toBeUndefined();
+      await tap();
+    }
+    await pass(settle);
+    expect(button('Done')).toBeDefined();
+    expect(box.querySelector('[data-taps]')).toBeNull();
   });
 
   it('stays shut while not ready, and has no curtain when instant', async () => {
@@ -83,7 +107,7 @@ describe('SealedRevealCard', () => {
     expect(box.textContent).toMatch(/Unsealing|back online/);
     expect(button('Skip to the reveal')).toBeUndefined();
     await show(card({ ready: true }));
-    await pass(5000);
+    await pass(lead, count, count, count, curtain, verdict);
     expect(button('Done')).toBeDefined();
     await show(card({ instant: true, key: 'again' }));
     expect(slots()).toBeNull();
@@ -123,6 +147,26 @@ describe('SealedWaiting', () => {
     await show(<SealedWaiting round={round('closed')} moduleId="x" actions={[]} tease={{ onSend: () => undefined }} />);
     expect(box.querySelector('h2')?.textContent).toMatch(/counts|stayed yours|solo swim/);
     expect(box.querySelector('input')).toBeNull();
+  });
+});
+
+describe('SealedWaiting, closed without me', () => {
+  const closed: SealedRound<unknown> = {
+    id: 'r1', sealing: 'strict', loading: false, phase: 'closed', mine: null, theirs: 2, myDone: false, theirDone: true, revealed: true, closed: true, mineAt: null, theirsAt: 1,
+  };
+  const panel = (round: SealedRound<unknown>): ReactNode => <SealedWaiting round={round} moduleId="x" mine={<b>–</b>} theirs={<b>Number 2</b>} actions={[]} />;
+
+  it('shows the result there is, and no empty card for mine', async () => {
+    await show(panel(closed));
+    expect(box.querySelector('h2')?.textContent).toMatch(/Sam/);
+    expect(box.textContent).not.toContain('Your result');
+    expect(box.querySelector('section[aria-label="Sam\'s result"]')?.textContent).toContain('Number 2');
+  });
+
+  it('does not promise a result that the server still holds', async () => {
+    await show(panel({ ...closed, theirs: null, revealed: false }));
+    expect(box.querySelector('h2')?.textContent).toMatch(/Unsealing|back online/);
+    expect(box.querySelector('section')).toBeNull();
   });
 });
 

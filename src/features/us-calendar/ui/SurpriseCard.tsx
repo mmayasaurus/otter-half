@@ -5,12 +5,12 @@ import { ChevronDown, Gift, Plus } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, IconButton, TextField, confirmDialog, cx } from '@/core/ui';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { newId } from '@/core/sdk';
-import { whoName } from '@/kits/us-common-kit';
 import { STEPS_MAX, TITLE_MAX, type Occ } from '../model';
 import { SURPRISE, fill } from '../content/copy';
 import { useCalendar } from '../data/hooks';
 import { revealSurprise, writePlan } from '../data/surprise';
 import { dayText, whenText } from '../logic/time';
+import { nameOf } from '../logic/face';
 import { keepFree } from './OccRow';
 
 export function Parcel({ size = 84, wobble = true }: { size?: number; wobble?: boolean }): ReactElement {
@@ -37,7 +37,7 @@ export function PlaceholderFace({ occ, compact = false }: { occ: Pick<Occ, 'allD
         <p className="text-sm text-ink-2">{dayText(occ.day, today)} · {keepFree(occ)}</p>
         {s.dress && <p className="text-sm break-words text-ink-2">{fill(SURPRISE.dress, { dress: s.dress })}</p>}
         {s.hint && <p className="text-sm break-words text-ink-2">“{s.hint}”</p>}
-        <p className="text-sm text-ink-2">{fill(SURPRISE.from, { name: s.by === me.id ? me.name : whoName(s.by, me, partner) })}</p>
+        <p className="text-sm text-ink-2">{fill(SURPRISE.from, { name: nameOf(s.by, me, partner) })}</p>
       </div>
     </div>
   );

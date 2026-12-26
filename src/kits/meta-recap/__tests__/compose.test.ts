@@ -229,6 +229,11 @@ describe('toKeepsake', () => {
     expect(card.title.length).toBeLessThanOrEqual(RECAP_CONFIG.keepsake.titleMax);
     expect(JSON.stringify(card.data).length).toBeLessThan(4000);
   });
+  it('does not put a figure before a line that says "one" or "first"', () => {
+    const report = composeReport(reportInput({ numbers: { 'together-days': 1 } }));
+    expect(report.number.key).toBe('number.together-days.one');
+    expect(toKeepsake(report, NAMES, {}).lines[1]).toBe(report.number.line);
+  });
   it('fits the longest possible range into the title', () => {
     const report = { ...composeReport(reportInput()), from: '2027-09-28', to: '2027-10-04' };
     expect(toKeepsake(report, NAMES, {}).title.length).toBeLessThanOrEqual(RECAP_CONFIG.keepsake.titleMax);

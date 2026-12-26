@@ -65,7 +65,9 @@ const inbox = (page) => page.evaluate(async () => {
   return JSON.stringify(db.list('core.inbox').map((d) => d.data));
 });
 
-export default async function ({ a, b, pair, shot, step, expect, goto, open, reload, ready }) {
+export default async function ({ a, b, pair, shot, step, expect, goto, open, reload, ready, allowErrors }) {
+  // Two steps switch a phone offline; the browser reports the failed requests itself.
+  allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket/);
   if (b) {
     let pool = '';
     await step('A fills a Lagoon while B is elsewhere; B gets one note', async () => {
@@ -355,6 +357,24 @@ export default async function ({ a, b, pair, shot, step, expect, goto, open, rel
     await a.getByRole('button', { name: 'Start fresh' }).tap();
     await expect(a.getByText('Your first dip is always safe', { exact: false })).toBeVisible();
     await expect.poll(() => num(a, 'open')).toBe(0);
+  });
+
+  await step('links: a day that has not come yet leads to the lobby, a mode to its screen', async () => {
+    await open(a, '/?daily=2999-01-01');
+    await expect(a.getByTestId('ak-mode-pool')).toBeVisible();
+    await open(a, '/?mode=solo');
+    await expect(a.getByTestId('uh-size-s')).toBeVisible();
+  });
+
+  await step('Quick Dip: an unfinished dip waits, and can be let go', async () => {
+    await open(a, '/run');
+    await a.getByTestId('uh-go').tap();
+    await expect.poll(() => num(a, 'open')).toBeGreaterThan(3);
+    await a.waitForTimeout(2500);
+    await reload(a);
+    await expect(a.getByTestId('uh-go')).toHaveText('Pick it up again');
+    await a.getByRole('button', { name: 'Start fresh' }).tap();
+    await expect(a.getByTestId('uh-go')).toHaveText('Dip');
   });
 
   await step('Quick Dip: starts on the button, ends in the kit’s results', async () => {

@@ -1,8 +1,8 @@
 // A1: the whole year at a glance, starting from this month.
 import { Check, Settings2 } from 'lucide-react';
-import { type PointerEvent, type ReactElement, useMemo, useState } from 'react';
+import { type PointerEvent, type ReactElement, type ReactNode, useMemo, useState } from 'react';
 import { useReducedMotion } from '@/core/fx';
-import { go } from '@/core/nav';
+import { back, go } from '@/core/nav';
 import { Badge, Button, Card, Chip, cx, IconButton, ListRow, Screen, Section } from '@/core/ui';
 import { lineOfTheDay, SEASON_ICONS } from '../calendar/compose';
 import { addDays, addMonths, longDate, monthKey, monthName, ymd } from '../calendar/dates';
@@ -131,7 +131,7 @@ function EntryRow({ e, onEntry }: { e: AlmanacEntry; onEntry(e: AlmanacEntry): v
   );
 }
 
-function Month({ month, entries, onEntry }: { month: string; entries: AlmanacEntry[]; onEntry(e: AlmanacEntry): void }): ReactElement {
+function Month({ month, entries, onEntry, action }: { month: string; entries: AlmanacEntry[]; onEntry(e: AlmanacEntry): void; action?: ReactNode }): ReactElement {
   const { today, mine, now } = useSnap();
   const { y, m } = ymd(`${month}-01`);
   const turn = entries.find((e) => e.kind === 'season' && monthKey(e.start) === month);
@@ -139,7 +139,7 @@ function Month({ month, entries, onEntry }: { month: string; entries: AlmanacEnt
   const moons = mine.showMoon === false ? [] : entries.filter((e) => e.kind === 'moon' && monthKey(addDays(e.start, 1)) === month);
   const rows = entries.filter((e) => e.kind !== 'season' && e.kind !== 'moon' && monthKey(e.start) === month);
   return (
-    <Section data-month={month} title={y === ymd(today).y ? monthName(m) : `${monthName(m)} ${y}`}
+    <Section data-month={month} action={action} title={y === ymd(today).y ? monthName(m) : `${monthName(m)} ${y}`}
       description={turn && <span><span aria-hidden>{SEASON_ICONS[turn.id.slice('season.'.length) as keyof typeof SEASON_ICONS]} </span>{t('year.seasonStarts', { season: turn.title })}</span>}>
       {moons.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -205,9 +205,9 @@ export function YearScreen({ tideId }: { tideId?: string }): ReactElement {
       <div className="flex flex-col gap-6">
         <TodayCard onEntry={setPicked} />
         <BigRows />
-        <Button variant="ghost" block onClick={() => setShift((s) => ({ ...s, back: s.back + PAGE }))}>{t('year.earlier')}</Button>
-        {months.map((month) => (
+        {months.map((month, i) => (
           <Month key={month} month={month} onEntry={setPicked}
+            action={i === 0 && <Button variant="ghost" size="sm" onClick={() => setShift((s) => ({ ...s, back: s.back + PAGE }))}>{t('year.earlier')}</Button>}
             entries={entries.filter((e) => monthKey(e.start) === month || (e.kind === 'moon' && monthKey(addDays(e.start, 1)) === month))} />
         ))}
         <Button variant="ghost" block onClick={() => setShift((s) => ({ ...s, on: s.on + PAGE }))}>{t('year.later')}</Button>
@@ -216,7 +216,7 @@ export function YearScreen({ tideId }: { tideId?: string }): ReactElement {
         entry={picked ?? linked} opener={opener}
         onClose={() => {
           setPicked(null);
-          if (tideId) go('/almanac', { replace: true });
+          if (tideId) back();
         }}
       />
       <SeasonQuestionSheet open={question} onClose={() => setQuestion(false)} />

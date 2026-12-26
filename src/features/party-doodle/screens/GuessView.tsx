@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
-import { useConnection } from '@/core/sdk';
+import { now, useConnection } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
 import { Button, Chip, EmptyState, TextField, confirmDialog } from '@/core/ui';
 import { DrawingReplay, LiveCanvas, defaultAlt, isBlank, useStoredDrawingState } from '@/kits/party-canvas-kit';
@@ -14,13 +14,13 @@ import { GUESS_MAX_LEN, KEY, MISSING_INK_GRACE_MS } from '../config';
 import { WARM } from '../content/lines';
 import { useWho } from '../hooks/people';
 import type { Rt } from '../hooks/useRt';
-import { now } from '@/core/sdk';
 import { guessProblem, guessesLeft, worthOf } from '../logic/game';
 import { shapeOf } from '../logic/secret';
 import type { RoundView } from '../logic/types';
 import { rememberDrawing } from '../store/gallery';
 import type { UseRound } from '../store/rounds';
 import { Blanks } from '../ui/Blanks';
+import { FinishedPage } from '../ui/FinishedPage';
 import { GuessBubbles } from '../ui/GuessBubbles';
 import { PageWidth, PaperSkeleton } from '../ui/Page';
 import type { Frame } from '../ui/Page';
@@ -155,7 +155,8 @@ export function GuessView({ round, play, rt, frame, ink, intro, menu }: {
 /** A sealed page first, so the replay never plays to a pocket. */
 function ReplayPage({ drawing, alt, color, started }: { drawing: Drawing; alt: string; color: string; started: boolean }) {
   const [speed] = useMySetting<1 | 2>(KEY.replaySpeed, 1);
-  const [open, setOpen] = useState(started);
+  const [open, setOpen] = useState(false);
+  if (started) return <FinishedPage drawing={drawing} alt={alt} speed={speed} color={color} />; // it was watched as it was drawn
   if (!open) {
     return (
       <div className="grid aspect-square w-full place-items-center rounded-card border-2 border-dashed border-line-strong bg-surface-2">
@@ -163,7 +164,7 @@ function ReplayPage({ drawing, alt, color, started }: { drawing: Drawing; alt: s
       </div>
     );
   }
-  return <DrawingReplay drawing={drawing} alt={alt} speed={speed} autoPlay={!started} skippable tipColor={color || undefined} />;
+  return <DrawingReplay drawing={drawing} alt={alt} speed={speed} skippable tipColor={color || undefined} />;
 }
 
 export function ClueCards({ words }: { words: string[] }) {

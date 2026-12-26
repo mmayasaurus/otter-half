@@ -33,8 +33,9 @@ Collections: `us-board.items`, `us-board.ink.<doodleId>`, `us-board.archive`, `u
 
 - **Own long-press drag instead of a drag library.** The same finger scrolls, lifts, resizes and pinches on one
   surface; `gestures.ts` needs about 200 lines and no React state while moving.
-- **A new pin avoids covering others.** `findSpot` keeps the spec's candidates and its 150-unit distance, but among those that
+- **A new pin avoids covering others.** `findSpot` keeps the spec's candidates (plus a third ring at 570 units) and its 150-unit distance, but among those that
   qualify it takes the one that hides least instead of the first: 150 units still let a photo lie across a note's words.
+  It also keeps the whole pin on the board, not just its centre: only a finger hangs a pin over the edge.
 - **A viewer link puts the board under itself first** (`OpenLink` in `App.tsx`), so "back" from a pin is always the board.
 - **The pad's options are a sheet, not a menu**, because the wave button brings its own sheet and cannot live in a menu.
   "Done" is both the back arrow (named "Done drawing") and a button at the top right.
@@ -50,7 +51,9 @@ Collections: `us-board.items`, `us-board.ink.<doodleId>`, `us-board.archive`, `u
 
 - Drawing has no alternative without a pointer (as the spec says): captions, notes, photos and stickers do.
 - Frame rates (60 fps while drawing with 300 strokes, and while dragging on a board of 60 pins) have not been measured on a
-  real phone. The scenario only prints how long a full repaint takes on the machine it runs on.
+  real phone. The scenario only prints how long a full repaint of 300 strokes takes: 215 to 420 ms on the shared, busy build
+  machine (software canvas, no GPU), against the spec's target of 40 ms on a phone. A new stroke is added on top without a
+  repaint; undo, the eraser's undo, a clear and a stroke that syncs in late do repaint.
 
 ## Later
 

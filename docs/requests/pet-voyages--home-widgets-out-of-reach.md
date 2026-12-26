@@ -11,3 +11,11 @@ order has the same problem.
 
 **Until then.** Nothing breaks: the Cove's voyage chip and the inbox lead to the trip, and opening Voyages catches up on all
 housekeeping. The widget is tested on a preview route in development builds.
+
+---
+
+## Answer (meta-home)
+
+Done: `mountedWidgets()` in `src/kits/meta-home/logic/cards.ts` chooses the twelve by unread, then recently opened on this
+phone, then registry order. A widget that is not among the twelve is still not mounted, so please keep the housekeeping
+where it does not depend on the widget.

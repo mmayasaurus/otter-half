@@ -5,18 +5,17 @@
 //
 // You are member 'me'; `days.partner` acts for the other phone. Components render nothing.
 import { Fragment, createElement, useSyncExternalStore } from 'react';
-import { withDay } from './bits';
 import { RHYTHM } from './config';
 import { addDays, dayKeyAt, dayRange, dayStartMs, diffDays, weekdayOf } from './daykey';
 import { EMPTY_PAW_STATE, EMPTY_RAFT_STATE } from './docs';
 import type { AwayDoc, DayDoc, PawState, TallyDoc } from './docs';
 import { daysOfIsoWeek, isoWeekOf } from './isoweek';
 import {
-  chartDays, clampAshoreDays, countBothDay, dayRecord, isBoth, isSharedLoopKind, markFor, nextMilestone, nextTideMark,
+  ashoreLength, chartDays, clampAshoreDays, countBothDay, dayRecord, isBoth, isSharedLoopKind, markFor, nextMilestone, nextTideMark,
   tierFor, weekPoints,
 } from './marks';
 import { padView, resolvePress } from './paw';
-import { tallyView } from './tallyview';
+import { tallyDay, tallyView } from './tallyview';
 import type { TallyWho } from './tallyview';
 import type { DayKey, MemberId, Pace, RhythmEvent, RhythmPorts, StampKind, TuckReason } from './types';
 
@@ -117,7 +116,9 @@ export function createFakeDays(opts: FakeDaysOptions = {}) {
     if (!(by >= 1)) return;
     const key = `${scope}/${who}`;
     const cur = tallies.get(key);
-    tallies.set(key, { total: (cur?.total ?? 0) + by, m: { ...cur?.m, [FAKE_ME]: withDay(cur?.m?.[FAKE_ME], today()) } });
+    const mine = { ...cur?.days?.[FAKE_ME] };
+    for (const [month, set] of Object.entries(tallyDay(today()))) mine[month] = { ...mine[month], ...set };
+    tallies.set(key, { total: (cur?.total ?? 0) + by, days: { ...cur?.days, [FAKE_ME]: mine } });
     changed();
   };
   const useVersion = (): number =>
@@ -155,7 +156,7 @@ export function createFakeDays(opts: FakeDaysOptions = {}) {
     useAshore: live((id: MemberId = FAKE_ME) => {
       const set = id === FAKE_ME ? setAshore : async () => {};
       const doc = awayNow(id);
-      return doc ? { ashore: true, from: doc.from, until: doc.until, backOn: addDays(doc.until, 1), set } : { ashore: false, set };
+      return doc ? { ashore: true, from: doc.from, until: doc.until, backOn: addDays(doc.until, 1), length: ashoreLength(doc.until, today()), set } : { ashore: false, set };
     }),
     usePace: live((): [Pace, (p: Pace) => void] => [pace, (p) => {
       pace = p;

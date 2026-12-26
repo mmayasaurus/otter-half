@@ -294,7 +294,10 @@ export interface ArcadeShellProps {
   saved?: boolean;
   /** "Dip again" row of the pause sheet (free runs only). Optional addition to the spec. */
   onRestart?: () => void;
-  /** Live rounds: called after the kit has voided the round. Default: the board simply resumes as a free run. */
+  /**
+   * Live rounds: called after the kit has voided the round. Default: the board simply resumes as a free run. Not called
+   * when my own board was already done: the link then goes to 'ended' and the score is kept as a free run.
+   */
   onContinueSolo?: () => void;
   /** Live rounds: called after the kit has put the series away. Default: onQuit. */
   onSaveForLater?: () => void;
@@ -367,6 +370,8 @@ export interface HoldingYourSpotProps {
   awayReason?: 'silent' | 'left' | 'round-void';
   /** Default 45 000. */
   graceMs?: number;
+  /** My own board is done, so there is nothing to continue: the second button counts my score as a run of my own. */
+  finished?: boolean;
   onKeepWaiting: () => void;
   onContinueSolo: () => void;
   onSaveForLater: () => void;

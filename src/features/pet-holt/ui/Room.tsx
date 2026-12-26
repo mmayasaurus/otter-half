@@ -1,5 +1,5 @@
 // One room with everything in it, at any size: the overview, the close-up and the arranging view are the same tree.
-import { useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { now } from '@/core/sdk';
 import { formatRelative } from '@/core/ui';
@@ -90,6 +90,11 @@ export function Room({ room, cell, scene, mode, onOpen, onSlotPiece, selected, d
     setTaps((t) => ({ ...t, [id]: (t[id] ?? 0) + 1 }));
   };
 
+  // pieces are memoised: during a drag only the marks around them change, so what they are given has to stay the same
+  const tapRef = useRef(tapPiece);
+  useLayoutEffect(() => { tapRef.current = tapPiece; });
+  const onTap = useCallback((id: string) => tapRef.current(id), []);
+
   return (
     <div
       ref={root} role="group" data-room={room}
@@ -111,7 +116,7 @@ export function Room({ room, cell, scene, mode, onOpen, onSlotPiece, selected, d
           stagger={piece.doc?.moved.batch ? i * 30 : 0}
           holder={den.live.held.has(piece.id) ? partnerColor : undefined}
           label={`${piece.def.name}, ${placeOf(piece)}, ${title}${flagged.has(piece.id) ? `, ${S.newFrom(den.personName(piece.doc!.arrived!.by))}` : ''}${den.live.held.has(piece.id) ? `, in ${den.personName(den.partner!.id)}’s paws` : ''}`}
-          onTap={tapPiece} {...(onGrab ? { onGrab } : {})}
+          onTap={onTap} {...(onGrab ? { onGrab } : {})}
         />
       ))}
       {otters.map((spot) => (
@@ -128,6 +133,9 @@ export function Room({ room, cell, scene, mode, onOpen, onSlotPiece, selected, d
       ))}
       {!edit && ((room === den.myNook && den.crates.mine) || (room === 'commons' && den.crates.raft) || cheer) && (
         <Crate kind={room === 'commons' ? 'raft' : 'mine'} cell={cell} cols={spec.cols} onOpened={setCheer} {...(onArrange ? { onArrange } : {})} />
+      )}
+      {room !== 'commons' && room !== den.myNook && !den.partner && (
+        <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 text-center font-display" style={{ top: cell * 4.1, fontSize: Math.max(12, cell * 0.42), color: 'var(--h-plaque-ink)', opacity: 0.62, zIndex: 25 }}>{S.spareChalk}</p>
       )}
       {note && <Note box={pieces.find((p) => p.piece.id === note.id)?.box} cell={cell} cols={spec.cols} text={note.text} />}
       {children}

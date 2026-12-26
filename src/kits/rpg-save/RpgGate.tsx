@@ -1,49 +1,41 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNav } from '@/core/nav';
 import { Button, EmptyState, Screen, Skeleton } from '@/core/ui';
-import { useCampaign, useFollowPresence } from './hooks';
+import { useCampaign } from './hooks';
 import { theKit } from './instance';
+import { refresh } from './refresh';
 import { STRINGS } from './strings';
 
-/** Fetches the newest build, lets it take over, and starts it. */
-async function refresh(): Promise<void> {
-  try {
-    const registration = await navigator.serviceWorker?.getRegistration();
-    await registration?.update();
-    registration?.waiting?.postMessage({ type: 'skip-waiting' });
-  } catch (err) {
-    console.warn('[rpg-save] could not ask for the new version, reloading anyway', err);
-  }
-  window.location.reload();
-}
 
 function UpdateScreen() {
   const nav = useNav();
+  const [busy, setBusy] = useState(false);
   return (
     <Screen
       title={STRINGS['gate.title']}
       footer={(
         <div className="flex flex-col gap-2">
-          <Button block onClick={() => void refresh()}>{STRINGS['gate.update.refresh']}</Button>
+          <Button block loading={busy} onClick={() => { setBusy(true); void refresh(); }}>{STRINGS['gate.update.refresh']}</Button>
           <Button block variant="ghost" onClick={() => nav.home()}>{STRINGS['gate.update.home']}</Button>
         </div>
       )}
     >
-      <div role="status">
+      <div role="status" className="transition duration-500 ease-squish starting:scale-90 starting:opacity-0">
         <EmptyState icon="🧭" title={STRINGS['gate.update.title']} body={STRINGS['gate.update.body']} />
       </div>
     </Screen>
   );
 }
 
+/** Fades in after a moment: a cache that answers at once never flashes it. */
 function LoadingScreen() {
   return (
     <Screen title={STRINGS['gate.title']}>
-      <div role="status" aria-label={STRINGS['gate.loading']} className="flex flex-col gap-3">
-        <Skeleton height={96} />
-        <Skeleton height={96} />
-        <Skeleton height={96} />
+      <div role="status" aria-label={STRINGS['gate.loading']} className="flex flex-col gap-3 transition-opacity delay-150 duration-300 starting:opacity-0">
+        <Skeleton variant="card" height={96} />
+        <Skeleton variant="card" height={96} />
+        <Skeleton variant="card" height={96} />
       </div>
     </Screen>
   );
@@ -55,7 +47,6 @@ function LoadingScreen() {
  */
 export function RpgGate({ children, whenNone }: { children: ReactNode; whenNone?: ReactNode }) {
   const { status } = useCampaign();
-  useFollowPresence();
   useEffect(() => theKit().enter(), []);
   useEffect(() => {
     const { env } = theKit();

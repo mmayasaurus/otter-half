@@ -1,6 +1,6 @@
 // Chapter 7, off the main road: side errands, visits after the story, the camp, odd jobs and timed errands.
 import type { CampDef, ErrandDef, QuestDef, SceneDef, TendingDef } from '@/kits/rpg-engine';
-import { at, by, choice, goto, is, jobs, note, opt, say, scene, set, unset } from '../_kit';
+import { at, by, choice, goto, halfway, is, jobs, note, opt, say, scene, set, unset } from '../_kit';
 
 const errand = scene('winterline', 'errand'), visit = scene('winterline', 'tending');
 const rowan = by('ch7-rowan'), aster = by('ch7-aster'), hazel = by('ch7-hazel'), snowdrop = by('ch7-snowdrop'), fray = by('fray');
@@ -16,13 +16,15 @@ export const errandScenes: SceneDef[] = [
     choice('place', [opt('hollow', 'In the hollow'), opt('rise', 'Up on the rise')], 'either')),
   at('hollow', 'You set it down in a hollow, where it will burn for days. Then you build a small wall of snow on one side, and take it down again, because it was in the way of the view.', goto('leave')),
   at('rise', 'You set it up on the rise, where it can be seen from anywhere. You put three stones round its foot. Then, after a bit of thought, a biscuit.', goto('leave')),
-  at('leave', note('stranger'), 'It stands there, full and dark and ready. You leave the matches underneath it, in the dry.'),
+  at('leave', 'It stands there, full and dark and ready. You leave the matches underneath it, in the dry.', ...halfway('stranger', 'light')),
   at('light',
-    'The lantern is here already, filled, with its back to the wind. There are matches underneath it, in the dry. Somebody has thought about this.',
+    say('As it happens, the other pair of paws is about today. There does not seem to be any reason to wait.', unset('stranger')),
+    say('The lantern is here already, filled, with its back to the wind. There are matches underneath it, in the dry. Somebody has thought about this.', is('stranger', 1)),
+    say('The lantern has burned right down, as lanterns do. Somebody has filled it again, and put fresh matches underneath it, in the dry.', is('stranger', 2)),
     choice('match', [opt('one', 'Use one match'), opt('wait', 'Wait for dark')], 'either')),
   at('one', 'One match does it. You had been ready to use the whole box, and you feel that this calls for sitting down and looking at it for a while.', goto('lit')),
   at('wait', 'You wait until it is properly dark, so as to do it justice. Then it is so dark that you cannot find the matches. Then you can.', goto('lit')),
-  at('lit', note('stranger'), 'A long way out something small turns, and comes on a little nearer to the land, and goes by. It does not stop. It did not need to.')),
+  at('lit', note('stranger', 2), 'A long way out something small turns, and comes on a little nearer to the land, and goes by. It does not stop. It did not need to.')),
 
   errand('ch7-q-spare-change', 'Spare Change', { est: 50,
     alt: 'A brass till on one counter and a wooden drawer of coins on another.',
@@ -67,7 +69,7 @@ export const tendingScenes: SceneDef[] = [
     say('The two big lanterns are out on their hooks. Someone has moved them a little closer together since the last time.', is('way', 1)),
     say('The small lights still go all the way along both edges. There are a few more jars than there were. One of them has jam in it.', is('way', 2)),
     'One of the lanterns is yours. You can tell, because it has a tag on it that says "THEIRS", with an arrow, in case anybody wonders.',
-    say('There is a second tag. "To whoever left a light on the empty floe. We came in by it. We were only passing. Thank you."', set('stranger')),
+    say('There is a second tag. "To whoever left a light on the empty floe. We came in by it. We were only passing. Thank you."', is('stranger', 2)),
     choice('tend', [opt('trim', 'Trim the wick'), opt('polish', 'Polish the glass')])),
   at('trim', 'You trim it, and hold it up, and trim it a bit more. Two seals watch you from a window. They hold up a card. It says "9".', goto('end')),
   at('polish', 'You polish the side that faces the water. Then you do the other side too, since there are people on both sides of it now.', goto('end')),

@@ -7,6 +7,7 @@ import { useLexicon } from '@/kits/word-kit';
 import type { LexiconEntry, Word } from '@/kits/word-kit';
 import { copy } from './copy';
 import { wordFx } from './fx';
+import { LateButton } from './LateButton';
 import { useKitPeople } from './owner';
 import type { KitPerson } from './owner';
 import { toastStore } from './toast';
@@ -43,7 +44,7 @@ function InboxRow({ entry, verdict, problem, people, onChoose, onUndo }: {
             </span>
           )}
           <span className="flex-1 font-bold text-ink">{copy.inbox.decided[verdict]}</span>
-          <Button variant="ghost" onClick={onUndo}>{copy.inbox.undo}</Button>
+          <LateButton variant="ghost" onClick={onUndo}>{copy.inbox.undo}</LateButton>
         </div>
       ) : (
         <div className="flex gap-2">

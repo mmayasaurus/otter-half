@@ -45,7 +45,7 @@ function Scene({ stage, ticks, dim = 0, night, pose = 'float', face = 'sleepy' }
   const out = stage === 'out';
   const level = stage === 'low' || stage === 'ember' ? stage : out ? 'ember' : 'lit';
   return (
-    <NightStage className="h-60" timeOfDay={night ? 'night' : 'dusk'} kelp={kelp} shade={LANTERN.maxSkyDim * dim} label={fill(LANTERN_SCENES[stage], { my, n: ticks.filter(Boolean).length })}
+    <NightStage className="relative h-60" timeOfDay={night ? 'night' : 'dusk'} kelp={kelp} shade={LANTERN.maxSkyDim * dim} label={fill(LANTERN_SCENES[stage], { my, n: ticks.filter(Boolean).length })}
       garland={{ count: 3, lit: out ? [true, true, true] : ticks, level, glow: 1 - LANTERN.glowShrink * dim, stagger: out && !reduced ? 260 : 0 }}>
       {(frame) => {
         const size = frame.width * 0.56;
@@ -66,7 +66,7 @@ function Unlit({ prefs }: { prefs: LanternPrefs }): ReactNode {
     haptics.light();
   };
   return (
-    <Screen title={LANTERN_COPY.title} back padded={false} footer={<Button block size="lg" onClick={light}>{LANTERN_COPY.light}</Button>}>
+    <Screen night title={LANTERN_COPY.title} back padded={false} footer={<Button block size="lg" onClick={light}>{LANTERN_COPY.light}</Button>}>
       <div data-lantern="unlit">
         <Scene stage="unlit" ticks={[false, false, false]} night={false} />
         <div className="flex flex-col gap-4 px-5 pb-6">
@@ -108,13 +108,13 @@ function Lit({ rec, prefs }: { rec: LanternNight; prefs: LanternPrefs }): ReactN
     quietly('closing the lantern', closeLantern({ speed, item: params.get('item') ?? undefined, held }).then(toastCare));
   };
   return (
-    <Screen title={LANTERN_COPY.title} back padded={false} footer={<Button block size="lg" onClick={close}>{LANTERN_COPY.out}</Button>}>
+    <Screen night title={LANTERN_COPY.title} back padded={false} footer={<Button block size="lg" onClick={close}>{LANTERN_COPY.out}</Button>}>
       <div data-lantern="lit" data-stage={look.stage}>
         <Scene stage={look.stage} ticks={rec.ticks} dim={dim} night={look.night} />
         <div className="flex flex-col gap-4 px-5 pb-6">
           <div className="text-center">
-            <p className="font-display text-xl text-balance text-ink">{pick(look.stage === 'lit' ? LANTERN_LINES.lighting : LANTERN_LINES.low, rec.night)}</p>
-            {look.stage !== 'ember' && <p className="mt-1 text-ink-2" data-wick>{LANTERN_COPY.wick(roundUpTo5(look.minutesLeft))}</p>}
+            <p className="font-display text-xl text-balance text-ink">{look.stage === 'ember' ? LANTERN_COPY.ember : pick(look.stage === 'lit' ? LANTERN_LINES.lighting : LANTERN_LINES.low, rec.night)}</p>
+            {look.stage !== 'ember' && <p role="timer" className="mt-1 text-ink-2" data-wick>{LANTERN_COPY.wick(roundUpTo5(look.minutesLeft))}</p>}
           </div>
           <ul className="flex flex-col gap-3">
             {prefs.items.map((ref, i) => {
@@ -211,11 +211,11 @@ function Out({ rec }: { rec: LanternNight }): ReactNode {
   const nav = useNav();
   const { carried, done } = useRitual();
   const mine = useRaftUp().mine;
-  const playing = useSoundscape().playing !== null;
+  const playing = useSoundscape().playing !== undefined;
   const parked = rec.line !== undefined && 'text' in rec.line;
   const lines = LANTERN_LINES.out.filter((l) => parked || l !== LINE_NEEDS_PARKED);
   return (
-    <Screen title={LANTERN_COPY.title} back padded={false}
+    <Screen night title={LANTERN_COPY.title} back padded={false}
       footer={mine
         ? <Button block size="lg" onClick={done}>{LANTERN_COPY.done}</Button>
         : (

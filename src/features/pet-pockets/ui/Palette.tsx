@@ -58,10 +58,10 @@ export function Palette({ partnerName, meanings, disabled, caption, pulse, onCal
     if (pulse) box.current?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
   }, [pulse, reduced]);
   return (
-    <div ref={box} data-testid="palette" className={cx('rounded-card', pulse && 'pk-pulse')}>
-      <Card padded="sm">
+    <div ref={box} data-testid="palette" className={cx('rounded-card max-[380px]:-mx-2', pulse && 'pk-pulse')}>
+      <Card padded="sm" className="max-[380px]:px-2">
         <h2 className="px-1 text-lg">{S.palette.heading}</h2>
-        <div className="mt-2 grid grid-cols-5 gap-1.5">
+        <div className="pk-calls mt-2 grid gap-1.5">
           {OTTER_CALLS.map(({ id }) => {
             const label = labelFor(id, meanings);
             return (

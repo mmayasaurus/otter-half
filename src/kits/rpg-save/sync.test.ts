@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ENGINE_V } from '@/kits/rpg-engine';
+import { resumeStory } from './campaign';
 import { COLLECTIONS, DAY_MS, DRAFT_QUIET_MS, PRESENCE_GRACE_MS } from './constants';
+import { DRAFTS_KEY } from './device';
 import { RpgError } from './errors';
-import { createFakeServer, itemSeed, seedCampaign, settle } from './testing';
+import { ALDER, createFakeServer, itemSeed, makeKit, seedCampaign, settle } from './testing';
 import type { FakeServer, TestKit } from './testing';
 import type { Campaign, ReceiptDoc, SealDoc, YarnDoc } from './types';
 import { YARN_KINDS } from './yarnKinds';
@@ -46,6 +48,36 @@ describe('seals between two phones', () => {
     await settle();
     expect(docs<SealDoc>('seals')[0]!.data).toMatchObject({ payload: 'a whole thought', locked: true, by: 'm-a' });
     expect(await reason(a.seals.lock('kettle.3', {}, 'x'.repeat(2100)))).toBe('invalid');
+  });
+
+  it('carry a half-made answer through a reload, and only that', async () => {
+    /** A new page on the same phone: what the old one had queued but not stored is gone, this phone's own storage is not. */
+    const reopen = async (): Promise<TestKit> => {
+      a.client.setOnline(false);
+      a.seals.keepDrafts();
+      const page = s.client(ALDER);
+      page.env.device.set(DRAFTS_KEY, a.client.env.device.get(DRAFTS_KEY) ?? '');
+      const next = makeKit(page);
+      next.enter();
+      await settle();
+      return next;
+    };
+    a.seals.draft('kettle.5', { runId: 'r5' }, 'half a thou');
+    a.seals.draft('kettle.6', { strict: true }, 'for my eyes');
+    a = await reopen();
+    expect(a.seals.view('kettle.5').mine).toEqual({ payload: 'half a thou', locked: false });
+    expect(a.seals.view('kettle.6', { strict: true }).mine).toEqual({ payload: 'for my eyes', locked: false });
+    expect(a.client.env.device.get(DRAFTS_KEY)).toBe('');
+    s.clock.advance(DRAFT_QUIET_MS);
+    await settle();
+    expect(JSON.stringify(b.client.db.list(COLLECTIONS.seals))).not.toContain('for my eyes');
+
+    // sealed since: the leftover does not come back
+    await a.seals.lock('kettle.5', {}, 'the pier');
+    await settle();
+    a.client.env.device.set(DRAFTS_KEY, JSON.stringify([{ ctx: 'kettle.5', memberId: 'm-a', o: {}, payload: 'an older idea', at: s.clock.now() }]));
+    a = await reopen();
+    expect(a.seals.view('kettle.5').mine).toEqual({ payload: 'the pier', locked: true });
   });
 
   it('strict: the other phone never even has the answer', async () => {
@@ -135,6 +167,32 @@ describe('background sync', () => {
     s.put(COLLECTIONS.campaign, 'main', { ...camp, engineV: 0, contentV: 0 });
     await session(a);
     expect(docs<Campaign>('campaign')[0]!.data.engineV).toBe(ENGINE_V);
+  });
+
+  it('moves on when a build brings the next chapter', async () => {
+    const camp = docs<Campaign>('campaign')[0]!.data;
+    await a.rpg.tieLine('ch-fx');
+    await settle();
+    await session(a);
+    expect(docs<Campaign>('campaign')[0]!.data).toMatchObject({ phase: 'tending', chapterId: 'ch-fx' });
+    const chapters = [{ id: 'ch-fx', index: 0, regionId: 'rg', available: true }, { id: 'ch-new', index: 1, regionId: 'rg', available: true }];
+    const tied: Campaign = { ...camp, phase: 'tending', linesTied: ['ch-fx'] };
+    expect(resumeStory(tied, chapters)).toMatchObject({ phase: 'chapter', chapterId: 'ch-new', linesTied: ['ch-fx'] });
+    expect(resumeStory(tied, [chapters[0]!, { ...chapters[1]!, available: false }])).toBeNull();
+    expect(resumeStory({ ...tied, phase: 'chapter' }, chapters)).toBeNull();
+    Object.assign(a.env.content, { chapters });
+    await session(a);
+    expect(docs<Campaign>('campaign')[0]!.data).toMatchObject({ phase: 'chapter', chapterId: 'ch-new' });
+  });
+
+  it('takes away a notice to me whose cause is over, and leaves the others', async () => {
+    const run = await a.rpg.openRun({ kind: 'scene', defId: 'x', origin: { free: true }, returnTo: '/' });
+    for (const tag of [run, 'still-open']) await a.rpgMoments.waiting('plan', tag, '/f/rpg-hub');
+    s.put(COLLECTIONS.runs, run, { ...a.read.run(run)!, status: 'done', doneAt: s.clock.now() });
+    await session(a);
+    expect(a.port.of('resolveNotice')).toEqual([]);
+    await session(b);
+    expect(b.port.of('resolveNotice')).toEqual([[`rpg.${run}`]]);
   });
 
   it('clears what is old, keeps every key that still protects something', async () => {

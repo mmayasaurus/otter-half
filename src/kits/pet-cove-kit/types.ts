@@ -37,6 +37,8 @@ export interface CareEntry {
   share: ShareLevel;
   /** side-by-side: the partner entry this one adds a paw to */
   confirms?: string;
+  /** the day of that entry, when it is not this entry's own: a paw added after midnight still belongs to yesterday */
+  confirmsDay?: LocalDay;
 }
 
 export interface CareResult {
@@ -47,7 +49,7 @@ export interface CareResult {
   warmthNow: number;
   /** Warmth beyond the bank, turned into Tide Pool sparkle */
   overflow: number;
-  /** totals for this call, all sources */
+  /** totals for this call, all sources: what is left of today's caps allows them. CareToast corrects itself if the receipt differs */
   shells: number;
   pearls: number;
   bondXp: number;
@@ -121,10 +123,10 @@ export interface CareItem {
   /** raft-owned items: who has it on their list */
   acceptedBy?: MemberId[];
   /** parallel sizes, one per partner */
-  per?: Record<MemberId, { tiny?: string; perDay?: number; pausedUntil?: LocalDay }>;
+  per?: Record<MemberId, { tiny?: string; perDay?: number; pausedUntil?: LocalDay; doneOn?: LocalDay }>;
   /** ids this item had before a privacy change */
   prevIds?: string[];
-  /** 'once' items: the day it was done. Written by the kit, so it stays done after its history is out of reach */
+  /** 'once' items: the day it was done (in 'parallel' mode: `per[member].doneOn`). Written by the kit, so it stays done after its history is out of reach */
   doneOn?: LocalDay;
 }
 
@@ -274,6 +276,14 @@ export type CoveErrorCode = 'not-yours' | 'done-for-today' | 'not-resting' | 'de
 
 // ---- stored document shapes (section 5.2 of the spec) --------------------------------------------------------
 
+/**
+ * items/<id>. Who has a shared item is kept per member in `seats`, over the list it was created with: two phones that
+ * leave and join in the same moment then write different fields. Reading turns it back into `acceptedBy` / `archivedAt`.
+ */
+export interface ItemDoc extends CareItem {
+  /** `away`: when this member put it away (not set when they only left). Away with nobody left means archived. */
+  seats?: Record<MemberId, { in: boolean; away?: ServerTime }>;
+}
 /** care.<YYYY-MM>/<id> */
 export interface CareDoc extends CareEntry {
   /** Warmth banked, overflow, Shells paid. `k`: the id the reward was paid under, when the entry has a new one since. */
@@ -315,6 +325,8 @@ export interface MineState {
   tapToHold?: boolean;
   ripples?: { day: LocalDay; done: string[]; trio?: boolean };
   seen?: { raftNight?: LocalDay };
+  /** reward keys of undone entries whose Shells still have to go back */
+  owes?: Record<string, true>;
 }
 /** weeks/<weekKey> */
 export interface WeekDoc {

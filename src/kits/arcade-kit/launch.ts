@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearch } from 'wouter';
 import { go, link } from '@/core/nav';
+import { useToday } from '@/core/services';
 import { useChallengeState, useDailyState } from './hooks';
+import { isRaftDay } from './logic/seeds';
 import { noteRules } from './store/signal';
 import type { ArcadeGameId, ArcadeLaunch, ChallengeView, DailyView } from './types';
 
@@ -13,12 +15,12 @@ export type LaunchTarget =
   | { kind: 'mode' | 'match' | 'daily' | 'challenge'; value: string };
 
 /** Pure. Priority when several are present: challenge, daily, match, mode. */
-export function parseLaunch(search: string): LaunchTarget {
+export function parseLaunch(search: string, today: string): LaunchTarget {
   const params = new URLSearchParams(search);
   for (const kind of ['challenge', 'daily', 'match', 'mode'] as const) {
     const value = params.get(kind)?.trim();
     if (!value) continue;
-    if (kind === 'daily' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) continue;
+    if (kind === 'daily' && !(isRaftDay(value) && value <= today)) continue; // no such day, or not yet
     return { kind, value };
   }
   return { kind: 'lobby' };
@@ -56,7 +58,8 @@ export function dailyLaunch(daily: DailyView, gameId: string): DailyState {
 /** Parses ?challenge= ?daily= ?match= ?mode= once, in one place, and applies the rules-version check. */
 export function useArcadeLaunch(gameId: ArcadeGameId, rulesVersion: number): ArcadeLaunch {
   const search = useSearch();
-  const target = useMemo(() => parseLaunch(search), [search]);
+  const today = useToday();
+  const target = useMemo(() => parseLaunch(search, today), [search, today]);
   const challengeId = target.kind === 'challenge' ? target.value : undefined;
   const raftDay = target.kind === 'daily' ? target.value : undefined;
   const challenge = useChallengeState(challengeId);

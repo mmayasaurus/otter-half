@@ -5,7 +5,7 @@ import { EMPTY_RAFT_STATE } from '../docs';
 import type { DayDoc, PawState } from '../docs';
 import { addWeeks, daysOfIsoWeek, isoWeekOf } from '../isoweek';
 import {
-  chartDays, clampAshoreDays, countBothDay, dayPoints, dayRecord, isMilestone, isSharedLoopKind, markFor, milestoneKey,
+  ashoreLength, chartDays, clampAshoreDays, countBothDay, dayPoints, dayRecord, isMilestone, isSharedLoopKind, longerBy, markFor, milestoneKey,
   nextMilestone, nextTideMark, tierFor, weekPoints,
 } from '../marks';
 import { padView, pawCaption, resolvePress } from '../paw';
@@ -257,6 +257,19 @@ describe('Paw Hold reducer', () => {
     expect(padView(next, { ...ctx, lastMetDay: '2026-03-10' })).toMatchObject({ state: 'complete', canPress: false, theirs: true });
     expect(padView(null, { ...ctx, pendingDays: ['2026-03-10'] })).toMatchObject({ state: 'mine-waiting', canPress: false });
   });
+  it('rests when a westward flight steps my label back to a day already used', () => {
+    const used = (state: PawState) => padView(state, { ...ctx, today: '2026-03-09', lastMetDay: '2026-03-10' });
+    const mine = open().state;
+    expect(used(mine)).toMatchObject({ state: 'mine-waiting', canPress: false, mine: true, mineFromEarlier: false });
+    const met = resolvePress(mine, { by: 'b', day: '2026-03-10', at: at + 5 }).state;
+    expect(used(met)).toMatchObject({ state: 'complete', canPress: false });
+    expect(padView(null, { ...ctx, today: '2026-03-09', pendingDays: ['2026-03-10'] }).canPress).toBe(false);
+    // Kept warm on the 10th, joined there with the print's own, earlier label: nothing on the pad, and nothing to hold for.
+    const kept = resolvePress(open('2026-03-08').state, { by: 'a', day: '2026-03-10', at: at + 9 }).state;
+    const found = used(resolvePress(kept, { by: 'b', day: '2026-03-10', at: at + 9e6 }).state);
+    expect(found).toMatchObject({ state: 'open', canPress: false });
+    expect(pawCaption(found, { phase: 'idle', tapMode: false, almost: false, live: false, solo: false, saved: false })).toBe('paw.found.earlier');
+  });
   it('picks one line for the pad', () => {
     const base = { phase: 'idle', tapMode: false, almost: false, live: false, solo: false, saved: false } as const;
     const say = (state: PawState | null, over: Partial<Parameters<typeof pawCaption>[1]> = {}, view = {}) =>
@@ -264,6 +277,7 @@ describe('Paw Hold reducer', () => {
     const mine = open().state;
     expect(say(null)).toBe('paw.open');
     expect(say(null, { tapMode: true })).toBe('paw.open.tap');
+    expect(say(null, { meeting: true })).toBe('paw.found.earlier');
     expect(say(null, { almost: true })).toBe('paw.almost');
     expect(say(null, { phase: 'holding' })).toBe('paw.filling');
     expect(say(null, { phase: 'filling' })).toBe('paw.filling.tap');
@@ -287,7 +301,7 @@ describe('gentle tallies', () => {
     expect(new Set(folded).size).toBe(4);
   });
   it('counts days taken part, not runs', () => {
-    const doc = { total: 9, m: { a: { '2026-03': 0b1000000011 }, b: { '2026-03': 0b1000000100 } } };
+    const doc = { total: 9, days: { a: { '2026-03': { '01': 1, '02': 1, '10': 1 } }, b: { '2026-03': { '03': 1, '10': 1 } } } };
     const never = () => false;
     const raft = tallyView(doc, 'raft', 'a', M, '2026-03-10', never);
     expect(raft).toMatchObject({ total: 9, daysTakenPart: 4 });
@@ -301,6 +315,10 @@ describe('notices and lengths', () => {
   it('holds shared loops only', () => {
     for (const kind of ['rhythm.paw.print', 'tidegoal.tier', 'season.start', 'recap.week']) expect(isSharedLoopKind(kind)).toBe(true);
     for (const kind of ['recap.month', 'turn', 'letter.new']) expect(isSharedLoopKind(kind)).toBe(false);
+  });
+  it('starts a longer stay past the present date, never short of it', () => {
+    expect(ashoreLength('2026-03-16', '2026-03-10')).toBe(7);
+    expect([1, 7, 13, 14].map(longerBy)).toEqual([2, 8, 14, 14]);
   });
   it('clamps an ashore length to 1..14 whole days', () => {
     expect([0, -3, 1, 6.9, 14, 99, NaN].map(clampAshoreDays)).toEqual([1, 1, 1, 6, 14, 14, 1]);

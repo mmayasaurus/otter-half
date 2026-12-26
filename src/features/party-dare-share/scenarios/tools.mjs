@@ -5,6 +5,16 @@ export function tools({ expect }) {
   const btn = (p, name, exact = true) => p.getByRole('button', { name, exact });
   const card = (p) => p.locator('[data-card]').last();
   const cardId = async (p) => { await expect(p.locator('[data-card]')).toHaveCount(1); return card(p).getAttribute('data-card'); };
+  const chip = (p, name) => p.getByRole('radio', { name, exact: true });
+  /** The lines of the couple's feed that this module wrote, this month and last. */
+  const feed = (p) => p.evaluate(async (mod) => {
+    const { db } = await import('/src/core/sdk/index.ts');
+    const now = new Date();
+    const months = [0, 1].map((back) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7));
+    const lines = [];
+    for (const m of months) { await db.load(`core.activity.${m}`); lines.push(...db.list(`core.activity.${m}`)); }
+    return lines.filter((d) => JSON.stringify(d.data).includes(mod)).map((d) => d.data.text);
+  }, MOD);
   const path = (p) => new URL(p.url()).pathname;
   const gameId = (p) => /\/m\/([^/]+)/.exec(path(p))?.[1];
   /** Put a chosen card in the hand of a phone, the way the deal does it: as its private draft. */
@@ -18,8 +28,8 @@ export function tools({ expect }) {
     return db.list(c).map((d) => ({ id: d.id, data: d.data, locked: d.locked ?? false }));
   }, coll);
   const wallet = (p) => p.evaluate(async () => {
-    const { wallet: w } = await import('/src/core/services/index.ts');
-    return JSON.stringify(w.get());
+    const { rewards } = await import('/src/core/services/index.ts');
+    return JSON.stringify(rewards.wallet());
   });
   const fits = async (p, where) => {
     const over = await p.evaluate(() => Math.max(document.documentElement.scrollWidth - window.innerWidth,
@@ -42,5 +52,5 @@ export function tools({ expect }) {
     }
     await expect(waiting(p)).toBeVisible();
   };
-  return { btn, card, cardId, path, gameId, hold, docs, wallet, fits, waiting, quickTurn };
+  return { btn, chip, feed, card, cardId, path, gameId, hold, docs, wallet, fits, waiting, quickTurn };
 }

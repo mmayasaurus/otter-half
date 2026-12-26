@@ -7,7 +7,7 @@ import { useNav } from '@/core/nav';
 import { day, useToday } from '@/core/services';
 import { Button, Card, IconButton, Screen, Sheet, Skeleton, Stack, cx } from '@/core/ui';
 import { byDay, dayMain, monthGrid, pips, weekdayHeads } from '../calendar';
-import { STATES } from '../content/states';
+import { STATES, STATE_LIST } from '../content/states';
 import { addMonths, monthOf, weekdayOf } from '../days';
 import { useMonthEntries, useMyEntries } from '../store';
 import type { Who } from '../store';
@@ -78,12 +78,12 @@ export default function Calendar({ who }: { who: Who }): ReactNode {
     <Screen title="Calendar" subtitle="Only you can see this">
       <Stack gap={4}>
         <Card padded="sm">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex items-center justify-between gap-1">
             <IconButton label="Earlier month" icon={<ChevronLeft size={22} strokeWidth={2.6} />} disabled={month <= first} onClick={() => page(-1)} />
-            <h2 aria-live="polite" className="font-display text-lg font-semibold text-ink">{monthName(month)}</h2>
+            <h2 aria-live="polite" className="min-w-0 flex-1 text-balance text-center font-display text-lg font-semibold leading-tight text-ink">{monthName(month)}</h2>
             <IconButton label="Later month" icon={<ChevronRight size={22} strokeWidth={2.6} />} disabled={month >= last} onClick={() => page(1)} />
           </div>
-          <div key={month} role="group" aria-label={monthName(month)} style={{ touchAction: 'pan-y' }}
+          <div key={month} className="@container" role="group" aria-label={monthName(month)} style={{ touchAction: 'pan-y' }}
             onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
             onPointerCancel={() => { swipe.current = null; }}
             onPointerUp={(e) => {
@@ -91,7 +91,7 @@ export default function Calendar({ who }: { who: Who }): ReactNode {
               swipe.current = null;
               if (s && Math.abs(e.clientX - s.x) > 50 && Math.abs(e.clientY - s.y) < 60) page(e.clientX < s.x ? 1 : -1);
             }}>
-            <div aria-hidden="true" className="mb-1 grid grid-cols-7 gap-1 text-center text-xs font-bold text-ink-3">{weekdayHeads(start).map((w) => <span key={w}>{w}</span>)}</div>
+            <div aria-hidden="true" className="mb-1 grid grid-cols-7 gap-1 text-center text-xs font-bold text-ink-3">{weekdayHeads(start).map((w) => <span key={w}>{w[0]}<span className="hidden @min-[13.5rem]:inline">{w.slice(1)}</span></span>)}</div>
             <div className="grid grid-cols-7 gap-1">
               {monthGrid(month, start).flat().map((d, i) => {
                 if (!d) return <span key={`blank-${i}`} />;
@@ -101,6 +101,9 @@ export default function Calendar({ who }: { who: Who }): ReactNode {
               })}
             </div>
           </div>
+          <ul aria-label="What the marks mean" className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 border-t border-line pt-3">
+            {STATE_LIST.map((s) => <li key={s} className="flex items-center gap-1 text-xs font-bold text-ink-2"><SeaGlyph state={s} size={16} className={STATES[s].text} />{STATES[s].name}</li>)}
+          </ul>
         </Card>
         {none && <p className="text-center text-ink-2">Your waters will collect here, one day at a time.</p>}
       </Stack>

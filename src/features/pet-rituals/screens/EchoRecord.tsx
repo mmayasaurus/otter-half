@@ -61,11 +61,14 @@ export function EchoRecord(): ReactNode {
       setStage('review');
     } else {
       log(false);
-      setStage('sigh');
+      // Let go on purpose: back to the start without a remark.
+      setStage(keep ? 'sigh' : 'intro');
     }
   }, [fast, log]);
 
-  if (stage === 'recording') return <Recording onFinish={finished} />;
+  const breathed = useCallback((ms: number): void => { owed.current = ms; }, []);
+
+  if (stage === 'recording') return <Recording onFinish={finished} onBreathed={breathed} />;
   if (stage === 'review') return <Review beats={beats} onKept={() => log(true)} onLetGo={() => { log(false); setStage('intro'); }} />;
   if (stage === 'sigh') {
     return (
@@ -95,7 +98,12 @@ function Intro({ onBegin }: { onBegin(): void }): ReactNode {
   );
 }
 
-function Recording({ onFinish }: { onFinish(events: readonly ThumbEvent[], endMs: number, keep?: boolean): void }): ReactNode {
+interface RecordingProps {
+  onFinish(events: readonly ThumbEvent[], endMs: number, keep?: boolean): void;
+  /** How long this breathing has gone on, told as it goes: the phone's own back button gives no other chance. */
+  onBreathed(ms: number): void;
+}
+function Recording({ onFinish, onBreathed }: RecordingProps): ReactNode {
   const { me, my, fast } = useRitual();
   const nav = useNav();
   const [{ input }] = useEchoPrefs();
@@ -134,6 +142,7 @@ function Recording({ onFinish }: { onFinish(events: readonly ThumbEvent[], endMs
       if (!first || over.current) return;
       const at = now();
       setEnough(at - first.at >= minimum);
+      onBreathed(at - first.at);
       const end = recordingEnd(events.current, at);
       if (end !== null && !asking.current) finish(end);
     };
@@ -141,7 +150,7 @@ function Recording({ onFinish }: { onFinish(events: readonly ThumbEvent[], endMs
     const timer = setInterval(check, 200);
     document.addEventListener('visibilitychange', hidden);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', hidden); };
-  }, [finish, minimum]);
+  }, [finish, minimum, onBreathed]);
 
   const sample = useCallback((): SwellSample => {
     const t = performance.now();
@@ -171,7 +180,7 @@ function Recording({ onFinish }: { onFinish(events: readonly ThumbEvent[], endMs
         <div className="flex flex-col gap-1">
           {enough
             ? <Button block size="lg" onClick={() => finish(now())}>{BREATH_COPY.finishKeep}</Button>
-            : <Button block size="lg" variant="ghost" onClick={() => finish(now())}>{BREATH_COPY.finish}</Button>}
+            : <Button block size="lg" variant="ghost" disabled={!started} onClick={() => finish(now())}>{BREATH_COPY.finish}</Button>}
           <Button block variant="ghost" onClick={() => void letGo(() => undefined)}>{BREATH_COPY.letGo}</Button>
         </div>
       )}>

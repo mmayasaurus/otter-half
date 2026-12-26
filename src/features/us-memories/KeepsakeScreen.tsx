@@ -66,7 +66,7 @@ function Opened({ k }: { k: Keepsake }): ReactElement {
   return (
     <Screen
       title={info.label} subtitle={longDay(k.day)}
-      actions={<KeepsakeMenu k={k} onScreen onTuck={() => tuckAway(k)} onSide={reopen('side')} onEdit={k.kind === 'laugh' && own ? reopen('edit') : undefined} />}
+      actions={<KeepsakeMenu k={k} meta={meta} onScreen onTuck={() => tuckAway(k)} onSide={reopen('side')} onEdit={k.kind === 'laugh' && own ? reopen('edit') : undefined} />}
     >
       <motion.div
         className="flex flex-col gap-5"

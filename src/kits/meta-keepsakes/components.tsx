@@ -99,14 +99,15 @@ const PAPER: Readonly<Record<CardPalette, { card: string; soft: string; rule: st
   sand: { card: 'bg-surface-2 text-ink', soft: 'text-ink-2', rule: 'border-line-strong' },
   kelp: { card: 'bg-primary-soft text-ink', soft: 'text-ink-2', rule: 'border-primary' },
   coral: { card: 'bg-accent-soft text-ink', soft: 'text-ink-2', rule: 'border-accent' },
-  night: { card: 'bg-cove text-cove-ink', soft: 'text-cove-ink', rule: 'border-cove-ink' },
+  // Night in both themes: the cove tokens trade places, so the dark theme takes the deep one.
+  night: { card: 'bg-cove text-cove-ink dark:bg-cove-soft dark:text-ink', soft: 'text-cove-ink dark:text-ink-2', rule: 'border-cove-ink dark:border-cove' },
   pearl: { card: 'bg-pearl-soft text-ink', soft: 'text-ink-2', rule: 'border-pearl' },
   gold: { card: 'bg-shell-soft text-ink', soft: 'text-ink-2', rule: 'border-shell' },
 };
 
 function Swell() {
   return (
-    <svg viewBox="0 0 320 60" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[16%] w-full opacity-15">
+    <svg viewBox="0 0 320 60" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[16%] max-h-24 w-full opacity-15">
       <path d="M0 26c27-18 53-18 80 0s53 18 80 0 53-18 80 0 53 18 80 0v34H0Z" fill="currentColor" />
       <path d="M0 40c20-12 40-12 60 0s40 12 60 0 40-12 60 0 40 12 60 0 40-12 80 0v20H0Z" fill="currentColor" />
     </svg>
@@ -140,27 +141,31 @@ export function KeepsakeCardView({ card, size = 'full' }: KeepsakeCardViewProps)
   const [a, b] = (world?.who.members ?? []).map((id) => world?.who.names[id] ?? '');
   const reactions = reactionsOf(card, world?.who.members ?? []);
   if (size === 'thumb') {
-    // Sized by its own width, so three pages fit on a cover as well as two in a grid.
+    // A little picture of the page: everything in it is sized by its own width, so it never breaks. Larger text makes
+    // the places it sits in wider; whoever shows it puts the title and the date in the button's name.
     return (
       <span className="@container block w-full">
         <span className={cx('relative flex aspect-[4/5] w-full flex-col overflow-hidden rounded-[13cqw] p-[5cqw] text-center shadow-card', paper.card)}>
-          <span className={cx('flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-[3cqw] rounded-[9cqw] border px-[4cqw] pb-[5cqw]', paper.rule)}>
-            <span className="text-[25cqw] leading-none" aria-hidden="true">{card.art}</span>
-            <span className="line-clamp-3 w-full shrink-0 font-display text-[max(0.78rem,10.5cqw)] leading-[1.15] font-semibold break-words">{card.title}</span>
-            <span className={cx('text-[max(0.7rem,7.5cqw)] font-semibold', paper.soft)}>{dateLabel(card.day, 'short')}</span>
+          <span className={cx('flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-[3cqw] rounded-[9cqw] border px-[3cqw] pb-[7cqw]', paper.rule)}>
+            <span className={cx('leading-none', card.title.length > 24 ? 'text-[20cqw]' : 'text-[25cqw]')} aria-hidden="true">{card.art}</span>
+            <span className={cx('line-clamp-4 w-full shrink-0 font-display leading-[1.15] font-semibold break-words', card.title.length > 24 ? 'text-[max(11px,10cqw)]' : 'text-[max(12px,11.5cqw)]')}>{card.title}</span>
+            <span className={cx('text-[max(10.5px,7.5cqw)] font-semibold', paper.soft)}>{dateLabel(card.day, 'short')}</span>
           </span>
           <Swell />
         </span>
       </span>
     );
   }
+  // A page with a lot to say is set a little smaller; whatever still does not fit makes the page longer, never cut.
+  const full = card.title.length + card.lines.reduce((n, line) => n + line.length + 12, 0) > 260;
   return (
-    <article className={cx('relative flex aspect-[4/5] w-full flex-col overflow-hidden rounded-card p-3 shadow-pop select-text', paper.card)}>
-      <div className={cx('relative z-10 flex flex-1 flex-col items-center rounded-[1rem] border px-4 py-6 text-center', paper.rule)}>
-        <span className="text-6xl leading-none" aria-hidden="true">{card.art}</span>
-        <h2 className="mt-4 font-display text-[1.7rem] leading-tight font-semibold text-balance break-words">{card.title}</h2>
+    // `clip`, not `hidden`: only then is 4:5 the smallest height and not a fixed one.
+    <article className={cx('relative flex aspect-[4/5] w-full flex-col overflow-clip rounded-card p-3 shadow-pop select-text', paper.card)}>
+      <div className={cx('relative z-10 flex flex-1 flex-col items-center rounded-[1rem] border px-4 text-center', full ? 'py-5' : 'py-6', paper.rule)}>
+        <span className={cx('leading-none', full ? 'text-5xl' : 'text-6xl')} aria-hidden="true">{card.art}</span>
+        <h2 className={cx('w-full font-display leading-tight font-semibold text-balance break-words', full ? 'mt-3 text-[1.4rem]' : 'mt-4 text-[1.7rem]')}>{card.title}</h2>
         <p className={cx('mt-1 text-sm font-semibold', paper.soft)}>{dateLabel(card.day, 'long')}</p>
-        <div className="my-5 flex flex-1 flex-col justify-center gap-2 text-[1.02rem] leading-snug">
+        <div className={cx('flex w-full flex-1 flex-col justify-center leading-snug', full ? 'my-4 gap-2 text-[0.95rem]' : 'my-5 gap-2 text-[1.02rem]')}>
           {card.lines.map((line, i) => <p key={i} className="break-words">{line}</p>)}
         </div>
         {reactions.length > 0 && (

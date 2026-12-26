@@ -12,6 +12,7 @@ import { dailyCollections, pinToday, settleDaily } from './daily';
 import { C, background, loadFresh, who, whoOrNull } from './io';
 import { flushOutbox, settleWeek } from './outcomes';
 import type { OutcomeDoc } from './outcomes';
+import { settleAllSeries } from './series';
 import { setSweep, sweepNow, sweepSoon } from './signal';
 
 const DAY_MS = 86_400_000;
@@ -34,12 +35,12 @@ async function sweep(): Promise<void> {
   const w = whoOrNull();
   if (!w) return;
   const today = day.today();
-  await loadFresh(C.challenges, C.entries, C.sealed, C.weeks, C.rivalry, C.comfort, ...dailyCollections(today));
+  await loadFresh(C.challenges, C.entries, C.sealed, C.weeks, C.rivalry, C.comfort, C.links, ...dailyCollections(today));
   if (whoOrNull()?.me.id !== w.me.id) return;
   // One part going wrong must not keep the others from settling.
   for (const [what, run] of [
     ['daily pin', pinToday], ['challenges', settleChallenges], ['daily', settleDaily], ['outbox', flushOutbox],
-    ['week', async () => settleWeek()], ['prune', pruneOncePerDay],
+    ['series', async () => settleAllSeries()], ['week', async () => settleWeek()], ['prune', pruneOncePerDay],
   ] as const) {
     try {
       await run();

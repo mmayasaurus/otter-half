@@ -40,7 +40,7 @@ function sample(side: Side, count: number): Array<[number, number]> {
 }
 
 describe('shared edges', () => {
-  it('gives both neighbours exactly the same curve, one of them backwards', () => {
+  it('gives both neighbours exactly the same curve, one of them backwards', { timeout: 30_000 }, () => {
     let compared = 0;
     for (const [cols, rows] of SHAPES) {
       for (let seed = 1; seed <= 50; seed++) {
@@ -108,7 +108,8 @@ describe('determinism and shape', () => {
     }
   });
 
-  it('never lets two sides of a piece touch', () => {
+  // Six hundred cuts, 25 million pairs of points: give a busy machine time.
+  it('never lets two sides of a piece touch', { timeout: 60_000 }, () => {
     let closest = Infinity;
     for (const ch of [80, 100, 125]) {
       for (let seed = 1; seed <= 200; seed++) {

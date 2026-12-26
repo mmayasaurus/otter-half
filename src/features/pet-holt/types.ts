@@ -114,7 +114,8 @@ export type MoveReason = SpotReason
   | 'no-room-back' | 'nothing-to-undo' | 'gone';
 
 export type Action =
-  | { do: 'put'; to: RoomKey; spot: Spot }
+  /** `restore`: undoing my own "put away", which is not an arrival */
+  | { do: 'put'; to: RoomKey; spot: Spot; restore?: boolean }
   | { do: 'away' }
   | { do: 'home' }
   | { do: 'undo' };

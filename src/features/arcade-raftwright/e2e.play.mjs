@@ -316,10 +316,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await tid(b, 'ak-resume').click();
   });
 
-  await step('A dips again: a fresh deck with other lumber', async () => {
-    const { score } = await state(a);
-    expect(score).toBeGreaterThan(0);
-    await a.keyboard.press('Escape');
+  await step('A dips again: an empty deck', async () => {
+    await a.getByRole('button', { name: 'Back to shore', exact: true }).click();
     await tid(a, 'ak-retry').click();
     await expect(tid(a, 'ak-results')).toBeHidden();
     await board(a);

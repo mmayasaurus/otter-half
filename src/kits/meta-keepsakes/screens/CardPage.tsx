@@ -13,7 +13,7 @@ import { MissingPage } from './bits';
 
 export function CardPage({ docId }: { docId: string }) {
   const world = useWorld();
-  const { keepsakes } = useLogbook();
+  const { cards, keepsakes } = useLogbook();
   const still = useReducedMotion();
   const [full, setFull] = useState(false);
   const pinned = useCards().filter((card) => card.pinned);
@@ -24,7 +24,7 @@ export function CardPage({ docId }: { docId: string }) {
   }, [exists]);
   if (!world) return null;
   if (!doc) return <MissingPage />;
-  const card = storedCard(docId, doc);
+  const card = storedCard(world, docId, doc);
 
   const pin = async (on: boolean): Promise<void> => {
     if (await keepsakes.pinCard(docId, on)) {
@@ -33,8 +33,7 @@ export function CardPage({ docId }: { docId: string }) {
   };
   const swap = async (other: string): Promise<void> => {
     setFull(false);
-    await keepsakes.pinCard(other, false);
-    await pin(true);
+    if (await cards.swapPin(other, docId)) toast(t('cards.saved.pinned'), { tone: 'good' });
   };
   const tuck = async (away: boolean): Promise<void> => {
     await keepsakes.tuckCard(docId, away);

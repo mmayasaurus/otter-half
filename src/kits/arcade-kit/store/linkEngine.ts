@@ -2,13 +2,11 @@
 // socket, one channel for heartbeats, reliable events and mini-views. link.ts binds it to a component.
 import { channel, db, newId, now } from '@/core/sdk';
 import type { Channel } from '@/core/sdk';
-import { stats } from '@/core/services';
 import { countdownStart } from '@/core/live';
-import { getPref, setPref } from '@/core/prefs';
 import { getVariant } from '../catalog';
 import {
   HEARD_FRESH_MS, HEARTBEAT_MS, NEXT_ROUND_LEAD_MS, READY_FRESH_MS, START_LEAD_MS, VIEW_THROTTLE_MS, canPickUp,
-  canStart, finishRound, linkStatus, publicRounds, resumeRound, seriesView, setReady, setUnready, startRound,
+  canStart, finishRound, leaveRound, linkStatus, publicRounds, resumeRound, seriesEnd, seriesView, setReady, setUnready, startRound,
   versionsDiffer, voidRound,
 } from '../logic/link';
 import type { BestOf, LinkDoc } from '../logic/link';
@@ -16,9 +14,8 @@ import { createReliable } from '../logic/reliable';
 import type { ReliableChannel } from '../logic/reliable';
 import type { ArcadeGameId, ComfortLevel, LinkStatus, MemberId, ScoreSpec, Unsub, VersusLink } from '../types';
 import { C, background, guarded, id, loadLocal, readData, updateIf } from './io';
-import { recordOutcome } from './outcomes';
-import { rewardMoment } from './rewards';
 import { submitRun } from './runs';
+import { settleSeries } from './series';
 import { viewClock } from './signal';
 
 type VsMsg<E, V> =
@@ -45,6 +42,12 @@ export interface LinkControls {
   partnerReady: boolean;
   /** A half-played series is waiting here. */
   pickUp?: { mine: number; theirs: number };
+  /** My own board of the current round is done: there is nothing to go on with alone. */
+  finished?: boolean;
+  /** The partner is still playing the round I have left. */
+  partnerFinishing?: boolean;
+  /** The score of a finished round that floated free: it has been counted as a run of my own. */
+  kept?: number;
   freshSeries(): void;
   /** After a void: back to the ready check. */
   backToLobby(): void;
@@ -65,7 +68,6 @@ const TICK_MS = 200;
 const READY_REFRESH_MS = 60_000;
 const ACK_DELAY_MS = 60;
 const EVENT_BUFFER = 256;
-const HANDLED_PREF = 'arcade-kit.handledEpochs';
 
 export class LinkEngine<E, V> {
   private readonly o: LinkEngineOptions;
@@ -88,7 +90,11 @@ export class LinkEngine<E, V> {
   private awayMs = 0;
   private away: Away | null = null;
   private readonly myVoids = new Set<string>();
-  private finished: { key: string; score: number; survived: boolean } | null = null;
+  private finished: { key: string; seed: number; durationMs: number; score: number; survived: boolean } | null = null;
+  private kept: number | undefined;
+  /** When this instance began to listen, and when the partner was last heard from inside the round of the document. */
+  private listeningSince = 0;
+  private roundHeardAt = 0;
   private busy = false;
 
   private reliable: ReliableChannel<E> = createReliable<E>();
@@ -102,6 +108,7 @@ export class LinkEngine<E, V> {
   private partnerView: V | undefined;
   private partnerOnline: boolean | undefined;
   private lastStatus: LinkStatus = 'idle';
+  private lastFinishing = false;
   private snap: InternalLink<E, V>;
 
   constructor(o: LinkEngineOptions) {
@@ -117,6 +124,7 @@ export class LinkEngine<E, V> {
   /** May be called again after stop(): development builds mount every component twice. */
   start(): void {
     this.left = false;
+    this.listeningSince = now();
     this.offs.push(this.wire.on((msg, from) => {
       if (from === this.o.partner) this.receive(msg);
     }));
@@ -185,6 +193,7 @@ export class LinkEngine<E, V> {
     const doc = this.doc;
     if (!doc) return;
     const mine = this.round;
+    if (mine && doc.epoch === mine.epoch && doc.rounds[mine.round]?.void) this.keepScore();
     const sameRound = !!mine && doc.phase === 'round' && doc.epoch === mine.epoch && doc.round === mine.round;
 
     if (doc.phase === 'round' && !sameRound && !this.solo) {
@@ -209,7 +218,9 @@ export class LinkEngine<E, V> {
         this.away = null;
       }
     }
-    if (doc.phase === 'ended' && this.taking) this.settleSeries(doc);
+    // Also a series that ended while this phone was elsewhere; the sweep does the same for rooms nobody opens again.
+    const end = seriesEnd(doc);
+    if (end) settleSeries(this.o.gameId, end);
   }
 
   private enter(doc: LinkDoc): void {
@@ -218,6 +229,7 @@ export class LinkEngine<E, V> {
     this.awayMs = 0;
     this.away = null;
     this.finished = null;
+    this.kept = undefined;
     this.reliable = createReliable<E>((message) => console.warn(message));
     this.undelivered = [];
     this.partnerView = undefined;
@@ -227,18 +239,33 @@ export class LinkEngine<E, V> {
     this.heardAt = Math.max(this.heardAt, now());
   }
 
-  /** Knot, reward and stats, once per series on each phone; every step is keyed as well. */
-  private settleSeries(doc: LinkDoc): void {
-    const { epoch, winner } = doc;
-    if (!epoch || !winner) return;
-    const done = getPref<string[]>(HANDLED_PREF, []);
-    if (done.includes(epoch)) return;
-    setPref(HANDLED_PREF, [...done, epoch].slice(-20));
-    const { gameId, me } = this.o;
-    background('live series outcome', () => recordOutcome({ gameId, kind: 'versus', winner, key: `vs:${epoch}` }));
-    background('live series reward', () => rewardMoment('versus.played', { gameId, key: epoch }));
-    background('live series stats', () => stats.record(gameId, {
-      result: winner === 'tie' ? 'draw' : winner === me ? 'win' : 'loss', vs: 'partner', mode: 'live', key: `vs:${epoch}`,
+  /** A round of the document I am not in: I left it, or this page was loaded after it began. */
+  private strange(): boolean {
+    const { doc, round } = this;
+    return !!doc && doc.phase === 'round' && !this.solo && !(round && doc.epoch === round.epoch && doc.round === round.round);
+  }
+
+  private partnerFinishing(): boolean {
+    return this.strange() && !this.left && now() - this.roundHeardAt < HEARD_FRESH_MS;
+  }
+
+  private iFinished(): boolean {
+    const { finished, round } = this;
+    return !!finished && !!round && finished.key === `${round.epoch}/${round.round}`;
+  }
+
+  /** The round I finished floated free: my own board was played to its end, so it counts as a run of my own, once. */
+  private keepScore(): void {
+    if (!this.iFinished() || this.kept !== undefined) return;
+    const { seed, durationMs, score } = this.finished!;
+    this.kept = score;
+    this.submitFree(seed, durationMs, score);
+  }
+
+  private submitFree(seed: number, durationMs: number, score: number): void {
+    const { gameId, variantId, rulesVersion, comfort } = this.o;
+    background('solo finish', () => submitRun({
+      gameId, variantId, seed, rulesVersion, score, comfort: comfort(), context: { kind: 'free' }, durationMs, runId: newId(),
     }));
   }
 
@@ -260,8 +287,9 @@ export class LinkEngine<E, V> {
       this.goAway('silent');
     }
     this.lobbyWork(at);
+    this.oldRoundWork(at);
     this.retryFinish();
-    if (this.status() !== this.lastStatus) this.emit();
+    if (this.status() !== this.lastStatus || this.partnerFinishing() !== this.lastFinishing) this.emit();
   }
 
   private lobbyWork(at: number): void {
@@ -276,6 +304,20 @@ export class LinkEngine<E, V> {
     } else if (doc.ready[me] && at - doc.ready[me]! > Math.min(READY_REFRESH_MS, READY_FRESH_MS)) {
       this.run('stay ready', (cur) => (cur?.phase === 'lobby' ? setReady(cur, me, now(), this.o.rulesVersion, this.o.bestOf) : cur));
     }
+  }
+
+  /**
+   * I am ready, but the document is still in a round I had finished and left. While the partner is heard playing it,
+   * their result decides it and the series goes on with me; once they have gone quiet nobody ever will.
+   */
+  private oldRoundWork(at: number): void {
+    const { doc } = this;
+    if (!doc || !this.taking || this.left || this.busy || !this.strange()) return;
+    if (at - Math.max(this.roundHeardAt, this.listeningSince) <= HEARD_FRESH_MS) return;
+    const { me, partner, rulesVersion, bestOf } = this.o;
+    const { epoch, round } = doc;
+    this.run('leave an old round', (cur) => (cur && cur.epoch === epoch
+      ? leaveRound(cur, round, me, partner, now(), rulesVersion, bestOf) : cur));
   }
 
   private run(what: string, edit: (cur: LinkDoc | undefined) => LinkDoc | undefined): void {
@@ -293,6 +335,7 @@ export class LinkEngine<E, V> {
 
   private status(): LinkStatus {
     if (this.solo && !this.left) return 'playing';
+    if (this.strange() && !this.left && !this.away) return this.taking ? 'waiting' : 'idle';
     // Between my result and the partner's the round is still on, whatever the start time says.
     return linkStatus(this.doc, { me: this.o.me, now: now(), left: this.left, away: !!this.away });
   }
@@ -321,7 +364,8 @@ export class LinkEngine<E, V> {
     }
     const quiet = now() - this.heardAt > HEARD_FRESH_MS;
     this.heardAt = now();
-    const { round } = this;
+    const { round, doc } = this;
+    if (doc && msg.ep === doc.epoch && msg.r === doc.round) this.roundHeardAt = now();
     const same = !!round && msg.ep === round.epoch && msg.r === round.round;
     if (same && this.away && this.away.reason !== 'round-void' && this.playing()) this.comeBack();
     else if (quiet) this.beat(); // they just turned up: answer at once so both know within a moment
@@ -365,6 +409,7 @@ export class LinkEngine<E, V> {
       this.solo = null;
       this.round = null;
       this.away = null;
+      this.kept = undefined;
       this.beat();
     }
     void this.write('ready', (cur) => (ready ? setReady(cur, me, now(), rulesVersion, bestOf) : cur && setUnready(cur, me, now())));
@@ -418,7 +463,10 @@ export class LinkEngine<E, V> {
     if (!round || this.left) return;
     const key = `${round.epoch}/${round.round}`;
     if (this.finished?.key === key) return;
-    this.finished = { key, score: Math.max(0, Math.round(mine.score) || 0), survived: mine.survived };
+    this.finished = {
+      key, seed: this.snap.seed, durationMs: Math.max(0, now() - this.roundStartedAt - this.awayMs),
+      score: Math.max(0, Math.round(mine.score) || 0), survived: mine.survived,
+    };
     this.retryFinish();
   };
 
@@ -432,9 +480,13 @@ export class LinkEngine<E, V> {
       ? finishRound(cur, round.round, me, partner, finished, this.spec, now(), countdownStart(now(), NEXT_ROUND_LEAD_MS)) : cur));
   }
 
-  private voidMine(save: boolean): void {
+  /**
+   * Walking out of a round. With my result in it is only voided when the partner is gone as well (`stranded`): as long
+   * as they are playing, their result still decides it.
+   */
+  private voidMine(save: boolean, stranded = false): void {
     const { round, doc } = this;
-    if (!round || doc?.phase !== 'round' || doc.results[this.o.me]) return;
+    if (!round || doc?.phase !== 'round' || (doc.results[this.o.me] && !stranded)) return;
     this.myVoids.add(`${round.epoch}/${round.round}`);
     void this.write('void round', (cur) => (cur && cur.epoch === round.epoch ? voidRound(cur, round.round, now(), save) : cur));
   }
@@ -444,11 +496,7 @@ export class LinkEngine<E, V> {
     if (!solo) return;
     this.solo = null;
     this.left = true;
-    const { gameId, variantId, rulesVersion, comfort } = this.o;
-    background('solo finish', () => submitRun({
-      gameId, variantId, seed: solo.seed, rulesVersion, score, comfort: comfort(), context: { kind: 'free' },
-      durationMs: Math.max(0, now() - solo.startedAt - solo.awayMs), runId: newId(),
-    }));
+    this.submitFree(solo.seed, Math.max(0, now() - solo.startedAt - solo.awayMs), score);
     this.emit();
   }
 
@@ -466,6 +514,13 @@ export class LinkEngine<E, V> {
     this.emit();
   };
 
+  /** My board is done and the partner is gone: the round floats free and my score counts as a run of my own. */
+  private putAway(save: boolean): void {
+    this.keepScore();
+    this.voidMine(save, true);
+    this.leave();
+  }
+
   private readonly controls = {
     freshSeries: this.freshSeries,
     backToLobby: (): void => {
@@ -476,6 +531,10 @@ export class LinkEngine<E, V> {
     },
     continueSolo: (): void => {
       if (!this.round) return;
+      if (this.iFinished()) {
+        this.putAway(false);
+        return;
+      }
       const { startAt: _s, ...rest } = this.round;
       this.solo = {
         startedAt: this.roundStartedAt, awayMs: this.awayMs + (this.away ? now() - this.away.since : 0),
@@ -486,7 +545,10 @@ export class LinkEngine<E, V> {
       this.away = null;
       this.emit();
     },
-    saveForLater: (): void => this.leave(),
+    saveForLater: (): void => {
+      if (this.iFinished() && this.away) this.putAway(true);
+      else this.leave();
+    },
   };
 
   // ---------------------------------------------------------------- the snapshot React sees
@@ -495,6 +557,7 @@ export class LinkEngine<E, V> {
     const { doc, o, solo } = this;
     const status = this.status();
     this.lastStatus = status;
+    this.lastFinishing = this.partnerFinishing();
     const inRound = !!doc && doc.phase === 'round';
     const theirs = inRound ? doc.results[o.partner] : undefined;
     const series = seriesView(doc, o.bestOf, o.me, o.partner);
@@ -503,6 +566,9 @@ export class LinkEngine<E, V> {
       gameId: o.gameId, variantId: o.variantId,
       versionsDiffer: versionsDiffer(doc, o.me, o.partner),
       partnerReady: readyAt > 0 && now() - readyAt < READY_FRESH_MS,
+      finished: this.iFinished(),
+      partnerFinishing: this.lastFinishing,
+      kept: this.kept,
       pickUp: canPickUp(doc, now()) ? { mine: series.myWins, theirs: series.partnerWins } : undefined,
       ...this.controls,
     };

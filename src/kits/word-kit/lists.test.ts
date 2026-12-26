@@ -21,6 +21,36 @@ const extra = new Set(list('extra'));
 const quiet = new Set(list('quiet'));
 const both = (a: ReadonlySet<string>, b: ReadonlySet<string>): string[] => [...a].filter((word) => b.has(word));
 
+/** Everyday words that were once celebrated as rare, or easily could be. None of them may ever be a deep find. */
+const ORDINARY = `
+  ablaze acclaim aching acoustic adapter advert airbag airbase ally anchovy appoint arable armband ashamed
+  ashtray asphalt awning babysit bachelor backside bagel bailiff banish banister barman bedside bellow bereft
+  bestow bewilder bidder biker biopsy biplane birdie blemish bluster bodily boiler bolster bolt bored boredom
+  botanic bowler boyish braise breakup bridle brunette buffalo bunker canteen caring carver caterer censor
+  chipped chisel chorizo clothes clutch confront corridor cowboy crooked curling cursed cycling dawdle dazed
+  debtor defrost dental derelict deserted dictator dishes disloyal downfall duster earwig eating emigrate
+  enthuse falcon fearless fencing fender fireman fondness fracture galoshes gammon gangster gasoline giggle
+  graphite grocer gruesome haunted hectic hedge homeless housing hurtful immoral implore impolite infamous
+  inhabit inscribe invasion irritate lavatory legging leotard lettuce limping lingerie linoleum loan longing
+  loudly lovebird luggage luncheon lyrics manure married martial master maternal maverick meatball melting
+  midwife migraine mistress mocking monopoly mournful mourning mumble mutton mythical nagging nutmeg occupant
+  offend ominous opossum oppress outbreak outcast outdoors outrage outskirt overseas overturn pacifier packet
+  painter pajamas pastime pathetic patron payroll peasant peddler peerless pendulum petunia phonics physics
+  pier pigsty placard plier plywood poignant politics pompous poverty predator premiere printer prodigy
+  profess prolong prophet prosper protrude psychic puncture pungent quarrel quarters raging raider railing
+  rapidly redhead refugee rejoice remorse reptile revenge ringlet robbery rodent roughly rubbish sabotage
+  saliva savings scandal scowl screech scuffle sculptor seaman seasick secateur seclude seminar senate servant
+  sewing shaving shocking shopper shredder sinister skillful skirmish slander sledging slimy slither smother
+  sneakers snicker sniffle snobbish snooker soundly spinner spiteful spyglass squabble squalid squander
+  stagger stairway stammer stampede steeple sterile stingray stirrup stomach stowaway stranded stretch
+  stroller strongly studious stuffing subside suction sundown supplier sweaty swindle swollen sycamore
+  syndrome syringe tailgate tantrum tarnish tattered taxation teenager teller terrify testify threaten thrifty
+  throttle thunder tightly titanic tobacco toddler tonsil towards township tragedy traitor trapdoor tropics
+  trouser trousers trustee tsunami tuition tumbler tuna turnip umbrella umpire unicycle uranium vagabond
+  vendetta vicious villager vulture wakeful warlock warning wayward whiplash wicked widower wingspan wishbone
+  wrestler
+`.trim().split(/\s+/);
+
 describe('every file', () => {
   it.each(NAMES)('%s is lowercase a-z, sorted, unique and newline-terminated', (name) => {
     expect(raw[name]).toMatch(/^(?:[a-z]+\n)+$/);
@@ -52,9 +82,10 @@ describe('the answer lists', () => {
   });
   it('hold no word with a US/UK twin', () => {
     const twins = `color colour favor favour honor honour humor humour labor labour gray grey center centre theater theatre
-      meter metre fiber fibre realize realise organize organise traveled travelled jewelry defense defence license licence`;
-    expect(twins.split(/\s+/).filter((word) => common.has(word))).toEqual([]);
-    for (const word of ['color', 'colour', 'gray', 'grey', 'center', 'centre', 'theater', 'theatre']) expect(familiar.has(word), word).toBe(true);
+      meter metre fiber fibre realize realise organize organise traveled travelled jewelry defense defence license licence
+      disk disc glamour glamor epilogue epilog prologue prolog practice practise install instal barbecue barbeque`.split(/\s+/);
+    expect(twins.filter((word) => common.has(word))).toEqual([]);
+    for (const word of twins.filter((w) => !w.startsWith('travel'))) expect(familiar.has(word), word).toBe(true);
   });
   it('leave out the calibration words', () => {
     for (const word of ['sposh', 'zoaea', 'steil', 'krang', 'abaci', 'cwtch', 'syzygy']) expect(common.has(word), word).toBe(false);
@@ -83,6 +114,29 @@ describe('the familiar list', () => {
   });
 });
 
+describe('deep finds', () => {
+  const dict = loadTestDictionary('core');
+  it('are never ordinary words', () => {
+    expect(ORDINARY.length).toBeGreaterThanOrEqual(300);
+    expect(ORDINARY.filter((word) => !dict.has(word) || dict.isDeepFind(word))).toEqual([]);
+  });
+  it('are never slurs or harsh illness words, and the app never offers them', () => {
+    const harsh = `japs limey goy goyim jew abo munt kanaka sheeny hebe gippy kafir taig boche mong mick papist cholo shvartze minge poove
+      anorexic bulimic miscarry melanoma lymphoma polio`.split(/\s+/);
+    expect(harsh.filter((word) => !dict.isDenied(word) || dict.isDeepFind(word) || !dict.has(word))).toEqual([]);
+    const forms = 'goys jews abos munts kanakas sheenies hebes kafirs japs boches mongs micks papists murders killings'.split(' ');
+    expect(forms.filter((word) => !dict.has(word) || !dict.isDeniedForm(word) || dict.isDeepFind(word))).toEqual([]);
+    const unkind = 'gringo gaijin welsher bushman jerry hun feeb bint lunatic idiotic midget'.split(' ');
+    expect(unkind.filter((word) => !dict.has(word) || dict.isFamiliar(word) || dict.isDeepFind(word))).toEqual([]);
+  });
+  it('are still worth finding', () => {
+    for (const word of ['sposh', 'syzygy', 'zoaea', 'cwtch']) expect(dict.isDeepFind(word), word).toBe(true);
+  });
+  it('leave out words the source list lacks and we add by hand', () => {
+    for (const word of ['undress', 'escort', 'snatch']) expect([dict.has(word), dict.isDeepFind(word)], word).toEqual([true, false]);
+  });
+});
+
 describe('the lists together', () => {
   it('do not overlap', () => {
     expect(both(common, deny)).toEqual([]);
@@ -101,7 +155,7 @@ describe('the lists together', () => {
   });
   it('have the agreed sizes', () => {
     expect(deny.size).toBeGreaterThanOrEqual(150);
-    expect(deny.size).toBeLessThanOrEqual(300);
+    expect(deny.size).toBeLessThanOrEqual(400);
     expect([...deny].filter((word) => word.length < 3 || word.length > 8)).toEqual([]);
     expect(extra.size).toBeGreaterThanOrEqual(40);
     expect(extra.size).toBeLessThanOrEqual(120);

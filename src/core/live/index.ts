@@ -4,6 +4,7 @@
 // Live session (both online; host-authoritative)
 export { useLiveSession, liveChannelName } from './useLiveSession';
 export type { LiveSession, LiveSessionOptions } from './useLiveSession';
+export { useLiveNow, isLiveNow } from './now';
 export { LiveEngine } from './engine';
 export type {
   LivePhase,

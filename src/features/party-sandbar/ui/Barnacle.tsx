@@ -39,6 +39,8 @@ function Crate() {
   return (
     <g>
       <path d="M4 62 H60 L58 92 H6 Z" className="fill-shell-soft stroke-line-strong" strokeWidth="1.6" strokeLinejoin="round" />
+      {/* a shade over the wood, so the crate stands off the sand it is standing on */}
+      <path d="M4 62 H60 L58 92 H6 Z" className="fill-line-strong opacity-35" />
       <path d="M5 71.5 H59 M5.5 81.5 H58.5 M15 62 L16 92 M49 62 L48 92" className="stroke-line-strong" strokeWidth="1.3" {...LINE} />
       <path d="M27 75 q5 -5 10 0 q-5 5 -10 0 Z M37 75 l4 -2.6 v5.2 Z" className="fill-line-strong" />
     </g>

@@ -50,6 +50,9 @@ Don't
 - put counts of what someone has not done in a card, or how long somebody was away;
 - show "here" from presence alone: `at === 'unseen'` and `meta-home.float/{memberId}.veil` both mean "not here".
 
+At most twelve widgets are mounted at a time: features with something unread first, then those opened lately on this
+phone, then registry order. Do not count on a widget to do a feature's housekeeping; it may not be one of the twelve.
+
 A hook, widget or block that throws takes away only itself and leaves a line in the console.
 
 ## Public API (`@/kits/meta-home`)
@@ -68,7 +71,7 @@ OtterPair(p: { onTapMine?(): void; onTapTheirs?(): void })  // these three draw 
 TodayRow()
 QuickDock()
 
-configureHome(wiring: HomeWiring): void    // before the first render; tests, the demo and platform.ts
+configureHome(wiring: HomeWiring): void    // before the first render; tests, the demo and platform.tsx
 ```
 
 Pure logic, exported for tests: `selectTodaySet`, `orderCards`, `tuckDecision`, `partnerView`, `sceneTint`,
@@ -102,7 +105,10 @@ Stats: `meta-home.touchSent`, `meta-home.touchAnswered` (once a day), `meta-home
 
 ## How it is put together
 
-- `port.ts` is the seam to everything that needs a session or another kit; `platform.ts` is the live one,
+- Every section is a `memo` that follows the model, and the model keeps its identity until a fact in it changes
+  (`model/useStable.ts`). Keep it that way: the Float hosts the widgets of the whole app, and drawing them again on each
+  touch once blocked the page for longer than the 1.5 s a touch waits for its answer.
+- `port.ts` is the seam to everything that needs a session or another kit; `platform.tsx` is the live one,
   `dev/memoryPort.tsx` the one in memory for tests and the demo.
 - `logic/` is pure. `model/` is what the sections read, shared through a context. `touch/` works on any screen.
 - `art/coveArt.tsx` brings the couple's own otters and voices from `pet-otter-kit`, loaded with the Float only.
@@ -114,13 +120,13 @@ Stats: `meta-home.touchSent`, `meta-home.touchAnswered` (once a day), `meta-home
 ## Deviations from the spec
 
 - **Presence level.** `usePresenceShared` may also answer `null`: the Locker's level reads as private until this phone
-  has it, so `platform.ts` waits for `shareLevelsReady()`. Until then my float document stays as I last published it.
+  has it, so `platform.tsx` waits for `shareLevelsReady()`. Until then my float document stays as I last published it.
 - **Unseen partners.** Besides `veil`, a partner whose presence says `at: 'unseen'` (what the shell publishes for
   someone who hides) counts as not here.
 - **Counters** (`live`, `bottled`) go out in one `db.batch` with the rest of the touch day, so half a bottle never lands.
 - **File names.** The spec's `HomeRoute`, `TouchHostBlock` and `SettingsBlock` are `blocks/FloatRoute`,
   `blocks/Overlay` and `blocks/Settings`.
-- **The address** is read with wouter's `useSearch` in `platform.ts`, not in a `url.ts`: `useNav()` does not re-render
+- **The address** is read with wouter's `useSearch` in `platform.tsx`, not in a `url.ts`: `useNav()` does not re-render
   when only the search part changes, as it does when a touch notice is opened from the Float itself.
 - **Backdrop.** The Float keeps its own water, because it carries the season and hour tint of 4.3; only the otters
   and their calls come from the Otter Kit.

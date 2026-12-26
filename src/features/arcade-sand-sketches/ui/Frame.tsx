@@ -9,13 +9,15 @@ import { BoardSettings } from '../board/SketchTable';
 import { HOW_TO } from '../content/copy';
 import { GAME_ID } from '../logic/constants';
 
-export function Frame({ title, count, timerMs, paused, onPausedChange, onQuit, settings, context, wakeLock, children }: {
+export function Frame({ title, count, timerMs, paused, onPausedChange, onQuit, settings, context, wakeLock, saved = false, children }: {
   title: string; count?: string; timerMs?: number; paused: boolean; onPausedChange: (paused: boolean) => void; onQuit: () => void;
-  settings?: ReactNode; context?: RunContext; wakeLock?: boolean; children: ReactNode;
+  settings?: ReactNode; context?: RunContext; wakeLock?: boolean;
+  /** Nothing is lost by leaving: everywhere except on the clock. */
+  saved?: boolean; children: ReactNode;
 }) {
   return (
     <ArcadeShell
-      gameId={GAME_ID} paused={paused} onPausedChange={onPausedChange} onQuit={onQuit} howTo={[...HOW_TO]} wakeLock={wakeLock} context={context}
+      gameId={GAME_ID} paused={paused} onPausedChange={onPausedChange} onQuit={onQuit} howTo={[...HOW_TO]} wakeLock={wakeLock} context={context} saved={saved}
       settings={<BoardSettings>{settings}</BoardSettings>}
       hud={(
         <Hud

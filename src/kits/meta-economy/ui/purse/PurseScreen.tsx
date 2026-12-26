@@ -4,24 +4,27 @@ import { useSearch } from 'wouter';
 import { Button, Card, CurrencyIcon, ListRow, Screen, Section, Skeleton, Stack } from '@/core/ui';
 import { cap, dateLabel, num, useNames } from '@/core/copy';
 import { useCollection, useSession } from '@/core/sdk';
+import { useLedger as usePurseLedger } from '@/core/services';
 import { go } from '@/core/nav';
 import { LANTERN } from '../../config';
 import { useBond, useDayTallies, useEconomyDay, useGifts, useLanterns, useLedger, useUnlock, useUnlocks, useWallet } from '../../hooks';
 import { STRINGS, t } from '../../strings';
 import { COLL, RAFT_DOC } from '../../store';
-import type { GrantDoc, PairDoc, UnlocksDoc } from '../../types';
+import type { GrantDoc, LedgerEntry, PairDoc, UnlocksDoc } from '../../types';
 import { latchOf } from '../../unlocks';
 import { RingArt } from '../BondRing';
 import { restLine } from '../chips';
 import { PouchArt, RestingOtter } from '../icons';
 import { useCountUp } from '../WalletChip';
 import { amountText } from '../amount';
+import { backToPurse } from './back';
 import { CoastView } from './CoastView';
 import { Explainer } from './Explainer';
 import { GiftView } from './GiftView';
 import { LedgerList } from './LedgerList';
 import { comingUp, pearlNouns, shellsByFamily } from './parts';
 import { AtSea } from './shared';
+import { surprises, withSurprises } from './surprises';
 import { useMeOrNull, useSolo } from '../who';
 import '../economy.css';
 
@@ -31,9 +34,9 @@ const PAGE = 50;
 function Balance({ kind, amount, label, ready }: { kind: 'shells' | 'pearls'; amount: number; label: string; ready: boolean }): ReactElement {
   const shown = useCountUp(amount, ready);
   return (
-    <div className="min-w-0 flex-1 px-4 py-4" data-tone={kind === 'shells' ? 'shell' : 'pearl'}>
+    <div className="min-w-0 flex-[1_0_8.5rem] bg-surface px-4 py-4" data-tone={kind === 'shells' ? 'shell' : 'pearl'}>
       <p className="flex items-center gap-1.5 text-sm font-bold text-ink-2"><CurrencyIcon kind={kind} size={18} />{label}</p>
-      <p className="nums mt-1 break-words font-display text-4xl font-bold leading-none text-tone">{shown < 100_000 ? num(shown) : amountText(shown)}</p>
+      <p className="nums mt-1 whitespace-nowrap font-display text-[min(2.25rem,12vw)] font-bold leading-none text-tone">{shown < 100_000 ? num(shown) : amountText(shown)}</p>
     </div>
   );
 }
@@ -44,14 +47,15 @@ function Balances({ solo }: { solo: boolean }): ReactElement {
   const { xpFull } = useDayTallies();
   return (
     <Card padded={false}>
-      <div className="flex divide-x divide-line">
+      {/* Side by side, or one above the other when the text is large; the gap draws the line between them. */}
+      <div className="flex flex-wrap gap-px bg-line">
         <Balance kind="shells" amount={wallet.shells} label={solo ? t('purse.shells.one') : t('purse.shells')} ready={wallet.ready} />
         {!solo && <Balance kind="pearls" amount={wallet.pearls} label={t('purse.pearls')} ready={wallet.ready} />}
       </div>
       {bond.introduced && (
-        <div className="flex items-center gap-4 border-t border-line px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-3">
           <RingArt size={72} value={bond.intoLevel / bond.forNext} level={bond.level} resting={xpFull} />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-[1_1_9rem]">
             <p className="font-display text-xl font-semibold leading-tight text-ink">{t('purse.bond', { n: bond.level, band: bond.band })}</p>
             <p className="nums text-sm text-ink-2">{t('purse.bond.progress', { into: num(bond.intoLevel), all: num(bond.forNext), next: bond.level + 1 })}</p>
           </div>
@@ -146,11 +150,19 @@ function Actions({ solo }: { solo: boolean }): ReactElement {
   );
 }
 
+/** Every receipt I may see, and the partner's wrapped gifts as the wallet's own ledger puts them. */
+function useReceipts(): LedgerEntry[] {
+  const me = useMeOrNull()?.id ?? '';
+  const mine = useLedger();
+  const { entries: lines } = usePurseLedger(400);
+  return useMemo(() => withSurprises(mine, surprises(lines, me)), [mine, lines, me]);
+}
+
 function LedgerView(): ReactElement {
   const [shown, setShown] = useState(PAGE);
-  const entries = useLedger();
+  const entries = useReceipts();
   return (
-    <Screen title={t('ledger.title')} subtitle={t('ledger.all.title')} tone="shell">
+    <Screen title={t('ledger.title')} subtitle={t('ledger.all.title')} tone="shell" back={backToPurse}>
       <Stack gap={4}>
         <LedgerList entries={entries.slice(0, shown)} />
         {entries.length > shown && <Button block variant="ghost" onClick={() => setShown((n) => n + PAGE)}>{t('ledger.btn.more')}</Button>}
@@ -166,7 +178,7 @@ function Overview(): ReactElement {
   const { introduced } = useBond();
   const { waiting } = useGifts();
   const day = useEconomyDay();
-  const entries = useLedger();
+  const entries = useReceipts();
   if (!wallet.ready) {
     return (
       <Screen title={t('purse.title')} tone="shell">
@@ -179,7 +191,7 @@ function Overview(): ReactElement {
   }
   return (
     <Screen title={t('purse.title')} subtitle={solo ? t('purse.subtitle.solo') : t('purse.subtitle')} tone="shell">
-      <Stack gap={5}>
+      <Stack gap={3}>
         <AtSea />
         <Balances solo={solo} />
         {wallet.resting && (

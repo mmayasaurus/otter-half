@@ -15,8 +15,6 @@ interface Note {
 }
 type Notes = Record<Word, Note>;
 
-/** A second tap this soon is the end of a double tap, not a change of mind: buttons swap places under the finger. */
-export const DOUBLE_TAP_MS = 400;
 const STALE_MS = 7 * 86_400_000;
 const keyOf = (me: MemberId) => `word-play-kit:verdicts:${me}`;
 
@@ -65,7 +63,6 @@ interface Waiting {
   me: MemberId;
   status: Verdict;
   at: number;
-  tapped: number;
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -115,15 +112,15 @@ export function useDeferredVerdicts({ meId, pending, decide, onVouched, quiet = 
       held.delete(holdKey(item.me, word));
       setChosen((all) => without(all, word));
     };
-    const hold = (me: MemberId, word: Word, { status, at }: Note, tapped: number, wait: number) => {
+    const hold = (me: MemberId, word: Word, { status, at }: Note, wait: number) => {
       held.add(holdKey(me, word));
       setProblem((all) => without(all, word));
       setChosen((all) => ({ ...all, [word]: status }));
-      waiting.set(word, { me, status, at, tapped, timer: setTimeout(() => void save(word), wait) });
+      waiting.set(word, { me, status, at, timer: setTimeout(() => void save(word), wait) });
     };
     return {
       adopt(me: MemberId, word: Word, left: Note, wait: number) {
-        if (!held.has(holdKey(me, word))) hold(me, word, left, -DOUBLE_TAP_MS, wait);
+        if (!held.has(holdKey(me, word))) hold(me, word, left, wait);
       },
       saveAll() {
         for (const word of [...waiting.keys()]) void save(word);
@@ -132,11 +129,11 @@ export function useDeferredVerdicts({ meId, pending, decide, onVouched, quiet = 
         if (!me || held.has(holdKey(me, word))) return;
         const fresh = { status, at: now() };
         note(me, word, fresh);
-        hold(me, word, fresh, performance.now(), UNDO_MS);
+        hold(me, word, fresh, UNDO_MS);
       },
       undo(word: Word) {
         const item = waiting.get(word);
-        if (!item || performance.now() - item.tapped < DOUBLE_TAP_MS) return;
+        if (!item) return;
         clearTimeout(item.timer);
         waiting.delete(word);
         dropNote(item.me, word, item.at);

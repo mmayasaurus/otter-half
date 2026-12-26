@@ -74,12 +74,12 @@ export function ChartRow({ days, compact = false, loading = false, litDay = null
   days: readonly ChartDay[]; compact?: boolean; loading?: boolean; litDay?: DayKey | null;
 }) {
   return (
-    <span className={cx('grid grid-cols-7', compact ? 'gap-x-2' : 'justify-items-center gap-x-1', loading && 'mr-soft')}>
+    <span className={cx('grid grid-cols-7', compact ? 'gap-x-[8px]' : 'gap-x-[4px]', loading && 'mr-soft')}>
       {days.map((d) => (
-        <span key={d.day} className={cx('flex flex-col items-center', !compact && 'gap-2')}>
+        <span key={d.day} className={cx('flex min-w-0 flex-col items-center', !compact && 'gap-2')}>
           <ShellMark
             mark={loading ? 'none' : d.mark} before={!loading && d.before} size={compact ? 20 : 36} today={d.isToday}
-            lighting={litDay === d.day}
+            lighting={litDay === d.day} fit={!compact}
           />
           {!compact && (
             <span className={cx('text-xs', d.isToday ? 'font-extrabold text-ink' : 'font-semibold text-ink-3')} aria-hidden="true">

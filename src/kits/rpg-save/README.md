@@ -21,6 +21,7 @@ Import only from `@/kits/rpg-save`, and in tests from `@/kits/rpg-save/testing`.
 - **Do not** store run or node state of your own. Scene progress goes through `patchRun`.
 - **Do not** say how long somebody has been away. No hook tells you.
 - **Do not** use this kit's hooks outside `RpgGate`.
+- **Do** expect a fork to open by itself: when both partners tap at once, the gate opens the way as soon as both picks are in.
 
 ## Examples
 
@@ -100,7 +101,7 @@ Exact types: `types.ts`. "me" is the signed-in member.
 | `useStations()` · `usePlaques(id?)` · `useTimers(kind?)` · `useFlags(chapterId)` · `useQuest(id)` · `useQuests()` | the Lodge, timers, story state |
 | `useYarn({ chapterId?, limit?, since? }?)` · `useCodex(kind)` · `useCounters()` · `useAssists(id?)` | newest first (50); first finds; shared counts; Banked Assists |
 | `useSealedPair<T>(ctx, { open?, strict?, epoch?, runId? }?)` | `{ status, mine?, theirs?, theirsLocked, theirsByFray, bothLocked, canUnlock, draft, lock, unlock }` |
-| `useBattleDriver(runId)` | `{ run, status, tempo, maxActions, plan, canFray, continueWithFray, frayMode, setFrayMode, bankAssist, unbankAssist, partnerAssists, eventsToPlay, playingFrom, missedExchanges, ackPlayed, waitingOffline }` |
+| `useBattleDriver(runId)` | `status: 'failed'` means the fight cannot go on in this build: offer the way back. `{ run, status, tempo, maxActions, plan, canFray, continueWithFray, frayMode, setFrayMode, bankAssist, unbankAssist, partnerAssists, eventsToPlay, playingFrom, missedExchanges, ackPlayed, waitingOffline }` |
 
 `strict` seals are enforced by the server; the others are a courtesy between two people who trust each other.
 
@@ -119,12 +120,23 @@ Exact types: `types.ts`. "me" is the signed-in member.
 A run with `result: 'regroup'` or `'withdrew'` does not move the party on, and a node that was paid for stays paid. For a fight
 the stored outcome counts, not the `result` you pass.
 
+**Forks.** `openNode` leaves my pick there (`'vote'` and `'steps'` included) and may be tapped again with another way until the fork
+opens; `voteRoute` leaves a pick without asking to set off, for this fork or one further on. While a gate is mounted, a pick that was
+*tapped* goes on by itself once the partner's is in; two picks that were only left there wait for a tap. After a regroup the picks of
+that fork are gone, and tapping the stop you tried opens it again: no vote, no Step, `decidedBy: 'solo'`, whose turn it is unchanged.
+
+**Fray.** Where Fray holds the other end (nobody there yet, or `setFrayMode(true)`), a sealed plan is played without another call. Offline,
+`plan.lock` resolves, `waitingOffline` turns true, and the round is played when the signal is back.
+
 ### The rest
 
 - `rpgMoments`: `nodeDone`, `dayDone`, `jointAct`, `firstTry`, `milestone`, `waiting`, `resolved`, `tell`, `post`, `bump`, `spendShells`.
 - `rpgLinks`: `hub hero expedition run gear lodge slate yarn fishing galley`, and `parse(path)`. Every link is a full app path: `go(link)` from
   `@/core/nav` opens it.
-- `onRpgMoment(cb)`: `level-up`, `drops`, `line-tied`, `partner-arrived`, `round-resolved`; this phone only.
+- `rpgMoments.resolved(tag)` takes the notice away on **both** phones. Runs, forks, crafts and played rounds do it themselves; an
+  invitation to a Together moment also goes when the partner enters it. `spendShells` rejects with `needs-update` like every write.
+- `onRpgMoment(cb)`: `level-up`, `drops`, `line-tied`, `partner-arrived`, `round-resolved`. The first three come once per phone: on the
+  one that finished the run, and on the partner's if that run is on their screen or they asked to finish it within a minute.
 - `sealCtx(kind, ...parts)`, `isTogether(node)`, `togetherGate(run, facts)`, `migrate(collection, doc)`, `YARN_KINDS`, `DEFAULT_ORDERS`,
   the constants of `constants.ts`, and all document types.
 
@@ -166,8 +178,19 @@ Changing a shape: an optional field needs nothing. A changed meaning needs a hop
    tying a chapter that is not the current one are `stale`; `openRun` with an expedition as origin is `invalid`, and so is
    breaking down an item that yields nothing (Storied, `keep`, Twin halves).
 6. A pledge can raise an item: `payload: { what: 'upgrade', uid, toPlus }`. The spec keeps this for later.
-7. "Refresh" updates the service worker and reloads by itself, because the shell exports no call for it.
-8. Presence is copied from a hook; see `docs/requests/rpg-save--presence-outside-react.md`.
+7. "Refresh" (`refresh.ts`) fetches the new version, lets it take over and reloads, after 4 seconds at the latest, because the shell
+   exports no call for it.
+8. `items` may hold 1 KB, not 300 bytes: a gift note of 140 characters did not fit. A longest note is in the size test.
 9. The port also has `partnerAshore()`, `mutual(id)` and `useToday()`; `recordPlay` takes a `key`.
 10. Tests sit beside the code, and `fixtures/v1` was written by the real transactions and then completed by hand. In
     `yearOfPlay` one fight in eight is played out; the others reuse the last ending, written straight to the fake server.
+11. With no Step left at a fork the pick is still written (4.6 rule 1, and what `rpg-expedition` 4.5 expects); 4.5 and checklist item 11 say
+    "nothing is written". No Step, run or expedition is. A route seal's payload is `{ nodeId, go? }`; `go` marks a tapped one.
+12. Notices are resolved for both partners, not with `for: 'me'` as in 4.14: the one who ends something is rarely the one who was asked.
+13. A campaign in `tending` moves on to the next chapter when a build brings it. The spec has no way out of `tending`.
+14. The driver has the extra status `failed`, after three errors in a row that are neither a conflict nor the connection.
+15. A half-made answer is also kept in this phone's own storage (`rpg-save.drafts`) while the page is hidden or going, because the data
+    layer stores its queue too late for that. The next start takes it out again.
+
+Presence: `partnerHere` is what the rules run on, so it stays true for a partner whose presence level is private while they are inside
+the Adventure; without it they could never play a Together moment side by side.

@@ -59,6 +59,9 @@ function Deck({ steps, safety, autoAdvance, keepAwake, countAfterSec, resumeKey,
 
   useEffect(() => start(), [start]);
 
+  // The wait counts from when the card is really up: on a slow phone that is a while after the tap.
+  useEffect(() => guard.arm(), [guard, visit]);
+
   // The clock waits while the page is hidden and picks up when the person is looking again.
   useEffect(() => {
     if (!autoPaused) return;
@@ -108,7 +111,7 @@ function Deck({ steps, safety, autoAdvance, keepAwake, countAfterSec, resumeKey,
         onBack={index > 0 ? () => act({ type: 'back' }) : undefined}
         footerExtra={
           onExit && (
-            <div className="flex justify-center pt-1">
+            <div className="flex justify-center">
               <Button
                 variant="ghost"
                 onClick={() => {

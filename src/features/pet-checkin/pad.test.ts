@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEAD_ZONE, PRESET, depth, depthPhrase, fromPointer, isRough, nudge, padToState } from './pad';
+import { DEAD_ZONE, PRESET, depth, depthPhrase, fromPointer, isRough, nudge, padFits, padToState } from './pad';
 
 describe('padToState', () => {
   it('is null inside the dead zone and a state right on its edge', () => {
@@ -60,4 +60,11 @@ describe('pointer and keyboard', () => {
   it('rough means choppy or foggy', () => {
     expect([isRough('choppy'), isRough('foggy'), isRough('still'), isRough('sparkling')]).toEqual([true, true, false, false]);
   });
+});
+
+it('swaps the pad for the list once its names no longer fit side by side', () => {
+  expect(padFits(240, 16)).toBe(true); // the smallest pad at the ordinary text size
+  expect(padFits(320, 24)).toBe(true); // 150% on a tall phone
+  expect(padFits(240, 20)).toBe(false);
+  expect(padFits(320, 32)).toBe(false); // 200%
 });

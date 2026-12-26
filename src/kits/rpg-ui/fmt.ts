@@ -1,4 +1,5 @@
 // The template helper every generated line of the Adventure goes through, and the lint that keeps those lines kind.
+import { graphemes } from './graphemes';
 
 type Token =
   | { k: 'text'; s: string }
@@ -40,15 +41,19 @@ function parse(template: string): Token[] {
   return out;
 }
 
-const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\ufeff\u202a-\u202e\u2066-\u2069]/g;
+const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\ufeff\u202a-\u202e\u2066-\u2069]/g;
+/** Joiners hold an emoji family or a Persian word together, so they stay between two visible characters and go anywhere else. */
+const STRAY_JOINER = /(?<![\p{L}\p{M}\p{N}\p{S}])[\u200c\u200d]+|[\u200c\u200d]+(?![\p{L}\p{N}\p{S}])/gu;
+/** More marks than this on one letter climb out of the line. */
+const PILED_MARKS = /(\p{M}{4})\p{M}+/gu;
 const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 
-/** What fmt does to a name: tidy, one line, at most `maxLen` code points. '' when nothing is left. */
+/** What fmt does to a name: tidy, one line, at most `maxLen` characters as a reader counts them. '' when nothing is left. */
 export function cleanName(raw: string, maxLen = 24): string {
   // Tabs and line breaks separate words, so they count as spaces before the other control characters go.
-  const tidy = raw.normalize('NFC').replace(/[\t\n\r]/g, ' ').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
-  const points = Array.from(tidy);
-  return points.length > maxLen ? `${points.slice(0, maxLen - 1).join('')}…` : tidy;
+  const tidy = raw.normalize('NFC').replace(/[\t\n\r]/g, ' ').replace(INVISIBLE, '').replace(STRAY_JOINER, '').replace(PILED_MARKS, '$1').replace(/\s+/g, ' ').trim();
+  const units = graphemes(tidy);
+  return units.length > maxLen ? `${units.slice(0, maxLen - 1).join('')}…` : tidy;
 }
 
 export interface FmtOptions {
@@ -99,7 +104,7 @@ export function fmt(template: string, v: Record<string, string | number>, o: Fmt
       out += token.poss ? `${name}'s` : name;
     } else out += oops(value === undefined ? `no value for "${token.key}"` : `"${token.key}" has the wrong type`);
   }
-  return out;
+  return out.replace(/…(\u2069?)\./g, '…$1'); // a shortened name at the end of a sentence already has its dots
 }
 
 const words = (list: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${list})(?![\\p{L}\\p{N}])`, 'giu');

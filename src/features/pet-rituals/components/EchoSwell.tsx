@@ -6,7 +6,7 @@ import { useReducedMotion } from '@/core/fx';
 import { cx } from '@/core/ui';
 import { Otter } from '@/kits/pet-otter-kit';
 import type { OtterFace, OtterPose } from '@/kits/pet-otter-kit';
-import { BOX, CREST_Y, DUET, RIPPLE, SOLO, TROUGH_Y, WATERLINE, baseY, frond, inSteps, quantise, surfacePath, surfaceY, tilt, waterPath } from './swell';
+import { BOX, CREST_Y, DUET, LEFT, RIGHT, RIPPLE, SOLO, TROUGH_Y, WATERLINE, baseY, frond, inSteps, quantise, surfacePath, surfaceY, tilt, waterPath } from './swell';
 import './rituals.css';
 
 export interface SwellSample {
@@ -140,12 +140,12 @@ export function EchoSwell({ sample, left, right, label, bar, rings = 0, flourish
             </linearGradient>
           </defs>
           <circle cx="288" cy="62" r="40" fill="var(--rt-sun)" opacity="0.35" /><circle cx="288" cy="62" r="25" fill="var(--rt-sun)" />
-          <path d="M-120 128C-70 104 -24 112 14 128S66 138 92 154S150 196 214 240V400H-120Z" fill="var(--rt-land)" opacity="0.6" />
-          <path d="M480 138C440 128 400 140 372 156S316 190 236 240V400H480Z" fill="var(--rt-land)" opacity="0.42" />
+          <path d="M-255 128H-120C-70 104 -24 112 14 128S66 138 92 154S150 196 214 240V400H-255Z" fill="var(--rt-land)" opacity="0.6" />
+          <path d="M615 138H480C440 128 400 140 372 156S316 190 236 240V400H615Z" fill="var(--rt-land)" opacity="0.42" />
           <path ref={(n) => { el.current.back = n; }} fill="var(--rt-back)" />
           <path ref={(n) => { el.current.front = n; }} fill="url(#rt-front)" />
           <g stroke="var(--rt-guide)" strokeWidth="1.5" strokeDasharray="1 7" strokeLinecap="round">
-            <line x1="-120" x2="480" y1={CREST_Y} y2={CREST_Y} /><line x1="-120" x2="480" y1={TROUGH_Y} y2={TROUGH_Y} />
+            <line x1={LEFT} x2={RIGHT} y1={CREST_Y} y2={CREST_Y} /><line x1={LEFT} x2={RIGHT} y1={TROUGH_Y} y2={TROUGH_Y} />
           </g>
           <path ref={(n) => { el.current.line = n; }} fill="none" stroke="var(--rt-foam)" strokeWidth="2.5" strokeLinecap="round" opacity="0.6" />
           {FRONDS.map((f, i) => (

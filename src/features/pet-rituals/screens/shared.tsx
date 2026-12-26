@@ -2,13 +2,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useConnection } from '@/core/sdk';
-import { Button } from '@/core/ui';
+import { Button, formatTime } from '@/core/ui';
 import { useCoveSettings, useCoveTotals } from '@/kits/pet-cove-kit';
 import { playOtterCall } from '@/kits/pet-otter-kit';
 import type { OtterCall } from '@/kits/pet-otter-kit';
 import { HOME_COPY } from '../content/raft';
 import { warn } from '../data/warn';
 import { useRitual } from '../ritual';
+
+/** A time of day the way this phone writes it. */
+export const clockLabel = (h: number, m = 0): string => formatTime(new Date(2026, 0, 1, h, m).getTime());
 
 /** Said only while something I wrote has not reached the server yet. */
 export function PendingNote(): ReactNode {

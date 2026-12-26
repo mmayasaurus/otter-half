@@ -63,7 +63,9 @@ describe('parseFrom', () => {
   });
 });
 
-it('carry keeps from, item and lee only', () => {
+it('carry keeps from, item, lee and the way in only', () => {
+  expect(carry({ via: 'here', from: 'pet-cove', stops: '4' })).toEqual({ via: 'here', from: 'pet-cove' });
+  expect(carry({ via: 'https://example.com' })).toEqual({});
   expect(carry({ from: 'pet-cove', item: 'x', lee: '1', tool: 'breath', seconds: '60' })).toEqual({ from: 'pet-cove', item: 'x', lee: '1' });
   expect(carry({ lee: '0' })).toEqual({});
 });
@@ -80,5 +82,11 @@ describe('doneTarget', () => {
     expect(doneTarget({ from: 'pet-checkin' }, all)).toEqual({ to: 'module', module: 'pet-checkin', path: '/' });
     expect(doneTarget({ from: 'pet-checkin' }, () => false)).toEqual({ to: 'inside', path: '/' });
     expect(doneTarget({ from: 'https://example.com' }, all)).toEqual({ to: 'inside', path: '/' });
+  });
+  it('steps back to the screen of this module that opened it, unless another module is waiting', () => {
+    expect(doneTarget({ via: 'here' }, all)).toEqual({ to: 'back' });
+    expect(doneTarget({ via: 'here', lee: '1', from: 'pet-checkin' }, all)).toEqual({ to: 'back' });
+    expect(doneTarget({ via: 'here', from: 'pet-checkin' }, all)).toEqual({ to: 'module', module: 'pet-checkin', path: '/' });
+    expect(doneTarget({ via: 'here', from: 'pet-checkin' }, () => false)).toEqual({ to: 'back' });
   });
 });

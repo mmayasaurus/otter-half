@@ -85,12 +85,20 @@ describe('which line goes with which state', () => {
     expect(shown('me', 900, 400)).toBe('You take the knot, 900 to 400. Same Shells for you both.');
     expect(shown('you', 400, 900)).toBe('Jo takes the knot, 900 to 400. Same Shells for you both.');
     expect(shown('you', 990, 999)).toBe('A whisker in it. Jo takes the knot by 9.');
+    // Two clock scores 40 ms apart read the same: no "by 0:00.0", and no "0:00.0 to go".
+    const clock = { gameId: 'arcade-urchin-hunt', variantId: 'solo10' } as const;
+    expect(revealLine(view({ ...clock, status: 'revealed', winner: 'me', mine: e(60_000), theirs: e(60_040) }), 'me', 'Jo'))
+      .toBe('A whisker in it. You take the knot by a hair.');
+    expect(openLine(view({ ...clock, theirs: e(60_000), mine: e(60_040), attemptsLeft: 1 }), 'Jo')).toContain('One dip left, a hair to go.');
+    expect(openLine(view({ ...clock, theirs: e(60_000), mine: e(60_000), attemptsLeft: 1 }), 'Jo')).toContain('Anything under it');
     expect(shown('tie', 400, 400)).toBe('Dead heat at 400. The rope stays put.');
   });
 
   it('an open chase', () => {
     expect(openLine(view({ theirs: e(900) }), 'Jo')).toBe("Chasing Jo's 900. Two dips left.");
     expect(openLine(view({ theirs: e(900), mine: e(700), attemptsLeft: 1 }), 'Jo')).toBe("Chasing Jo's 900. One dip left, 200 to go.");
+    expect(openLine(view({ theirs: e(900), mine: e(900), attemptsLeft: 2 }), 'Jo'))
+      .toBe("Level with Jo's 900. Anything over it takes the lead. Two dips left.");
     expect(openLine(view({ theirsIn: false }), 'Jo')).toBe('Jo is still setting the pace.');
     expect(openLine(view({ role: 'setter', mine: e(900) }), 'Jo')).toBe('Jo is chasing your 900.');
     expect(bannerLine(view({ theirs: e(900), attemptsLeft: 1 }))).toBe('Chasing 900 · 1 dip left');

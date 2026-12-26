@@ -6,13 +6,16 @@ import { LogbookContext } from '../context';
 import { TOAST_GAP_MS, TOAST_GATHER_MS, TOAST_MS, TOAST_SEEN_MS } from '../config';
 import { FakeRaft, type Phone } from '../dev/fakeRaft';
 import { ToastLayer, useQuietScreen } from '../toasts';
-import { keystone } from './fixtures';
+import { keystone, wholeSet } from './fixtures';
 
 // Movement is not what is tested here, and happy-dom has no real animations.
 vi.mock('motion/react', () => {
   const plain = (tag: string) => ({ children, className }: HTMLAttributes<HTMLElement>) => createElement(tag, { className }, children);
   return { AnimatePresence: ({ children }: { children?: ReactNode }) => children, motion: { div: plain('div'), span: plain('span') } };
 });
+
+const told = vi.hoisted(() => vi.fn());
+vi.mock('@/core/ui', async (original) => ({ ...(await original<typeof import('@/core/ui')>()), toast: told }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,6 +31,7 @@ let box: HTMLElement;
 let raft: FakeRaft;
 let me: Phone;
 beforeEach(async () => {
+  told.mockClear();
   vi.useFakeTimers();
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
@@ -85,6 +89,31 @@ describe('the Keystone toast', () => {
     await raise();
     expect(toast()).toBe('');
     expect(me.book.engine.waiting(me.book.core.world()!)).toHaveLength(0);
+  });
+  it('tells about a finished shelf, once the quiet screen is gone', async () => {
+    const shelf = wholeSet(6);
+    me.book.core.registry.defineSet(shelf);
+    await show(true);
+    await act(async () => {
+      for (let i = 0; i < 6; i++) await me.book.keepsakes.collect(shelf.id);
+      await me.book.engine.run();
+    });
+    expect(raft.shells('ann')).toBe(60);
+    expect(told).not.toHaveBeenCalled();
+    await show(false);
+    expect(told).toHaveBeenCalledWith(expect.stringMatching(/Beach Finds.*60 Shells/), expect.objectContaining({ icon: '🪨' }));
+  });
+  it('leaves a finished shelf to its own page when toasts are off', async () => {
+    const shelf = wholeSet(6);
+    me.book.core.registry.defineSet(shelf);
+    me.ambient({ toasts: false });
+    await show(false);
+    await act(async () => {
+      for (let i = 0; i < 6; i++) await me.book.keepsakes.collect(shelf.id);
+      await me.book.engine.run();
+    });
+    expect(raft.shells('ann')).toBe(60);
+    expect(told).not.toHaveBeenCalled();
   });
   it('shows two stones one after the other', async () => {
     await show(false);

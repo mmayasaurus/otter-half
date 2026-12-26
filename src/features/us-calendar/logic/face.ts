@@ -1,6 +1,10 @@
 // How a plan looks to the person holding the phone: the planner of a wrapped surprise sees the real thing.
 import { KIND_EMOJI, WRAPPED_TITLE, isWrapped, type EventKind, type MemberId, type Occ, type SurprisePlan } from '../model';
 
+/** A member by name. Not the kit's `whoName`, which says whose something is ("Sam's"). */
+export const nameOf = (id: MemberId, me: { id: MemberId; name: string }, partner: { name: string } | null): string =>
+  (id === me.id ? me.name : partner?.name) || 'Your partner';
+
 export interface Face {
   title: string;
   emoji: string;

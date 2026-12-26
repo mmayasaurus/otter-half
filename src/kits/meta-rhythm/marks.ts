@@ -138,3 +138,8 @@ export function clampAshoreDays(n: number): number {
   const whole = Math.floor(Number.isFinite(n) ? n : 1);
   return Math.max(1, Math.min(RHYTHM.ashore.maxDays, whole));
 }
+
+/** What `set()` would take today to land on the same date again. For pre-filling a stepper, never shown as a countdown. */
+export const ashoreLength = (until: DayKey, now: DayKey): number => clampAshoreDays(diffDays(until, now) + 1);
+/** Where "Stay longer" starts: one day past the present date, as far as the longest break allows. */
+export const longerBy = (length: number): number => clampAshoreDays(length + 1);

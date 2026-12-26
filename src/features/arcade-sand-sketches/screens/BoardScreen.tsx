@@ -101,7 +101,7 @@ function Shared({ id, board, puzzle }: { id: string; board: BoardDoc; puzzle: Pu
   const shown = useMemo(() => ({ ...grid, cells }), [grid, cells]);
   const label = boardLabel(board);
   return (
-    <Frame
+    <Frame saved
       title={`${split ? 'Half the Clues' : 'Our sketch'} · ${label}`} count={`${countTraced(cells)} of ${clueTotal(puzzle.clues)} grains · ${boardSize(board)}`}
       paused={paused} onPausedChange={setPaused} onQuit={nav.back}
       settings={(

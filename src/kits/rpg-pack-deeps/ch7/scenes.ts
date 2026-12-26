@@ -1,6 +1,7 @@
 // Chapter 7, the story: six fixed scenes and ten that can turn up anywhere at Winterline.
 import type { SceneDef } from '@/kits/rpg-engine';
-import { at, banter, by, check, choice, cross, goto, is, mats, note, opt, pull, say, scene, set, spotlight, star, toast, unset } from '../_kit';
+import { at, banter, by, check, choice, cross, give, goto, is, mats, note, opt, pull, say, scene, set, spotlight, star, toast, unset } from '../_kit';
+import { doorknobs } from './gear';
 
 const beat = scene('winterline', 'beat'), pool = scene('winterline', 'node'), tie = scene('winterline', 'tieup');
 const rowan = by('ch7-rowan'), aster = by('ch7-aster'), hazel = by('ch7-hazel'), snowdrop = by('ch7-snowdrop');
@@ -121,7 +122,7 @@ export const story: SceneDef[] = [
     rowan('That is the Long Quiet. It came up the first night. We thought it was just weather.'),
     'You have shown Rowan the south book. You have shown Aster the north one. Each of them read it standing up, and then sat down, and asked if you had checked the date.',
     aster('A hundred and twelve. I would have said that nobody was counting.'),
-    snowdrop('I was counting. Nine chimneys. And you called the roll with us, so now it is everybody, and that is eighty-three.', set('count')),
+    snowdrop('I was counting. Nine chimneys. And you called the roll for the north, so now it is everybody, and that is eighty-three.', set('count')),
     snowdrop('I was counting. I have a notebook. I only wanted somebody to ask.', unset('count')),
     'The fog will not mind one lamp. It has been sitting on one lamp at a time all winter. It has never had to deal with two at once.',
     'Two big lanterns, lit at dusk, one on each floe, would be seen for miles. A line of small ones, right along both edges, would take everybody in the village to light. Either would do it.',
@@ -160,6 +161,8 @@ export const story: SceneDef[] = [
     'Rowan puts the till on the counter. Aster puts in the drawer. It does not quite close. They both say, at once, that they like it like that.',
     toast(),
     star(),
+    'Rowan unscrews the knob from one side of the shop door, and Aster unscrews the one from the other side. There is one for each of you. The door will manage. Nobody has shut it all day.',
+    give(doorknobs),
     'At eight o\'clock two lanterns are lit, out of habit. They are hung next to each other, and there is some discussion about the wicks.')),
 
   pool('ch7-s-half-a-shop', 'Half a Shop', { est: 60,
@@ -202,7 +205,7 @@ export const story: SceneDef[] = [
     yarn: 'Someone is using too much lamp oil. I have a suspect. My suspect has asked me not to write it down.' },
   at('start',
     'Lamp oil is low. The Club has worked out how much one lantern takes in a night, and how much is gone, and one of those numbers is two of the other.',
-    snowdrop('It is not me. I use a candle. It is not Hazel, because Hazel sleeps in the dark, and also in the light.'),
+    hazel('Not me. I sleep in the dark. Also in the light.'),
     'You find the shed. You find a small door in it, low down, with a very well-used latch. There is a trail of drips over the ice to the far edge.',
     'There, out of sight of the village, is a second lantern. It is as big as the first one. It has been burning all night, every night, in case the first one is not bright enough.',
     'It is nearly out. It wants filling from a can with a dent in the spout, in this wind, without spilling.',
@@ -238,8 +241,8 @@ export const story: SceneDef[] = [
   at('start',
     'Snowdrop Transom has a notebook. On every page there are nine small drawings of smoke.',
     snowdrop('That is the other side. Nine chimneys. That one is a baker. That one burns wet wood. That one goes out at ten, and then comes on again at ten past, because they cannot sleep.'),
-    b('Have you ever met them?'),
-    snowdrop('I was very little. But I know when they are having toast.'),
+    b('Do you miss them?'),
+    snowdrop('I know when they are having toast.'),
     'Snowdrop looks at the floor, and then at you, and turns to a page with the corner folded down.',
     snowdrop('On Thursday number six waved. The smoke went like this. Then like this. I have not told anybody, because smoke does do that.'),
     'You take turns with the telescope. It is a rolled-up chart with a rubber band. Number six puffs along, a small gray smudge, minding its own business.',

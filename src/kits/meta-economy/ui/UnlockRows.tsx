@@ -5,6 +5,12 @@ import { go } from '@/core/nav';
 import { t } from '../strings';
 import type { UnlockDef } from '../types';
 import { CrateIcon } from './icons';
+import { useLinkWorks } from './links';
+
+function Look({ link, title, onOpen }: { link: string | undefined; title: string; onOpen: (to: string) => void }): ReactElement | null {
+  if (!useLinkWorks(link)) return null;
+  return <Button size="sm" variant="secondary" aria-label={t('ceremony.aria.look', { title })} onClick={() => onOpen(link!)}>{t('ceremony.btn.look')}</Button>;
+}
 
 export function UnlockRows({ items, max = items.length, onLeave }: { items: readonly UnlockDef[]; max?: number; onLeave: () => void }): ReactElement {
   const open = (to: string): void => {
@@ -21,7 +27,7 @@ export function UnlockRows({ items, max = items.length, onLeave }: { items: read
             <p className="font-bold leading-snug text-ink">{def.title}</p>
             <p className="text-sm leading-snug text-ink-2">{def.line}</p>
           </div>
-          {def.link && <Button size="sm" variant="secondary" onClick={() => open(def.link!)}>{t('ceremony.btn.look')}</Button>}
+          <Look link={def.link} title={def.title} onOpen={open} />
         </li>
       ))}
       {rest > 0 && (

@@ -5,7 +5,7 @@ import type { MarkId, SkillDef } from '@/kits/rpg-engine';
 import { CostPips } from './bars';
 import { MarkFace, SpeedTag, Tag } from './chips';
 import { COPY, MARK_INFO, say } from './copy';
-import { CheckGlyph, LockGlyph, SparkGlyph } from './glyphs';
+import { CheckGlyph, Keep, LockGlyph, SparkGlyph } from './glyphs';
 import { useMotionMode } from './motion';
 import { whole } from './num';
 import { skillMarks } from './skill-view';
@@ -55,7 +55,7 @@ export function SkillCard({ skill, affordable, selected, preview, onPress, dense
       {dense ? (
         <span className="rpgu-dense">
           <span className={cx('flex min-w-0 items-center gap-1.5', dim && 'opacity-60')}>
-            <SkillIcon id={skill.icon} size={32} dim={dim} />
+            <Keep><SkillIcon id={skill.icon} size={32} dim={dim} /></Keep>
             <span className="min-w-0 flex-1 truncate font-display text-[0.9375rem] leading-tight font-semibold">{skill.name}</span>
           </span>
           <span className="flex flex-wrap items-center gap-1.5">{cost}<SpeedTag speed={skill.speed} size="sm" />{needs}</span>
@@ -67,7 +67,7 @@ export function SkillCard({ skill, affordable, selected, preview, onPress, dense
         <span className="flex flex-col gap-2 p-3.5">
           <span className="flex items-center gap-2.5">
             <span className={cx('flex min-w-0 flex-1 items-center gap-2.5', dim && 'opacity-60')}>
-              <SkillIcon id={skill.icon} size={40} dim={dim} />
+              <Keep><SkillIcon id={skill.icon} size={40} dim={dim} /></Keep>
               <span className="min-w-0">
                 <span className="block font-display text-lg leading-tight font-semibold">{skill.name}</span>
                 <span className="block text-sm text-ink-2">{TARGET[skill.target]}</span>

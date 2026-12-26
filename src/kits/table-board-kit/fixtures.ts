@@ -129,10 +129,10 @@ export const FIXTURES: readonly Fixture[] = [
     anims: [{ t: 'place', cell: (100 * 37 + 11) % 169, side: 0 }],
   },
   {
-    id: 'stack-hit', title: 'Points: onto a stack, a hit, and one goes home', geometry: pointsBoard(), piece: 'checker',
+    id: 'stack-hit', title: 'Points: a stack, a hit, one home', geometry: pointsBoard(), piece: 'checker',
     tokens: [...pile(5, 0, 5), ...pile(12, 0, 7), ...pile(7, 0, 3), ...pile(3, 1, 1), ...pile(18, 1, 5), ...pile(11, 1, 5), ...pile(26, 0, 1)],
     anims: [
-      { t: 'move', token: '12-6', to: 5 }, { t: 'move', token: '7-2', to: 3 }, { t: 'move', token: '3-0', to: 25, with: true, delay: 180 }, { t: 'move', token: '5-3', to: 26 },
+      { t: 'move', token: '12-6', to: 5 }, { t: 'move', token: '7-2', to: 3 }, { t: 'move', token: '3-0', to: 25, with: true, delay: 180 }, { t: 'move', token: '12-6', to: 26 },
     ],
   },
 ];

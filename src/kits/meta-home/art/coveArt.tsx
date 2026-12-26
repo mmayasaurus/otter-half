@@ -1,6 +1,6 @@
 // The couple's own otters, from the Otter Kit. Loaded on demand: the touch host runs on every screen and must stay
 // light, so only the Float itself waits for the art.
-import { lazy, Suspense } from 'react';
+import { lazy, memo, Suspense } from 'react';
 import type { ComponentType } from 'react';
 import { PlainOtter } from '../sections/PlainOtter';
 import { report } from '../touch/sendTouch';
@@ -27,14 +27,14 @@ const Drawn = lazy(async (): Promise<{ default: ComponentType<OtterArtProps> }> 
     return { default: PlainOtter };
   }
   return {
-    default: function CoveOtter({ memberId, pose, face, size, facing, animate, label, onTap }: OtterArtProps) {
+    default: memo(function CoveOtter({ memberId, pose, face, size, facing, animate, label, onTap }: OtterArtProps) {
       const side = Math.round(size * DRAWN);
       return (
         <div className="flex items-end justify-center" style={{ width: size * BOX, height: size }}>
           <Otter memberId={memberId} pose={pose} face={face} size={side} facing={facing} animate={animate} label={label} onTap={onTap} className="shrink-0" />
         </div>
       );
-    },
+    }),
   };
 });
 

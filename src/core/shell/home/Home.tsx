@@ -192,7 +192,7 @@ export function Home() {
   };
 
   return (
-    <div className="h-full overflow-x-hidden overflow-y-auto overscroll-contain" data-screen="home">
+    <main className="h-full overflow-x-hidden overflow-y-auto overscroll-contain" data-screen="home">
       <header className={cx('relative', SKY[hello.part])}>
         <div className="relative z-10 flex items-start gap-1 px-4 pt-safe-3">
           <div className="min-w-0 flex-1 pt-1">
@@ -237,6 +237,6 @@ export function Home() {
         <Latest features={features} />
         <ShellBlocks slot="home.bottom" />
       </div>
-    </div>
+    </main>
   );
 }

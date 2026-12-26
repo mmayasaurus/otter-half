@@ -1,7 +1,9 @@
 // Two phones on the kit's own bench: the stall, a gift that stays a surprise, a rainy-day parcel, asking first,
-// wishes, and a phone without a signal.
+// wishes, loot that both phones hand out, and a phone without a signal.
 export const route = '/src/kits/pet-goods-kit/dev/demo.html?view=live';
 export const timeout = 480;
+// the last steps take phone B's signal away; the browser logs every request it then refuses
+export const allowErrors = [/ERR_INTERNET_DISCONNECTED/];
 
 export default async function ({ a, b, shot, step, expect, reload }) {
   const slow = { timeout: 30_000 };
@@ -116,6 +118,40 @@ export default async function ({ a, b, shot, step, expect, reload }) {
     await press(b, "Yes, let's");
     for (const p of [a, b]) await expect(shelfCard(p, 'Tandem Float')).toContainText('Yours', slow);
     await expect(b.getByRole('button', { name: "Yes, let's" })).toHaveCount(0);
+  });
+
+  await step('loot handed out late, by a phone that was away, leaves a parcel alone', async () => {
+    // no screen of the kit hands things out, so this goes through its own functions; loaded while there is a signal
+    for (const page of [a, b]) {
+      await page.evaluate(async () => {
+        const { grantItem, sendGift } = await import('/src/kits/pet-goods-kit/index.ts');
+        const { session } = await import('/src/core/sdk/index.ts');
+        window.goodsTest = { grantItem, sendGift, session };
+      });
+    }
+    const to = await a.evaluate(() => window.goodsTest.session.get().me.id);
+    const grant = (page) => page.evaluate((owner) => window.goodsTest.grantItem('keep-echo-shell', { to: owner, via: 'voyage', key: 'voyage:e2e:find', quiet: true }), to);
+    const waiting = () => b.evaluate(() => localStorage.getItem('pet-goods-kit.grants'));
+    await b.context().setOffline(true); // before A finds it, so B cannot know
+    await expect.poll(() => b.evaluate(() => navigator.onLine)).toBe(false);
+    const found = await grant(a);
+    expect(found.fresh).toBe(true);
+    await a.evaluate((id) => {
+      const { sendGift, session } = window.goodsTest;
+      return sendGift({ to: session.get().partner.id, ownedIds: [id], deliver: 'now', note: 'Listen to this one.' });
+    }, found.id);
+    expect((await grant(b)).id).toBe(found.id);
+    expect(await waiting()).toContain('keep-echo-shell');
+    await b.context().setOffline(false);
+    await expect.poll(waiting, slow).toBeNull();
+    // the rainy-day parcel is still there, beside the new one
+    await expect(parcels(b)).toHaveCount(2, slow);
+    await parcels(b).last().click();
+    await sheet(b).getByRole('button', { name: 'Untie it' }).last().click();
+    await expect(sheet(b).getByText('Listen to this one.')).toBeVisible(slow);
+    await expect(sheet(b).getByText('Echo Shell')).toBeVisible();
+    await sheet(b).getByRole('button', { name: 'Done' }).click();
+    await expect(sheet(b)).toHaveCount(0, slow);
   });
 
   await step('without a signal the market waits, and says so', async () => {

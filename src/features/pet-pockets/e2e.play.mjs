@@ -174,6 +174,30 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     await expect(tray(b)).toHaveCount(0, slow);
   });
 
+  await step('what the tray showed has left the inbox; thanks and the cashed coupon have reached A', async () => {
+    await goto(b, '/inbox');
+    await goto(a, '/inbox');
+    await expect(a.getByText('is cashing in a coupon', { exact: false }).first()).toBeVisible(slow);
+    await expect(a.getByText('a paw squeeze for the note', { exact: false }).first()).toBeVisible();
+    await expect(b.getByRole('heading').first()).toBeVisible(slow);
+    await expect(b.getByText("Something's in your pocket")).toHaveCount(0);
+    await shot('inboxes');
+  });
+
+  await step('the home card calls too, and opens Pockets', async () => {
+    await goto(a, '/');
+    await goto(b, base);
+    const card = a.locator('[data-widget="pet-pockets"]');
+    await card.scrollIntoViewIfNeeded(slow);
+    await expect(card.getByText('Call across the water')).toBeVisible(slow);
+    await shot('widget', { only: 'a' });
+    await card.getByRole('group', { name: 'Quick calls' }).getByRole('button').first().click();
+    await said(b, ': hello');
+    await card.getByRole('button', { name: 'Call across the water' }).click();
+    await expect(a).toHaveURL(new RegExp(`${base}$`));
+    await expect(call(a, 'hum')).toBeVisible(slow);
+  });
+
   await step('a phone without a signal still calls; it arrives later', async () => {
     allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket connection/);
     await a.context().setOffline(true);

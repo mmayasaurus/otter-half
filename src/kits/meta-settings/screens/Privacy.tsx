@@ -17,7 +17,7 @@ export default function Privacy(): ReactElement {
         {TOPICS.map((topic) => <ShareLevelPicker key={topic} topic={topic} />)}
       </SettingsGroup>
       <SettingsGroup title={str('privacy.switches')} note={partner === null ? str('switch.solo') : undefined}>
-        {listMutualSwitches().map((s) => <MutualSwitchRow key={s.id} id={s.id} title={s.title} blurb={s.blurb} />)}
+        {listMutualSwitches().map((s) => <MutualSwitchRow key={s.id} id={s.id} title={s.title} blurb={s.blurb} quietAlone />)}
       </SettingsGroup>
       <SettingsGroup><LinkRow label={str('privacy.discreet')} link="/settings/notifications" icon="🔔" /></SettingsGroup>
       <InfoNote tone="calm">{str('privacy.none')}</InfoNote>

@@ -7,11 +7,14 @@ import type { ChirpDoc, MeDoc, Row } from '../types';
 
 const T = 1_800_000_000_000;
 const world = vi.hoisted(() => ({
-  chirps: [] as unknown[], me: undefined as unknown, loaded: true, live: null as null | ((msg: unknown) => void), clear: [] as string[], merged: [] as unknown[],
+  chirps: [] as unknown[], me: undefined as unknown, loaded: true, inbox: [] as { key: string }[], live: null as null | ((msg: unknown) => void), clear: [] as string[], merged: [] as unknown[],
 }));
 vi.mock('@/core/sdk', () => ({ now: () => Date.now(), channel: () => ({ on: (cb: (msg: unknown) => void) => { world.live = cb; return () => { world.live = null; }; } }) }));
 vi.mock('@/core/fx', () => ({ haptics: { tap: () => undefined } }));
-vi.mock('@/core/services', () => ({ notify: { clear: (key: string) => { world.clear.push(key); return Promise.resolve(); } } }));
+vi.mock('@/core/services', () => ({
+  useInbox: () => ({ items: world.inbox }),
+  notify: { clear: (key: string) => { world.clear.push(key); world.inbox = world.inbox.filter((i) => i.key !== key); return Promise.resolve(); } },
+}));
 vi.mock('../act/chirp', () => ({ chirpKey: (id: string) => `chirp:${id}` }));
 vi.mock('../data', () => ({
   C: { me: 'me', chirps: 'chirps' }, LIVE: 'live', useChirps: () => world.chirps, useMeDoc: () => ({ data: world.me }), useLoaded: () => world.loaded,
@@ -42,7 +45,7 @@ function playAll(): string[] {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers({ now: T });
-  Object.assign(world, { chirps: [], me: {} satisfies MeDoc, loaded: true, clear: [], merged: [] });
+  Object.assign(world, { chirps: [], me: {} satisfies MeDoc, loaded: true, inbox: [{ key: 'chirp:b' }], clear: [], merged: [] });
   input = { meId: 'a', partnerId: 'b', quiet: false, paused: false };
   root = createRoot(document.createElement('div'));
 });
@@ -68,16 +71,27 @@ describe('the reel', () => {
     expect(world.clear).toEqual(['chirp:b']);
     expect(world.merged).toEqual([]);
   });
-  it('waits for my cursor on a new device', () => {
-    world.chirps = [chirp('01')];
-    world.me = undefined;
+  it('clears a notice that lands after its call has played', () => {
+    world.inbox = [];
+    render();
+    pass(5_000);
+    expect(world.clear).toEqual([]);
+    world.inbox = [{ key: 'chirp:b' }];
+    render();
+    pass(1_500);
+    expect(world.clear).toEqual(['chirp:b']);
+  });
+  it('waits for my cursor to be read again, though an older one is cached', () => {
+    world.chirps = [chirp('01'), chirp('02')];
+    world.me = {};
     world.loaded = false;
     render();
     pass(1_000);
     expect(reel.playing).toBeNull();
     world.loaded = true;
+    world.me = { heard: '01' }; // my other phone played it
     render();
-    expect(playAll()).toEqual(['01']);
+    expect(playAll()).toEqual(['02']);
   });
   it('plays a live call once, though it also arrives as a document', () => {
     render();

@@ -156,6 +156,7 @@ const SCENES: Record<string, () => ReactNode> = {
   paused: () => <ShellScene paused />,
   'paused-daily': () => <ShellScene paused context={{ kind: 'daily', raftDay: '2026-12-25' }} />,
   holding: () => <HoldingYourSpot status="partner-away" awayReason="silent" onKeepWaiting={noop} onContinueSolo={noop} onSaveForLater={noop} />,
+  'holding-finished': () => <HoldingYourSpot status="partner-away" awayReason="left" finished onKeepWaiting={noop} onContinueSolo={noop} onSaveForLater={noop} />,
   'holding-void': () => <HoldingYourSpot status="partner-away" awayReason="round-void" onKeepWaiting={noop} onContinueSolo={noop} onSaveForLater={noop} />,
   results: () => <LateResults run={result(12400)} late={outcome({
     personalBest: true, raftBest: true, previousBest: 11200,
@@ -165,6 +166,10 @@ const SCENES: Record<string, () => ReactNode> = {
   'results-sealed': () => <LateResults run={result(9000, { context: { kind: 'challenge', challengeId: 'demo' } })} late={outcome({ countedAs: 'challenge', challenge: challenge({ mine: entry(9000), theirsIn: false, canPlay: false, attemptsLeft: 0 }) })} />,
   'results-chase': () => <LateResults run={result(9000, { context: { kind: 'challenge', challengeId: 'demo' } })} late={outcome({ countedAs: 'challenge', challenge: challenge({ style: 'chase', mine: entry(9000), theirs: entry(12400), attemptsLeft: 2 }) })} />,
   'results-daily': () => <LateResults run={result(9000, { context: { kind: 'daily', raftDay: '2020-01-01' } })} late={outcome({ countedAs: 'daily', daily: daily({ mine: entry(9000), canPlay: false }) })} />,
+  'results-ready': () => <LateResults run={result(11900, { context: { kind: 'challenge', challengeId: 'demo' } })} late={outcome({
+    countedAs: 'challenge', personalBest: true, challenge: { ...revealed(JO.id, 11900, 12400), note: 'Winner picks the film' },
+    rewards: [{ moment: 'run.first-of-day', shells: 3, pearls: 0, xp: 1 }],
+  })} />,
   reveal: () => shell(<ChallengeReveal view={revealed(MARA.id, 12400, 11900)} onDone={noop} />),
   'reveal-them': () => shell(<ChallengeReveal view={revealed(JO.id, 7000, 12400)} onDone={noop} />),
   'reveal-seen': () => shell(<ChallengeReveal view={{ ...revealed(MARA.id, 12400, 11900), seen: true }} onDone={noop} />),
@@ -177,6 +182,8 @@ const SCENES: Record<string, () => ReactNode> = {
   live: () => <LiveLobby link={fakeLink({ status: 'waiting' })} onSolo={noop} />,
   'live-ready': () => <LiveLobby link={fakeLink({ status: 'idle', rounds: [{ winner: MARA.id }] }, { partnerReady: true, pickUp: { mine: 1, theirs: 0 } })} />,
   'live-ended': () => <LiveLobby link={fakeLink({ status: 'ended', rounds: [{ winner: MARA.id }, { winner: JO.id }, { winner: MARA.id }], series: { myWins: 2, partnerWins: 1, need: 2, winner: MARA.id } })} />,
+  'live-kept': () => <LiveLobby link={fakeLink({ status: 'ended', rounds: [{ void: true }] }, { finished: true, kept: 12400 })} />,
+  'live-finishing': () => <LiveLobby link={fakeLink({ status: 'idle', rounds: [{ winner: MARA.id }] }, { partnerFinishing: true })} />,
   split: () => <ShellScene><div className="absolute inset-0"><SplitScreen top={<div className="flex h-full items-center justify-center bg-tone-soft">Jo</div>} bottom={<div className="flex h-full items-center justify-center bg-surface">Mara</div>} divider="First to three" /></div></ShellScene>,
 };
 

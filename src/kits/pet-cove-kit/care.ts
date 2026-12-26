@@ -4,17 +4,19 @@ import { db, newId, now, useSession } from '@/core/sdk';
 import type { BatchOp, Json } from '@/core/sdk';
 import { activity, day, notify, rewards, useToday as useDayKey } from '@/core/services';
 import type { GrantReceipt } from '@/core/services';
-import { STAGES, setGrowth } from '@/kits/pet-otter-kit';
+import { setGrowth, stageFor } from '@/kits/pet-otter-kit';
+import { amend } from './amend';
 import { COLL, COVE, KIT_ID } from './constants';
 import { CARE_KIND_COPY, REWARD_REASON, TODAY, fill } from './content/copy';
 import { CoveError } from './errors';
 import { useEngine, useLists } from './hooks';
 import { addMonths, monthOf, monthsBetween, weekOf } from './logic/dates';
-import { entriesFor, targetOf } from './logic/due';
+import { countedDay, doneOnOf, entriesFor, targetOf } from './logic/due';
 import { pearlStep } from './logic/pearlMath';
 import { categoryOf, isCareKind, isShareLevel, shareFor } from './logic/share';
 import { bankWarmth, clampWarmth, computeWarmth } from './logic/warmthMath';
-import { settlePearl, withdrawPearl } from './pearl';
+import { payBack } from './payback';
+import { owedBefore, settlePearl, withdrawPearl } from './pearl';
 import { payTier, poolOf } from './pool';
 import { settle } from './settle';
 import { shareDefaultOf } from './share';
@@ -53,12 +55,24 @@ export const onMyList = (item: CareItem, me: MemberId): boolean =>
 /** The entries of a day that count toward an item for me: both of ours for 'either' and 'side-by-side'. */
 export function countingOn(item: CareItem, me: MemberId, d: LocalDay): CareDoc[] {
   const both = item.mode === 'either' || item.mode === 'side-by-side';
-  return entriesFor(item, entriesOn(d)).filter((e) => both || e.by === me) as CareDoc[];
+  return entriesFor(item, entriesOn(d)).filter((e) => countedDay(e) === d && (both || e.by === me)) as CareDoc[];
 }
+/** Is there nothing left to tick today: the daily target is met, or a one-off was done on an earlier day. */
+export function isDone(item: CareItem, me: MemberId, d: LocalDay): boolean {
+  if (item.schedule.kind === 'anytime') return false;
+  if (countingOn(item, me, d).length >= targetOf(item, me)) return true;
+  if (item.schedule.kind !== 'once') return false;
+  const doneOn = doneOnOf(item, me);
+  const both = item.mode === 'either' || item.mode === 'side-by-side';
+  return (doneOn !== undefined && doneOn < d)
+    || entriesFor(item, recentCare(d)).some((e) => countedDay(e) < d && (both || e.by === me));
+}
+/** Entries of a day's month and the month before it. */
+export const recentCare = (d: LocalDay): CareDoc[] => [monthOf(d), addMonths(monthOf(d), -1)].flatMap(careOf);
 
 export interface LogExtra {
   /** side-by-side: the partner entry this one adds a paw to. Skips the daily target check */
-  confirms?: string;
+  confirms?: { id: string; day: LocalDay };
 }
 
 /** `logCare` plus the options only the kit's own flows use. */
@@ -78,9 +92,8 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
   const minutes = input.minutes === undefined ? undefined : Math.min(COVE.minutesMax, input.minutes);
 
   const item = input.refId ? items().find((i) => (i.id === input.refId || i.prevIds?.includes(input.refId as string)) && onMyList(i, me.id)) : undefined;
-  if (item && !extra.confirms && item.schedule.kind !== 'anytime' && countingOn(item, me.id, D).length >= targetOf(item, me.id)) {
-    throw new CoveError('done-for-today');
-  }
+  const paw = extra.confirms;
+  if (paw ? recentCare(D).some((e) => e.by === me.id && e.confirms === paw.id) : item && isDone(item, me.id, D)) throw new CoveError('done-for-today');
   const share: ShareLevel = item ? shareFor(item) : (input.share ?? shareDefaultOf(me.id, categoryOf(kind)));
   const label = clip(input.label ?? item?.title);
 
@@ -110,12 +123,13 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
     ...(minutes !== undefined ? { minutes } : {}),
     ...(input.tiny ? { tiny: true } : {}),
     ...(input.together ? { together: true } : {}),
-    ...(extra.confirms ? { confirms: extra.confirms } : {}),
+    ...(paw ? { confirms: paw.id, ...(paw.day !== D ? { confirmsDay: paw.day } : {}) } : {}),
   };
   const { id, ...stored } = entry;
   const mark = markOf(D, me.id);
   const owesStep = firstOfDay && !mark?.p;
-  const step = owesStep ? pearlStep(pearlDoc(), me.id, D, t) : undefined;
+  // An earlier day of mine may still be waiting for the server. Its half goes first, here as in settlePearl.
+  const step = owesStep ? pearlStep(owedBefore(D).reduce((doc, m) => pearlStep(doc, me.id, m.day, m.first ?? t).next, pearlDoc()), me.id, D, t) : undefined;
   const poolBefore = poolOf(W, D);
 
   const care = COLL.care(monthOf(D));
@@ -134,26 +148,31 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
   if ((state.asleepUntil ?? 0) > t && input.refId !== RAFT_UP_REF) {
     ops.push({ op: 'merge', coll: COLL.members, id: me.id, patch: { asleepUntil: null } });
   }
-  await db.batch(ops);
+  if (item?.schedule.kind === 'once') ops.push({ op: 'merge', coll: COLL.items, id: item.id, patch: onceNote(item, me.id, D) });
+  const stageBefore = stageFor(tideDaysOf(me.id));
+  // The change is on screen in this very tick and queued to be sent. What the promise still waits for is the phone's
+  // disk, which can take a second when it is busy: worth a moment (bad input is refused at once), not a pause.
+  const saving = db.batch(ops);
+  saving.catch((error: unknown) => report('storing an entry', error));
+  await within(saving, COVE.storeWaitMs, undefined);
 
   const poolAfter = poolOf(W, D);
   const tierReached = poolAfter.reached > poolBefore.reached ? (poolAfter.reached as 1 | 2 | 3) : undefined;
 
-  // ---- everything below either is local or carries on in the background -------------------------------------
+  // ---- the entry is in. Everything below is local or carries on in the background: nobody waits for a receipt ----
   const totals = { shells: careShells, pearls: 0, bondXp: wantXp };
-  const grants: Promise<unknown>[] = [];
   // The care toast tells these amounts, so the shell must not say them again. A Raft Up has no care toast.
   const quiet = input.refId !== RAFT_UP_REF;
-  /** Report the expected amounts, corrected by the receipt if it arrives in time. */
-  const count = (task: Promise<GrantReceipt>, nominalShells: number, done?: (r: GrantReceipt) => void): void => {
-    grants.push(task.then((r) => {
-      totals.shells += r.shells - nominalShells;
+  /** The answer tells the expected amount; a receipt that says otherwise corrects the open toast. */
+  const count = (task: Promise<GrantReceipt>, expected: number, done?: (r: GrantReceipt) => void): void => {
+    task.then((r) => {
+      if (r.shells !== expected) amend(id, { shells: r.shells - expected });
       done?.(r);
-    }).catch((error: unknown) => report('a reward', error)));
+    }).catch((error: unknown) => report('a reward', error));
   };
   if (wantShells || wantXp) {
     count(rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.care, shells: wantShells, xp: wantXp, key: rewardKey(id), quiet }), careShells, (r) => {
-      // Keep the sidecar honest for undo: the caps may have paid less than expected.
+      // Keep the sidecar honest: the caps may have paid less than expected.
       if (r.shells !== careShells && db.get(care, id)) {
         void db.merge(care, id, { g: { s: r.shells } }).catch((error: unknown) => report('the reward note', error));
       }
@@ -175,22 +194,9 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
     void settlePearl(D, step.outcome, quiet);
   }
 
-  let stageUp: CareResult['stageUp'];
-  if (firstOfDay) {
-    try {
-      const growing = setGrowth(me.id, tideDaysOf(me.id));
-      growing.catch((error: unknown) => report('growth', error)); // also when nobody waits for it any more
-      const grown = noNetwork() ? null : await within(growing, 800, null);
-      if (grown?.stageChanged) stageUp = grown.stage;
-    } catch {
-      // reported above; the reconciler tries again
-    }
-  }
-  if (item?.schedule.kind === 'once') await noteOnce(item, D);
-  if (extra.confirms) void notify.clear(`${KIT_ID}:sbs:${extra.confirms}`).catch((error: unknown) => report('clearing a nudge', error));
+  const stageUp = firstOfDay ? await grow(id, me.id, stageBefore) : undefined;
+  if (paw) void notify.clear(sbsKey(paw.id)).catch((error: unknown) => report('clearing a nudge', error));
   if (share === 'full' && !item?.archivedAt) void postCare(entry, label ?? CARE_KIND_COPY[kind].label).catch((error: unknown) => report('the feed line', error));
-
-  if (!noNetwork()) await within(Promise.all(grants), COVE.rewardWaitMs, null);
   void settle();
 
   return {
@@ -204,19 +210,37 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
     firstOfDay,
     pearlHalf: outcomeShown(step?.outcome),
     tidePool: { drops: nToday < COVE.dropsPerDay ? 1 : 0, level: poolAfter.level, ...(tierReached ? { tierReached } : {}) },
-    ...(stageUp && STAGES.some((s) => s.id === stageUp) ? { stageUp } : {}),
+    ...(stageUp ? { stageUp } : {}),
     ripplesDone: [],
     gentle: gentle && warmth > COVE.warmthRepeat,
     undoUntil: input.refId === RAFT_UP_REF ? t : t + COVE.undoMs,
   };
 }
 
+/** Tell the otter kit about a new tide day. Only a day that should bring a new stage (four in a lifetime) is waited for. */
+async function grow(entryId: string, me: MemberId, before: ReturnType<typeof stageFor>): Promise<CareResult['stageUp']> {
+  const days = tideDaysOf(me);
+  let told = false;
+  const growing = setGrowth(me, days).then((g) => {
+    if (told && g.stageChanged) amend(entryId, { stageUp: g.stage });
+    return g.stageChanged ? g.stage : undefined;
+  }).catch((error: unknown) => {
+    report('growth', error); // the reconciler tries again
+    return undefined;
+  });
+  const stage = stageFor(days) === before ? undefined : await within(growing, COVE.stageWaitMs, undefined);
+  told = stage === undefined;
+  return stage;
+}
+
+/** The collapse key of a side-by-side invitation. */
+export const sbsKey = (entryId: string): string => `${KIT_ID}:sbs:${entryId}`;
+
 const outcomeShown = (o: PearlOutcome | undefined): CareResult['pearlHalf'] => (o === 'set' || o === 'completed' ? o : 'none');
 
 /** A 'once' item remembers its day, so it stays done when its entry is months away and not loaded. */
-async function noteOnce(item: CareItem, d: LocalDay | null): Promise<void> {
-  await db.merge(COLL.items, item.id, { doneOn: d });
-}
+const onceNote = (item: CareItem, me: MemberId, d: LocalDay | null): Record<string, Json> =>
+  (item.mode === 'parallel' ? { per: { [me]: { doneOn: d } } } : { doneOn: d });
 
 async function postCare(entry: CareEntry, label: string): Promise<void> {
   const mine = mineOf(entry.by);
@@ -238,10 +262,10 @@ function unpost(entry: CareDoc): void {
  */
 export const logCare = (input: LogCareInput): Promise<CareResult> => logCareWith(input);
 
-/** My entry with this id, from this or last month. */
+/** My entry with this id, from this or last month. An entry that was hidden since is still found by its first id. */
 function findMine(entryId: string, me: MemberId): CareDoc | undefined {
-  const month = monthOf(day.today());
-  return [month, addMonths(month, -1)].flatMap(careOf).find((e) => e.id === entryId && e.by === me);
+  const mine = recentCare(day.today()).filter((e) => e.by === me);
+  return mine.find((e) => e.id === entryId) ?? mine.find((e) => e.g.k === entryId);
 }
 
 /** Take back one of my entries within 10 minutes. False when it is too late, not mine, or already gone. */
@@ -261,13 +285,13 @@ export async function undoCare(entryId: string): Promise<boolean> {
   if (back > 0) ops.push({ op: 'inc', coll: COLL.members, id: me.id, field: 'warmth', by: -back });
   if (sparkle > 0) ops.push({ op: 'inc', coll: COLL.weeks, id: week, field: 'sparkle', by: -sparkle });
   const item = entry.refId ? items().find((i) => i.id === entry.refId) : undefined;
-  if (item?.schedule.kind === 'once' && item.doneOn) ops.push({ op: 'merge', coll: COLL.items, id: item.id, patch: { doneOn: null } });
+  if (item?.schedule.kind === 'once' && doneOnOf(item, me.id)) ops.push({ op: 'merge', coll: COLL.items, id: item.id, patch: onceNote(item, me.id, null) });
   await db.batch(ops);
 
-  // Best effort by design: never more than is still in the purse, and it needs a connection.
-  void rewards.revoke(rewardKey(entry.g.k ?? entry.id)).catch((error: unknown) => report('returning Shells', error));
+  const firstId = entry.g.k ?? entry.id;
+  void payBack(rewardKey(firstId)).catch((error: unknown) => report('returning Shells', error));
   if (entry.share === 'full') unpost(entry);
-  if (entry.together && !entry.confirms) void notify.clear(`${KIT_ID}:sbs:${entry.id}`).catch((error: unknown) => report('clearing a nudge', error));
+  if (entry.together && !entry.confirms) void notify.clear(sbsKey(firstId)).catch((error: unknown) => report('clearing a nudge', error));
   void withdrawPearl(entry.day).catch((error: unknown) => report('taking the Pearl half back', error));
   return true;
 }
@@ -283,32 +307,33 @@ export async function setCareShare(entryId: string, level: ShareLevel, label?: s
   const entry = findMine(entryId, me.id);
   if (!entry) throw new CoveError('not-yours');
   const coll = COLL.care(monthOf(entry.day));
+  const at = entry.id; // not always the id we were asked for: hiding an entry gives it a new one
   const words = clip(label) ?? entry.label;
   if (entry.share === 'full' && level !== 'full') unpost(entry); // its feed line carries the label
   if (entry.share === level) {
-    if (level !== 'sky' && words !== entry.label) await db.merge(coll, entryId, { label: words ?? null });
+    if (level !== 'sky' && words !== entry.label) await db.merge(coll, at, { label: words ?? null });
     return;
   }
   if (level === 'me') {
     const id = newId();
     await db.batch([
-      { op: 'del', coll, id: entryId },
-      { op: 'set', coll, id, data: { ...entry, id, share: 'me', g: { ...entry.g, k: entry.g.k ?? entryId }, ...(words ? { label: words } : {}) } as unknown as Json, opts: { private: true } },
+      { op: 'del', coll, id: at },
+      { op: 'set', coll, id, data: { ...entry, id, share: 'me', g: { ...entry.g, k: entry.g.k ?? at }, ...(words ? { label: words } : {}) } as unknown as Json, opts: { private: true } },
     ]);
     return;
   }
   const patch = { share: level, label: level === 'full' ? (words ?? null) : null };
   if (entry.share === 'me') {
     // Strip the label first: the moment the document is revealed its content reaches the other phone.
-    if (level === 'sky') await db.merge(coll, entryId, { label: null });
+    if (level === 'sky') await db.merge(coll, at, { label: null });
     try {
-      await db.reveal(coll, entryId);
+      await db.reveal(coll, at);
     } catch (error) {
-      if (level === 'sky' && entry.label) await db.merge(coll, entryId, { label: entry.label });
+      if (level === 'sky' && entry.label) await db.merge(coll, at, { label: entry.label });
       throw error;
     }
   }
-  await db.merge(coll, entryId, patch);
+  await db.merge(coll, at, patch);
 }
 
 // ---- hooks ---------------------------------------------------------------------------------------------------

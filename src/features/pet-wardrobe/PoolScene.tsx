@@ -5,7 +5,7 @@ import { useReducedMotion } from '@/core/fx';
 import { rng } from '@/core/gamekit';
 import { cx } from '@/core/ui';
 import { Otter, OtterReaction, describeOtter } from '@/kits/pet-otter-kit';
-import type { OtterFace, OtterProfile } from '@/kits/pet-otter-kit';
+import type { OtterFace, OtterProfile, OtterStage } from '@/kits/pet-otter-kit';
 import { nameOf } from './bridge';
 import type { PoolPose } from './bridge';
 import { effective } from './draft';
@@ -14,8 +14,12 @@ import { SLOT_ORDER } from './own';
 import type { Worn } from './own';
 import './pool.css';
 
-/** Where the otter touches the ground (or the water), as a share of its square drawing. */
-const FOOT: Record<PoolPose, number> = { sit: 0.9, float: 0.72, 'paws-up': 0.72, cheer: 0.9 };
+/** How much of its square drawing an otter fills: the kit draws every stage in the same box, growing around one point. */
+const GROWTH: Record<OtterStage, number> = { fluff: 0.72, paddler: 0.82, pocketer: 0.9, forager: 0.96, raftmate: 1, keystone: 1 };
+/** Where the otter touches the ground (or the water), as a share of that box. A grown otter's feet reach lower. */
+export const footOf = (pose: PoolPose, stage: OtterStage): number => (pose === 'sit' || pose === 'cheer' ? 0.625 + 0.335 * GROWTH[stage] : 0.72);
+/** The largest box, up to `size`, in which a seated otter of this stage and a tall hat fit into `room` pixels above its feet. */
+export const fitSize = (size: number, room: number, stage: OtterStage): number => Math.min(size, Math.floor(room / (0.9 * GROWTH[stage])));
 const WATER = 0.38;
 const LAND_MS = 90;
 
@@ -55,6 +59,32 @@ const Reflection = memo(function Reflection({ profile, preview, pose, size, foot
   );
 });
 
+/** The line where water meets the bank. */
+export function Rim({ className }: { className: string }): ReactNode {
+  return (
+    <svg className={className} viewBox="0 0 400 18" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M-4 14 Q10 3 34 6 Q50 8 54 13 Q70 5 96 6 Q118 7 122 13 Q150 9 176 12 Q204 8 232 13 Q250 4 280 6 Q300 7 304 13 Q322 5 346 6 Q366 7 370 13 Q388 7 404 12 V15 Q300 18 200 16 T-4 16Z" />
+    </svg>
+  );
+}
+
+/** Reeds at the edges of the bank; each stem leans a little on its own time. */
+const STEMS: readonly { x: number; h: number; lean: number; head: boolean }[] = [
+  { x: 9, h: 46, lean: -5, head: false }, { x: 17, h: 66, lean: -2, head: true }, { x: 25, h: 54, lean: 4, head: false }, { x: 33, h: 60, lean: 6, head: true },
+];
+export function Reeds({ className }: { className: string }): ReactNode {
+  return (
+    <svg className={className} viewBox="0 0 44 74" aria-hidden="true">
+      {STEMS.map(({ x, h, lean, head }, i) => (
+        <g key={x} className="wd-stem" style={{ transformOrigin: `${x}px 74px`, animationDelay: `${-1.3 * i}s` }}>
+          <path d={`M${x} 74 Q${x} ${74 - h / 2} ${x + lean} ${74 - h}`} fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" />
+          {head && <rect className="wd-reed-head" x={x + lean - 2.6} y={74 - h - 7} width={5.2} height={15} rx={2.6} />}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 function Glint({ x, y, delay }: { x: number; y: number; delay: number }): ReactNode {
   return (
     <svg className="wd-glint" viewBox="0 0 20 20" style={{ left: `${x * 100}%`, top: `${y * 100}%`, animationDelay: `${delay}s` }}>
@@ -88,7 +118,7 @@ export interface PoolSceneProps {
 }
 
 export function PoolScene({
-  profile, height, size, pose = 'sit', preview = NO_DRAFT, landCue = 0, proudCue = 0, chirps = false, quiet = false, matching, glintSeed = '',
+  profile, height, size: wanted, pose = 'sit', preview = NO_DRAFT, landCue = 0, proudCue = 0, chirps = false, quiet = false, matching, glintSeed = '',
   topLeft, topRight, bottomRight,
 }: PoolSceneProps): ReactNode {
   const still = useReducedMotion();
@@ -130,27 +160,28 @@ export function PoolScene({
   }, [glintSeed]);
 
   const drawnPose = landing ? 'cheer' : pose;
-  const foot = FOOT[drawnPose];
   const shore = height * (1 - WATER);
+  const size = fitSize(wanted, shore - 2, profile.stage);
+  const foot = footOf(drawnPose, profile.stage);
   const top = shore - foot * size + 6;
   const label = `${describeOtter(profile, drawnPose)}. ${wearingLine(effective(profile.look.worn, preview))}`;
   return (
     <section className="wd-scene" style={{ ['--wd-h' as string]: `${height}px` }} data-moving={still ? undefined : ''} aria-label="The Looking Pool">
       <svg className="wd-hill" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60 V34 Q60 8 130 26 T270 20 T400 30 V60Z" fill="currentColor" /></svg>
+      <Reeds className="wd-reeds" />
+      <Reeds className="wd-reeds wd-reeds-far" />
       <div className="wd-water" aria-hidden="true" />
       <div aria-hidden="true">
         <span className="wd-ring" />
         <span className="wd-ring" data-second="" />
         {ring > 0 && <span key={ring} className="wd-ring" data-now="" />}
       </div>
-      {size >= 140 && (
+      {wanted >= 140 && (
         <div ref={mirror} className="wd-mirror" aria-hidden="true" inert style={{ top: shore + 2, width: size, height: size * 0.45 }}>
           <Reflection profile={profile} preview={shown} pose={drawnPose} size={size} foot={foot} />
         </div>
       )}
-      <svg className="wd-rim" viewBox="0 0 400 18" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M-4 14 Q10 3 34 6 Q50 8 54 13 Q70 5 96 6 Q118 7 122 13 Q150 9 176 12 Q204 8 232 13 Q250 4 280 6 Q300 7 304 13 Q322 5 346 6 Q366 7 370 13 Q388 7 404 12 V15 Q300 18 200 16 T-4 16Z" />
-      </svg>
+      <Rim className="wd-rim" />
       <div className="wd-otter" style={{ top, width: size, height: size }}>
         {chirping
           ? <OtterReaction key={chirp} memberId={profile.memberId} call="chirp" size={size} silent={quiet} onDone={() => setChirping(false)} />

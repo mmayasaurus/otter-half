@@ -44,7 +44,7 @@ export const STRINGS = {
 
   // ---- shared lines ---------------------------------------------------------------------------------------
   'offline.needs': 'This one needs a connection.',
-  'save.failed': "Didn't save. Try again",
+  'save.failed': "Didn't save.",
   'save.done': 'Saved',
   'save.local': 'Saved on this phone',
   'section.error': "This section didn't open.",
@@ -68,6 +68,8 @@ export const STRINGS = {
   'you.colour.taken': "{partner}'s colour",
   'you.colour.taken.solo': "Your partner's colour",
   'you.colour.mine': 'Your colour now',
+  'you.colour.same': "You're both in this colour. Another one is a tap away.",
+  'toast.colour': "Same colour, same moment. You're in {colour} for now.",
   'you.otter': 'Edit my otter',
   'you.clock': "Your day follows this phone's clock",
 
@@ -283,7 +285,7 @@ export const STRINGS = {
   'pool.syncedOn': 'on {date}',
   'pool.syncedNever': 'not yet on this phone',
   'pool.waiting': 'Waiting to send',
-  'pool.waiting.more': "They'll go out when you're connected.",
+  'pool.waiting.more': "{n|It|They}'ll go out when you're connected.",
   'pool.safe': "Everything you share is also kept on the Raft's server, and {partner}'s phone carries its own copy.",
   'pool.safe.solo': "Everything is also kept on the Raft's server.",
   'pool.only': '{n} {n|change is|changes are} still on this phone only.',

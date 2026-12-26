@@ -76,7 +76,7 @@ export function TimerRing({ segments, autoStart, cues, onFinished }: TimerRingPr
   const spoken = done ? STEP_COPY.timerDone : `${label ? `${label}, ` : ''}${at.secondsLeft} ${at.secondsLeft === 1 ? 'second' : 'seconds'} left`;
 
   return (
-    <div className="relative mx-auto" style={{ width: SIZE, height: SIZE }} data-timer={state} data-still={reduced ? 'true' : undefined}>
+    <div className="pck-timer relative mx-auto" data-timer={state} data-still={reduced ? 'true' : undefined}>
       <div role="timer" aria-label={spoken} className="absolute inset-0 grid place-items-center">
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="absolute inset-0 -rotate-90" aria-hidden="true">
           <circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="none" stroke="var(--oh-cove-soft)" strokeWidth="11" />

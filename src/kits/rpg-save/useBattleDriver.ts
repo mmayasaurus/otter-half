@@ -1,12 +1,11 @@
 // The battle driver as a hook: starts it with the screen, stops it with the screen, renders what it sees.
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { useFlushDrafts, useFollowPresence } from './hooks';
+import { useFlushDrafts } from './hooks';
 import { theKit } from './instance';
 import { sealCtx } from './sealCtx';
 import type { BattleDriver } from './types';
 
 export function useBattleDriver(runId: string): BattleDriver {
-  useFollowPresence();
   const kit = theKit();
   const { port } = kit.env;
   const openTable = port.useMutual('custom.rpg.open-table');

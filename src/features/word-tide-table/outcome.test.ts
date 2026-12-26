@@ -47,13 +47,13 @@ vi.mock('@/core/sdk', async (original) => {
     },
   };
 });
-const wordMoment = vi.hoisted(() => vi.fn((_module: string, event: { type: string }) =>
+const wordMoment = vi.hoisted(() => vi.fn((_module: string, event: { type: string }): Promise<{ shells: number; pearls: number; xp: number; skipped?: string }> =>
   Promise.resolve({ shells: 0, pearls: event.type === 'together' ? 1 : 0, xp: 0 })));
 const CLOSE = 1_000_000;
 vi.mock('@/kits/word-duo-kit', async (original) => ({ ...(await original<object>()), raftDayClose: () => 1_000_000, wordMoment }));
 
 import { DuoError, type SealedHandle } from '@/kits/word-duo-kit';
-import { closeDay, settleDay } from './outcome';
+import { closeDay, payDay, settleDay } from './outcome';
 import { closingResult, storedResult } from './rules';
 import type { DayProgress, DayRecord, DayResult, OpenTable } from './types';
 
@@ -156,7 +156,7 @@ describe('settleDay', () => {
     const late = result('you', full);
     store(RECORD, { dayKey: DAY, members: { you: { drops: [3, 3, 3], total: 9, complete: true, late } } });
     await settleDay(result('me'), result('you'), 10);
-    expect(record()).toMatchObject({ bothPlayed: true, combined: 18, tide: 'king', settled: true, pearls: 1, members: { me: { total: 9 }, you: { late } } });
+    expect(record()).toMatchObject({ bothPlayed: true, combined: 18, tide: 'king', settled: true, count: 10, paid: true, pearls: 1, members: { me: { total: 9 }, you: { late } } });
     expect(wordMoment.mock.calls.map(([, e]) => ('key' in e ? e.key : e.type))).toEqual(['together', `king-tide:${DAY}`, 'tally:10']);
   });
   it('does nothing when the other phone was first', async () => {
@@ -169,5 +169,27 @@ describe('settleDay', () => {
     await settleDay(result('me', part), result('you'), 4);
     expect(record()).toMatchObject({ combined: 12, tide: 'flood' });
     expect(events()).toEqual(['together']);
+  });
+  it('is not marked paid when the app is closed before the calls are made', async () => {
+    wordMoment.mockImplementationOnce(() => Promise.reject(new Error('closed')));
+    await expect(settleDay(result('me'), result('you'), 10)).rejects.toThrow();
+    expect(record()).toMatchObject({ settled: true, combined: 18, count: 10 });
+    expect(record()?.paid).toBeUndefined();
+  });
+});
+
+describe('payDay', () => {
+  it('makes the calls a closed app never got to', async () => {
+    store(RECORD, { dayKey: DAY, settled: true, combined: 18 });
+    await payDay(DAY, 18, null);
+    expect(events()).toEqual(['together', 'milestone']);
+    expect(record()).toMatchObject({ settled: true, paid: true, pearls: 1 });
+  });
+  it('leaves the day to the other phone when this one had already begun', async () => {
+    store(RECORD, { dayKey: DAY, settled: true, combined: 18 });
+    wordMoment.mockImplementationOnce(() => Promise.resolve({ shells: 0, pearls: 0, xp: 0, skipped: 'duplicate' }));
+    await payDay(DAY, 18, null);
+    expect(events()).toEqual(['together', 'milestone']);
+    expect(record()?.paid).toBeUndefined();
   });
 });

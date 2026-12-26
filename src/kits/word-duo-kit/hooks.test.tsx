@@ -138,6 +138,23 @@ describe('useSealedRound', () => {
     expect(h.now.round).toMatchObject({ phase: 'closed', myDone: false, theirs: { n: 1 } });
   });
 
+  it('opened offline after closing time, it passes once the connection is back', async () => {
+    const { raft, robin, sam } = pair();
+    const opts = { sealing: 'strict' as const, closesAt: raft.clock + 5000 };
+    await submitCore(robin, M, 'r1', { n: 1 }, opts);
+    raft.clock += 6000;
+    sam.online(false);
+    const set = vi.spyOn(sam.db, 'set');
+    const h = await render(sam, () => useSealedRound<{ n: number }>(M, 'r1', opts));
+    await settle(20);
+    expect(h.now.round).toMatchObject({ phase: 'closed', theirDone: true, theirs: null });
+    expect(set).not.toHaveBeenCalled();
+    await act(async () => sam.online(true));
+    await settle(20);
+    expect(h.now.round).toMatchObject({ phase: 'closed', myDone: false, theirs: { n: 1 } });
+    expect(set).toHaveBeenCalledOnce();
+  });
+
   it('goes from idle to ready to seen, and keeps its functions stable', async () => {
     const { robin, sam } = pair();
     const h = await render(robin, () => useSealedRound<{ n: number }>(M, 'r2', { notify: false }));
@@ -180,6 +197,28 @@ describe('mail and ghosts', () => {
     await settle(20);
     expect(sam.db.get(`${M}.mail-secret`, id)?.data).toMatchObject({ secret: 'psst' });
     expect(h.now.sent[0].secretOpen).toBe(true);
+  });
+
+  it('opens every secret when more mail is finished during a sweep', async () => {
+    const { robin, sam } = pair();
+    const h = await render(robin, () => usePuzzleMail<{ grid: string }, string>(M));
+    const ids: string[] = [];
+    await act(async () => {
+      for (const grid of ['A', 'B', 'C']) ids.push(await h.now.send({ kind: 'hunt', pub: { grid }, secret: grid, notify: false }));
+    });
+    const reveal = robin.db.reveal.bind(robin.db);
+    vi.spyOn(robin.db, 'reveal').mockImplementation(async (coll, id) => {
+      await new Promise((r) => setTimeout(r, 30));
+      return reveal(coll, id);
+    });
+    const { finishMailCore, sweepMail } = await import('./mail');
+    for (const id of ids) {
+      await act(async () => finishMailCore(sam, M, id, 'solved'));
+      await settle(10);
+    }
+    await act(async () => void (await sweepMail(M)));
+    expect(sam.db.list(`${M}.mail-secret`)).toHaveLength(3);
+    expect(robin.db.reveal).toHaveBeenCalledTimes(3);
   });
 
   it('reads back my own run', async () => {

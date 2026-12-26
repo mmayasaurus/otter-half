@@ -83,7 +83,7 @@ function GameRecordRow({ game, open, veiled, onToggle }: { game: ArcadeGameMeta;
       </h3>
       {open && (
         <div id={panel} className="flex flex-col gap-3 px-3 pb-4 pt-1" data-testid={`records-${game.id}`}>
-          {scored.map((v) => <VariantBests key={v.id} game={game} variant={v} veiled={veiled} />)}
+          {scored.map((v) => <VariantBests key={v.id} game={game} variant={v} veiled={veiled && v.daily === true} />)}
           {partner && (
             <ul className="flex flex-col gap-1 text-sm text-ink-2">
               <li>Duels: you {myWins} · {partner.name} {partnerWins} · {heats(ties)}</li>

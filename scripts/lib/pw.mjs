@@ -458,7 +458,12 @@ export async function capture(phone, { fullPage = false, settleMs = 300 } = {}) 
     await phone.idle(Math.min(settleMs, 250), 2000);
     await sleep(settleMs);
   }
-  return phone.page.screenshot({ type: 'png', fullPage, animations: 'disabled', caret: 'hide', timeout: 15_000 });
+  const take = () => phone.page.screenshot({ type: 'png', fullPage, animations: 'disabled', caret: 'hide', timeout: 20_000 });
+  // A page drawn in software on a crowded machine sometimes misses its turn; a second try nearly always lands.
+  return take().catch((error) => {
+    if (!/Timeout .* exceeded/.test(String(error?.message))) throw error;
+    return take();
+  });
 }
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);

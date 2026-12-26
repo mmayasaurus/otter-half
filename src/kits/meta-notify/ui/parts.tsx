@@ -1,12 +1,13 @@
 // Small pieces shared by the screens: a notice's picture, the offline chip, time words, swipe-to-act.
 import { motion, useMotionValue, useTransform } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useSearch } from 'wouter';
 import { Avatar, cx, Skeleton } from '@/core/ui';
-import { cap, dateLabel, timeLabel } from '@/core/copy';
+import { timeLabel } from '@/core/copy';
 import { useReducedMotion } from '@/core/fx';
 import { TURN_ICON } from '../config';
+import { dayLabel } from '../logic/feed';
 import { dayKeyAt, weekdayName } from '../logic/time';
 import type { Platform } from '../platform';
 import { useKit } from '../store/KitContext';
@@ -56,9 +57,9 @@ export function OfflineChip() {
   );
 }
 
-/** "Today", "Yesterday", "Last Sunday", "18 March". */
+/** "Today", "Yesterday", "Last Sunday", "18 March", by the same 04:00 day as every heading. */
 export function softDate(p: Platform, at: number): string {
-  return cap(dateLabel(new Date(at), 'soft', new Date(p.now())));
+  return dayLabel(dayKeyAt(at, p.tz()), dayKeyAt(p.now(), p.tz()));
 }
 
 /** "Quiet until 4:10 pm", with the weekday when it ends tomorrow. A clock time, never a countdown. */
@@ -75,9 +76,20 @@ export function SwipeAway({ onAway, label, children }: { onAway: () => void; lab
   const x = useMotionValue(0);
   const hint = useTransform(x, [-96, -32, 0], [1, 0.4, 0]);
   const still = useReducedMotion();
+  const dragged = useRef(false);
   if (still) return <div>{children}</div>;
   return (
-    <div className="relative overflow-hidden">
+    <div
+      className="relative overflow-hidden"
+      onPointerDownCapture={() => {
+        dragged.current = false;
+      }}
+      onClickCapture={(e) => {
+        // The click that ends a swipe is not a tap on the row.
+        if (dragged.current) e.stopPropagation();
+        dragged.current = false;
+      }}
+    >
       <motion.span
         aria-hidden="true" style={{ opacity: hint }}
         className="absolute inset-y-0 right-4 flex items-center text-sm font-bold text-ink-2"
@@ -87,6 +99,9 @@ export function SwipeAway({ onAway, label, children }: { onAway: () => void; lab
       <motion.div
         style={{ x, touchAction: 'pan-y' }}
         drag="x" dragDirectionLock dragSnapToOrigin dragConstraints={{ left: -120, right: 0 }} dragElastic={{ left: 0.2, right: 0 }}
+        onDragStart={() => {
+          dragged.current = true;
+        }}
         onDragEnd={(_event, info) => {
           if (info.offset.x < -88) onAway();
         }}

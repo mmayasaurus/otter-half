@@ -1,10 +1,11 @@
+import { memo } from 'react';
 import { HOME } from '../config';
 import { t } from '../logic';
 import { useHomeModel } from '../model/useHomeModel';
 import { port } from '../port';
 import { Block } from './parts';
 
-export function WaitingSection() {
+export const WaitingSection = memo(function WaitingSection() {
   const p = port();
   const model = useHomeModel();
   const { waiting } = p.useInbox();
@@ -16,4 +17,4 @@ export function WaitingSection() {
       <WaitingTray max={welcome ? HOME.WAITING_MAX_WELCOME : HOME.WAITING_MAX} plainOverflow={welcome} />
     </Block>
   );
-}
+});

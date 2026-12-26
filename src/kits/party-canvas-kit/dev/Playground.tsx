@@ -1,6 +1,6 @@
 // Canvas Kit playground: every surface of the kit on one page. Works without a session, except "Live" and "Saved",
 // which need two signed-in phones (e2e.play.mjs opens them that way).
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { now, useSession } from '@/core/sdk';
 import { Button, Screen, SegmentedControl, Select } from '@/core/ui';
@@ -126,7 +126,8 @@ function ReplayView() {
     [which],
   );
   const mounted = useRef(0);
-  useEffect(() => {
+  // the replay starts its clock in the same commit; a passive effect would run some frames later on a busy machine
+  useLayoutEffect(() => {
     mounted.current = performance.now();
     bench.mountedAt = mounted.current;
   }, []);

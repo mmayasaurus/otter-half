@@ -80,12 +80,12 @@ export function Pads({ mirrored, onPress, onRelease }: PadsProps) {
       className={cx('flex w-full flex-none touch-none select-none items-stretch justify-between gap-[8px] px-[12px] pt-[8px] pb-[12px]', mirrored && 'flex-row-reverse')}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
     >
-      <div className="grid grid-cols-[72px_72px] grid-rows-[64px_56px] gap-[8px]">
+      <div className="grid min-w-0 max-w-[152px] flex-1 grid-cols-2 grid-rows-[64px_56px] gap-[8px]">
         {pad(IN.LEFT, COPY.pads.left, <ArrowLeft size={28} aria-hidden="true" />, 'bg-surface')}
         {pad(IN.RIGHT, COPY.pads.right, <ArrowRight size={28} aria-hidden="true" />, 'bg-surface')}
         {pad(IN.DOWN, COPY.pads.down, <ArrowDown size={26} aria-hidden="true" />, 'col-span-2 bg-surface')}
       </div>
-      <div className={cx('grid grid-cols-[60px_88px] grid-rows-[64px_56px] gap-[8px]', mirrored && '[direction:rtl]')}>
+      <div className={cx('grid min-w-0 max-w-[156px] flex-1 grid-cols-[minmax(56px,60fr)_minmax(56px,88fr)] grid-rows-[64px_56px] gap-[8px]', mirrored && '[direction:rtl]')}>
         {pad(IN.CCW, COPY.pads.ccw, <RotateCcw size={24} aria-hidden="true" />, 'bg-surface')}
         {pad(IN.CW, COPY.pads.cw, <RotateCw size={32} aria-hidden="true" />, 'bg-tone-soft')}
         {pad(IN.POCKET, COPY.pads.pocket, <Shell size={24} aria-hidden="true" />, 'bg-surface')}

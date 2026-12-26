@@ -29,6 +29,8 @@ function merged(target: Json | undefined, patch: Json): Json {
 export class FakeRaft {
   docs = new Map<string, StoredDoc>();
   phones: FakePhone[] = [];
+  /** reward keys that have been paid */
+  paid = new Set<string>();
   private rev = 0;
   constructor(public clock = Date.parse('2026-12-25T12:00:00Z'), public spaceId = 'raft_demo') {}
 
@@ -94,7 +96,7 @@ interface Platform extends DuoPlatform {
   failing: boolean;
 }
 
-function fakePlatform(): Platform {
+function fakePlatform(paid: Set<string>): Platform {
   const guard = (p: Platform): void => {
     if (p.failing) throw new Error('the platform is having a nap');
   };
@@ -102,9 +104,11 @@ function fakePlatform(): Platform {
     grants: [], notices: [], cleared: [], feed: [], stats: [], failing: false,
     grant(moduleId: string, g: MomentPlan['grants'][number]) {
       guard(p);
-      const duplicate = p.grants.some((x) => x.key === g.key);
+      // A receipt counts for the whole Raft, whichever phone was paid.
+      const duplicate = paid.has(g.key);
+      paid.add(g.key);
       if (!duplicate) p.grants.push({ moduleId, reason: g.reason, key: g.key });
-      return Promise.resolve(duplicate ? { shells: 0, pearls: 0, xp: 0 } : { shells: g.shells ?? 0, pearls: g.pearls ?? 0, xp: g.xp ?? 0 });
+      return Promise.resolve(duplicate ? { shells: 0, pearls: 0, xp: 0, duplicate } : { shells: g.shells ?? 0, pearls: g.pearls ?? 0, xp: g.xp ?? 0, duplicate });
     },
     notifyPartner(moduleId: string, n: NoticeOut) {
       guard(p);
@@ -133,7 +137,7 @@ function fakePlatform(): Platform {
 export class FakePhone implements DuoIO {
   me: Member;
   partner: Member | null = null;
-  platform = fakePlatform();
+  platform: Platform;
   ledger: Ledger;
   /** false: the server's changes stay on their way (a slow connection), my own requests still work */
   receiving = true;
@@ -146,6 +150,7 @@ export class FakePhone implements DuoIO {
 
   constructor(private raft: FakeRaft, id: string, name: string) {
     this.me = { id, name, color: 'teal', otter: { fur: '#8a5a3c', belly: '#f1dcb9' }, joinedAt: 0 };
+    this.platform = fakePlatform(raft.paid);
     let keys: string[] = [];
     this.ledger = createLedger({ read: () => keys, write: (k) => { keys = k; } });
     raft.phones.push(this);

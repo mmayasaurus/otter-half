@@ -1,5 +1,7 @@
 // What this phone has already shown of each fight. Local only: the other phone keeps its own.
+import { DAY_MS } from './constants';
 import type { Env } from './env';
+import type { SealOpts } from './types';
 
 export const PLAYED_KEY = 'rpg-save.played';
 const MAX_RUNS = 20;
@@ -40,6 +42,35 @@ export function createPlayedMarks(env: Pick<Env, 'device'>) {
       if (kept.length === Object.keys(all()).length) return;
       cache = Object.fromEntries(kept);
       save();
+    },
+  };
+}
+
+export const DRAFTS_KEY = 'rpg-save.drafts';
+
+/** A half-made answer on its way through a reload. */
+export interface KeptDraft { ctx: string; memberId: string; o: SealOpts; payload: unknown; at: number }
+
+/**
+ * The data layer stores its queue a moment later, and a page that is going away has no such moment. So what is still being
+ * written is put here at once, and taken out again by the next start.
+ */
+export function createKeptDrafts(env: Pick<Env, 'device' | 'now'>) {
+  return {
+    put(drafts: KeptDraft[]): void {
+      if (drafts.length) env.device.set(DRAFTS_KEY, JSON.stringify(drafts));
+    },
+    /** Hands out this member's drafts of the last day and forgets all of them. */
+    take(memberId: string): KeptDraft[] {
+      const text = env.device.get(DRAFTS_KEY);
+      if (!text) return [];
+      env.device.set(DRAFTS_KEY, '');
+      try {
+        const kept = JSON.parse(text) as KeptDraft[];
+        return kept.filter((d) => d.memberId === memberId && typeof d.ctx === 'string' && d.payload !== undefined && env.now() - d.at < DAY_MS);
+      } catch {
+        return []; // unreadable: the last saved draft stands
+      }
     },
   };
 }

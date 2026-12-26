@@ -128,9 +128,11 @@ describe('export names and text', () => {
 
   it('writes a README of about 120 words that says what the file is', () => {
     const { json } = buildExport(input());
-    const text = exportReadme(json);
+    // the phone's own day: late in the evening, far enough west, that is not the UTC one in `exportedAt`
+    const text = exportReadme(json, '2026-12-24');
     expect(text).toContain('"Driftwood"');
-    expect(text).toContain('2026-12-25');
+    expect(text).toContain('on 2026-12-24.');
+    expect(text).not.toContain('2026-12-25');
     const words = text.split(/\s+/).length;
     expect(words).toBeGreaterThan(90);
     expect(words).toBeLessThan(160);

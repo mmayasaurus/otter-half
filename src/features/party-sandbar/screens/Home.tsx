@@ -66,7 +66,7 @@ export function Home() {
   const live = useMemo(() => families.flatMap((f) => f.games).filter((g) => g.paces.includes('live')).slice(0, 3), [families]);
 
   // "Find something to make" on an empty shelf lands here, at the right shelf of games.
-  const wanted = useRef(new URLSearchParams(window.location.search).get('family'));
+  const wanted = useRef(nav.query.get('family'));
   useEffect(() => {
     if (!wanted.current || families.length === 0) return;
     const id = families.some((f) => f.id === wanted.current) ? wanted.current : families[0]!.id;

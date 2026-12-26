@@ -1,10 +1,10 @@
 // The sea-state pad: drag a little float to where your water is (spec 3.2, 4.1, 8, 9).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { cx } from '@/core/ui';
 import { STATES, STATE_LIST, STATE_ORDER } from '../content/states';
-import { PRESET, depth, depthPhrase, fromPointer, nudge, padToState } from '../pad';
+import { PRESET, depth, depthPhrase, fromPointer, nudge, padFits, padToState } from '../pad';
 import type { SeaState } from '../types';
 import { SeaBadge, SeaGlyph } from './SeaGlyph';
 import { glint, haze, surface, amplitude, speed, wavePath } from './water';
@@ -12,9 +12,10 @@ import './fluff.css';
 
 export interface PadPoint { x: number; y: number }
 export const DEAD_LABEL = 'Drag the float to where you are';
-export function readingLabel(p: PadPoint): string {
+export const LIST_LABEL = 'Pick the water you are on';
+export function readingLabel(p: PadPoint, list = false): string {
   const state = padToState(p.x, p.y);
-  return state ? depthPhrase(state, depth(p.x, p.y)) : DEAD_LABEL;
+  return state ? depthPhrase(state, depth(p.x, p.y)) : list ? LIST_LABEL : DEAD_LABEL;
 }
 
 const MIN = 240;
@@ -40,32 +41,40 @@ function Buoy(): ReactNode {
   );
 }
 
-export function SeaPad({ value, onChange }: { value: PadPoint; onChange(next: PadPoint): void }): ReactNode {
-  const reduced = useReducedMotion();
-  const frame = useRef<HTMLDivElement>(null);
-  const pad = useRef<HTMLDivElement>(null);
-  const buoy = useRef<HTMLDivElement>(null);
-  const waves = useRef<(SVGPathElement | null)[]>([]);
-  const [size, setSize] = useState(296);
-  const [drop, setDrop] = useState<{ n: number; x: number; y: number } | null>(null);
-  const latest = useRef(value);
-  latest.current = value;
-  const gesture = useRef<{ id: number; from: SeaState | null; sx: number; sy: number; moved: boolean } | null>(null);
-  const tapped = useRef(0);
-  const state = padToState(value.x, value.y);
-
+/** The side of the pad that fits a box, and whether its names fit inside that at the current text size. */
+export function usePadSize<T extends HTMLElement>(): { frame: RefObject<T | null>; size: number; fits: boolean } {
+  const frame = useRef<T>(null);
+  const [room, setRoom] = useState({ size: 296, fits: true });
   useLayoutEffect(() => {
     const el = frame.current;
     if (!el) return undefined;
     // On a short phone the first row of words still fits above the footer. Read once: the keyboard changes the
     // height later, and the pad stays as it is.
     const tall = Math.floor(window.innerHeight * 0.44);
-    const fit = (): void => setSize(Math.max(MIN, Math.min(MAX, tall, Math.floor(el.clientWidth))));
+    const fit = (): void => {
+      const size = Math.max(MIN, Math.min(MAX, tall, Math.floor(el.clientWidth)));
+      const fits = padFits(size, parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+      setRoom((r) => (r.size === size && r.fits === fits ? r : { size, fits }));
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  return { frame, ...room };
+}
+
+export function SeaPad({ value, size, onChange }: { value: PadPoint; size: number; onChange(next: PadPoint): void }): ReactNode {
+  const reduced = useReducedMotion();
+  const pad = useRef<HTMLDivElement>(null);
+  const buoy = useRef<HTMLDivElement>(null);
+  const waves = useRef<(SVGPathElement | null)[]>([]);
+  const [drop, setDrop] = useState<{ n: number; x: number; y: number } | null>(null);
+  const latest = useRef(value);
+  latest.current = value;
+  const gesture = useRef<{ id: number; from: SeaState | null; sx: number; sy: number; moved: boolean } | null>(null);
+  const tapped = useRef(0);
+  const state = padToState(value.x, value.y);
 
   const move = useCallback((next: PadPoint) => {
     const before = padToState(latest.current.x, latest.current.y);
@@ -161,7 +170,7 @@ export function SeaPad({ value, onChange }: { value: PadPoint; onChange(next: Pa
   const shine = glint(value);
 
   return (
-    <div ref={frame} className="flex w-full flex-col items-center">
+    <div className="flex w-full flex-col items-center">
       <p className="mb-1 text-xs font-semibold text-ink-3" aria-hidden="true">high energy</p>
       <div ref={pad} onPointerDown={down}
         className="relative touch-none select-none overflow-hidden rounded-card border border-line-strong/50 bg-surface shadow-card" style={{ width: size, height: size }}>

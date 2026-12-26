@@ -186,7 +186,7 @@ export interface KeepsakesApi {
   ackSetReward(setId: string): Promise<void>;
   /** "We did something in this module." */
   tried(moduleId: string): void;
-  /** false when three cards are already pinned. */
+  /** false when three cards are already on the cover. */
   pinCard(docId: string, on: boolean): Promise<boolean>;
   tuckCard(docId: string, away: boolean): Promise<void>;
   /** Post my personal Keystone to the feed. */
@@ -334,14 +334,17 @@ export interface SetState {
 export interface CardDoc extends KeepsakeCard {
   at: number;
   pinned?: boolean;
+  /** When it was pinned: only the newest three count, so two phones pinning at once agree. */
+  pinnedAt?: number;
   tucked?: boolean;
 }
 /** seen/<memberId> (private) */
 export interface SeenDoc {
   /** The Keystones chapter has been revealed on one of my phones. */
   revealAt?: number;
-  /** How many tiers were already on the cairn at that moment, and the Shells they brought me. */
+  /** At that moment: tiers on the shared cairn, tiers in my own pocket, and the Shells they brought me. */
   revealCount?: number;
+  revealOwn?: number;
   revealShells?: number;
   keystonesBannerAt?: number;
   maxShown?: Record<string, number>;

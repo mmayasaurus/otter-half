@@ -162,8 +162,8 @@ function SinceField({ value, today, onChange }: { value: LocalDay | undefined; t
   });
   const wrong = left && isValidDay(field.value) && !usable(field.value);
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="uck-since">
+    <div className="uck-since">
+      <div className="uck-since__grid">
         <TextField
           className="uck-since__field"
           label="Together since"
@@ -190,6 +190,7 @@ function SinceField({ value, today, onChange }: { value: LocalDay | undefined; t
         />
         {value && !wrong ? (
           <IconButton
+            className="uck-since__clear"
             label="Clear the date"
             icon={X}
             onClick={() => {
@@ -198,8 +199,8 @@ function SinceField({ value, today, onChange }: { value: LocalDay | undefined; t
             }}
           />
         ) : null}
+        {wrong ? null : <p id={hint} className="uck-since__hint px-1 text-[0.8125rem] text-ink-2">{usable(field.value) ? daysTogetherLabel(daysTogether(field.value, today)) : 'Any day that feels like the start'}</p>}
       </div>
-      {wrong ? null : <p id={hint} className="px-1 text-[0.8125rem] text-ink-2">{usable(field.value) ? daysTogetherLabel(daysTogether(field.value, today)) : 'Any day that feels like the start'}</p>}
     </div>
   );
 }

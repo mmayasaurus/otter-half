@@ -21,6 +21,8 @@ export interface ChallengeDoc {
   style: ChallengeStyle; note?: string; expiresAt: number;
   status: ChallengeStatus; closeReason?: CloseReason; closedAt?: number;
   winner?: MemberId | 'tie'; scores?: Record<MemberId, number>;
+  /** The settling phone's day: it names the Pearl of the day, whichever phone pays it and when. */
+  payDay?: string;
   payout?: Payout;
   seen?: Record<MemberId, true>;
 }

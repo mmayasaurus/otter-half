@@ -23,6 +23,8 @@ export interface MonthGridProps {
   selected: LocalDay | null;
   onMonth(day: LocalDay): void;
   onSelect(day: LocalDay): void;
+  /** a day was chosen with a finger, not with the arrow keys */
+  onPicked?(): void;
   /** the selected day was tapped again */
   onAdd?(day: LocalDay): void;
   /** the cell a dragged idea hovers over */
@@ -55,6 +57,7 @@ export function MonthGrid(p: MonthGridProps): ReactElement {
     if (day === selected && p.onAdd) return p.onAdd(day);
     if (day.slice(0, 7) !== month.slice(0, 7)) setDirection(day > month ? 1 : -1);
     onSelect(day);
+    p.onPicked?.();
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -202,7 +205,7 @@ function DayCell({ cell, marks, outside, today, selected, tabbable, glowing, dis
         type="button" data-day={cell.day} tabIndex={tabbable ? 0 : -1} disabled={disabled} onClick={() => onPick(cell.day)}
         aria-label={cellLabel(cell, marks, { selected, today })}
         className={cx(
-          'relative flex min-h-13 w-full flex-col items-stretch pt-1 pb-1 transition-[background-color,box-shadow] duration-150 focus-visible:z-2',
+          'relative flex min-h-13 w-full flex-col items-stretch pt-0.75 pb-0.75 transition-[background-color,box-shadow] duration-150 focus-visible:z-2',
           weekend && !glowing && 'bg-surface-2/45', disabled && 'opacity-40',
           glowing && 'z-2 rounded-control bg-primary-soft shadow-[inset_0_0_0_2px_var(--oh-primary),0_0_14px_var(--oh-primary)]',
         )}
@@ -218,12 +221,12 @@ function DayCell({ cell, marks, outside, today, selected, tabbable, glowing, dis
         </span>
         {star && <Star aria-hidden="true" className="absolute top-0.5 right-0.5 size-3 fill-accent text-ink" strokeWidth={1.2} />}
         {milestone && <span aria-hidden="true" className={cx('absolute top-0 text-[0.7rem] leading-none text-together', star ? 'left-0.5' : 'right-0.5')}>✦</span>}
-        <span className={cx('mt-1 flex h-2.5 items-center justify-center gap-0.5 @max-[2.4rem]:hidden', outside && 'opacity-60')} aria-hidden="true">
+        <span className={cx('mt-0.5 flex h-2.5 items-center justify-center gap-0.5 @max-[2.4rem]:hidden', outside && 'opacity-60')} aria-hidden="true">
           {cell.dots.map((d) => <NewDot key={d.key} dot={d} fresh={known !== null && !known.has(d.key)} reduced={reduced} />)}
           {cell.more > 0 && <span className="nums text-[0.65rem] leading-none font-bold text-ink-2">+{cell.more}</span>}
         </span>
         {cell.count > 0 && <span className="nums hidden text-center text-xs font-bold text-ink-2 @max-[2.4rem]:block" aria-hidden="true">{cell.count}</span>}
-        <span className={cx('mt-auto flex flex-col gap-0.5 pt-0.5', outside && 'opacity-60')}>
+        <span className={cx('mt-auto flex flex-col gap-0.5', outside && 'opacity-60')}>
           {cell.bars.map((b, lane) => <BarPiece key={lane} bar={b} />)}
         </span>
       </button>

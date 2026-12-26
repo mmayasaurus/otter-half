@@ -140,8 +140,8 @@ describe('VouchPrompt', () => {
     await show(<VouchPrompt word="snorfle" moduleId="word-demo" onDone={() => undefined} />);
     expect(host.textContent).toContain('Robin asked about this one first. The verdict is yours.');
     await press('Not this time');
-    await press('Undo'); // a double tap
-    expect(host.textContent).toContain('Not this time');
+    await press('Undo'); // the second half of a double tap
+    expect(button('Undo')).toBeTruthy();
     await wait(500);
     await press('Undo');
     await press('Vouch');

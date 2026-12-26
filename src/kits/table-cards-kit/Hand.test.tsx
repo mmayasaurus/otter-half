@@ -258,3 +258,22 @@ describe('keyboard and names', () => {
     expect(formatCards(onReorder.mock.calls[0]![0])).toBe('7S 7H 7D 2D KC');
   });
 });
+
+describe('the hint for a sliding hand', () => {
+  const hintAt = (px: number): boolean => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(px);
+    try {
+      const { host } = mount(<Hand cards={Array.from({ length: 26 }, (_, i) => i)} />);
+      return host.textContent!.includes('Slide it sideways');
+    } finally {
+      width.mockRestore();
+    }
+  };
+
+  it('waits for the real width, so a hand that fits in two rows never shows it or uses it up', () => {
+    localStorage.clear();
+    expect(hintAt(430)).toBe(false);
+    expect(hintAt(300)).toBe(true);
+    expect(hintAt(300)).toBe(false); // only once on this phone
+  });
+});

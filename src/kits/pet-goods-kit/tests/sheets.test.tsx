@@ -50,7 +50,7 @@ const { GiftReveal } = await import('../ui/GiftReveal');
 const { PocketTray } = await import('../ui/PocketTray');
 const { AskCard } = await import('../ui/AskCard');
 const { WishButton } = await import('../ui/WishButton');
-const { useAsks, useWishes } = await import('../store/hooks');
+const { useAsks, useInventory, useWishes, useWrappable } = await import('../store/hooks');
 const { createWorld } = await import('../testkit');
 
 // Whole sheets with their art: a busy machine needs more than five seconds, and a test cut off half-way upsets the next.
@@ -95,10 +95,23 @@ describe('BuySheet', () => {
     expect(text()).not.toContain('A gift for Sam'); // too long next to two other choices
     await press('Bring it home');
     expect(text()).toContain('The Fog Bell is home.');
+    expect(text()).not.toContain('Get another');
+    expect(() => button(/Fog Bell off your wishes|Wish for/)).toThrow();
     await settle(1000);
     expect(done).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
     expect(close).toHaveBeenCalledOnce();
     expect(t.world.wallet.shells).toBe(860);
+  });
+  it('can be put away at once when it is home, and tells the caller once', async () => {
+    await start();
+    const done = vi.fn();
+    const close = vi.fn();
+    await show(<BuySheet itemId="hat-limpet" open onClose={close} onDone={done} />);
+    await press('Bring it home');
+    await press('Done');
+    await settle(1000);
+    expect(done).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
   });
   it('offers another of decor, and gifts instead of a second hat', async () => {
     await start();
@@ -185,6 +198,20 @@ describe('GiftSheet', () => {
     expect(text()).toContain('Tucked away for a rainy day.');
     expect(t.world.notices).toEqual([]);
   });
+  it('says when a timed one arrives', async () => {
+    await start();
+    await show(<GiftSheet open onClose={nothing} preset={['g.memberA.decor-reed-mat']} />);
+    await press('Pick a time');
+    await press('Send it off', 500);
+    expect(text()).toMatch(/It will arrive tomorrow at (9 am|09:00)\./);
+  });
+  it('waits for a partner before it wraps anything', async () => {
+    await start({ paired: false });
+    await show(<GiftSheet open onClose={nothing} />);
+    expect(text()).toContain('A parcel needs somebody to go to.');
+    expect(text()).toContain('Wrapping opens up as soon as your partner has joined.');
+    expect(text()).not.toContain('A parcel for');
+  });
   it('stops at three things, and at three parcels a day', async () => {
     await start();
     await show(<GiftSheet open onClose={nothing} />);
@@ -207,6 +234,28 @@ describe('GiftSheet', () => {
     await press('To the market');
     expect(window.location.pathname).toBe('/f/pet-market');
     window.history.replaceState(null, '', '/');
+  });
+});
+
+describe('something handed out without a signal', () => {
+  it('is on the shelf at once, and can be wrapped once it has arrived', async () => {
+    await start();
+    const Mine = (): ReactNode => <><p id="mine">{useInventory({ kind: 'keepsake' }).map((o) => `${o.itemId}:${o.inUse ?? '-'}`).join()}</p><p id="wrap">{useWrappable().map((w) => w.item.itemId).join()}</p></>;
+    const at = (id: string): string => document.getElementById(id)?.textContent ?? '';
+    await show(<Mine />);
+    t.phone.setOnline(false);
+    const { id } = await t.phone.goods.inventory.grantItem('keep-echo-shell', { to: 'memberA', via: 'voyage' });
+    await settle();
+    expect(at('mine')).toContain('keep-echo-shell:-');
+    expect(at('wrap')).not.toContain('keep-echo-shell');
+    await t.phone.goods.inventory.markInUse(id, 'holt');
+    await settle();
+    expect(at('mine')).toContain('keep-echo-shell:holt');
+    await t.phone.goods.inventory.markInUse(id, null);
+    t.phone.setOnline(true);
+    await settle();
+    expect(at('mine')).toContain('keep-echo-shell:-');
+    expect(at('wrap')).toContain('keep-echo-shell');
   });
 });
 
@@ -253,7 +302,7 @@ describe('AskCard and WishButton', () => {
     await start({ mode: 'ask-first' });
     await t.phone.goods.purchases.purchase('duo-tandem-float');
     await show(<Asks />);
-    expect(text()).toContain("Waiting for Sam's yes");
+    expect(text()).toContain("A yes from Sam brings it home.");
     t.phone = t.world.b;
     await show(<Asks key="b" />);
     expect(text()).toContain('Robin spotted this. Shall we?');
@@ -262,6 +311,23 @@ describe('AskCard and WishButton', () => {
     t.phone = t.world.a;
     await show(<Asks key="a" />);
     expect(text()).toContain('Saving this one for later');
+  });
+  it('offers only wishes that make room, and says nothing about a parcel on its way', async () => {
+    await start();
+    const b = t.world.b;
+    for (const id of ['decor-anemone-cushion', 'hat-limpet', 'decor-float-ring', 'decor-tiny-sled']) {
+      await b.goods.wishes.toggleWish(id);
+      if (id !== 'decor-anemone-cushion') continue;
+      const buy = await t.phone.goods.purchases.purchase(id, { for: 'gift' });
+      await t.phone.goods.gifts.sendGift({ to: 'memberB', ownedIds: [buy.ok ? buy.owned[0]!.id : ''], deliver: 'rainy-day' });
+    }
+    t.phone = b;
+    await show(<WishButton itemId="decor-fog-bell" />);
+    await press('Wish for the Fog Bell');
+    expect(text()).toContain('Limpet Cap');
+    expect(text()).not.toContain('Anemone Cushion');
+    await press(/Limpet Cap/);
+    expect(button('Take the Fog Bell off your wishes')).toBeTruthy();
   });
   it('swaps a wish when the shelf is full', async () => {
     await start();

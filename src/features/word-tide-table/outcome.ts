@@ -105,7 +105,7 @@ export function useDayRound(dayKey: string, table: OpenTable | null): SealedHand
 // ---- a day you both played -------------------------------------------------------------------------------------
 
 /**
- * Settles a both-played day exactly once across both phones: whoever's compare-and-set lands makes the calls.
+ * Settles a both-played day exactly once across both phones: whoever's compare-and-set lands pays the day.
  * `count` is the tally with this day in it, or null when the day does not move it.
  */
 export async function settleDay(mine: DayResult, theirs: DayResult, count: number | null): Promise<void> {
@@ -121,25 +121,34 @@ export async function settleDay(mine: DayResult, theirs: DayResult, count: numbe
       ...current,
       dayKey,
       members: { ...current?.members, [mine.member]: line(mine), [theirs.member]: line(theirs) },
-      bothPlayed: true, combined, tide: tideFor(combined), settled: true,
+      bothPlayed: true, combined, tide: tideFor(combined), settled: true, ...(count === null ? {} : { count }),
     };
   });
-  if (!won) return;
-
-  const shore = link(MODULE, `/shore/${dayKey}`);
-  const paid = await wordMoment(MODULE, { type: 'together', ref: dayKey, reason: 'tide-table' });
-  if (paid.pearls > 0) await db.merge(COLL.days, dayKey, { pearls: paid.pearls });
-  if (combined === 18) {
-    await wordMoment(MODULE, {
-      type: 'milestone', key: `king-tide:${dayKey}`, feedText: 'rode a King Tide: a perfect Tide Table for both', link: shore, icon: '🌊', together: true,
-    });
-  }
-  if (count !== null && TALLY_MARKS.includes(count)) {
-    await wordMoment(MODULE, {
-      type: 'milestone', key: `tally:${count}`, feedText: `read the Tide Table together for the ${count}th time`, link: shore, icon: '🌊', together: true,
-    });
-  }
+  if (won) await payDay(dayKey, combined, count);
 }
+
+/**
+ * The rewards and posts of a settled day. Every one has a key both phones share, so making the calls again never pays
+ * or posts twice. A call this phone began before the app was closed is skipped as a duplicate: then the day stays
+ * unpaid, and the other phone makes sure of it.
+ */
+export async function payDay(dayKey: string, combined: number, count: number | null): Promise<void> {
+  const shore = link(MODULE, `/shore/${dayKey}`);
+  const post = (key: string, feedText: string) =>
+    wordMoment(MODULE, { type: 'milestone', key, feedText, link: shore, icon: '🌊', together: true });
+
+  const paid = await wordMoment(MODULE, { type: 'together', ref: dayKey, reason: 'tide-table' });
+  const calls = [paid];
+  if (combined === 18) calls.push(await post(`king-tide:${dayKey}`, 'rode a King Tide: a perfect Tide Table for both'));
+  if (count !== null && TALLY_MARKS.includes(count)) {
+    calls.push(await post(`tally:${count}`, `read the Tide Table together for the ${count}th time`));
+  }
+  const patch = { ...(paid.pearls > 0 ? { pearls: paid.pearls } : {}), ...(calls.some((c) => c.skipped) ? {} : { paid: true }) };
+  if (Object.keys(patch).length > 0) await db.merge(COLL.days, dayKey, patch);
+}
+
+/** How long the phone that settled a day gets to pay it before either phone steps in. */
+const PAY_GRACE_MS = 4000;
 
 /** Runs settleDay when a day turns out to be both-played. Offline it waits for the connection. */
 function useSettle(dayKey: string, mine: DayResult | null, theirs: DayResult | null): DayRecord | undefined {
@@ -153,6 +162,15 @@ function useSettle(dayKey: string, mine: DayResult | null, theirs: DayResult | n
   useEffect(() => {
     if (due && mine && theirs) once(`settle ${dayKey}`, () => settleDay(mine, theirs, count));
   }, [due, mine, theirs, count, dayKey]);
+
+  const owed = online && !loading && record?.settled === true && record.paid !== true;
+  const combined = record?.combined ?? 0;
+  const counted = record?.count ?? null;
+  useEffect(() => {
+    if (!owed) return;
+    const timer = setTimeout(() => once(`pay ${dayKey}`, () => payDay(dayKey, combined, counted)), PAY_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [owed, combined, counted, dayKey]);
   return record;
 }
 

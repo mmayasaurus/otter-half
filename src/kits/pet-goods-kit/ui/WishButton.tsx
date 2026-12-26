@@ -5,7 +5,7 @@ import { haptics, sfx } from '@/core/fx';
 import { useSession } from '@/core/sdk';
 import { IconButton, Sheet, Stack, toast } from '@/core/ui';
 import { getItem, itemName } from '../catalog';
-import { useWishes } from '../store/hooks';
+import { useSwappableWishes, useWishes } from '../store/hooks';
 import { goods } from '../store/live';
 import { S } from '../strings';
 import type { ItemId, WishButtonProps } from '../types';
@@ -14,6 +14,7 @@ import { ItemCard } from './ItemCard';
 export function WishButton({ itemId, size = 22, className }: WishButtonProps): ReactNode {
   const { me } = useSession();
   const mine = useWishes(me?.id ?? '');
+  const swappable = useSwappableWishes();
   const [swapping, setSwapping] = useState(false);
   const [busy, setBusy] = useState(false);
   const def = getItem(itemId);
@@ -46,7 +47,7 @@ export function WishButton({ itemId, size = 22, className }: WishButtonProps): R
       </IconButton>
       <Sheet open={swapping} onClose={() => setSwapping(false)} title={S.wishFull}>
         <Stack gap={2}>
-          {mine.map((id) => <ItemCard key={id} itemId={id} layout="row" onPress={() => { void toggle(id); }} />)}
+          {swappable.map((id) => <ItemCard key={id} itemId={id} layout="row" onPress={() => { void toggle(id); }} />)}
         </Stack>
       </Sheet>
     </>

@@ -4,9 +4,10 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
-import { now } from '@/core/sdk';
+import { now, useConnection } from '@/core/sdk';
 import { CurrencyIcon, toast } from '@/core/ui';
 import { OtterAvatar, STAGES, playOtterCall } from '@/kits/pet-otter-kit';
+import { useAmended } from '../amend';
 import { undoCare } from '../care';
 import { COVE } from '../constants';
 import { TOAST, WARMTH, fill } from '../content/copy';
@@ -73,9 +74,14 @@ function play(r: CareResult, name: string): void {
   if (r.pearlHalf === 'completed' && me && !mineOf(me).quietCalls) playOtterCall('coo', { memberId: me });
 }
 
-export function CareToast({ result, durationMs = COVE.toastMs, onDone, onUndo }: CareToastProps): ReactNode {
+/** The app's offline strip pushes every footer up by about its own height; the toast goes along. */
+const OFFLINE_LIFT = '0 -3.5rem';
+
+export function CareToast({ result: answered, durationMs = COVE.toastMs, onDone, onUndo }: CareToastProps): ReactNode {
   const { me, partner, myOtter, partnerName } = useNames();
   const reduced = useReducedMotion();
+  const { online } = useConnection();
+  const result = useAmended(answered);
   const [leaving, setLeaving] = useState(false);
   const [held, setHeld] = useState(false);
   const left = useRef(durationMs);
@@ -83,8 +89,9 @@ export function CareToast({ result, durationMs = COVE.toastMs, onDone, onUndo }:
   useNotices();
 
   useEffect(() => {
-    if (played.current === result.entry.id) return;
-    played.current = result.entry.id;
+    const moment = `${result.entry.id}|${result.stageUp ?? ''}`; // a new stage may be told a moment later
+    if (played.current === moment) return;
+    played.current = moment;
     play(result, myOtter);
   }, [result, myOtter]);
 
@@ -119,7 +126,7 @@ export function CareToast({ result, durationMs = COVE.toastMs, onDone, onUndo }:
   if (typeof document === 'undefined') return null;
   const away = reduced ? { opacity: 0 } : { opacity: 0, y: 40, scale: 0.94 };
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 z-[55] flex justify-center px-4" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)' }}>
+    <div className="pointer-events-none fixed inset-x-0 z-[55] flex justify-center px-4" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)', translate: online ? undefined : OFFLINE_LIFT }}>
       <motion.div role="status" aria-label={TOAST.region} className="pointer-events-auto w-full max-w-md" initial={away}
         animate={leaving ? away : { opacity: 1, y: 0, scale: 1 }} transition={leaving ? { duration: 0.18 } : { type: 'spring', stiffness: 420, damping: 26 }}
         onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onPointerDown={() => setHeld(true)}

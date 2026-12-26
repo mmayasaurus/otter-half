@@ -1,14 +1,17 @@
 // Small shared pieces: who is who, tiny drawings, and what to say when an action did not go through.
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import type { ReactNode } from 'react';
+import { go, useNav } from '@/core/nav';
 import { OfflineError, useSession } from '@/core/sdk';
 import type { Member } from '@/core/sdk';
 import { toast } from '@/core/ui';
 import { useMyOtter, usePartnerOtter } from '@/kits/pet-otter-kit';
 import { TODAY } from '../content/copy';
 import { CoveError } from '../errors';
+import { launchWith } from '../logic/today';
 import { onNotice } from '../notices';
 import { rememberOtter } from '../store';
+import type { CareItem } from '../types';
 import './cove.css';
 
 export interface Names { me: Member | null; partner: Member | null; myOtter: string; partnerOtter: string; partnerName: string }
@@ -31,6 +34,14 @@ export function useNames(): Names {
 /** Lines the engine wants to say while this component is on screen. */
 export function useNotices(): void {
   useEffect(() => onNotice((text) => { toast(text); }), []);
+}
+
+/** Open the activity behind an item, told where to come back to. `launch` is a full address, wherever this list is shown. */
+export function useLaunch(): (item: Pick<CareItem, 'id' | 'launch'>) => void {
+  const nav = useNav();
+  const query = nav.query.toString();
+  const here = query ? `${nav.full}?${query}` : nav.full;
+  return useCallback((item) => { if (item.launch) go(launchWith(item.launch, item.id, here)); }, [here]);
 }
 
 export function explain(error: unknown): string {

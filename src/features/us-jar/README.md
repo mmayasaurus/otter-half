@@ -32,6 +32,11 @@ Good to know:
   `/note/:id` counts as unknown and before `/pour/today` picks a day.
 - Closing a piece's sheet waits 260 ms before it changes the address, so the sheet can leave the browser history first.
 
+- A phone closed right after sending can start again with the used handoff still in its cache for a moment. If a
+  handoff vanishes within `STALE_MS` of being found, `Composer.tsx` lets go of its subject and current again.
+- The jar's glass gets a firmer outline (`GLASS_EDGE`) than loose pieces, because pale on pale disappears.
+- `node scripts/play.mjs us-jar` ends with a 360 px run, one phone in Night Cove and one with reduced motion.
+
 ## Differences from the spec
 
 - Tapping a tile replaces `/mosaic` with `/note/:id` instead of adding to the history, so Back never walks through

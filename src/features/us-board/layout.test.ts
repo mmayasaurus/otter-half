@@ -71,6 +71,16 @@ describe('findSpot', () => {
       expect(Math.hypot(p.x - 500, p.y - 700)).toBeGreaterThanOrEqual(CLEARANCE);
     }
   });
+  it('hangs the whole pin on the board', () => {
+    for (let i = 0; i < 60; i++) {
+      const h = 575;
+      const others = [doodle('d', 'a', 1, { x: 500, y: 350 })];
+      const p = findSpot(`gift${i}`, giftTarget(h), others, 2400, { w: 460, h });
+      expect(p.x - 230).toBeGreaterThanOrEqual(0);
+      expect(p.x + 230).toBeLessThanOrEqual(1000);
+      expect(p.y - h / 2).toBeGreaterThanOrEqual(0);
+    }
+  });
   it('still answers when the area is packed', () => {
     const packed = Array.from({ length: 400 }, (_, i) => ({ x: 80 + (i % 20) * 44, y: 80 + Math.floor(i / 20) * 60 }));
     const p = findSpot('tight', target, packed, 2400);

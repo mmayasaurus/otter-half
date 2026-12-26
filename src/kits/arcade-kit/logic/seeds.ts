@@ -26,6 +26,11 @@ export function dayNumber(raftDay: string): number {
   return Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000);
 }
 
+/** A 'YYYY-MM-DD' key that names a day of the real calendar: links are typed and mangled by people. */
+export function isRaftDay(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && dayFromNumber(dayNumber(value)) === value;
+}
+
 /** Inverse of dayNumber. */
 export function dayFromNumber(n: number): string {
   return new Date(n * 86_400_000).toISOString().slice(0, 10);

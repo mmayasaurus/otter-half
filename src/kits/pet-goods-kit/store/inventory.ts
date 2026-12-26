@@ -2,14 +2,15 @@
 import type { Json } from '@/core/sdk';
 import { COLL } from '../logic/docs';
 import type { OwnedDoc } from '../logic/docs';
-import { firstUsableGrantId, keyedDocId } from '../logic/ids';
-import { pickUnownedFrom, resolveGrantVariant } from '../logic/pick';
+import { pickUnownedFrom } from '../logic/pick';
 import { cleanMeta, hasCopy, rawRows, toOwnedItem } from '../logic/visibility';
 import type { Granted, GrantOpts, ItemId, MemberId, MetaPatch, OwnedItem } from '../types';
 import type { Boot } from './boot';
 import type { Cache } from './cache';
 import type { GoodsDeps } from './deps';
 import { GoodsError } from './errors';
+import type { Grants } from './grants';
+import type { HeldChange } from './held';
 
 export interface Inventory {
   grantItem(itemId: ItemId, opts: GrantOpts): Promise<Granted>;
@@ -20,7 +21,7 @@ export interface Inventory {
   markInUse(ownedId: string, tag: string | null): Promise<void>;
 }
 
-export function makeInventory(d: GoodsDeps, cache: Cache, boot: Boot): Inventory {
+export function makeInventory(d: GoodsDeps, cache: Cache, boot: Boot, grants: Grants): Inventory {
   async function grantItem(itemId: ItemId, opts: GrantOpts): Promise<Granted> {
     await boot.ready();
     const def = Object.prototype.hasOwnProperty.call(d.catalog, itemId) ? d.catalog[itemId] : undefined;
@@ -30,46 +31,21 @@ export function makeInventory(d: GoodsDeps, cache: Cache, boot: Boot): Inventory
     }
     if (def.multi && !opts.key) throw new GoodsError('key-required', `Every ${def.name} is one of a kind, so granting one needs a key`);
 
-    const raw = rawRows(cache.owned());
-    if (opts.key) {
-      const same = raw.find((r) => r.data.key === opts.key && r.data.itemId === itemId);
-      if (same) return { ...toOwnedItem(same), fresh: false };
-    }
-    let id: string;
-    let variant = opts.variant;
-    if (def.multi) {
-      id = keyedDocId(itemId, opts.key as string);
-      const there = cache.ownedRow(id);
-      if (there) return { ...toOwnedItem(there), fresh: false };
-    } else {
-      const form = resolveGrantVariant(def, raw, opts.to, opts.variant);
-      if (form === 'have-all') {
-        const base = raw.find((r) => r.data.itemId === itemId && r.data.owner === opts.to && !r.data.variant);
-        if (base) return { ...toOwnedItem(base), fresh: false };
-      } else variant = form.variant;
-      if (variant !== undefined && hasCopy(raw, itemId, opts.to, variant)) {
-        const copy = raw.find((r) => r.data.itemId === itemId && r.data.owner === opts.to && r.data.variant === variant);
-        if (copy) return { ...toOwnedItem(copy), fresh: false };
-      }
-      id = firstUsableGrantId(opts.to, itemId, variant, (docId) => cache.ownedRow(docId)?.data.owner).id;
-    }
-
     const doc: OwnedDoc = { itemId, owner: opts.to, acquiredAt: d.now(), via: opts.via };
-    if (variant) doc.variant = variant;
     if (opts.key) doc.key = opts.key;
     const meta = cleanMeta(opts.meta);
     if (meta) doc.meta = meta;
-    await d.db.set(COLL.owned, id, doc as unknown as Json);
-    const item = toOwnedItem({ id, data: doc });
-    if (!opts.quiet) d.toast(item);
-    return { ...item, fresh: true };
+    const { row, fresh } = await grants.hand(def, doc, opts.variant);
+    const item = toOwnedItem(row);
+    if (fresh && !opts.quiet) d.toast(item);
+    return { ...item, fresh };
   }
 
-  async function patch(ownedId: string, change: Json): Promise<void> {
+  async function patch(ownedId: string, change: HeldChange): Promise<void> {
     await boot.ready();
     // a merge would create a stray document for an id that is gone
     if (!cache.ownedRow(ownedId)) throw new GoodsError('not-yours', `There is no owned thing with the id "${ownedId}"`);
-    await d.db.merge(COLL.owned, ownedId, change);
+    if (!grants.edit(ownedId, change)) await d.db.merge(COLL.owned, ownedId, change as unknown as Json);
   }
 
   return {

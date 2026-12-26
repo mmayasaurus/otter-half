@@ -1,13 +1,19 @@
 // Which sentence goes with which state. Pure, so the wording rules can be tested without rendering anything.
 import { getVariant } from '../catalog';
 import { copy, ordinalDay } from '../copy';
-import { formatGap, formatScore } from '../logic/scores';
+import { compareScores, formatGap, formatScore } from '../logic/scores';
 import type { ChallengeView, DailyView, MemberId, RunOutcome, RunResult, ScoreSpec } from '../types';
 
 const NEAR = 0.05;
 const WHISKER = 0.02;
 
 const share = (a: number, b: number): number => (Math.max(a, b) === 0 ? 0 : Math.abs(a - b) / Math.max(a, b));
+
+/** The distance in words: the formatted gap, or "a hair" when it rounds away to nothing (two times 40 ms apart). */
+export function gapWords(spec: ScoreSpec, a: number, b: number): string {
+  const gap = formatGap(spec, a, b);
+  return gap === formatGap(spec, 0, 0) ? copy.hair : gap;
+}
 
 export function bannerLine(view: ChallengeView): string {
   if (view.style === 'blind') return copy.chase.blindBanner;
@@ -21,7 +27,7 @@ export function resultLine(result: Pick<RunResult, 'score'>, spec: ScoreSpec, ou
   if (outcome?.personalBest) return outcome.previousBest === undefined ? copy.results.first : copy.results.best;
   const best = outcome?.previousBest;
   if (best !== undefined && best !== result.score && share(best, result.score) <= NEAR) {
-    return copy.results.near(formatGap(spec, best, result.score));
+    return copy.results.near(gapWords(spec, best, result.score));
   }
   const shown = formatScore(spec, result.score);
   return spec.unit === 'ms' ? copy.results.clock(shown) : copy.results.washed(shown);
@@ -35,7 +41,7 @@ export function revealLine(view: ChallengeView, me: MemberId, partner: string): 
   if (view.winner === 'tie' || view.winner === undefined) return copy.reveal.tie(formatScore(spec, mine));
   const ahead = view.winner === me;
   if (share(mine, theirs) < WHISKER) {
-    const gap = formatGap(spec, mine, theirs);
+    const gap = gapWords(spec, mine, theirs);
     return ahead ? copy.reveal.whiskerYou(gap) : copy.reveal.whiskerThem(partner, gap);
   }
   const [a, b] = [formatScore(spec, mine), formatScore(spec, theirs)];
@@ -61,7 +67,10 @@ export function openLine(view: ChallengeView, partner: string): string {
   if (view.role === 'setter') return view.mine ? copy.chase.beingChased(partner, formatScore(spec, view.mine.score)) : copy.sheet.chaseBody(partner);
   if (!view.theirs) return copy.chase.setting(partner);
   const pace = formatScore(spec, view.theirs.score);
-  const gap = view.mine ? formatGap(spec, view.theirs.score, view.mine.score) : null;
+  if (view.mine && compareScores(spec, view.mine.score, view.theirs.score) === 0) {
+    return copy.chase.level(partner, pace, view.attemptsLeft, spec.better === 'lower');
+  }
+  const gap = view.mine ? gapWords(spec, view.theirs.score, view.mine.score) : null;
   return copy.chase.banner(partner, pace, view.attemptsLeft, gap);
 }
 

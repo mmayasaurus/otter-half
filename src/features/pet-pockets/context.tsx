@@ -40,15 +40,18 @@ export function PocketsProvider({ children }: { children: ReactNode }): ReactNod
   }, [tuck]);
 
   const logKindness = useCallback(async () => {
+    if (logging.current) return;
+    logging.current = true; // before the first await, or two quick kindnesses would both see an unlogged day
     const today = day.today();
-    if (logging.current || !kindnessDue(await readMe(meId), today)) return;
-    logging.current = true;
     try {
+      if (!kindnessDue(await readMe(meId), today)) return;
       await mergeMe(meId, { kindDay: today });
-      setResult(await logCare({ kind: 'kindness', source: FEATURE, share: 'me' }));
-    } catch (error) {
-      await mergeMe(meId, { kindDay: null }); // nothing was logged, so a later act may
-      throw error;
+      try {
+        setResult(await logCare({ kind: 'kindness', source: FEATURE, share: 'me' }));
+      } catch (error) {
+        await mergeMe(meId, { kindDay: null }); // nothing was logged, so a later act may
+        throw error;
+      }
     } finally {
       logging.current = false;
     }

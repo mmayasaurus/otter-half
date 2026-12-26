@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useNav } from '@/core/nav';
+import { useDoc } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
 import { Avatar, Button, Card, EmptyState, Menu, Screen, TextField, formatDate, formatDuration } from '@/core/ui';
 import { CAPTION_MAX, pieces } from '../content';
-import { PUZZLES, countOf, setCaption, titleOf, useNote, usePuzzle, useSeats } from '../data';
+import { PUZZLES, SEEN, boardOf, countOf, perSeat, setCaption, titleOf, useNote, useProgress, usePuzzle, useSeats } from '../data';
+import { usePartnerAt } from '../live';
 import type { Puzzle, Seats } from '../data';
 import { makeCut } from '../logic/cut';
+import { planFinish } from '../logic/board';
+import { useSettle } from '../settle';
 import { FEATURE } from '../types';
+import type { SeenDoc } from '../types';
 import { Picture } from '../ui/Picture';
 import { askToRemove } from '../ui/remove';
 import { useSynced } from '../ui/useSynced';
@@ -49,7 +54,23 @@ function Caption({ puzzle }: { puzzle: Puzzle }) {
   );
 }
 
-function Detail({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
+/** A mosaic finished out of reach of the server: it already hangs here, and is marked finished once it can be. */
+function JustFinished({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
+  const nav = useNav();
+  const board = useProgress(puzzle);
+  const synced = useSynced(boardOf(puzzle.id), SEEN);
+  const { data: seen } = useDoc<SeenDoc>(SEEN, perSeat(puzzle.id, seats.mySeat));
+  const { here } = usePartnerAt(puzzle.id);
+  useSettle({ puzzle, board, seats, partnerHere: here });
+  const whole = !!seen || board.complete;
+  useEffect(() => {
+    if (synced && !whole) nav.go(`/p/${puzzle.id}`, { replace: true });
+  }, [synced, whole, nav, puzzle.id]);
+  if (!whole) return <Screen title="Mosaic gallery">{null}</Screen>;
+  return <Detail puzzle={puzzle} seats={seats} tally={planFinish(board)?.tally} />;
+}
+
+function Detail({ puzzle, seats, tally = puzzle.data.tally ?? [0, 0] }: { puzzle: Puzzle; seats: Seats; tally?: readonly [number, number] }) {
   const nav = useNav();
   const { data } = puzzle;
   const n = countOf(data);
@@ -58,7 +79,6 @@ function Detail({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
   const { cols, rows, ch, seed } = data;
   const cut = useMemo(() => (showLines ? makeCut({ cols, rows, ch, seed }) : undefined), [showLines, cols, rows, ch, seed]);
   const title = titleOf(puzzle, seats);
-  const tally = data.tally ?? [0, 0];
   return (
     <Screen
       title={title} subtitle={`Finished ${formatDate(data.doneAt ?? puzzle.updatedAt)} · ${pieces(n)}`}
@@ -89,14 +109,11 @@ export function GalleryDetail({ id }: { id: string }) {
   const seats = useSeats();
   const { puzzle } = usePuzzle(id);
   const synced = useSynced(PUZZLES);
-  const unfinished = puzzle?.data.status === 'active';
-  useEffect(() => {
-    if (unfinished) nav.go(`/p/${id}`, { replace: true });
-  }, [unfinished, id, nav]);
-  if (puzzle && !unfinished) return <Detail key={id} puzzle={puzzle} seats={seats} />;
+  if (puzzle?.data.status === 'active') return <JustFinished key={id} puzzle={puzzle} seats={seats} />;
+  if (puzzle) return <Detail key={id} puzzle={puzzle} seats={seats} />;
   return (
     <Screen title="Mosaic gallery">
-      {!puzzle && synced && (
+      {synced && (
         <EmptyState icon="🖼️" title="That one's been taken down" body="It isn't in the gallery any more." action={<Button onClick={() => nav.go('/gallery', { replace: true })}>Back to the gallery</Button>} />
       )}
     </Screen>

@@ -17,14 +17,17 @@ export interface ShellMarkProps {
   before?: boolean;
   /** Play the lighting moment. */
   lighting?: boolean;
+  /** Take the parent's width when that is smaller than `size` (large text on a small phone). */
+  fit?: boolean;
 }
 
 /** One day as a shell. Each mark has its own shape cue, not only its own glow. */
-export function ShellMark({ mark, size = 36, today, before, lighting }: ShellMarkProps) {
+export function ShellMark({ mark, size = 36, today, before, lighting, fit = false }: ShellMarkProps) {
   const id = useId();
+  const box = fit ? { width: `min(${size}px, 100%)`, aspectRatio: '1' } : { width: size, height: size };
   if (before) {
     return (
-      <svg className="mr-shell" width={size} height={size} viewBox="0 0 36 36" aria-hidden="true">
+      <svg className="mr-shell shrink-0" style={box} viewBox="0 0 36 36" aria-hidden="true">
         <path d={FAN} fill="none" stroke="var(--oh-line)" strokeWidth="1.5" />
         <path d={FOOT} fill="none" stroke="var(--oh-line)" strokeWidth="1.5" strokeLinejoin="round" />
       </svg>
@@ -35,15 +38,15 @@ export function ShellMark({ mark, size = 36, today, before, lighting }: ShellMar
   const body = both ? 'var(--oh-shell-soft)' : 'var(--oh-surface-2)';
   const edge = both ? 'var(--oh-shell)' : 'var(--oh-line-strong)';
   return (
-    <span className="relative inline-block" style={{ width: size, height: size }}>
+    <span className="relative inline-block shrink-0" style={box}>
       {today && (
         <span
           aria-hidden="true"
           className="absolute rounded-full border-2 border-primary"
-          style={{ inset: size >= 30 ? -5 : -4 }}
+          style={{ inset: size >= 30 && !fit ? -5 : -4 }}
         />
       )}
-      <svg className={cx('mr-shell', lighting && 'mr-shell--lighting')} width={size} height={size} viewBox="0 0 36 36" aria-hidden="true">
+      <svg className={cx('mr-shell h-full w-full', lighting && 'mr-shell--lighting')} viewBox="0 0 36 36" aria-hidden="true">
         {both && (
           <>
             <defs>

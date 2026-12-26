@@ -1,0 +1,9 @@
+/* Motion of the overlay. Nothing here moves at rest; [data-still] (reduced motion, speed off) only fades. */
+@keyframes db-pop { from { transform: scale(0); } 65% { transform: scale(1.1); } }
+@keyframes db-fade { from { opacity: 0; } }
+@keyframes db-ring { from { opacity: 0.9; transform: scale(0.35); } to { opacity: 0; transform: scale(1.1); } }
+
+.db-pop { animation: db-pop calc(220ms * var(--db-pace, 1)) calc(300ms * var(--db-pace, 1)) ease-out backwards; }
+.db-ring { opacity: 0; animation: db-ring calc(300ms * var(--db-pace, 1)) calc(180ms * var(--db-pace, 1)) ease-out backwards; }
+[data-still] .db-pop { animation: db-fade 150ms ease-out; }
+[data-still] .db-ring { animation: none; }

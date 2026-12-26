@@ -107,6 +107,7 @@ export const db = {
   list: (coll: string): any[] => cached(coll, () => [...table(coll).values()].filter(mayRead).map((r) => doc(coll, r))),
   isLoading: () => false,
   load: () => Promise.resolve(),
+  refresh: () => Promise.resolve(raft.online),
   fetch: (coll: string) => Promise.resolve(db.list(coll)),
   async set(coll: string, id: string, data: unknown, opts?: WriteOpts) { write([{ op: 'set', coll, id, data, ...(opts ? { opts } : {}) }]); return db.get(coll, id); },
   async add(coll: string, data: unknown, opts?: WriteOpts) { return db.set(coll, newId(), data, opts); },
