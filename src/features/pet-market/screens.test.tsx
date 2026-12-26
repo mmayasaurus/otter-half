@@ -9,7 +9,7 @@ vi.mock('@/core/sdk', () => import('./testing/raft'));
 
 import { go } from '@/core/nav';
 import { settings } from '@/core/services';
-import { sendGift, purchase, toggleWish } from '@/kits/pet-goods-kit';
+import { STAPLES, findItems, purchase, sendGift, toggleWish } from '@/kits/pet-goods-kit';
 import App from './App';
 import { COPY } from './content/copy';
 import { PENDING, WRAPPED } from './hooks/wrap';
@@ -148,7 +148,7 @@ describe('alone, offline and lost', () => {
     expect(text()).toContain(COPY.offlineBuy);
     expect(button(/^Get it for me/)?.disabled).toBe(true);
     await tap(/^Wish for the/);
-    expect(button(/is on your wishes/)?.getAttribute('aria-pressed')).toBe('true');
+    expect(button(/, on your wishes/)?.getAttribute('aria-pressed')).toBe('true');
   });
   it('knows its way back from an unknown thing and from half a path', async () => {
     await open(`${M}/item/never-heard-of-it`);
@@ -240,6 +240,15 @@ describe('a gift', () => {
     expect(text()).toContain(COPY.wishes.stash);
     expect(parcels()).toBe(0);
     expect(setting(PENDING)).toBeNull();
+  });
+  it('sends whoever tries to wrap a thing for two, or one that is away, to a closer look', async () => {
+    await open(M);
+    const out = new Set(cards());
+    for (const id of ['duo-double-hammock', ...findItems({ source: 'market', kind: 'decor' }).map((d) => d.id).filter((x) => !out.has(x) && !STAPLES.includes(x)).slice(0, 1)]) {
+      await open(`${M}/gift/${id}`);
+      expect(window.location.pathname).toBe(`${M}/item/${id}`);
+      expect(button(/^Wrap it for/)).toBeUndefined();
+    }
   });
   it('is refused with the ribbon line after three in a day', async () => {
     await open(M);

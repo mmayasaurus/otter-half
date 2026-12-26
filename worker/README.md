@@ -1,16 +1,18 @@
 # Otter Half API
 
 One generic Cloudflare Worker behind the app. It has no per-feature code: features store documents through
-`@/core/sdk` (see `docs/api/sdk.md`, which also describes the wire protocol).
+`@/core/sdk` (see `docs/api/sdk.md`, which also describes the wire protocol). The one exception is
+[web push](#web-push), which imports kit code.
 
 | File | Role |
 | --- | --- |
 | `src/index.ts` | HTTP routes: pairing, sessions, documents, images, export; CORS; rate limits |
 | `src/raft.ts` | `RaftRoom`, one SQLite-backed Durable Object per Raft: documents, realtime, presence, channels |
+| `src/push.ts` | web push: its four routes, and what `RaftRoom` hands to the dispatcher in `../src/kits/meta-push/server` |
 | `src/util.ts` | codes, tokens, validation, image sniffing, allowed origins |
-| `migrations/` | D1 schema: spaces, members, devices, codes, Raft keys, blobs, rate limits |
+| `migrations/` | D1 schema: spaces, members, devices, codes, Raft keys, blobs, rate limits, push subscriptions |
 | `../src/core/sdk/protocol.ts` | wire types and document logic, shared with the phone |
-| `test/` | `util.test.ts` (pure), `api.test.ts` (against the local Worker) |
+| `test/` | `util.test.ts` (pure), `push.test.ts` (the routes in Node, on its SQLite, with keys made for the run), `api.test.ts` (against the local Worker) |
 
 ## Local development
 
@@ -29,7 +31,30 @@ origins and turns rate limits off, except for requests that send `x-oh-test-clie
 **`DEV` must never be set in production**: `/api/dev/pair` creates Rafts without any check. It is not in
 `wrangler.jsonc` for that reason.
 
-After changing bindings in `wrangler.jsonc`: `./node_modules/.bin/wrangler types`.
+After changing bindings or variables in `wrangler.jsonc`: `./node_modules/.bin/wrangler types`.
+
+## Web push
+
+Whether a phone may ring is decided here, because that phone is asleep, and by the same routing table that the app uses.
+A second copy of the table would drift, so `src/push.ts` imports `src/kits/meta-push/server` and the pure parts of
+`meta-notify` and `meta-voice`. It is the only place that imports kit code. The logic and its tests belong to the kit
+(`src/kits/meta-push/README.md`); the Worker owns the routes, the alarm, the table and its clean-up.
+
+| Setting | Kind | |
+| --- | --- | --- |
+| `APP_ORIGIN` | variable | every link in a push starts with it; no slash at the end |
+| `VAPID_SUBJECT` | variable | the app's `https:` address, for the push services |
+| `VAPID_PUBLIC_KEY` | variable | first line of `node src/kits/meta-push/server/keygen.mjs` |
+| `VAPID_PRIVATE_JWK` | **secret** | second line of the same run; never in a file |
+
+- **Off is the normal state.** With any VAPID setting missing, `GET /api/push/key` and `PUT /api/push/sub` answer 503,
+  nothing is stored or sent, and everything else works as before. The shared local Worker runs like this. With the
+  settings in place it still sends nothing to a phone whose owner has not switched it on there.
+- Subscriptions are rows of `push_subscriptions` in D1. They are deleted with the device (sign-out, or pushed out by the
+  device limit), with the Raft, and when the push service says that the phone is gone. The queue and the budgets are
+  `push_*` tables inside the Durable Object.
+- **Careful when you save those kit files.** `wrangler dev` rebuilds for them too: a save restarts the shared local Worker,
+  and while one of them has a syntax error every request to the API hangs until it is mended. Type errors do no harm.
 
 ## Deploy
 
@@ -48,9 +73,15 @@ export CLOUDFLARE_API_TOKEN=…  CLOUDFLARE_ACCOUNT_ID=…
 # 2. the Worker, including the Durable Object migration in wrangler.jsonc
 ./node_modules/.bin/wrangler deploy
 
+#    once, to switch web push on: make a key pair, put its public half into wrangler.jsonc as VAPID_PUBLIC_KEY and deploy,
+#    then paste the private half when asked. Changing the pair later makes every phone subscribe again.
+node ../src/kits/meta-push/server/keygen.mjs
+./node_modules/.bin/wrangler secret put VAPID_PRIVATE_JWK
+
 # 3. check, with the URL that step 2 printed
 curl https://<worker-url>/api/health                      # {"ok":true}
 curl -X POST https://<worker-url>/api/dev/pair            # must answer 404
+curl https://<worker-url>/api/push/key                    # {"key":"…"}, or 503 while push is off
 ```
 
 4. Build the web app with `VITE_API_URL=https://<worker-url>` (no trailing slash) in the Netlify build environment, then
@@ -59,9 +90,10 @@ curl -X POST https://<worker-url>/api/dev/pair            # must answer 404
    and deploy again. `https://<anything>--otter-half.netlify.app` previews are always allowed.
 
 Worker before web app: the phone falls back to older routes only for reading documents. `peek`, `setRecoveryKey` and
-`redeemRecoveryKey` answer `not_found` until the Worker has them.
+`redeemRecoveryKey` answer `not_found` until the Worker has them, and a Worker from before web push answers every `fg` frame
+of a newer phone with an error frame.
 
-Change the schema only by adding `migrations/0003_….sql` and so on, never by editing one that has run. Tables inside the Durable Object are created in
+Change the schema only by adding `migrations/0004_….sql` and so on, never by editing one that has run. Tables inside the Durable Object are created in
 `RaftRoom.ensureSchema()`; Rafts that already exist need an explicit `ALTER TABLE` there when a column is added.
 `wrangler rollback` restores code, not data.
 
@@ -81,6 +113,8 @@ Change the schema only by adding `migrations/0003_….sql` and so on, never by e
 - Image ids are read capabilities (32 random characters), because `<img>` cannot send a header. The type comes from the
   file's magic bytes, SVG is refused, and responses carry `nosniff` and a sandbox policy.
 - Private documents never leave the server for the other member, not even as a tombstone or in the export.
+- A push subscription is accepted only for the known push services, over https, and belongs to the device that sent it. Who
+  is looking at the app (`fg`) is kept on that phone's socket and never told to the partner.
 
 ## Capacity
 

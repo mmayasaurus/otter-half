@@ -14,11 +14,8 @@ export function FilterBar({ filter, onChange, onClear }: { filter: ShelfFilter; 
     onChange({ ...filter, ...change });
   };
   return (
-    <div className="sticky -top-5 z-20 -mx-4 bg-bg/95 py-1 backdrop-blur-sm">
-      <div role="group" aria-label="Filter the shelf" className="flex items-center gap-2 overflow-x-auto overscroll-x-contain px-4 py-1 [scrollbar-width:none]">
-        {isFiltered(filter) && (
-          <Button variant="ghost" size="sm" className="shrink-0" onClick={onClear}>Clear</Button>
-        )}
+    <div className="sticky -top-5 z-20 -mx-4 flex items-center bg-bg/95 py-0.5 backdrop-blur-sm">
+      <div role="group" aria-label="Filter the shelf" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-x-contain px-4 py-1.5 [scrollbar-width:none]">
         {SHELF_TIME_CHIPS.map((t) => (
           <Chip key={t} selected={filter.time === t} onClick={set({ time: filter.time === t ? null : t })} className="shrink-0">
             <span aria-hidden="true">{t} min</span>
@@ -35,6 +32,9 @@ export function FilterBar({ filter, onChange, onClear }: { filter: ShelfFilter; 
         <Chip selected={filter.apart} onClick={set({ apart: !filter.apart })} className="shrink-0">Good while apart</Chip>
         <Chip icon={Heart} selected={filter.favs} onClick={set({ favs: !filter.favs })} className="shrink-0">Favourites</Chip>
       </div>
+      {isFiltered(filter) && (
+        <Button variant="ghost" size="sm" className="mr-2 shrink-0" onClick={onClear}>Clear</Button>
+      )}
     </div>
   );
 }

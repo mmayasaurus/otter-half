@@ -19,7 +19,7 @@ const SWIPE = 48;
 
 function Stage({ children }: { children?: ReactNode }) {
   return (
-    <div className="relative h-60 overflow-hidden rounded-card shadow-card">
+    <div className="relative h-[clamp(14rem,40dvh,24rem)] overflow-hidden rounded-card shadow-card">
       <RegionBackdrop regionId="pebble-harbor" variant="scene" decorative />
       <div className="absolute inset-0 flex items-end justify-center gap-6 pb-5">{children}</div>
     </div>

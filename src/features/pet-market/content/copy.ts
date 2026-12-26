@@ -74,7 +74,7 @@ export const COPY = {
     unsold: "This one isn't sold here.",
     wardrobe: 'In your wardrobe.', haveOne: 'You have one of these.', raftHas: 'The Raft has this.',
     partnerHas: (name: string) => `${name} has one of these.`,
-    wish: (item: string) => `Wish for the ${item}`, unwish: (item: string) => `${item} is on your wishes. Remove?`,
+    wish: (item: string) => `Wish for the ${item}`, unwish: (item: string) => `${item}, on your wishes. Remove?`,
     colour: 'Colour', plain: 'As found',
     tryOn: 'Try it on', on: (otter: string) => `On ${otter}`,
     compare: 'Tap to compare', compareLabel: (otter: string) => `Compare ${otter} with and without it`,

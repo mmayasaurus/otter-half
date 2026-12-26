@@ -1,5 +1,6 @@
 // Two pretend phones on one pretend server: the operations end to end, without a browser.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { lintCopy } from '@/core/copy';
 import { COLL, PREFS, RESEND_AFTER_MS, draftId, type PlanksDoc, type WelcomeDraft } from '../docs';
 import { basketOf, stillWrapped } from '../logic/basket';
 import { deriveCrates } from '../logic/journey';
@@ -7,8 +8,9 @@ import { askMe, pairStateOf } from '../logic/pairing';
 import type { PlankFacts } from '../logic/planks';
 import { answerFirst, chooseQuestion, handOver, openBasket, saveDraft, tuck, untuck } from '../ops/basket';
 import { latchPlanks, openAllCrates, openCrate, openersOf } from '../ops/journey';
-import { confirmYes, declinePartner, joinRaft, launchRaft, liveCode, readPendingCode, retryConfirm, savePendingCode, shareInvite, switchRaft } from '../ops/pairing';
+import { confirmYes, declinePartner, joinRaft, launchRaft, liveCode, pairedLine, readPendingCode, retryConfirm, savePendingCode, shareInvite, switchRaft } from '../ops/pairing';
 import { continueRestart, makePlan, restartPlan } from '../ops/restart';
+import { settle } from '../ops/settle';
 import { answerDoc, journeyDoc, myDoc, planksDoc, readBasket } from '../ops/store';
 import type { MemberSetup } from '../ports';
 import { makePhone, type Phone, type PhoneOptions } from '../testing/phone';
@@ -208,7 +210,7 @@ describe('starting over, cut short', () => {
 });
 
 describe('switching Rafts', () => {
-  const draft = (code: string): WelcomeDraft => ({ id: 'd', step: 'join', name: 'Bo', color: BO.color, otter: BO.otter, joining: { code, peek: null, attemptId: 'sw-1', switching: true }, touchedAt: 0 });
+  const draft = (code: string): WelcomeDraft => ({ id: 'd', step: 'join', name: 'Bo', color: BO.color, otter: BO.otter, joining: { code, peek: null, switching: true }, touchedAt: 0 });
   it('leaves the solo Raft and joins the other', async () => {
     const code = await launch();
     await launchRaft(b.env, { raftName: 'Low Tide Club', me: BO });
@@ -331,7 +333,7 @@ describe('first question', () => {
     expect(await answerFirst(b.env, '  Crisps ')).toMatchObject({ shells: 10, pearls: 0 });
     expect(a.raft()?.notices.filter((n) => n.tag === 'meta-onboarding:firstq')).toMatchObject([{ to: a.me(), title: 'Bo left you a first answer' }]);
     expect(await answerFirst(a.env, 'Figs')).toMatchObject({ shells: 10, pearls: 1 });
-    expect(a.raft()?.notices.filter((n) => n.tag === 'meta-onboarding:firstq')).toMatchObject([{ to: b.me(), kind: 'question.reveal' }]);
+    expect(a.raft()?.notices.filter((n) => n.kind.startsWith('question.'))).toMatchObject([{ to: b.me(), kind: 'question.reveal' }]);
     expect(a.raft()?.feed.map((f) => f.line)).toContain('We opened our first question.');
     expect(await answerFirst(b.env, 'changed my mind')).toMatchObject({ shells: 0 });
     expect(server.row(raftOf(a).id, COLL.firstq, b.me() ?? '')?.data).toMatchObject({ text: 'Crisps' });
@@ -362,6 +364,115 @@ describe('first question', () => {
     await chooseQuestion(b.env, 'fq-snack');
     await answerFirst(b.env, '   ');
     expect(a.raft()?.docs.get(COLL.firstq)?.size ?? 0).toBe(0);
+  });
+});
+
+describe('both at the same moment', () => {
+  const both = async (job: (p: Phone) => Promise<unknown>) => {
+    for (const p of [a, b]) p.set({ offline: true });
+    for (const p of [a, b]) await job(p);
+    for (const p of [a, b]) p.set({ offline: false });
+  };
+  const settleBoth = async () => { for (const p of [a, b, a, b]) await settle(p.env); };
+
+  it('two first answers: nobody is left waiting, one feed line, one Pearl', async () => {
+    await aboard();
+    await confirmYes(a.env);
+    await chooseQuestion(a.env, 'fq-snack');
+    await both((p) => answerFirst(p.env, 'Figs'));
+    expect(a.raft()?.notices.filter((n) => n.kind === 'question.left')).toHaveLength(2);
+    await settleBoth();
+    expect(a.raft()?.notices.filter((n) => n.kind.startsWith('question.'))).toEqual([]);
+    expect(a.raft()?.feed.filter((f) => f.kind === 'question.first')).toHaveLength(1);
+    expect(grants('pair.question')).toHaveLength(1);
+    expect(grants('ritual.question')).toHaveLength(2);
+  });
+  it('the same crate: counted once, told once', async () => {
+    await aboard();
+    await both((p) => openCrate(p.env, 'plans'));
+    expect(a.raft()?.stats['crates-both']).toBeUndefined();
+    await settleBoth();
+    expect(a.raft()?.stats['crates-both']).toBe(1);
+    expect(a.raft()?.feed.map((f) => f.sourceId)).toEqual(['crate:plans']);
+  });
+  it('all seven crates count to seven', async () => {
+    await aboard();
+    await openCrate(a.env, 'pearls');
+    await openCrate(b.env, 'pearls');
+    await both((p) => openAllCrates(p.env));
+    await Promise.all([settle(a.env), settle(b.env)]);
+    await settleBoth();
+    expect(a.raft()?.stats['crates-both']).toBe(7);
+    expect(a.raft()?.feed.filter((f) => f.kind === 'crate.opened')).toHaveLength(7);
+  });
+});
+
+describe('what did not go through is asked for again', () => {
+  const failing = async (p: Phone, job: () => Promise<unknown>) => {
+    const { grant } = p.env.money;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    p.env.money.grant = () => Promise.reject(new Error('no luck'));
+    await job();
+    p.env.money.grant = grant;
+    warn.mockRestore();
+  };
+  const all: PlankFacts = { standalone: true, hasOtter: true, push: 'subscribed', nudgesAnswered: false, touched: true, keyAvailable: true, keySaved: true };
+
+  it('the first answer', async () => {
+    await aboard();
+    await chooseQuestion(b.env, 'fq-snack');
+    await failing(b, () => answerFirst(b.env, 'Crisps'));
+    expect(grants('ritual.question')).toHaveLength(0);
+    await settle(b.env);
+    await settle(b.env);
+    expect(grants('ritual.question')).toMatchObject([{ memberId: b.me() }]);
+    expect(myDoc(b.env, b.me() ?? '').answered).toBe(true);
+  });
+  it('the first hello, the charm and the finished Raft', async () => {
+    await aboard();
+    await latchPlanks(b.env, all);
+    await failing(a, () => latchPlanks(a.env, all, () => Promise.reject(new Error('no shelf yet'))));
+    expect([grants('milestone.first-touch'), grants('milestone.raft-built')]).toMatchObject([[{ memberId: b.me() }], []]);
+    const items: string[] = [];
+    for (let i = 0; i < 2; i++) await latchPlanks(a.env, all, async (ref) => void items.push(ref));
+    expect(items).toEqual(['meta.charm.raft-key']);
+    expect(grants('milestone.raft-built').filter((g) => g.memberId === a.me())).toHaveLength(1);
+  });
+  it('the otter', async () => {
+    await failing(a, launch);
+    expect(grants('milestone.otter-made')).toHaveLength(0);
+    await settle(a.env);
+    expect(grants('milestone.otter-made')).toHaveLength(1);
+  });
+  it('a gift opened before there was a place for it is given once there is', async () => {
+    const code = await launch();
+    await saveDraft(a.env, 'gift', { giftId: 'gift.star-blanket' });
+    await tuck(a.env, 'gift');
+    await join(code);
+    const items: string[] = [];
+    const grantItem = async (ref: string, to: string) => void items.push(`${ref}>${to}`);
+    await settle(b.env, grantItem);
+    expect(items).toEqual([]); // still wrapped
+    await openBasket(b.env);
+    await settle(b.env);
+    await settle(b.env, grantItem);
+    await settle(b.env, grantItem);
+    await settle(a.env, grantItem);
+    expect(items).toEqual([`gift.star-blanket>${b.me()}`]);
+  });
+});
+
+describe('the feed line about pairing', () => {
+  const names = { names: ['Ada', 'Bo'] };
+  it.each(['The Kelp Knot', 'HMS Snuggles', 'OUR RAFT', 'LOVE BOAT', 'HMS SNUGGLES', 'Good Ship Hooray!!', 'Last Chance Saloon', 'Husband and Wife', 'Mr and Mrs Otter', 'W'.repeat(24)])('is said for %s', (raft) => {
+    const line = pairedLine(raft, 'Ada', 'Bo');
+    expect(lintCopy({ 'feed.line': line }, names)).toEqual([]);
+    expect(Array.from(line).length).toBeLessThanOrEqual(90);
+  });
+  it('keeps the name whenever it can', () => {
+    expect(pairedLine('The Kelp Knot', 'Ada', 'Bo')).toBe('We tied the Raft. Aboard The Kelp Knot: Ada and Bo.');
+    expect(pairedLine('OUR RAFT', 'Ada', 'Bo')).not.toContain('OUR RAFT');
+    expect(Array.from(pairedLine('W'.repeat(24), 'A'.repeat(20), 'B'.repeat(20))).length).toBeLessThanOrEqual(90);
   });
 });
 

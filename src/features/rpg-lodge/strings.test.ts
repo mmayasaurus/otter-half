@@ -39,5 +39,7 @@ describe('the words of the Ropewalk', () => {
   it('shortens a very long name and never leaves a hole', () => {
     expect(say(T.heroIn, { hero: 'x'.repeat(90) }).length).toBeLessThan(60);
     expect(say(T.heroIn, { hero: '' })).toBe('Your Tender is in.');
+    const items = itemList({ 'shells': 400, 'spare-line': 28, 'tumbled-glass': 18, 'weathered-plank': 12, 'ember-salt': 2 });
+    expect(say(T.added, { name: 'Fern', items })).toBe(`Fern added ${items}.`);
   });
 });

@@ -91,7 +91,8 @@ export type PlayAction<S, M, E> =
   | { t: 'played'; key: string }
   | { t: 'tick'; now: number; timing: Timing }
   | { t: 'skip'; view: S; n: number }
-  | { t: 'resync'; view: S; n: number; fade: boolean }
+  /** `keep`: both may move at once, so what I am lining up outlives a change on the other side. */
+  | { t: 'resync'; view: S; n: number; fade: boolean; keep?: boolean }
   | { t: 'seen' }
   | { t: 'marks'; n: number; events: E[]; run: { base: Shown<S>; batches: Batch<S, E>[] } | null }
   | { t: 'propose'; move: M; key: string; reveals: boolean; now: number; note?: string }
@@ -245,7 +246,10 @@ export function playReducer<S, M, E>(s: PlayState<S, M, E>, a: PlayAction<S, M, 
     case 'resync': {
       const moved = !samePosition(s.shown?.view, a.view);
       const next = cleared(s, a.view, a.n, a.fade && moved);
-      return moved ? { ...next, lastRun: null, lastEvents: null, caption: dropLine(s) } : { ...next, lastQueuedN: a.n };
+      if (!moved) return next;
+      // a move lined up on the old position means nothing on the new one
+      const lined = a.keep ? {} : { proposed: null, hold: s.hold === 'offline' ? ('none' as const) : s.hold, heldAt: null };
+      return { ...next, ...lined, lastRun: null, lastEvents: null, caption: dropLine(s) };
     }
     case 'seen':
       return s.unseen ? { ...s, unseen: false } : s;

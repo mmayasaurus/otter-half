@@ -8,7 +8,7 @@ const SNAP = '/src/features/arcade-raftwright/logic/snap.ts';
 const BUNDLES = '/src/features/arcade-raftwright/logic/bundles.ts';
 const RUNS = '/src/features/arcade-raftwright/logic/runs.ts';
 
-export default async function ({ a, b, pair, shot, step, expect, open, reload, allowErrors }) {
+export default async function ({ a, b, pair, shot, step, expect, open, reload, allowErrors, log }) {
   const A = pair.a.name;
   const B = pair.b.name;
   const tid = (page, id) => page.getByTestId(id);
@@ -66,6 +66,25 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await expect.poll(async () => (await state(page)).placed).toBe(placed + 1);
     return move;
   };
+  /** Two touches on the same spot, as a quick thumb does it. */
+  const doubleTap = async (page, id, gap = 200) => {
+    const box = await tid(page, id).boundingBox();
+    const at = [box.x + box.width * 0.4, box.y + box.height / 2];
+    await page.touchscreen.tap(...at);
+    await page.waitForTimeout(gap);
+    await page.touchscreen.tap(...at);
+  };
+  const path = (page) => new URL(page.url()).pathname.replace('/f/arcade-raftwright', '') || '/';
+  const leave = async (page) => {
+    await tid(page, 'ak-pause').click();
+    await page.getByRole('button', { name: 'Leave', exact: true }).click();
+  };
+  const put = (page, coll, id, data, opts) => page.evaluate(async ([c, i, d, o]) => {
+    const { db } = await import('/src/core/sdk/index.ts');
+    await db.set(c, i, d, o ?? undefined);
+    await db.flush();
+  }, [coll, id, data, opts]);
+  const deckDoc = async (page) => (await docs(page, 'arcade-raftwright.decks'))[0]?.data;
   const docs = (page, coll) => page.evaluate(async (c) => {
     const { db } = await import('/src/core/sdk/index.ts');
     await db.load(c);
@@ -109,8 +128,17 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     expect((await state(b)).placed).toBe(0);
   });
 
-  await step('A lays a bundle: B sees it, gets the turn and an inbox item', async () => {
-    await lay(a);
+  await step('A lays a bundle with a hasty double tap: it stays one move, on this deck; B gets the turn and an inbox item', async () => {
+    const move = await best(a);
+    await tid(a, `rw-slot-${move.slot}`).click();
+    await a.mouse.click(...await cell(a, ...move.tap));
+    await expect(tid(a, 'rw-place')).toBeVisible();
+    await doubleTap(a, 'rw-place');
+    await expect.poll(async () => (await state(a)).placed).toBe(1);
+    await expect(tid(a, 'rw-waiting')).toBeVisible();
+    await a.waitForTimeout(800);
+    expect(path(a)).toBe('/shared');
+    expect((await docs(a, 'arcade-raftwright.marks')).flatMap((d) => d.data.marks)).toEqual([]);
     await expect(turn(b)).toHaveText('Your turn');
     await expect(turn(a)).toHaveText(`${B}'s turn`);
     await expect.poll(async () => (await state(b)).board).toBe((await state(a)).board);
@@ -255,6 +283,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await lay(a);
     await tid(a, 'rw-undo').click();
     await expect.poll(async () => await state(a)).toEqual(before);
+    await a.waitForTimeout(700); // right after a placement the strip waits out a double tap
     await tid(a, 'rw-pile').click();
     await expect(tid(a, 'rw-pile-sheet')).toHaveAttribute('data-left', String(before.pile));
     await expect(a.getByText('Final delivery')).toBeVisible();
@@ -318,7 +347,14 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
 
   await step('A dips again: an empty deck', async () => {
     await a.getByRole('button', { name: 'Back to shore', exact: true }).click();
-    await tid(a, 'ak-retry').click();
+    const ms = await a.evaluate(() => new Promise((done) => {
+      const button = document.querySelector('[data-testid="ak-retry"]');
+      const from = performance.now();
+      const look = () => (document.querySelector('[data-testid="rw-slot-0"]') ? done(Math.round(performance.now() - from)) : requestAnimationFrame(look));
+      button.click();
+      look();
+    }));
+    log(`dip again: a new tray after ${ms} ms`);
     await expect(tid(a, 'ak-results')).toBeHidden();
     await board(a);
     expect(await state(a)).toMatchObject({ score: 0, placed: 0, status: 'playing' });
@@ -329,6 +365,44 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await tid(b, 'rw-finish').click();
     await expect(tid(b, 'ak-results')).toBeVisible();
     await shot('challenge-results', { only: 'b', settle: 1500 });
+  });
+
+  await step('B opens the Shared Deck: first the launch they missed, once, then the new deck', async () => {
+    await open(b, '/shared');
+    await expect(tid(b, 'rw-summary')).toContainText('has sailed');
+    await expect(tid(b, 'rw-summary')).toContainText(`${B} laid`);
+    await shot('missed-launch', { only: 'b', settle: 1200 });
+    await tid(b, 'rw-on').click();
+    await board(b);
+    await expect(tid(b, 'rw-caption').last()).toContainText(A);
+    await expect(turn(b)).toHaveText('Your turn');
+    await b.waitForTimeout(600);
+    await reload(b);
+    await board(b);
+    // Watched once: neither the summary nor A's move comes again.
+    let again = 0;
+    for (let i = 0; i < 20; i++) {
+      again += await tid(b, 'rw-caption').count() + await tid(b, 'rw-summary').count();
+      await b.waitForTimeout(100);
+    }
+    expect(again).toBe(0);
+  });
+
+  await step('leaving a game steps back to where it was opened, not on top of it', async () => {
+    await open(b, '/');
+    await tid(b, 'ak-mode-endless').click();
+    await board(b);
+    await leave(b);
+    await expect(tid(b, 'ak-lobby')).toBeVisible();
+    expect(await b.evaluate(() => window.history.state?.ohDepth ?? 0)).toBe(0);
+    // A cold link has nothing to step back to: the lobby takes the game's place.
+    await open(b, '/fleet');
+    await open(b, '/play/endless');
+    await board(b);
+    await leave(b);
+    await expect(tid(b, 'ak-lobby')).toBeVisible();
+    await b.goBack();
+    await expect.poll(() => path(b)).toBe('/fleet');
   });
 
   await step('offline, Endless goes on and the Shared Deck says no kindly', async () => {
@@ -407,12 +481,84 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await expect.poll(async () => claimed(a)).toEqual([1]);
   });
 
+  await step('a full deck: a double tap on the launch still shows the summary, on both phones', async () => {
+    await open(a, '/shared');
+    await board(a);
+    await expect(tid(b, 'rw-playfield')).toBeVisible();
+    const d = await deckDoc(a);
+    await put(a, 'arcade-raftwright.decks', 'shared', { ...d, moveNo: d.moveNo + 1, turn: null, undo: null, last: null, core: { ...d.core, score: 1512, status: 'stuck' } });
+    await expect(tid(b, 'rw-banner')).toBeVisible();
+    await expect(tid(a, 'rw-banner')).toBeVisible();
+    await a.waitForTimeout(700);
+    await shot('full', { settle: 200 });
+    await doubleTap(a, 'rw-finish', 250);
+    await expect(tid(a, 'rw-joint-score')).toHaveText('1,512');
+    await expect(tid(b, 'rw-joint-score')).toHaveText('1,512');
+    await a.waitForTimeout(2500);
+    expect(await tid(a, 'rw-summary').count()).toBe(1);
+    expect(await deckDoc(b)).toMatchObject({ deckNo: d.deckNo, core: { status: 'finished' } });
+  });
+  await shot('launched-both', { settle: 600 });
+
+  await step('the Daily Dip: the same tray on both phones, sealed until both have dipped', async () => {
+    // The kit picks the day's game, so the scenario pins today to this one.
+    const today = await a.evaluate(async () => (await import('/src/core/services/index.ts')).day.today());
+    await put(a, `arcade-kit.daily.${today.slice(0, 4)}`, today, { gameId: 'arcade-raftwright', variantId: 'deck20', seed: 4242 });
+    const link = `/?daily=${today}`;
+    await open(a, link);
+    await open(b, link);
+    await Promise.all([board(a), board(b)]);
+    expect((await state(a)).tray).toEqual((await state(b)).tray);
+    await lay(a);
+    const before = await state(a);
+    await reload(a);
+    await board(a);
+    expect(await state(a)).toEqual(before);
+    await tid(a, 'ak-pause').click();
+    await expect(tid(a, 'rw-danger')).toHaveCount(0);
+    await tid(a, 'ak-resume').click();
+    for (const [page, score] of [[a, 700], [b, 500]]) {
+      // Nineteen bundles in, one peg to go.
+      await open(page, '/');
+      await page.evaluate(async ([runs, raftDay, points]) => {
+        const [{ freshRun }, { db, session, newId, now }] = await Promise.all([import(runs), import('/src/core/sdk/index.ts')]);
+        const run = freshRun({ variant: 'deck20', context: { kind: 'daily', raftDay }, comfort: 'rolling', seed: 4242 }, { seed: 4242, runId: newId(), at: now() });
+        Object.assign(run.core, { pile: [], pileNo: 1, dealt: 20, placed: 19, score: points, tray: [{ code: 1 }, null, null, null] });
+        await db.set('arcade-raftwright.runs', `${session.get().me.id}.daily`, run, { private: true });
+        await db.flush();
+      }, [RUNS, today, score]);
+      await open(page, link);
+      await board(page);
+      await expect(tid(page, 'rw-count')).toHaveText('19 / 20');
+      await lay(page);
+      await tid(page, 'rw-finish').click();
+      await expect(tid(page, 'ak-results')).toBeVisible();
+      if (page === a) await expect(tid(a, 'ak-sealed')).toBeVisible({ timeout: 20000 });
+    }
+    await expect(tid(a, 'ak-sealed')).toBeHidden({ timeout: 20000 });
+  });
+  await shot('daily', { settle: 1200 });
+
   await step('the fleet shows what was lashed', async () => {
     const rafts = Math.floor((await sections(a)) / 5);
     await open(a, '/fleet');
     await expect(tid(a, 'rw-raft')).toHaveCount(rafts);
     await expect(tid(a, 'rw-lashed-by')).toContainText(`${A} lashed`);
     await shot('fleet', { only: 'a', settle: 1200 });
+    // The new raft has sailed in: on the next visit it is simply there.
+    await a.addInitScript(() => {
+      window.__lefts = [];
+      const look = () => {
+        const raft = document.querySelector('[data-testid="rw-raft"]');
+        if (raft) window.__lefts.push(Math.round(raft.getBoundingClientRect().left));
+        if (window.__lefts.length < 40) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await reload(a);
+    await expect(tid(a, 'rw-raft')).toHaveCount(rafts);
+    await expect.poll(() => a.evaluate(() => window.__lefts.length)).toBeGreaterThan(20);
+    expect(await a.evaluate(() => new Set(window.__lefts).size)).toBe(1);
     await open(a, '/');
     await expect(tid(a, 'rw-fleet-strip')).toContainText(rafts === 1 ? '1 raft ' : `${rafts} rafts`);
   });

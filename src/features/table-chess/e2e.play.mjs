@@ -16,7 +16,7 @@ const matchId = (p) => new URL(p.url()).searchParams.get('m');
 const board = (p) => p.locator('button[data-tb-cell]').evaluateAll((els) => els.map((el) => /^\w\d: (\w+( \w+)?)/.exec(el.getAttribute('aria-label') ?? '')?.[1] ?? '?').join('|'));
 const lying = (p) => p.locator('[data-lying-king]');
 
-export default async function ({ a, b, shot, step, expect, reload, goto, allowErrors }) {
+export default async function ({ a, b, pair, baseUrl, shot, step, expect, reload, goto, allowErrors }) {
   const myGo = (p) => expect(status(p)).toHaveText('Your go', { timeout: 30_000 });
   const holds = (p, square, what) => expect(cell(p, square)).toHaveAttribute('aria-label', new RegExp(`^${square}: ${what}`), { timeout: 20_000 });
   const same = async () => {
@@ -52,6 +52,20 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await goto(a, ROUTE);
     await expect(a.locator('[data-lobby]')).toBeVisible();
     await shot('lobby', a);
+    await button(a, 'How to play').first().click();
+    const rules = a.getByRole('dialog');
+    for (let page = 1; page <= 6; page++) {
+      await expect(rules.getByRole('img', { name: `Page ${page} of 6` })).toBeVisible();
+      await a.waitForTimeout(1500);
+      await shot(`rules-${page}`, a);
+      await rules.getByRole('button', { name: page < 6 ? 'Next' : 'Got it', exact: true }).click();
+    }
+    await expect(rules).toHaveCount(0);
+    await goto(a, `${ROUTE}?new=1&mode=solo`);
+    await a.getByRole('button', { name: 'What does that mean?' }).click();
+    await expect(a.getByRole('dialog')).toContainText('Slips on purpose about once in');
+    await expect(a.getByRole('dialog')).toContainText('Suits beginners up to casual players.');
+    await shot('level', a);
   });
 
   const [light, dark, id] = await deal();
@@ -98,13 +112,28 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
         if (window.__read.at(-1) !== text) window.__read.push(text);
       }).observe(document, { subtree: true, childList: true, characterData: true });
     });
-    await goto(dark, `${ROUTE}?m=${id}`);
+    await goto(dark, '/inbox');
+    const notice = dark.getByText('Your turn in Chess');
+    await expect(notice).toHaveCount(1); // two moves and a take-back later, still one
+    await notice.click();
     await myGo(dark);
+    expect(matchId(dark)).toBe(id);
     await holds(dark, 'a3', 'light pawn');
     await holds(dark, 'h2', 'light pawn');
     const read = await dark.evaluate(() => window.__read.join('\n'));
-    expect(read).toContain(NOTE);
     expect(read).toContain('pawn to a3 (a3)');
+    // When the history takes over 1.2 s the shell skips the replay and lists the lines, without the postcard
+    // (docs/requests/table-chess--postcard-on-slow-history.md). Then it has to be in the Move log.
+    const replayed = read.includes(NOTE);
+    console.log(`        Catch-up: ${replayed ? 'replayed, postcard on the table' : 'history was slow, so lines only; looking in the Move log'}`);
+    if (!replayed) {
+      expect(read).toContain('While you were away');
+      await tap(dark, 'Game menu');
+      await dark.getByRole('menuitem', { name: 'Move log' }).click();
+      await expect(dark.getByRole('dialog')).toContainText(NOTE, { timeout: 20_000 });
+      await dark.keyboard.press('Escape');
+      await expect(dark.getByRole('dialog')).toHaveCount(0);
+    }
     expect(read).not.toContain('pawn to h4');
     const [mine, theirs] = await Promise.all(['e8', 'e1'].map((s) => cell(dark, s).boundingBox()));
     expect(mine.y).toBeGreaterThan(theirs.y);
@@ -128,7 +157,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
       if (code !== 'h5f7') await same();
       if (i === 7) {
         await reload(dark);
-        await myGo(light);
+        await myGo(dark);
         await same();
       }
     }
@@ -144,6 +173,10 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await expect(dark.locator('[data-headline]')).toHaveText(await light.locator('[data-headline]').innerText());
     await expect(light.locator('[data-result-body]')).toContainText('Pieces taken');
     await expect(light.locator('[data-result-body]')).toContainText('Checkmate on move 9');
+    const res = await fetch(`${baseUrl}/api/export`, { headers: { Authorization: `Bearer ${pair.a.token}` } });
+    const results = (await res.json()).docs.filter((d) => d.coll === 'table-core-kit.results' && JSON.stringify(d).includes('table-chess'));
+    expect(results).toHaveLength(1);
+    expect(results[0].data).toMatchObject({ outcome: { kind: 'win', reason: 'checkmate' }, rewarded: true });
     await light.waitForTimeout(1200);
     await shot('result');
   });
@@ -152,8 +185,9 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await reload(dark);
     await expect(dark.locator('[data-headline]')).toBeVisible({ timeout: 30_000 });
     await expect(lying(dark)).toHaveCount(1);
-    await dark.keyboard.press('Escape');
-    await dark.waitForTimeout(800);
+    await tap(dark, 'Look at the board');
+    await expect(dark.getByRole('dialog')).toHaveCount(0);
+    await expect(dark.locator('[data-tray]').filter({ hasText: 'Checkmate' })).toHaveCount(1);
     await shot('after-the-mate', dark);
   });
 
@@ -206,6 +240,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await shot('claim', two);
     await tap(two, 'Call it a draw');
     await two.getByRole('dialog').getByRole('button', { name: 'Play on' }).click();
+    await expect(two.getByRole('dialog')).toHaveCount(0);
     await myGo(two);
     await tap(two, 'Call it a draw');
     await two.getByRole('dialog').getByRole('button', { name: 'Call it a draw' }).click();
@@ -217,6 +252,21 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await shot('draw');
   });
 
+  await step('a match put away early shows why, on a still board', async () => {
+    const [caller, other, third] = await deal();
+    await goto(other, `${ROUTE}?m=${third}`);
+    await move(caller, 'e2e4');
+    await tap(caller, 'Game menu');
+    await caller.getByRole('menuitem', { name: 'Call it' }).click();
+    await caller.getByRole('dialog').getByRole('button', { name: 'Call it', exact: true }).click();
+    for (const p of [caller, other]) {
+      await expect(p.locator('[data-reason]')).toHaveText('Put away early. Nobody takes this one.', { timeout: 20_000 });
+      await holds(p, 'e4', 'light pawn');
+      await expect(lying(p)).toHaveCount(0);
+    }
+    await shot('called');
+  });
+
   await step('practice without a connection: the Tide answers', async () => {
     await goto(a, `${ROUTE}?m=practice`);
     const start = a.getByRole('button', { name: 'Start', exact: true });
@@ -225,13 +275,19 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await a.waitForTimeout(1500); // the worker is loaded by now
     allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket/, /Failed to fetch/, /ERR_NETWORK/);
     await a.context().setOffline(true);
-    const before = await board(a);
-    await move(a, 'e2e4');
+    // with the keyboard alone: pick up the pawn, two squares up, put it down
+    await cell(a, 'e2').focus();
+    for (const key of ['Enter', 'ArrowUp', 'ArrowUp', 'Enter']) await a.keyboard.press(key);
+    await holds(a, 'e4', 'light pawn');
     await expect(async () => {
       await myGo(a);
-      expect((await board(a)).split('|').filter((x) => x !== 'empty')).toHaveLength(32);
-      expect(await board(a)).not.toBe(before);
+      const now = (await board(a)).split('|');
+      expect(now.filter((x) => x !== 'empty')).toHaveLength(32);
+      expect(now.slice(16).some((x) => x.startsWith('dark'))).toBe(true); // it has left its two home rows
     }).toPass({ timeout: 20_000 });
+    await tap(a, 'Game menu');
+    await a.getByRole('menuitem', { name: 'What would the Tide do?' }).click();
+    await expect(a.locator('button[data-tb-cell][aria-label*="hint"], button[data-tb-cell][aria-label*="suggest"]')).toHaveCount(2, { timeout: 20_000 });
     await a.waitForTimeout(500);
     await shot('practice', a);
     await a.context().setOffline(false);

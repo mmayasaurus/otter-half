@@ -9,6 +9,8 @@ import * as kit from '../index';
 import HomeBlock from '../blocks/HomeBlock';
 import { dayAria } from '../components/TideChart';
 
+vi.setConfig({ testTimeout: 30_000 }); // the first render also loads the UI kit and the economy
+
 /** The kit that serves '/', if any. */
 const home = vi.hoisted(() => ({ kit: null as string | null }));
 vi.mock('@/core/registry', async (original) => ({

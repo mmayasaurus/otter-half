@@ -159,8 +159,14 @@ function BuySheetBody({ itemId, variant, open, onClose, onDone, allowFor, ctx }:
     <>
       <Sheet open={open && !wrapping} onClose={onClose} label={name} dismissible={phase.is !== 'working'} footer={footer}>
         <div className="flex flex-col items-center gap-3 pt-1">
-          <Plate className="w-full py-5">
-            <span ref={art} className={cx('inline-flex', phase.is === 'done' && !reduced ? 'gk-hop' : 'gk-pop')}>
+          <Plate className="relative w-full py-5">
+            {phase.is === 'done' && !reduced && (
+              // it hops off home; its imprint keeps the plate from standing empty
+              <span className="gk-fade absolute inset-0 flex items-center justify-center" aria-hidden="true">
+                <span className="opacity-20 grayscale"><ItemArt itemId={itemId} size={148} decorative {...(variant ? { variant } : {})} /></span>
+              </span>
+            )}
+            <span ref={art} className={cx('relative inline-flex', phase.is === 'done' && !reduced ? 'gk-hop' : 'gk-pop')}>
               <ItemArt itemId={itemId} size={148} animate {...(variant ? { variant } : {})} />
             </span>
           </Plate>

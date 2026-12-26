@@ -127,10 +127,14 @@ export const STRINGS = {
   'toast.late': 'The lid was already lifting.',
   'toast.trouble': 'That one slipped. Try it once more.',
   'fray': 'Fray',
+  'someday': 'your partner',
 } as const;
 export type StringKey = keyof typeof STRINGS;
 
 export const t = (key: StringKey, v: Record<string, string | number> = {}, maxLen?: number): string => fmt(STRINGS[key], v, maxLen ? { maxLen } : {});
+
+/** For sentences around somebody's own words: `t` shortens what it inserts to the length of a name, and an answer is never cut. */
+export const quote = (key: StringKey, v: Record<string, string | number>): string => t(key, v, 400);
 
 /** The five jobs: names up to 18 characters. */
 export const ACTION_COPY: Record<ActionId, { name: string; line: string; icon: string }> = {

@@ -4,7 +4,7 @@ import type { JSX } from 'react';
 import { go, useNav } from '@/core/nav';
 import { Button, Card, EmptyState, ListRow, Section } from '@/core/ui';
 import { FrayMascot, RegionBackdrop } from '@/kits/rpg-art-world';
-import { manifest, useContent } from '@/kits/rpg-content';
+import { hasChapter, manifest, useContent } from '@/kits/rpg-content';
 import { rpg, rpgLinks } from '@/kits/rpg-save';
 import type { ExpeditionDoc } from '@/kits/rpg-save';
 import { RpgNotice, RpgScreen } from '@/kits/rpg-ui';
@@ -12,16 +12,17 @@ import { nextLeg, packExtras } from '../logic/adapt';
 import { titlesOf } from '../road';
 import type { Crew } from '../road';
 import { say } from '../strings';
-import { ChartIcon, tellError } from './bits';
+import { ChartIcon, Pair, tellError } from './bits';
 
 export function NoChart({ crew, exps }: { crew: Crew; exps: readonly ExpeditionDoc[] }): JSX.Element {
   const { campaign, online, party } = crew;
   const nav = useNav();
   const [busy, setBusy] = useState(false);
   const entry = manifest.chapters.find((c) => c.id === campaign.chapterId);
-  const known = entry?.available ?? false;
+  const known = hasChapter(campaign.chapterId);
   const { index, status, retry } = useContent(known ? [campaign.chapterId] : undefined);
   const ch = packExtras(index, campaign.chapterId);
+  const regionId = entry?.regionId ?? ch?.regionId ?? 'pebble-harbor';
   const leg = nextLeg(campaign, ch);
   const past = exps.filter((e) => e.status === 'done' && e.chapterId === campaign.chapterId).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
   const setOut = (): void => {
@@ -31,8 +32,8 @@ export function NoChart({ crew, exps }: { crew: Crew; exps: readonly ExpeditionD
   };
   const hub = <Button size="lg" variant={leg ? 'secondary' : 'primary'} onClick={() => go(rpgLinks.hub())}>{say('hub')}</Button>;
   return (
-    <RpgScreen title={say('title.none')} regionId={entry?.regionId ?? 'pebble-harbor'} back={rpgLinks.hub()} steps={crew.steps} party={crew.view} padded={false}>
-      <div className="relative h-40 overflow-hidden" aria-hidden="true"><div className="absolute inset-0"><RegionBackdrop regionId={entry?.regionId ?? 'pebble-harbor'} variant="scene" decorative still /></div></div>
+    <RpgScreen title={say('title.none')} regionId={regionId} back={rpgLinks.hub()} steps={crew.steps} party={crew.view} padded={false}>
+      <div className="relative h-40 overflow-hidden" aria-hidden="true"><div className="absolute inset-0"><RegionBackdrop regionId={regionId} variant="scene" decorative still /></div>{party.me && <div className="absolute inset-x-0 bottom-1 flex justify-center"><Pair crew={crew} size={120} /></div>}</div>
       <div className="p-4">
         {known && status === 'loading' ? <RpgNotice kind="loading" /> : known && status === 'missing' ? <RpgNotice kind="missing-chapter" onAction={retry} /> : !party.me ? (
           <EmptyState icon={<FrayMascot mood="bouncy" size={96} decorative />} title={say('hub.none.title')} body={say('hub.none.body')} action={hub} />

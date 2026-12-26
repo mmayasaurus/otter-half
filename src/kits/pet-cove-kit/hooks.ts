@@ -1,11 +1,13 @@
 // React plumbing shared by the kit's hooks: live lists, a shared minute clock, and the engine's heartbeat.
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { day } from '@/core/services';
 import { db, now, useSession } from '@/core/sdk';
 import type { Doc } from '@/core/sdk';
 import { COVE } from './constants';
 import { watchPearlMode } from './pearlMode';
 import { settle } from './settle';
 import { BASE_COLLS, cached, crewOrNull } from './store';
+import type { LocalDay } from './types';
 
 /** Live documents of several collections. The outer array keeps its identity until one of them changes. */
 export function useLists(names: readonly string[]): Doc[][] {
@@ -59,6 +61,18 @@ function onTick(cb: () => void): () => void {
 /** The current minute (epoch ms, rounded down); re-renders when it changes. */
 export function useMinute(): number {
   return useSyncExternalStore(onTick, minuteNow, minuteNow) * MINUTE;
+}
+
+let known = { minute: Number.NaN, day: '' };
+/** Asking the platform for the date costs a time zone lookup, and every hook asks on every render: once a minute will do. */
+const dayNow = (): LocalDay => {
+  const minute = minuteNow();
+  if (minute !== known.minute) known = { minute, day: day.today() };
+  return known.day;
+};
+/** My local day; re-renders within seconds of midnight. */
+export function useDayKey(): LocalDay {
+  return useSyncExternalStore(onTick, dayNow, dayNow);
 }
 
 // The heartbeat: while any kit hook is mounted, the reconciler runs at once, on reconnect, and every 30 s.

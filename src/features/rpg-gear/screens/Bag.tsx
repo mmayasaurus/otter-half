@@ -126,10 +126,11 @@ export default function Bag({ whose, slot }: { whose: 'mine' | 'theirs'; slot?: 
             options={[{ value: 'mine', label: COPY.mine }, { value: 'theirs', label: g.partnerName }]}
           />
         )}
-        {mine && <Tray />}
         <WornPanel key={whose} bag={bag} mine={mine} onItem={open} onSlot={fromTile} />
+        {mine && <Tray />}
         {mine && <TidyCardRow />}
-        <section className="flex scroll-mt-4 flex-col gap-3" ref={chips}>
+        {/* everything I own is still tied up: the parcels above say it all */}
+        {(grid.length > 0 || filtered || wrapped.size === 0) && <section className="flex scroll-mt-4 flex-col gap-3" ref={chips}>
           <Heading side={<IconButton icon={SlidersHorizontal} label={COPY.sortOpen} variant="soft" badge={filters.length > 0 || undefined} onClick={() => setSorting(true)} />}>{COPY.gridLabel}</Heading>
           <div className="gear-chips" role="group" aria-label={COPY.slotsLabel}>
             {[undefined, ...SLOTS].map((s) => (
@@ -143,10 +144,10 @@ export default function Bag({ whose, slot }: { whose: 'mine' | 'theirs'; slot?: 
             <EmptyState compact title={at && !filters.length ? EMPTY_SLOT[at] : pick(FILTER_EMPTY, `${today}filter`)} action={<Button variant="secondary" onClick={() => { change({ ...view, filters: [] }); toSlot(); }}>{COPY.showEverything}</Button>} />
           )}
           {grid.length === 0 && !filtered && (mine
-            ? wrapped.size === 0 && <EmptyState icon="🎒" title={pick(BAG_EMPTY, `${today}bag`)} action={<Button variant="secondary" onClick={() => go(rpgLinks.expedition())}>{COPY.backToMap}</Button>} />
-            : <EmptyState icon="🎒" title={COPY.partnerEmpty} />
+            ? <EmptyState compact icon="🎒" title={pick(BAG_EMPTY, `${today}bag`)} action={<Button variant="secondary" onClick={() => go(rpgLinks.expedition())}>{COPY.backToMap}</Button>} />
+            : <EmptyState compact icon="🎒" title={COPY.partnerEmpty} />
           )}
-        </section>
+        </section>}
       </div>
       <ViewSheet open={sorting} view={view} mine={mine} onChange={change} onClose={() => setSorting(false)} />
     </Frame>

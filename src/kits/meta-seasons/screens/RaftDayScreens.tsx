@@ -180,7 +180,7 @@ function Detail({ d }: { d: RaftDayInfo }): ReactElement {
             </div>
             <Card variant="flat" className="flex flex-col items-center gap-3 text-center">
               {d.state === 'open' ? <span className="text-3xl" aria-hidden>🌊</span> : <Bottle className="al-bob" />}
-              <p className="text-ink-2">
+              <p className="text-balance text-ink-2">
                 {d.state === 'open' ? t('raft.none') : d.state === 'mine-in' ? t('raft.waiting') : t('raft.sealed', { name: people.partner?.name ?? '' })}
               </p>
             </Card>

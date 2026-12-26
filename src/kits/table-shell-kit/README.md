@@ -79,7 +79,8 @@ TurnBar({ session, scores?, primary?, secondary?, status?, undoChip?, primaryLoa
 CatchUp({ events, lines, note?, speed, onDone, children(playing, onPlayed), steps?, onStep?, by?, earlier? })
 MoveLog({ session, describe, open?, onClose? })
 RulesSheet({ pages, honourLine?, tideLine?, open?, onClose?, title?, onOurRules? })
-OurRulesSheet({ specs, presets, value, onChange(rules, name?), open?, onClose?, name?, mode?: 'save' | 'pick' | 'view', partnerName? })
+OurRulesSheet({ specs, presets, value, onChange(rules, name?), open?, onClose?, name?, mode?: 'save' | 'pick' | 'view', partnerName?,
+                savedLine?, children? /* view mode: what else was agreed */ })
 ComfortSheet({ open?, onClose?, looks?, cards?, extra? })
 ResultCard({ session, lines?, luck?, feats?, onRematch?(matchId), onLobby?, children?, record?, celebrate?, onDismiss?,
              onNew?, hideWhoStarts?, gameTitle? })
@@ -92,7 +93,12 @@ HeadStartOffer({ def, onAccept(headStart), value?, onClear? })
 TableShellGallery                                                                   // lazy; the kit's own bench page
 ```
 
-`ResultCard` rises over the board inside a `TableShell` and is drawn in place anywhere else.
+`ResultCard` rises over the board inside a `TableShell` and is drawn in place anywhere else. Its buttons stay put while the
+rest scrolls, so Rematch is on screen on the smallest phone. I am always on the left: faces, score sheet and luck report.
+
+The `chips` of a `TableShell` are plain labels in a row of 24 px, too low to be tapped: two of them, then "+3". The whole
+list, the stake and the Head Start are under **Rules and stake** in the game menu. `StakeChip` is a real 44 px button for
+use anywhere else.
 
 ## Hooks and helpers
 
@@ -131,6 +137,10 @@ four `tag=key:value`, and `?rules=1`. Unknown values are ignored. Build them wit
 A `?new=1` link opens the sheet over the lobby and then leaves the address, so Back from the new match leads to the lobby and
 never to the sheet again.
 
+`useTableRoute` notes on the history entry itself (`history.state.tableUnder`) which of the kit's screens lies below it.
+Back, "Back to the games" and the Back Shelf step down to that lobby; a match that anything else opened (inbox, toast, hub,
+a cold link) has no such note and is replaced by the lobby instead.
+
 ## Data
 
 One private setting, `useMySetting('table-shell-kit.last')`: `{ [gameId]: { mode?, level? } }`, the last choice per game.
@@ -150,7 +160,12 @@ Matches, results, Our Rules and comfort belong to core; the shell writes no docu
   moves when a button appears. `TurnBar` on its own collapses, as specified.
 - Extra optional props and fields, all listed above; `MenuItem.hint` and `ResultCopyInput.botLevel`.
 - Lobby rows have no "new" mark and the reward line has no amounts: core has said no to both (`docs/requests/table-core-kit--answers.md`).
-  Our Rules does not say who saved it last; core offers `updatedBy` now, so this can be added.
+- The stake in the chip row is a label, not a button (4.5): 44 px do not fit into a row of 24. It opens from the menu.
+- "Back to the games" and "Look at the board" on the result card are quiet buttons under Rematch, and "Change level" stands
+  beside "Play again", so that all of them fit without scrolling.
+- The bot's worker starts with practice, and otherwise with the first question for the Tide: a match between two people
+  never starts one.
+- The partner who says "Sure" to a take-back reads "Robin has that one back."; the spec has words for the asker only.
 - The crash notice says "Nothing's gone." because the copy rules ban the other word.
 - One-phone play has its route and curtain, and stays closed until core's `TABLE_CAPS.tabletop` and `SHELL_MODES` both allow it.
 - Later items of the spec (11.6) are not built: reactions during Catch-up, the illustrated Fair Shake, the series picker, the

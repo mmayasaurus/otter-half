@@ -3,9 +3,10 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { motion } from 'motion/react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { cx, TextArea, TextField } from '@/core/ui';
+import { useRpgUiPrefs } from '@/kits/rpg-ui';
 import { COUNT_FROM, EXTRA_MAX, formOf, isBurnt, lengthOf, TEXT_MAX, toAnswer } from './keep';
 import type { Pair, Written } from './keep';
-import { FIELD, t } from './strings';
+import { FIELD, quote, t } from './strings';
 import type { AnswerDoc, Draft, NightDoc, NightPrompt, Seat } from './types';
 import type { NightView } from './useNight';
 
@@ -148,6 +149,7 @@ const words = (prompt: NightPrompt, x: AnswerDoc): string =>
 /** One half, read back. `guess`: what the other one thought it would be, once there is something to put beside it. */
 export function Half({ prompt, x, seat, guess }: { prompt: NightPrompt; x: AnswerDoc; seat: Seat; guess?: ReactNode }) {
   const calm = useReducedMotion();
+  const { quickReveals } = useRpgUiPrefs();
   if (isBurnt(x) && x.text === '') return <p className="text-ink-2 italic">{t('kettle.ash')}</p>;
   const form = formOf(prompt);
   return (
@@ -155,11 +157,11 @@ export function Half({ prompt, x, seat, guess }: { prompt: NightPrompt; x: Answe
       <p className="text-lg leading-snug whitespace-pre-line wrap-anywhere">
         {form === 'co-written' && <span className="text-ink-2">{stemOf(prompt, seat)} </span>}{words(prompt, x)}
       </p>
-      {form === 'either-or' && x.extra && <p className="text-ink-2 wrap-anywhere">{t('kettle.because', { other: x.extra })}</p>}
+      {form === 'either-or' && x.extra && <p className="text-ink-2 wrap-anywhere">{quote('kettle.because', { other: x.extra })}</p>}
       {guess && (
         <motion.p
           className="self-start rounded-control bg-surface-2 px-3 py-1.5 text-sm font-semibold wrap-anywhere"
-          initial={calm ? { opacity: 0 } : { opacity: 0, y: seat === 'a' ? 60 : -60 }} animate={{ opacity: 1, y: 0 }} transition={calm ? { duration: 0.15 } : { delay: 0.15, duration: 0.45, ease: 'easeOut' }}
+          initial={quickReveals ? false : calm ? { opacity: 0 } : { opacity: 0, y: seat === 'a' ? 60 : -60 }} animate={{ opacity: 1, y: 0 }} transition={calm ? { duration: 0.15 } : { delay: 0.15, duration: 0.45, ease: 'easeOut' }}
         >{guess}</motion.p>
       )}
     </div>
@@ -172,30 +174,35 @@ export function halves(night: NightDoc, pair: Pair, seat: Seat, partner: string)
   const { mine, theirs } = pair;
   const guess = formOf(prompt) === 'guess' && mine && theirs;
   return {
-    mine: mine && <Half prompt={prompt} x={mine} seat={seat} guess={guess && theirs.extra ? t('kettle.guess.mine', { partner, other: theirs.extra }) : undefined} />,
-    theirs: theirs && <Half prompt={prompt} x={theirs} seat={seat === 'a' ? 'b' : 'a'} guess={guess && mine.extra ? t('kettle.guess.theirs', { other: mine.extra }) : undefined} />,
+    mine: mine && <Half prompt={prompt} x={mine} seat={seat} guess={guess && theirs.extra ? quote('kettle.guess.mine', { partner, other: theirs.extra }) : undefined} />,
+    theirs: theirs && <Half prompt={prompt} x={theirs} seat={seat === 'a' ? 'b' : 'a'} guess={guess && mine.extra ? quote('kettle.guess.theirs', { other: mine.extra }) : undefined} />,
   };
 }
 
 /** What two halves make together: a legend in order, or a name with a second name. */
+/** Read aloud in one breath, a line without its full stop would run into the next. */
+const closed = (s: string): string => (/[.!?…"'”’)]$/.test(s) ? s : `${s}.`);
 export function Joined({ night, pair, seat, still }: { night: NightDoc; pair: Required<Pair>; seat: Seat; still?: boolean }) {
   const calm = useReducedMotion();
+  const { quickReveals } = useRpgUiPrefs();
+  const [skipped, setSkipped] = useState(false);
   const { prompt } = night;
   const form = formOf(prompt);
+  const whole = still || quickReveals || skipped;
   const [a, b] = seat === 'a' ? [pair.mine, pair.theirs] : [pair.theirs, pair.mine];
   if (!a.text || !b.text) return null;
   if (form === 'naming') {
-    return <p className="rounded-card border-2 border-line bg-surface px-4 py-3 text-center font-display text-lg leading-snug font-semibold wrap-anywhere">{t('kettle.name', { first: a.text, second: b.text })}</p>;
+    return <p className="rounded-card border-2 border-line bg-surface px-4 py-3 text-center font-display text-lg leading-snug font-semibold wrap-anywhere">{quote('kettle.name', { first: a.text, second: b.text })}</p>;
   }
   if (form !== 'co-written') return null;
-  const lines = [prompt.text, `${stemOf(prompt, 'a')} ${a.text}`, `${stemOf(prompt, 'b')} ${b.text}`];
+  const lines = [prompt.text, `${stemOf(prompt, 'a')} ${closed(a.text)}`, `${stemOf(prompt, 'b')} ${closed(b.text)}`];
   return (
-    <div className="rounded-card border-2 border-line bg-surface px-4 py-3" data-testid="legend">
+    <div key={whole ? 'whole' : 'line by line'} className="rounded-card border-2 border-line bg-surface px-4 py-3" data-testid="legend" onClick={() => setSkipped(true)}>
       <h3 className="mb-1 text-sm font-bold text-ink-2">{t('kettle.legend')}</h3>
       <p className="font-display text-lg leading-snug">
         {lines.map((line, i) => (
           <Fragment key={line}>
-            <motion.span className="wrap-anywhere" initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: calm ? 0 : 0.3 + i * 0.9, duration: calm ? 0.15 : 0.6 }}>{line}</motion.span>{' '}
+            <motion.span className="wrap-anywhere" initial={whole ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: calm ? 0 : 0.3 + i * 0.9, duration: calm ? 0.15 : 0.6 }}>{line}</motion.span>{' '}
           </Fragment>
         ))}
       </p>

@@ -95,6 +95,7 @@ export const TEXT = {
   replyOffered: (name: string): string => `That's the whole fleet. ${name} has one last reply.`,
   banner: (name: number, len: number): string => `The ${boatName(name)}, a ${boatKind(len)}`,
   replyBanner: (name: string, mine: boolean): string => (mine ? 'One last reply for you' : `One last reply for ${name}`),
+  lastReplyNote: 'One last reply',
   lightLeft: (left: number): string => `Head Start: ${left} to go`,
   names: 'Boats on this chart',
   badView: 'This chart got soaked on the way here.',

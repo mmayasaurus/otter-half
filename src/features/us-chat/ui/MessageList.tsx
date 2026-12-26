@@ -71,6 +71,8 @@ export function MessageList({
   const mode = useRef<Mode>('opening');
   const anchor = useRef<{ key: string; dy: number } | null>(null);
   const wanted = useRef<string | null>(null);
+  /** the sizes the list was last put in place for */
+  const stood = useRef({ full: 0, seen: 0 });
   /** the next jump is the opening position: no scrolling to watch */
   const cut = useRef(false);
   /** A smooth scroll on its way: to a row, or to the bottom (null). Nothing else may move the list meanwhile. */
@@ -142,6 +144,7 @@ export function MessageList({
       s.scrollTop = fits ? s.scrollHeight : topOf(divider) - s.clientHeight / 3;
     } else if (mode.current === 'bottom') {
       s.scrollTop = s.scrollHeight;
+      stood.current = { full: s.scrollHeight, seen: s.clientHeight };
     } else if (anchor.current) {
       const el = rowOf(anchor.current.key);
       if (el) {
@@ -222,6 +225,8 @@ export function MessageList({
         clearTimeout(glide.current.timer);
         glide.current = null;
       }
+      // A scroll that comes from the message box, a banner or the keyboard taking room is not me leaving the bottom.
+      if (mode.current === 'bottom' && (stood.current.full !== s.scrollHeight || stood.current.seen !== s.clientHeight)) place();
       if (mode.current !== 'opening') {
         const bottomNow = s.scrollHeight - s.scrollTop - s.clientHeight <= AT_BOTTOM_PX && atTail(latest.current.win, latest.current.keys.length);
         if (bottomNow) latest.current.onAtBottom();

@@ -37,7 +37,7 @@ export function ChapterCard({ hub }: { hub: Hub }) {
                 key={beat} data-state={state}
                 className={cx(
                   'flex min-h-9 items-center justify-center gap-1 rounded-control px-1 text-center text-xs leading-tight font-bold',
-                  state === 'done' ? 'bg-good-soft text-good-ink' : state === 'now' ? 'bg-adventure-soft text-adventure-ink' : 'bg-surface-2 text-ink-2',
+                  state === 'done' ? 'bg-good-soft text-good' : state === 'now' ? 'bg-adventure-soft text-adventure' : 'bg-surface-2 text-ink-2',
                 )}
               >
                 <BeatGlyph state={state} /><span>{beat}</span><span className="oh-sr">, {S[`beat.${state}`]}</span>

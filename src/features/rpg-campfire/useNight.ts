@@ -18,6 +18,7 @@ import { dealNight, effectiveKettle } from './deal';
 import { isOpen, pairOf, toDraft } from './keep';
 import type { Pair, Written } from './keep';
 import { sayNames } from './say';
+import { lastTime, olderQuestion } from './shelf-view';
 import { t } from './strings';
 import { ANSWERS, ASKS, DRAFTS, NIGHTS } from './types';
 import type { ActionId, AnswerDoc, Depth, Draft, DraftsDoc, Gain, Keep, NightDoc, PromptDef, Seat, Stance } from './types';
@@ -59,11 +60,6 @@ export function useNights(): { nights: NightDoc[]; answers: AnswerDoc[]; loading
     const answers = a.docs.flatMap((d) => (d.locked || !d.data ? [] : [d.data]));
     return { nights: n.docs.flatMap((d) => (d.data ? [d.data] : [])), answers, loading: n.loading || a.loading, pair: (runId) => pairOf(answers, runId, me.id) };
   }, [n, a, me.id]);
-}
-
-/** The newest older night with their answer in and none of mine. */
-export function olderQuestion(nights: readonly NightDoc[], pair: (runId: string) => Pair, runId: string): NightDoc | undefined {
-  return nights.filter((n) => n.runId !== runId && pair(n.runId).theirs && !pair(n.runId).mine).sort((x, y) => y.openedAt - x.openedAt)[0];
 }
 
 export interface Hero { name: string; build?: HeroBuild }
@@ -204,10 +200,8 @@ export function useNight(runId: string, kind: NightDoc['kind']) {
     fire.liftLid(runId).catch((err: unknown) => { if (!offline(err)) console.warn('[rpg-campfire] lid', err); });
   }, [lidOff, night, online, runId]);
   const older = olderQuestion(all.nights, all.pair, runId);
-  const before = night && night.prompt.round > 1
-    ? all.nights.filter((n) => n.runId !== runId && n.prompt.id === night.prompt.id && n.openedAt < night.openedAt).sort((x, y) => y.openedAt - x.openedAt)
-      .map((n) => ({ night: n, pair: all.pair(n.runId) })).find((x) => x.pair.mine?.keep === 'keep' && x.pair.theirs?.keep === 'keep')
-    : undefined;
+  const asked = night && lastTime(all.nights, all.pair, night);
+  const before = asked && { night: asked, pair: all.pair(asked.runId) };
 
   // ---- the end of the stop
   const [banked, setBanked] = useState<{ receipt: GrantReceipt; gains: Gain[] } | null>(null);
@@ -224,8 +218,9 @@ export function useNight(runId: string, kind: NightDoc['kind']) {
       setBanking('no');
     } catch (err) {
       setBanking(offline(err) ? 'waiting' : 'no');
-      if (err instanceof RpgError && err.reason === 'stale' && fire.night(runId)) toast(t('toast.late'), { key: 'rpg-campfire.trouble' });
-      else if (!offline(err)) trouble(err);
+      // refused because the stop is over already: the other phone banked it, and the screen says so by itself
+      const over = db.get<RunDoc>(COLLECTIONS.runs, runId)?.data?.status === 'done';
+      if (!offline(err) && !over) trouble(err);
     }
   };
   const latestBank = useRef(bankNow);
@@ -296,7 +291,7 @@ export function useNight(runId: string, kind: NightDoc['kind']) {
 
   return {
     status, runId, run, night, open: Boolean(open), done, regionId, chapterId, vignette: night?.vignette?.text ?? vignette, waitsForSignal: waitsForSignal && !night, online,
-    me, partnerName: partner?.name ?? t('fray'), hasPartner: Boolean(partner), seat, other, heroes, fray: !party.partner, partnerHere, seed, party,
+    me, partnerName: partner?.name ?? t('someday'), hasPartner: Boolean(partner), seat, other, heroes, fray: !party.partner, partnerHere, seed, party,
     names: useMemo(() => (index ? namesFromContent(index) : undefined), [index]),
     pick, camp, gains, pockets, preview: (action: ActionId): Gain => previewAction(pockets, action, hasBuff),
     buff: (id: Id): ConditionDef | undefined => index?.get<ConditionDef>('condition', id),

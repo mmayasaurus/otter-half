@@ -257,11 +257,15 @@ of each distinct screen, not after every tap. Keep it short: while your scenario
 - a request to anything but the app and its API (no CDNs, no third parties);
 - the overall budget running out.
 
-Three things are handled for you. They do not fail your run:
+Four things are handled for you. They do not fail your run:
 
 - **Other modules' breakage.** The app loads every module's manifest and every kit's background block at start. When one
   of those fails, the summary says so (`ignored: 2 failures in other modules (…)`) and your run goes on.
 - **Files changing while you run.** The run keeps the copy it built, also across reloads.
+- **The shared Worker restarting.** It does so whenever a file it is built from is saved: `worker/`, `src/core/sdk/protocol.ts`
+  and the parts of `meta-push`, `meta-notify` and `meta-voice` that it imports. Your run repeats reads and document writes
+  for up to 20 seconds. Creating or joining a Raft is never repeated, and live rooms drop and reconnect as they do in
+  a tunnel: a failure in one of those, with "Your worker restarted" in the console log, is worth one more run.
 - **A crowded machine.** Default waits grow up to four times as load rises, and so does the budget unless you pass
   `--timeout`. Your own explicit `{ timeout }` values stay as written, so avoid them.
 

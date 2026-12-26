@@ -1,6 +1,6 @@
 // The only file that knows where matches live and how to act on one without opening it (spec 5.1).
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { db } from '@/core/sdk';
+import { db, useConnection } from '@/core/sdk';
 import { toast } from '@/core/ui';
 import { TableError, useResults, useTableMatches } from '@/kits/table-core-kit';
 import type { ResultRecord } from '@/kits/table-core-kit';
@@ -25,6 +25,7 @@ export function useTableData(installed: ReadonlySet<string>): TableData {
   const results = useResults();
   const [state, setState] = useState<ReadState>('loading');
   const [attempt, setAttempt] = useState(0);
+  const { online } = useConnection(); // coming back into signal is a retry of its own
 
   useEffect(() => {
     let live = true;
@@ -38,7 +39,7 @@ export function useTableData(installed: ReadonlySet<string>): TableData {
     return () => {
       live = false;
     };
-  }, [attempt]);
+  }, [attempt, online]);
 
   const rows = useMemo(() => toRows(matches, installed), [matches, installed]);
   const retry = useCallback(() => {

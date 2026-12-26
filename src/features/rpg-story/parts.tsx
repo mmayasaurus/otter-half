@@ -101,7 +101,7 @@ export function LineFrame({ scene, line, choices, onChoice, onNext, children }: 
   return (
     <SceneFrame
       regionId={scene.page.regionId} text={line?.text ?? ''} textKey={line?.key ?? 'none'}
-      backdrop={<RegionBackdrop regionId={scene.page.regionId} variant="scene" decorative className="absolute inset-0 size-full" />}
+      backdrop={<div className="story-view"><RegionBackdrop regionId={scene.page.regionId} variant="scene" decorative /></div>}
       {...(speaker ? {
         speaker: { name: speaker.name }, side: speaker.side,
         portrait: <span className="grid size-full place-items-center" onClick={() => setTaps((x) => ({ key: line!.key, n: x.key === line!.key ? x.n + 1 : 1 }))}>{speaker.face}</span>,

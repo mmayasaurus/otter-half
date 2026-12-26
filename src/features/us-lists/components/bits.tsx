@@ -1,6 +1,6 @@
 // Small shared marks: who added it, flags, counts, the offline line. Colour is never the only signal.
 import type { ReactNode } from 'react';
-import { motion } from 'motion/react';
+import { motion, useIsPresent } from 'motion/react';
 import { WifiOff } from 'lucide-react';
 import { useReducedMotion } from '@/core/fx';
 import { useConnection } from '@/core/sdk';
@@ -66,11 +66,13 @@ export function QtyChip({ view, className }: { view: ItemView; className?: strin
 export function Holder({ id, size = 26 }: { id: MemberId; size?: number }) {
   const { me, partner } = useListsApp();
   const reduced = useReducedMotion();
+  const holding = useIsPresent(); // still waving on its way out, it no longer has anything
   const member = id === me.id ? me : partner?.id === id ? partner : null;
   if (!member) return null;
   return (
     <motion.span
       className="inline-flex shrink-0"
+      aria-hidden={holding ? undefined : true}
       initial={reduced ? false : { scale: 0.3, y: 10, rotate: -14 }}
       animate={{ scale: 1, y: 0, rotate: 0 }}
       // Letting go: a little wave, then off the edge of the row.

@@ -76,6 +76,16 @@ const tolerant = {
   },
 };
 
+// React's development build takes a stack trace for every element it creates, to name the owner in its warnings. That was
+// about a tenth of a phone's start-up here. The warnings stay, with the component stack; only the owner's line is lost.
+const lighterReact = {
+  name: 'oh:lighter-react',
+  transform: {
+    filter: { id: /\/react\/cjs\/react(-jsx-(dev-)?runtime)?\.development\.js/ },
+    handler: (code) => ({ code: code.replaceAll('1e4 > ReactSharedInternals.recentlyCreatedOwnerStacks++', 'false'), map: null }),
+  },
+};
+
 // Which built file stands for a source file that scenarios import, and what it exports.
 let modules = {};
 const wanted = new Map(sources.map((r) => [path.join(ROOT, r), r]));
@@ -106,7 +116,7 @@ for (let attempt = 0; attempt < 8; attempt++) {
       configFile: path.join(ROOT, 'vite.config.ts'),
       mode: 'development',
       logLevel: 'silent',
-      plugins: [tolerant, sourceMap],
+      plugins: [tolerant, lighterReact, sourceMap],
       build: {
         outDir,
         emptyOutDir: true,

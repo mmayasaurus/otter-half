@@ -8,13 +8,13 @@ import { REGION_LABELS } from '@/kits/rpg-art-world';
 import {
   COLLECTIONS, RpgError, TOGETHER_WAIT_MS, rpg, rpgErrorLine, rpgLinks, rpgMoments, togetherGate, useCampaign, useExpedition, useParty, useRun, useTogetherGate,
 } from '@/kits/rpg-save';
-import type { Campaign, PartyView, RunDoc } from '@/kits/rpg-save';
+import type { Campaign, RunDoc } from '@/kits/rpg-save';
 import type { RpgPartyView } from '@/kits/rpg-ui';
 import { createBook, pagesOf } from './book';
 import type { Ref } from './book';
 import { useLive } from './live';
 import type { LiveView } from './live';
-import { chapterOf, ledger, makeFacts, newPage, plusOf } from './rules/outcome';
+import { castOf, chapterOf, ledger, makeFacts, newPage } from './rules/outcome';
 import type { Pips } from './rules/outcome';
 import { swayNow } from './rules/vote';
 import { heroName, seatName, walk } from './rules/walk';
@@ -68,14 +68,6 @@ function useLostPage(runId: string, on: boolean): { chapterId: Id | null; done: 
   return state;
 }
 
-function castOf(party: PartyView, expeditionId: string | undefined): Cast | null {
-  const heroes = party.snapshot(expeditionId)?.heroes;
-  if (!heroes || heroes.length !== 2) return null;
-  return heroes.map(({ uid, build, stats }) => ({
-    id: uid, name: build.name, calling: build.calling, origin: build.origin, temperaments: build.temperaments, traits: { ...build.traits }, plus: plusOf(stats, checkBonus),
-  })) as Cast;
-}
-
 export function scriptFor(index: ContentIndex, sceneId: Id): Script | null {
   const def = index.get<SceneDef>('scene', sceneId);
   if (!def) return null;
@@ -126,7 +118,7 @@ export function useScene(runId: string): Loaded {
   const canMake = Boolean(chapterId && index && script && run?.status === 'open' && !page && !loading && party.me && party.snapshot(expeditionId));
   useEffect(() => {
     if (!canMake || making.current || !script || !chapterId || !run) return;
-    const cast = castOf(latest.current.party, expeditionId);
+    const cast = castOf(latest.current.party.snapshot(expeditionId), checkBonus);
     if (!cast) return;
     making.current = true;
     const ref: Ref = { chapterId, runId };

@@ -3,13 +3,13 @@
 import { createContext, use, useEffect, useMemo, useState } from 'react';
 import { now, useCollection } from '@/core/sdk';
 import type { Doc, Member } from '@/core/sdk';
-import { normalizeName } from '@/kits/us-plan-kit';
 import { COLL, RUN_MAX_MS } from './constants';
 import type { Actions } from './actions';
 import { byPos, toItemRows } from './logic/itemState';
 import type { ItemRow } from './logic/itemState';
 import { validList } from './logic/housekeeping';
-import { isActiveRun, isValidRun, recentLanding } from './logic/run';
+import { normOf } from './logic/names';
+import { inRun, isActiveRun, isValidRun, recentLanding } from './logic/run';
 import { isSectionId } from './logic/sections';
 import type { HistoryEntry } from './logic/suggest';
 import type { BuyDoc, HistoryDoc, ItemDoc, LocalDay, ListDoc, Row, RunDoc, SectionId, SectionOverrideDoc, TemplateDoc } from './types';
@@ -57,7 +57,7 @@ const byList = derived((rows: ItemRow[]): Map<string, ItemRow[]> => {
 });
 export const overridesOf = derived((docs: Doc<SectionOverrideDoc>[]): Map<string, SectionId> => {
   const map = new Map<string, SectionId>();
-  for (const d of docs) if (d.data?.title && isSectionId(d.data.section)) map.set(normalizeName(d.data.title), d.data.section);
+  for (const d of docs) if (d.data?.title && isSectionId(d.data.section)) map.set(normOf(d.data.title), d.data.section);
   return map;
 });
 
@@ -85,6 +85,14 @@ export function useListItems(listId: string): { rows: ItemRow[]; loading: boolea
   const { byList: map, loading } = useAllItems();
   const mine = map.get(listId) ?? NONE;
   return { rows: useMemo(() => mine.filter((r) => r.view.visible).sort(byPos), [mine]), loading };
+}
+
+/** What a run is about, in position order: still to get, or got since it began, even if the basket was cleared. */
+export function useRunRows(listId: string, run: LiveRun | null | undefined): ItemRow[] {
+  const { byList: map } = useAllItems();
+  const mine = map.get(listId) ?? NONE;
+  const data = run?.data;
+  return useMemo(() => (data ? mine.filter((r) => inRun(r, data)).sort(byPos) : NONE), [mine, data]);
 }
 
 /** Buy history this phone can see for a list: its own first, then (for a private list) what the Raft buys. */

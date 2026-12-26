@@ -6,8 +6,12 @@ import { cx } from '@/core/ui';
 import type { Depth } from '../logic/plan';
 import '../dive.css';
 
+/** The deep end: kelp teal by day. In Night Cove the primary is the brightest colour there is, so it goes darker instead. */
+export const DEEP_FLAT = 'bg-primary text-primary-ink dark:bg-[color-mix(in_oklab,var(--oh-bg)_55%,black)] dark:text-ink';
+export const DEEP_WAVE = 'text-primary dark:text-[color-mix(in_oklab,var(--oh-bg)_55%,black)]';
+
 const TINT: Record<Depth, string> = {
-  1: 'bg-surface text-ink', 2: 'bg-primary-soft text-ink', 3: 'bg-play-soft text-ink', 4: 'bg-primary text-primary-ink',
+  1: 'bg-surface text-ink', 2: 'bg-primary-soft text-ink', 3: 'bg-play-soft text-ink', 4: `${DEEP_FLAT} dark:ring-2 dark:ring-inset dark:ring-primary/35`,
 };
 /** left %, size in rem, seconds per rise, delay */
 const BUBBLES = [[9, 0.9, 13, 0], [27, 0.55, 10, 5], [52, 1.2, 16, 2.5], [74, 0.7, 11, 7.5], [91, 1, 14, 4]] as const;

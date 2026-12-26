@@ -17,13 +17,39 @@ const cellsOf = ([len, at, dir]) => Array.from({ length: len }, (_, k) => at + k
 const boats = (p, whose = 'mine') =>
   chart(p, whose).locator('[data-boat]').evaluateAll((els) => els.map((el) => el.getAttribute('data-boat').split(',').map(Number)));
 
+/** Documents of one collection as the server gives them to this partner. */
+const docsOf = (page, token, coll) => page.evaluate(async ([t, c]) => {
+  const res = await fetch(`/api/docs?coll=${encodeURIComponent(c)}&since=0`, { headers: { Authorization: `Bearer ${t}` } });
+  if (!res.ok) throw new Error(`${c}: ${res.status}`);
+  return (await res.json()).docs.filter((d) => d.data);
+}, [token, coll]);
+
 /** A finger on a cell, wherever a boat or a pebble may lie over it. */
 async function touch(p, cell) {
   const box = await p.locator(`[data-tb-cell="${cell}"]`).boundingBox();
   await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 }
 
-export default async function ({ a, b, shot, step, expect, reload, goto, allowErrors }) {
+/** node scripts/play.mjs table-sea-battle --unpaired */
+async function alone({ a, shot, step, expect }) {
+  await step('alone: the game says what it needs, and practice works', async () => {
+    await expect(lobby(a)).toBeVisible();
+    await shot('alone');
+    await a.getByRole('radio', { name: 'Surge' }).click();
+    await tap(a, 'Start');
+    await expect(face(a, 'anchor')).toBeVisible();
+    await tap(a, 'Drop anchor');
+    await expect(face(a, 'aim')).toBeVisible();
+    await shot('alone-practice');
+  });
+}
+
+export default async function (kit) {
+  const { a, b, pair, shot, step, expect, reload, goto, allowErrors, log } = kit;
+  if (!b) {
+    await alone(kit);
+    return;
+  }
   const fits = async (p) => {
     const over = await p.evaluate(() => {
       const el = document.scrollingElement;
@@ -162,7 +188,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await expect(button(one, /^Fire/)).toBeDisabled();
     await touch(one, z);
     await expect(button(one, /^Fire/)).toBeEnabled();
-    await expect(one.getByText("Can't be taken back")).toBeVisible();
+    await expect(button(one, /^Fire/)).toContainText("Can't be taken back");
     await touch(one, y);
     await expect(marks(one, 'theirs', 'ghost')).toHaveCount(2);
     await expect(button(one, /^Fire/)).toBeDisabled();
@@ -205,7 +231,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await shot('incoming', two);
     await expect(face(two, 'aim')).toBeVisible();
     const seen = await two.evaluate(() => window.__seen);
-    console.log(`        ${seen.join('  ')}`);
+    log(seen.join('  '));
     const steps = seen.filter((x) => x.startsWith('mine:')).map((x) => Number(x.slice(5)));
     expect(steps.at(-1)).toBe(3);
     expect(steps).toEqual([...steps].sort((x, y) => x - y));
@@ -257,6 +283,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await fire(one);
     await expect(face(two, 'aim')).toBeVisible();
     await expect(caption(one)).toContainText('has one last reply');
+    await expect(two.locator('[data-pebbles]')).toContainText('One last reply');
     await settled(one);
     await shot('last-reply');
     await aim(two, plans.get(two)[4]);
@@ -271,15 +298,25 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
       await expect(body.locator('table').first()).toContainText('Boats found');
       await expect(body).toContainText('14 of 15');
       await expect(body).toContainText('Both fleets found in the very same round');
-      await expect(body).toContainText('8');
     }
     const words = await headline(a).innerText();
     await expect(headline(b)).toHaveText(words);
     await a.waitForTimeout(1500);
     await shot('result');
+    const wallet = async () => JSON.stringify((await docsOf(a, pair.a.token, 'core.wallet')).map((d) => [d.id, d.data]));
+    const records = async () => (await docsOf(a, pair.a.token, 'table-core-kit.results')).filter((d) => d.id === id);
+    await expect.poll(async () => (await records()).length).toBe(1);
+    // the payout itself: one paid grant a head for this match, 8 Shells each
+    const paid = async () => (await docsOf(a, pair.a.token, 'core.grants')).filter((d) => JSON.stringify(d).includes(id) && d.data.shells).map((d) => d.data.shells);
+    await expect.poll(paid).toEqual([8, 8]);
+    const before = await wallet();
+    log(JSON.stringify((await records())[0].data));
+    log(before);
     await reload(b);
     await expect(headline(b)).toHaveText(words);
-    await b.keyboard.press('Escape');
+    expect(await wallet()).toBe(before);
+    expect(await paid()).toEqual([8, 8]);
+    await tap(b, 'Look at the board');
     await expect(b.locator('[data-names] span')).toHaveCount(5);
     await b.getByRole('radio', { name: /waters/ }).first().click();
     expect((await boats(b, 'theirs')).length).toBe(5);
@@ -327,7 +364,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await tap(a, 'Call it');
     for (const p of [a, b]) {
       await expect(p.locator('[data-headline]')).toBeVisible();
-      await p.keyboard.press('Escape');
+      await tap(p, 'Look at the board');
       await p.getByRole('radio', { name: /waters/ }).first().click();
       await expect(chart(p, 'theirs').locator('[data-boat]')).toHaveCount(5);
       await expect(p.locator('[data-names] span')).toHaveCount(5);
@@ -348,6 +385,8 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await a.waitForTimeout(400);
     await shot('rules-3', a);
     await a.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await a.waitForTimeout(500); // the sheet takes its own step back in the history
   });
 
   await step('practice at Ripple with the network off, and after a reload', async () => {

@@ -2,7 +2,7 @@
 // the undo ladder, the offline hold, the Back Shelf, a hidden hand, both setting up at once, and practice.
 const BENCH = '/src/kits/table-shell-kit/dev/demo.html';
 export const route = `${BENCH}?game=pebbles`;
-export const timeout = 420;
+export const timeout = 600;
 
 const button = (p, name) => p.getByRole('button', { name, exact: true });
 const tap = (p, name) => button(p, name).click();
@@ -120,6 +120,34 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await pile(one, 13);
   });
 
+  await step('"Sure" gives it back, and what was lined up meanwhile is gone', async () => {
+    await tap(one, 'Oops…');
+    await expect(two.locator('[data-banner]')).toBeVisible();
+    await tap(one, 'Back'); // alone at the table, a tap is a preview again
+    await expect(lobby(one)).toBeVisible();
+    await expect(two.locator('[data-side="other"] button')).not.toHaveAttribute('aria-label', /here now/, { timeout: 45_000 });
+    await tap(two, 'Take 1');
+    await expect(status(two)).toHaveText('Happy with that?');
+    await tap(two, 'Sure');
+    await pile(two, 14);
+    await expect(caption(two)).toContainText(`${oneName} has that one back.`);
+    await expect(view(two)).toHaveAttribute('data-proposed', '');
+    await expect(status(two)).toContainText(`${oneName}'s go`);
+    await expect(button(two, 'Undo')).toHaveCount(0);
+    await shot('given-back', two);
+    await expect(lobby(one)).toContainText('Your go');
+    await row(one).click();
+    await pile(one, 14);
+    await myGo(one);
+    await tap(one, 'Take 1');
+    if (await button(one, 'Play').isVisible()) await tap(one, 'Play');
+    await pile(one, 13);
+    await pile(two, 13);
+    await myGo(two);
+    await expect(status(two)).toHaveText('Your go');
+    await expect(button(two, 'Play')).toHaveCount(0);
+  });
+
   await step('both here: one tap plays, and the chip takes it back', async () => {
     // the chip lives for three seconds: a watcher inside the page presses it, so a busy machine cannot miss it
     await two.evaluate(() => {
@@ -202,6 +230,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
       await expect(p.locator('[data-result-body] table').first()).toContainText('Pebbles taken');
     }
     await one.waitForTimeout(1500);
+    for (const p of [a, b]) await expect(button(p, 'Rematch')).toBeInViewport({ ratio: 1 });
     await shot('result');
     await reload(two);
     await expect(headline(two)).toHaveText(words);
@@ -217,11 +246,33 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await shot('lobby-later', a);
   });
 
+  await step('a match opened from outside still leads back to the lobby', async () => {
+    await row(a).click();
+    await pile(a, 14);
+    const next = matchId(a);
+    // what an inbox item or a toast does: core pushes the address while another match is on screen
+    await a.evaluate((m) => history.pushState({ ohDepth: (history.state?.ohDepth ?? 0) + 1 }, '', `?game=pebbles&m=${m}`), id);
+    await expect(a.locator('[data-headline]')).toBeVisible();
+    await tap(a, 'Back to the games');
+    await expect(lobby(a)).toBeVisible();
+    expect(matchId(a)).toBe(null);
+    await a.goBack();
+    await expect.poll(() => matchId(a)).toBe(next);
+    await tap(a, 'Back');
+    await expect(lobby(a)).toBeVisible();
+  });
+
   await step('comfort changes the table under the sheet', async () => {
     await tap(b, 'Game menu');
     await b.getByRole('menuitem', { name: 'Comfort' }).click();
     await expect(b.getByRole('dialog')).toBeVisible();
     await shot('comfort', b);
+    const swapped = b.locator('[data-caption] .flex-row-reverse');
+    await expect(swapped).toHaveCount(0);
+    await b.getByRole('switch', { name: 'Left-handed layout' }).click();
+    await expect(swapped).toHaveCount(1); // the match is still there, under the open sheet
+    await b.getByRole('switch', { name: 'Left-handed layout' }).click();
+    await expect(swapped).toHaveCount(0);
     await b.keyboard.press('Escape');
     await tap(b, 'Game menu');
     await b.getByRole('menuitem', { name: 'Move log' }).click();
@@ -229,10 +280,26 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await b.keyboard.press('Escape');
   });
 
-  await step('a hidden hand stays hidden', async () => {
+  await step('a borrowed stake, and a hidden hand that stays hidden', async () => {
     await bench(a, 'shells', '&new=1&mode=partner');
+    await tap(a, 'Add a friendly stake');
+    await tap(a, 'Another idea');
+    const idea = a.getByRole('button', { name: /^Use this idea: / });
+    const stake = (await idea.getAttribute('aria-label')).replace('Use this idea: ', '');
+    await idea.click();
+    await expect(a.getByLabel('Friendly stake')).toHaveValue(stake);
+    await shot('stake', a);
     await tap(a, 'Set the table');
     await expect(a.locator('[data-hands]')).toBeVisible();
+    await expect(a.locator('[data-chips]')).toContainText(stake.slice(0, 15));
+    // header 56, chips 24, caption 28, status 44, buttons 52
+    expect(await a.locator('[data-table-view]').evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(a.viewportSize().height - 204);
+    await tap(a, 'Game menu');
+    await a.getByRole('menuitem', { name: 'Rules and stake' }).click();
+    await expect(a.getByRole('dialog')).toContainText(stake);
+    await shot('rules-and-stake', a);
+    await a.keyboard.press('Escape');
+    await expect(a.getByRole('dialog')).toHaveCount(0);
     const hand = matchId(a);
     await goto(b, `${BENCH}?game=shells&m=${hand}`);
     await expect(b.locator('[data-hands]')).toBeVisible();

@@ -113,6 +113,18 @@ export interface LaunchedDeck {
   score: number;
   /** Each partner had laid enough bundles for the launch to count for both. */
   counts: boolean;
+  /** What its summary shows. Missing on decks that were replaced before this was kept. */
+  facts?: LaunchFacts;
+}
+
+export interface LaunchFacts {
+  seats: [string, string];
+  placedBy: [number, number];
+  lashes: number;
+  bestChain: number;
+  /** The deck as it was launched, packed. */
+  board: string;
+  record?: true;
 }
 
 export interface Mark {

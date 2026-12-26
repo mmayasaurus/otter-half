@@ -63,6 +63,7 @@ if (pick) await grantItem(pick, { to: 'raft', via: 'voyage', key: `voyage:${voya
 | `useGiftable()`, `useStash()`, `unstash(ownedId)`, `giftsLeftToday()` | the stash holds things bought to give |
 | `usePocket()`, `openGift(id)`, `thankGift(id, kind, ctx?)`, `useRainyDayRelease(active)` | |
 | `useWishes(memberId)`, `toggleWish(id) → { wished, full? }` | |
+| `useSwappableWishes()` | my wishes that make room when taken off; use this for a "swap one out" list, not `useWishes` |
 
 ### Components
 

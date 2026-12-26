@@ -15,7 +15,7 @@ import { CheerPop } from '../components/RunCard';
 import { tickSound, untickSound } from '../components/juice';
 import { RUN_CHANNEL, SETTING } from '../constants';
 import { COPY, cheerLines, landedLines, nice, pick } from '../content/copy';
-import { useLargeText, useList, useListItems, useListsApp, useNowAt, useRun } from '../hooks';
+import { useLargeText, useList, useListItems, useListsApp, useNowAt, useRun, useRunRows } from '../hooks';
 import type { ListRowData, LiveRun } from '../hooks';
 import { isOpen, qtyLabel } from '../logic/itemState';
 import type { ItemRow } from '../logic/itemState';
@@ -70,6 +70,8 @@ function Tiles({ list, run, live, runs, onEnding }: { list: ListRowData; run: Li
   const { act, me, partner } = useListsApp();
   const nav = useNav();
   const { rows } = useListItems(list.id);
+  // What was ticked before the run set off is not part of it; what was ticked on it stays, swept or not.
+  const inRun = useRunRows(list.id, run);
   const paired = partner !== null && !list.isPrivate;
   const large = useLargeText();
   const [awake] = useMySetting(SETTING.keepAwake, true);
@@ -81,7 +83,7 @@ function Tiles({ list, run, live, runs, onEnding }: { list: ListRowData; run: Li
   const [said, say] = useState('');
   const t = useNowAt(run.data.lastCallUntil);
   const calling = live && lastCallOpen(run.data, t);
-  const progress = landing?.progress ?? runProgress(rows, run.data);
+  const progress = landing?.progress ?? runProgress(inRun, run.data);
   const send = useChannel<RunMsg>(RUN_CHANNEL, (msg) => {
     if (msg.t !== 'cheer' || msg.listId !== list.id || !partner) return;
     haptics.light();
@@ -92,8 +94,6 @@ function Tiles({ list, run, live, runs, onEnding }: { list: ListRowData; run: Li
   useEffect(() => repair(), [runs, list.data.runId]);
   useEffect(() => () => flushDigests(), []);
 
-  // What was ticked before the run set off is not part of it.
-  const inRun = useMemo(() => rows.filter((r) => !r.data.done || (r.data.doneAt ?? 0) >= run.data.startedAt), [rows, run.data.startedAt]);
   const seen = useRef<Set<string> | null>(null);
   const arrivals = useEffectEvent(() => {
     const known = seen.current;
@@ -152,6 +152,8 @@ function Tiles({ list, run, live, runs, onEnding }: { list: ListRowData; run: Li
   const add = (results: QuickAddResult[]): void => {
     const { here } = act.quickAdd(list, results);
     if (here.some((o) => o.feedback === 'already')) toast(COPY.alreadyOn, { key: 'us-lists.already' });
+    const noted = here.find((o) => o.feedback === 'noted');
+    if (noted) toast(`Note added to ${nice(noted.title)}`, { icon: '📝', key: 'us-lists.noted' });
   };
 
   return (

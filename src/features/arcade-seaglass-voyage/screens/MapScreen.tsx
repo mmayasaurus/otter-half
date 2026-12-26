@@ -85,6 +85,9 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
   const [stamps, setStamps] = useState<ReadonlyMap<number, number>>(NO_STAMPS);
   const [card, setCard] = useState<number | null>(null);
   const stamped = useRef(0);
+  // The pins' chimes stay on the chart: leaving it silences the ones still to come, news arriving meanwhile does not.
+  const chimes = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  useEffect(() => () => chimes.current.splice(0).forEach(clearTimeout), []);
   const [log, setLog] = useState(false);
   useEffect(() => {
     if (!ready || loading) return;
@@ -103,7 +106,7 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
         .slice(0, Math.min(3, chart.pairedCount - known));
       if (!calm) {
         setStamps(new Map(fresh.map(([n], i) => [n, fresh.length - 1 - i])));
-        fresh.forEach((_, i) => setTimeout(() => { sfx.play('pearl', { volume: 0.7 }); haptics.success(); }, 450 + i * 350));
+        fresh.forEach((_, i) => chimes.current.push(setTimeout(() => { sfx.play('pearl', { volume: 0.7 }); haptics.success(); }, 450 + i * 350)));
       }
     }
     if (chart.chaptersDone > Math.max(seen.chapters, cardShown())) {

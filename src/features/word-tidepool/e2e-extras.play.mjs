@@ -5,6 +5,7 @@
 export const timeout = 900;
 
 export default async function ({ a, b, pair, shot, step, expect, open, allowErrors }) {
+  const A = pair.a.name;
   const B = pair.b.name;
   const tid = (page, id) => page.getByTestId(id);
   const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
@@ -167,7 +168,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, allowErro
     await a.getByRole('button', { name: `Ask ${B} to vouch` }).click();
     await a.getByRole('button', { name: 'Done', exact: true }).click();
     await b.waitForTimeout(1500);
-    await expect(b.getByText(/vouch/i)).toHaveCount(0);
+    await expect(b.getByText(`${A} thinks this is a word`)).toHaveCount(0);
   });
   await step('B drops out of the live round; A goes on, and B comes back to the same clock', async () => {
     const id = path(a).split('/')[2];
@@ -190,7 +191,18 @@ export default async function ({ a, b, pair, shot, step, expect, open, allowErro
   });
 
   await step('a shared pool: a word netted offline waits its turn, and calm water has no clock', async () => {
+    // Out of the water, B gets to see the word A asked for.
     await open(b, '/');
+    const round = async () => JSON.stringify((await docs(b, 'word-tidepool.sets')).filter((d) => d.data.result || d.data.boards).map((d) => [d.id, d.data.boards, d.data.result]).sort());
+    const before = await round();
+    await b.getByRole('button', { name: `${A} thinks this is a word` }).click();
+    await b.getByRole('button', { name: /^Vouch for / }).scrollIntoViewIfNeeded();
+    await shot('vouch inbox', { only: 'b' });
+    await b.getByRole('button', { name: /^Vouch for / }).click();
+    await expect(b.getByText(`${A} thinks this is a word`)).toHaveCount(0, { timeout: 20000 });
+    // A finished round stays as it was.
+    await open(b, '/');
+    expect(await round()).toBe(before);
     await b.getByRole('button', { name: 'Tidepool settings' }).click();
     await b.getByRole('switch', { name: 'Calm mode' }).click();
     await b.keyboard.press('Escape');

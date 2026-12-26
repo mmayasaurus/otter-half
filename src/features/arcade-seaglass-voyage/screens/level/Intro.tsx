@@ -69,6 +69,14 @@ export function Intro({ n, level, voyage, saved, moored, returned, busy, justSen
       <Button block size="lg" loading={busy} onClick={onTakeOver}>Play it myself instead</Button>
       <Button block variant="secondary" onClick={onFresh}>Start fresh</Button>
     </div>
+  ) : returned ? (
+    <div className="flex flex-col gap-2">
+      <Button block size="lg" onClick={() => nav.go(`/rescue/${returned.id}`)}>Watch what they did</Button>
+      <div className="flex gap-2">
+        {saved && <Button className="flex-1" variant="secondary" onClick={onResume}>Resume · {saved.state.movesLeft} left</Button>}
+        <Button className="flex-1" variant="secondary" onClick={onFresh}>{saved ? 'Start fresh' : 'Dip in'}</Button>
+      </div>
+    </div>
   ) : saved ? (
     <div className="flex flex-col gap-2">
       <Button block size="lg" onClick={onResume}>Resume · {saved.state.movesLeft} {saved.state.movesLeft === 1 ? 'move' : 'moves'} left</Button>
@@ -92,7 +100,8 @@ export function Intro({ n, level, voyage, saved, moored, returned, busy, justSen
         {returned && (
           <Card tone="shell" className="flex flex-col gap-3">
             <p className="font-bold">{name} took the wheel on your board.</p>
-            <Button variant="secondary" onClick={() => nav.go(`/rescue/${returned.id}`)}>Watch what they did</Button>
+            {returned.data.backNote && <NoteBubble member={partner} note={returned.data.backNote} />}
+            {moored && <Button variant="secondary" onClick={() => nav.go(`/rescue/${returned.id}`)}>Watch what they did</Button>}
           </Card>
         )}
         {pass && (

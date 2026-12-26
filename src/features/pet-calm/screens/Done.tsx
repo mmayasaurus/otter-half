@@ -5,7 +5,7 @@ import { useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { getFeature } from '@/core/registry';
 import { now, useMe, usePartner } from '@/core/sdk';
-import { Button, Card, ListRow, Menu, Screen, toast } from '@/core/ui';
+import { Button, Card, ListRow, Screen, toast } from '@/core/ui';
 import { SOUNDSCAPES, closingLine, useBreathPrefs } from '@/kits/pet-calm-kit';
 import { undoCare, useShareDefault } from '@/kits/pet-cove-kit';
 import { Otter } from '@/kits/pet-otter-kit';
@@ -16,7 +16,7 @@ import { entryOfRun, getEntry, isBreathId, lengthLabelFor } from '../logic/menu'
 import { carry, doneTarget } from '../logic/params';
 import { forgetResult, lullabyRepeated, noteLullabyRepeat, useCareResult, useTakenBack } from '../store';
 import type { PauseId, ToolId, Variant } from '../types';
-import { HandOffRow, useHandOffs } from '../ui/HandOffRows';
+import { HandOffRow, HeadMenu, useHandOffs } from '../ui/HandOffRows';
 import { Pool } from '../ui/Pool';
 import { useTapGuard } from '../ui/tap';
 import { SettingsSheet } from './SettingsSheet';
@@ -108,7 +108,7 @@ export function Done() {
     <Screen
       title={entry?.name ?? 'Still Water'}
       back={finish}
-      actions={canTakeBack ? <Menu label="More" items={[{ label: COPY.takeBack, icon: Undo2, onSelect: takeBack }]} /> : undefined}
+      actions={canTakeBack ? <HeadMenu items={[{ label: COPY.takeBack, icon: Undo2, onSelect: takeBack }]} /> : undefined}
       footer={
         <div className="flex items-center gap-2">
           {entry && <Button variant="secondary" size="lg" className="flex-1" onClick={again}>{againLabel}</Button>}

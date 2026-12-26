@@ -244,7 +244,7 @@ export function SeaList({ value, onChange }: { value: PadPoint; onChange(next: P
     onChange(PRESET[s]);
   };
   return (
-    <div role="radiogroup" aria-label="Sea state" className="grid gap-2">
+    <div role="radiogroup" aria-label="Sea state" className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {STATE_LIST.map((s, i) => {
         const on = state === s;
         return (
@@ -257,11 +257,11 @@ export function SeaList({ value, onChange }: { value: PadPoint; onChange(next: P
               pick(STATE_LIST[n]);
               rows.current[n]?.focus();
             }}
-            className={cx('flex min-h-16 items-center gap-3 rounded-control border-2 p-3 text-left', on ? cx(STATES[s].border, STATES[s].soft) : 'border-line bg-surface')}>
+            className={cx('flex min-h-16 items-center gap-[12px] rounded-control border-2 p-[12px] text-left', on ? cx(STATES[s].border, STATES[s].soft) : 'border-line bg-surface')}>
             <SeaBadge state={s} size={44} />
             <span className="min-w-0 flex-1"><span className="block font-extrabold text-ink">{STATES[s].name}</span><span className="block text-sm text-ink-2">{STATES[s].corner}</span></span>
-            <span aria-hidden="true" className={cx('grid size-6 place-items-center rounded-pill border-2', on ? cx(STATES[s].border, STATES[s].solid) : 'border-line-strong')}>
-              {on && <span className="size-2.5 rounded-pill bg-surface" />}
+            <span aria-hidden="true" className={cx('grid size-[24px] shrink-0 place-items-center rounded-pill border-2', on ? cx(STATES[s].border, STATES[s].solid) : 'border-line-strong')}>
+              {on && <span className="size-[10px] rounded-pill bg-surface" />}
             </span>
           </button>
         );

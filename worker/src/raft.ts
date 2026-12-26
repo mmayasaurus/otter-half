@@ -13,7 +13,9 @@ import {
   type WireOp, type WirePresence,
 } from '../../src/core/sdk/protocol';
 import type { Json } from '../../src/core/sdk/types';
+import { isFreshForeground, type PushDispatcher } from '../../src/kits/meta-push/server';
 import type { AppEnv } from './env';
+import { pushDispatcher, type PushRaft } from './push';
 
 const VIS_SHARED = 0;
 const VIS_PRIVATE = 1;
@@ -60,6 +62,9 @@ interface Attachment {
   t: number;
   /** last presence update */
   u: number;
+  /** looking at the app right now, and when it last said so (never shown to the partner) */
+  fg?: boolean;
+  fgAt?: number;
   /** swept as stale: ignore for presence */
   dead?: boolean;
 }
@@ -113,6 +118,9 @@ export class RaftRoom extends DurableObject<AppEnv> {
   private tombFloor = 0;
   private lastPrune = 0;
   private schemaReady = false;
+  private push: PushDispatcher | null = null;
+  private pushRaft: PushRaft | null = null;
+  private arming: Promise<void> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: AppEnv) {
     super(ctx, env);
@@ -120,6 +128,8 @@ export class RaftRoom extends DurableObject<AppEnv> {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     void this.ctx.blockConcurrencyWhile(async () => {
       this.ensureSchema();
+      const raft = await this.ctx.storage.get<PushRaft>('push');
+      if (raft) this.pushHook(() => this.startPush(raft));
     });
   }
 
@@ -328,6 +338,9 @@ export class RaftRoom extends DurableObject<AppEnv> {
     }
     rows.sort((a, b) => a.seq - b.seq);
     this.broadcastRows(rows, origin);
+    this.pushHook(() => {
+      for (const row of rows) this.push?.onDocChange(row.coll, row.id, row.deleted ? null : JSON.parse(row.data ?? 'null'));
+    });
     this.maybePrune(now);
     return { ok: true, seq, docs: viewRows(rows, member) };
   }
@@ -449,6 +462,64 @@ export class RaftRoom extends DurableObject<AppEnv> {
   }
 
   // -------------------------------------------------------------------------------------------------------
+  // Web push (src/kits/meta-push/server)
+  // -------------------------------------------------------------------------------------------------------
+
+  /** Push starts with the first phone that registers; a Raft where nobody did never pays for it. */
+  private startPush(raft: PushRaft): void {
+    if (this.push && this.pushRaft) {
+      Object.assign(this.pushRaft, raft); // the running dispatcher reads names from this object
+      return;
+    }
+    this.pushRaft = raft;
+    this.push = pushDispatcher(this.env, this.sql, raft, {
+      getDoc: (coll, id) => {
+        const row = this.loadRow(coll, id);
+        return row && !row.deleted ? JSON.parse(row.data ?? 'null') : null;
+      },
+      listDocs: (coll) =>
+        this.sql.exec<Row>('SELECT * FROM docs WHERE coll = ? AND deleted = 0', coll).toArray()
+          .map((row) => ({ id: row.id, data: JSON.parse(row.data ?? 'null') as unknown })),
+      isForeground: (member) => this.liveSockets(member, null).some((att) => isFreshForeground(att, Date.now())),
+      requestAlarm: (at) => this.ctx.waitUntil(this.wakeAt(at)),
+    });
+  }
+
+  /** A push problem must never fail a write or a socket. */
+  private pushHook(run: () => void): void {
+    try {
+      run();
+    } catch (err) {
+      console.error(JSON.stringify({ level: 'error', where: 'push', message: err instanceof Error ? err.message : String(err) }));
+    }
+  }
+
+  /** One alarm serves presence and push: whoever needs it sooner wins. One at a time, so no request is lost. */
+  private wakeAt(at: number): Promise<void> {
+    this.arming = this.arming.catch(() => undefined).then(async () => {
+      const next = await this.ctx.storage.getAlarm();
+      if (next === null || at < next) await this.ctx.storage.setAlarm(at);
+    });
+    return this.arming;
+  }
+
+  /** A phone of `member` registered for push, changed zone or left. */
+  async pushChanged(raft: PushRaft, member: string): Promise<void> {
+    this.ensureSchema();
+    await this.ctx.storage.put('push', raft);
+    this.startPush(raft);
+    await this.push?.onSubscriptionsChanged(member);
+    const next = this.push?.nextAlarmAt() ?? null;
+    if (next !== null) await this.wakeAt(next);
+  }
+
+  /** The caller's own last delivery decisions. */
+  async pushLog(member: string): Promise<string> {
+    this.ensureSchema();
+    return JSON.stringify({ rows: this.push?.recent(member) ?? [] });
+  }
+
+  // -------------------------------------------------------------------------------------------------------
   // Notifications from the Worker
   // -------------------------------------------------------------------------------------------------------
 
@@ -469,6 +540,7 @@ export class RaftRoom extends DurableObject<AppEnv> {
   /** The Raft was deleted: disconnect everyone and erase every document. */
   async destroy(): Promise<void> {
     for (const ws of this.ctx.getWebSockets()) this.goodbye(ws);
+    this.push = null;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.schemaReady = false;
@@ -555,7 +627,7 @@ export class RaftRoom extends DurableObject<AppEnv> {
     }
 
     this.broadcastPresence(member, null);
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + SWEEP_EVERY);
+    await this.wakeAt(now + SWEEP_EVERY);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -618,6 +690,13 @@ export class RaftRoom extends DurableObject<AppEnv> {
         }
         ws.serializeAttachment(next);
         this.broadcastPresence(att.m, null);
+        return;
+      }
+      case 'fg': {
+        // for the push decision only: not presence, never fanned out
+        const on = msg.on === true;
+        ws.serializeAttachment({ ...att, fg: on, fgAt: Date.now() } satisfies Attachment);
+        this.pushHook(() => this.push?.onForeground(att.m, on));
         return;
       }
       case 'msg': {
@@ -684,7 +763,8 @@ export class RaftRoom extends DurableObject<AppEnv> {
         live++;
       }
     }
-    if (live > 0) await this.ctx.storage.setAlarm(now + SWEEP_EVERY);
+    if (live > 0) await this.wakeAt(now + SWEEP_EVERY);
+    await this.push?.onAlarm(); // asks for its own next alarm through wakeAt()
   }
 
   // -------------------------------------------------------------------------------------------------------

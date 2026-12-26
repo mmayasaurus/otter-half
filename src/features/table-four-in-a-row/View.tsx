@@ -9,7 +9,7 @@ import { usePlayEvents, type ViewProps } from '@/kits/table-shell-kit';
 import { SPOKEN, WHY, fill } from './content';
 import { threatLine, threatsAgainst } from './coach';
 import { discsOf } from './demos';
-import { AimDisc, LiftedDiscs, RackFace, RackFeet, renderDisc, type RackLines } from './rack';
+import { AimDisc, LiftedDiscs, RackFace, RackFeet, TIDE, renderDisc, type RackLines } from './rack';
 import { cellAt, colOf, heightOf, isColumn, landingCell, rackGeometry, type FourEvent, type FourMove, type FourState } from './rules';
 
 const HOVER_MS = 300;
@@ -26,7 +26,8 @@ export function View(p: ViewProps<FourState, FourMove, FourEvent>): ReactElement
   const { view, me, interactive, playing, proposed, ghost, hint, session } = p;
   const { cols, rows } = view;
   const geometry = useMemo(() => rackGeometry(cols, rows), [cols, rows]);
-  const tokens = useMemo(() => discsOf(view), [view]);
+  const tideSeat: Seat | undefined = session.seats[0].who === 'tide' ? 0 : session.seats[1].who === 'tide' ? 1 : undefined;
+  const tokens = useMemo(() => discsOf(view, tideSeat), [view, tideSeat]);
   const still = useReducedMotion() || p.comfort.speed === 'off';
   const pace = p.comfort.speed === 'off' ? 1 : p.comfort.speed;
   const resting = p.phase === 'over' || p.phase === 'shelved' || (session.outcome !== null && !playing) || view.over !== null;
@@ -53,7 +54,7 @@ export function View(p: ViewProps<FourState, FourMove, FourEvent>): ReactElement
           setHover(null);
           if (!on()) return;
         }
-        await anim.run([{ t: 'drop', token: `${e.col}.${e.row}`, to: cellAt(view, e.col, e.row), side: e.seat, sfx: { pitch: 1 + e.row * 0.04 } }]);
+        await anim.run([{ t: 'drop', token: `${e.col}.${e.row}`, to: cellAt(view, e.col, e.row), side: e.seat, ...(e.seat === tideSeat ? { kind: TIDE } : {}), sfx: { pitch: 1 + e.row * 0.04 } }]);
       } else if (e.t === 'line') {
         await sleep(still ? 0 : BEFORE_LINE_MS / pace);
         if (!on()) return;
@@ -233,18 +234,22 @@ export function View(p: ViewProps<FourState, FourMove, FourEvent>): ReactElement
                     onFocus={() => (held.current = col)} onBlur={() => interactive && (held.current = null)}
                     className="flex h-12 min-w-0 items-center justify-center rounded-control text-ink-3 active:text-ink"
                   >
-                    {over?.col === col && over.mood === 'mine' ? null : (
-                      <span className={cx('flex size-8 items-center justify-center rounded-pill', hintCol === col && 'text-primary ring-2 ring-primary')}>
-                        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                          <path d={full ? 'M7 12H17' : 'M6 9.5L12 15.5L18 9.5'} />
-                        </svg>
-                      </span>
-                    )}
+                    {/* hidden, never removed: a press whose target disappears under the finger is no click */}
+                    <span
+                      className={cx(
+                        'pointer-events-none flex size-8 items-center justify-center rounded-pill', hintCol === col && 'text-primary ring-2 ring-primary',
+                        over?.col === col && over.mood === 'mine' && 'invisible',
+                      )}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                        <path d={full ? 'M7 12H17' : 'M6 9.5L12 15.5L18 9.5'} />
+                      </svg>
+                    </span>
                   </button>
                 );
               })}
             </div>
-            {over && <AimDisc cols={cols} from={cameFrom} still={still} hoverMs={HOVER_MS / pace} {...over} />}
+            {over && <AimDisc cols={cols} from={cameFrom} still={still} hoverMs={HOVER_MS / pace} tide={over.side === tideSeat} {...over} />}
           </div>
           <div className="relative" data-testid="rack">
             <Board
@@ -252,7 +257,7 @@ export function View(p: ViewProps<FourState, FourMove, FourEvent>): ReactElement
               label={fill(SPOKEN.rack, { cols, rows, n: view.ply, discs: view.ply === 1 ? 'disc' : 'discs' })}
               onCell={resting ? undefined : (id) => pick(colOf(view, id))}
             />
-            {lifted.length > 0 && <LiftedDiscs cols={cols} rows={rows} discs={lifted} />}
+            {lifted.length > 0 && <LiftedDiscs cols={cols} rows={rows} discs={lifted} tideSeat={tideSeat} />}
             <RackFace
               cols={cols} rows={rows} lines={won} drawMs={ending && !still ? HOVER_MS / pace : 0}
               shimmerMs={ending && !ending.lines && !still ? SHIMMER_MS / pace : 0}

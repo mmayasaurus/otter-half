@@ -48,14 +48,15 @@ export function Items() {
 | --- | --- |
 | Documents | `db`, `newId`, `now`, `onSyncError`, `LIMITS` |
 | Hooks | `useCollection`, `useDoc`, `useSession`, `useMe`, `usePartner`, `useMembers`, `useSpace`, `useConnection`, `usePresence`, `useChannel` |
-| Realtime | `channel`, `setPresence`, `setPresenceRoute`, `setPresenceArea`, `presence`, `connection` |
+| Realtime | `channel`, `setPresence`, `setPresenceRoute`, `setPresenceArea`, `setForeground` and `request` (for `meta-push` only: a feature never calls the API itself), `presence`, `connection` |
 | Images | `blobs` |
 | Identity | `session` |
 | Errors | `ConflictError`, `OfflineError`, `ApiError` |
 | Types | `Json`, `OtterLook`, `Member`, `Space`, `Session`, `Doc`, `WriteOpts`, `BatchOp`, `SyncError`, `ConnectionState`, `Presence`, `Channel`, `MemberInit`, `CodeTicket`, `RaftPreview`, `BlobInfo`, `UploadOpts`, `ExportBundle` |
 
 `Member`, `Space`, `Session`, `Doc`, `WriteOpts` and `BatchOp` are as in `docs/PLATFORM.md` section 7. `Session` has one
-more optional field, `recoveryKey?: boolean`: I have a Raft key.
+more optional field, `recoveryKey?: boolean`: I have a Raft key. While signed out, `endedBy?: 'me' | 'server'` says who ended it
+(`signOut` and `deleteSpace`, or a server that no longer knows this device), until the next sign-in.
 
 ## Documents
 
@@ -259,11 +260,14 @@ setPresence({ typing: true });   // merged into what you published; null removes
   They arrive in order. Send at most about 20–30 per second.
 - `setPresence` state is at most 1 KB and is **global to the phone**: name keys after your module and set them to
   `null` when your screen unmounts.
-- The SDK publishes the current route by itself. `setPresenceRoute(route | null)` overrides it.
+- The shell says where the phone is (`setPresenceRoute`); a feature does not. Until it has, the partner is told nothing.
 - `setPresenceArea(['/f/pet-'], 'cove')` publishes the label instead of any route starting with one of the prefixes, so
-  the exact screen never leaves the phone. Call it at module level: routes opened before the call are published exactly.
+  the exact screen never leaves the phone. Call it at module level.
 - A phone that vanishes without closing its connection is reported offline after 75–120 seconds; closing the app
   is reported at once.
+
+`setForeground(on: boolean): void` tells the server, and only the server, whether someone is looking at the app, so that this
+phone does not ring meanwhile. The SDK repeats the last value after a reconnect. `meta-push` calls it; features do not.
 
 ## Images
 
@@ -381,6 +385,9 @@ Types live in `src/core/sdk/protocol.ts`, shared by phone and Worker. All bodies
 | `GET /api/blobs/:id` | id | the image, cached for a year |
 | `GET /api/export` | yes | everything the caller can see |
 | `DELETE /api/space?confirm=<spaceId>` | yes | delete the Raft |
+| `GET /api/push/key` | – | → `{ key }`, or 503 `push-not-configured` on a server without push, as the local one |
+| `PUT /api/push/sub` `{ endpoint, keys, platform, tz }`, `DELETE /api/push/sub` | yes | this device's push subscription; for `meta-push` |
+| `GET /api/push/debug` | yes | what the server decided for the caller's own bottles, without their words |
 | `GET /api/time`, `GET /api/health` | – | `{ now }`, `{ ok: true }` |
 | `GET /api/ws?token=&since=` | token | WebSocket |
 
@@ -395,6 +402,6 @@ with the highest `seq` and ask for "everything after seq N". Deletes leave tombs
 gets `reset` / `resync` and re-reads the collection.
 
 Client → server frames: the text `ping` (answered `pong`), `{ t: 'batch', id, ops }`, `{ t: 'presence', at?, state? }`,
-`{ t: 'msg', ch, d }`. Server → client: `ready { seq, now, member, presence, resync }`, `changes { seq, docs }`,
+`{ t: 'msg', ch, d }`, `{ t: 'fg', on }` (someone is looking at the app; not passed on). Server → client: `ready { seq, now, member, presence, resync }`, `changes { seq, docs }`,
 `ack { id, result }`, `presence { presence }`, `msg { ch, from, d }`, `space` (re-read `/api/me`), `gone` (signed out or
 Raft deleted), `error { error }`.

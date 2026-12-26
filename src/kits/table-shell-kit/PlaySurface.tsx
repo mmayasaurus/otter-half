@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
-import { Badge, Button, EmptyState, IconButton, Skeleton, confirmDialog, cx, promptDialog, toast } from '@/core/ui';
+import { Button, EmptyState, IconButton, Skeleton, confirmDialog, cx, promptDialog, toast } from '@/core/ui';
 import { defaultRules, ERROR_TEXT, matchPreset, normalizeRules, payFor, ruleChips, useComfort, useResults } from '@/kits/table-core-kit';
 import type { BreakdownLine, Feat, LuckReport, TableEvent, TableSession, TurnRecord } from '@/kits/table-core-kit';
 import { CatchUpBar, Postcard } from './CatchUp';
@@ -16,10 +16,10 @@ import { ResultCard } from './ResultCard';
 import { RulesSheet } from './RulesSheet';
 import { TableShell } from './TableShell';
 import { TurnBar } from './TurnBar';
-import { BANNERS, POSTCARD_IDEAS, STATES, TIDE_LEVELS, fill, pick } from './copy';
+import { BANNERS, POSTCARD_IDEAS, STAKE_ABOUT, STATES, TIDE_LEVELS, clip, fill, pick } from './copy';
 import { entryOf, titleOf } from './catalog';
 import { FairShakeCard } from './small/FairShakeCard';
-import { SeriesChip, StakeChip } from './small/chips';
+import { RowChip, SeriesChip } from './small/chips';
 import { SheetOrInline } from './small/SheetOrInline';
 import type { MenuItem, ShellBotHandle, TableGameDef } from './types';
 import { useTablePlay } from './useTablePlay';
@@ -190,7 +190,7 @@ function Surface<S, M, E extends TableEvent, O>(p: PlaySurfaceProps<S, M, E, O> 
   const items: (MenuItem | false)[] = [
     solo && play.askHint !== null && { id: 'hint', label: 'What would the Tide do?', icon: <Lightbulb />, onSelect: play.askHint },
     { id: 'rules', label: 'How to play', icon: <BookOpen />, onSelect: () => setOpen('rules') },
-    ownRules && { id: 'mine', label: 'Rules for this game', icon: <ScrollText />, onSelect: () => setOpen('mine') },
+    (ownRules || s.stake !== undefined || s.headStart != null) && { id: 'mine', label: s.stake ? 'Rules and stake' : 'Rules for this game', icon: <ScrollText />, onSelect: () => setOpen('mine') },
     { id: 'comfort', label: 'Comfort', icon: <SlidersHorizontal />, onSelect: () => setOpen('comfort') },
     { id: 'log', label: 'Move log', icon: <History />, onSelect: () => setOpen('log') },
     shared && { id: 'chat', label: partnerName ? `Chat with ${partnerName}` : 'Chat', icon: <MessageCircle />, onSelect: () => nav.open('us-chat') },
@@ -209,12 +209,13 @@ function Surface<S, M, E extends TableEvent, O>(p: PlaySurfaceProps<S, M, E, O> 
     return [...(named ? [named] : []), ...(preset ? [] : ruleChips(def.ruleSpecs, rules))];
   }, [def.presets, def.ruleSpecs, s.presetId, s.rulesName, rules]);
   const lift = s.headStart && def.headStarts?.find((h) => h.id === s.headStart!.optionId);
+  const liftLine = lift ? `Head Start: ${s.seats[s.headStart!.forSeat].name}, ${lift.label}` : '';
   const extraChips = (s.botLevel || lift || s.stake || record?.seriesId) && (
     <>
-      {s.botLevel && <Badge tone="primary">The Tide: {TIDE_LEVELS[s.botLevel].name}</Badge>}
-      {lift && <Badge variant="outline">Head Start: {s.seats[s.headStart!.forSeat].name}, {lift.label}</Badge>}
-      {s.stake && <StakeChip text={s.stake} />}
-      {record?.seriesId && <SeriesChip seriesId={record.seriesId} />}
+      {s.botLevel && <RowChip tone="tide">{`The Tide: ${TIDE_LEVELS[s.botLevel].name}`}</RowChip>}
+      {liftLine && <RowChip>{liftLine}</RowChip>}
+      {s.stake && <RowChip icon={Handshake} tone="stake">{clip(s.stake, 22)}</RowChip>}
+      {record?.seriesId && <SeriesChip row seriesId={record.seriesId} />}
     </>
   );
 
@@ -290,7 +291,19 @@ function Surface<S, M, E extends TableEvent, O>(p: PlaySurfaceProps<S, M, E, O> 
         />
       )}
       <RulesSheet pages={def.rulesPages} honourLine={entry?.hidden ?? def.game.viewFor !== undefined} tideLine={def.bot !== undefined} open={open === 'rules'} onClose={close} title={`How to play ${title}`} />
-      <OurRulesSheet specs={def.ruleSpecs} presets={def.presets} value={rules} onChange={close} mode="view" open={open === 'mine'} onClose={close} />
+      <OurRulesSheet specs={def.ruleSpecs} presets={def.presets} value={rules} onChange={close} mode="view" open={open === 'mine'} onClose={close}>
+        {(s.stake || liftLine) && (
+          <div className="flex flex-col gap-3 rounded-control bg-accent-soft px-4 py-3">
+            {s.stake && (
+              <div>
+                <p className="font-display text-lg leading-snug break-words">{s.stake}</p>
+                <p className="mt-0.5 text-sm text-ink-2">{STAKE_ABOUT}</p>
+              </div>
+            )}
+            {liftLine && <p className="text-sm font-semibold">{liftLine}</p>}
+          </div>
+        )}
+      </OurRulesSheet>
       <ComfortSheet {...def.comfort} open={open === 'comfort'} onClose={close} />
       <MoveLog session={s} describe={s.describe} open={open === 'log'} onClose={close} />
       <SheetOrInline open={open === 'fair'} onClose={close} title="Fair Shake"><FairShakeCard fair={s.fair} /></SheetOrInline>

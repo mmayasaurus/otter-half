@@ -7,8 +7,8 @@ import { useSession } from '@/core/sdk';
 import { TABLE_CAPS, canonicalJson, confirmPolicy, otherSeat, useComfort, useLearnerHints } from '@/kits/table-core-kit';
 import type { CatchUpRun, Seat, TableEvent, TableGame, TableSession, TurnRecord } from '@/kits/table-core-kit';
 import { ACTIONS, CAPTIONS, COACH, STATUS, TIDE_HINT, fill, notYourTurn } from './copy';
-import { barPrimary, barSecondary, barStatus } from './bars';
-import type { BarInput } from './bars';
+import { barPrimary, barSecondary, barStatus, onlyMineIn } from './bars';
+import type { BarInput, OwnCommit } from './bars';
 import { planCatchUp, unseenRecords } from './catchup';
 import { initialPlay, isIdle, nextDeadline, playReducer, samePosition } from './playMachine';
 import type { Batch, Hold, PlayAction, PlayState, Postcard, Proposal, Shown, Timing } from './playMachine';
@@ -88,7 +88,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
   const [hint, setHint] = useState<{ move: M; n: number } | null>(null);
   const [sending, setSending] = useState<{ bar: boolean; slow: boolean } | null>(null);
   /** My last commit in this visit: how it was made, and whether it showed something new. */
-  const [mine, setMine] = useState<{ at: number; chip: boolean; both: boolean; n?: number } | null>(null);
+  const [mine, setMine] = useState<(OwnCommit & { at: number; chip: boolean }) | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [, nudge] = useReducer((n: number) => n + 1, 0);
 
@@ -191,6 +191,12 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
     const io_ = io.current;
     if (!readable) return;
 
+    const bothOpen = io_.toMove === 'both' && io_.myTurn && s.myTurn;
+    const resync = (fade: boolean): void => {
+      if (st.proposed && !bothOpen && !inPlace) s.sendGhost(null);
+      dispatch({ t: 'resync', view: s.view, n: s.commitNo, fade, ...(bothOpen ? { keep: true } : {}) });
+    };
+
     const notice = s.notice;
     if (notice && notice.key !== io_.notice) {
       io_.notice = notice.key;
@@ -204,7 +210,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
       if (notice.kind === 'retracted' && st.shown) {
         io_.epoch += 1;
         io_.fetching = null;
-        dispatch({ t: 'resync', view: s.view, n: s.commitNo, fade: true });
+        resync(true);
         sfx.play('whoosh');
         haptics.light();
         return;
@@ -219,7 +225,6 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
       return;
     }
 
-    const bothOpen = io_.toMove === 'both' && io_.myTurn && s.myTurn;
     if (newOwn) {
       const seat = newOwn.by === 'tide' ? otherSeat(s.me) : s.me;
       if (newOwn.by === 'tide' && bothOpen) {
@@ -265,14 +270,14 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
 
     if (idle && !s.busy && !io_.fetching) {
       if (!inPlace) {
-        dispatch({ t: 'resync', view: s.view, n: s.commitNo, fade: true });
+        resync(true);
         if (io_.sound) {
           sfx.play('whoosh');
           haptics.light();
           io_.sound = '';
         }
       } else if (st.shown.view !== s.view || st.lastQueuedN !== s.commitNo) {
-        dispatch({ t: 'resync', view: s.view, n: s.commitNo, fade: false });
+        resync(false);
       } else if (st.unseen) {
         if (!isSolo(s.mode)) s.markSeen();
         dispatch({ t: 'seen' });
@@ -458,7 +463,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
       setSending({ bar: how.bar === true, slow: false });
       const slow = setTimeout(() => setSending((x) => (x ? { ...x, slow: true } : x)), SLOW_MS);
       const at = Date.now();
-      setMine({ at, chip: how.policy === 'instant-undo', both: s.toMove === 'both' });
+      setMine({ at, chip: how.policy === 'instant-undo', both: s.toMove === 'both', from: s.commitNo });
       const r = await s.play(move, how.note ? { note: how.note } : undefined).catch(() => null);
       clearTimeout(slow);
       if (!r?.ok) {
@@ -580,10 +585,11 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
     void commit(p.move, { note: p.note, policy: 'instant', held: true });
   }, [session.online, session.commitNo, session.myTurn, st.hold, st.heldAt, st.proposed, interactive, newOwn, commit, stillLegal, caption, log]);
 
-  // a preview that no longer fits the table goes away by itself
+  // a preview that no longer fits the table goes away by itself, and so does one whose turn is over
+  const turnOver = readable && session.phase !== 'shelved' && !session.myTurn;
   useEffect(() => {
-    if (st.proposed && st.hold === 'none' && phase === 'play' && !stillLegal(st.proposed.move)) cancel();
-  }, [st.proposed, st.hold, phase, legalKeys, stillLegal, cancel]);
+    if (st.proposed && st.hold === 'none' && (turnOver || (phase === 'play' && !stillLegal(st.proposed.move)))) cancel();
+  }, [st.proposed, st.hold, phase, turnOver, legalKeys, stillLegal, cancel]);
 
   // ---- undo ------------------------------------------------------------------------------------------------------
 
@@ -603,17 +609,19 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
     log([line]);
   }, [caption, log]);
 
-  // a take-back my partner granted: the board steps back by itself, the words come from here
-  const asked = useRef(false);
+  // a take-back that was granted: the board steps back by itself on both phones, the words come from here
+  const asked = useRef<'me' | 'them' | null>(null);
   useEffect(() => {
-    const mineAsked = session.asking?.kind === 'takeback' && session.asking.mine;
-    if (!mineAsked && asked.current && session.phase === 'active' && session.myTurn && !session.notice && !session.catchUp && !inPlace) {
-      const line = fill(CAPTIONS.granted, { name: names[other] });
-      caption(line, 'notice');
-      log([line]);
-      io.current.sound = 'undo';
-    }
-    asked.current = mineAsked;
+    const by = session.asking?.kind === 'takeback' ? (session.asking.mine ? 'me' : 'them') : null;
+    const was = asked.current;
+    asked.current = by;
+    if (by || !was || session.phase !== 'active' || session.catchUp || inPlace || session.myTurn !== (was === 'me')) return;
+    sfx.play('whoosh');
+    haptics.light();
+    if (session.notice) return; // core has already said it
+    const line = fill(was === 'me' ? CAPTIONS.granted : CAPTIONS.gaveBack, { name: names[other] });
+    caption(line, 'notice');
+    log([line]);
   }, [session, inPlace, names, other, caption, log]);
 
   // ---- hints -----------------------------------------------------------------------------------------------------
@@ -688,7 +696,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
   );
   const bar: BarInput = {
     phase: phase === 'catchup' ? 'waiting' : phase, mode: session.mode, hold: st.hold, toMove: session.toMove, me, commitNo: session.commitNo,
-    mineIn: mine?.both === true && !session.myTurn && (mine.n === undefined || mine.n === session.commitNo), tideSeat, botLevel: session.botLevel, lines: def.bot?.lines, otherName: session.mode === 'team' ? (partner?.name ?? 'Your partner') : names[other],
+    mineIn: onlyMineIn(mine, session.commitNo, session.myTurn), tideSeat, botLevel: session.botLevel, lines: def.bot?.lines, otherName: session.mode === 'team' ? (partner?.name ?? 'Your partner') : names[other],
     partnerHere: session.partnerHere, resultShort: words.short,
     proposal: !st.proposed || st.hold !== 'none' ? 'none' : st.proposed.reveals ? 'explicit' : 'preview', layout, customLabel: custom,
     canUndo: session.canUndo, asking: session.asking !== null, chip: mine?.chip === true, revealed, sending: sending?.bar === true, slow: sending?.slow === true,

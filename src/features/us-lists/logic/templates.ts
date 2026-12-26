@@ -7,26 +7,32 @@ import type { ItemRow } from './itemState';
 import { sortRows } from './itemState';
 import { scaleFresh, scaleFromTrip } from './packing';
 
-/** Snapshot every visible row (ticked or not, at most 150) in display order. */
+/**
+ * Snapshot every visible row (ticked or not, at most 150) in display order. A to-do that is finished is not part of
+ * the list any more, so it stays out. `dated` keeps days and times: for a copy to use now, not for a template.
+ */
 export function snapshotTemplate(
   list: Pick<ListDoc, 'title' | 'emoji' | 'kind' | 'trip'>,
   rows: readonly ItemRow[],
   source: 'saved' | 'trip',
   now: number,
-  title: string = list.title,
+  { title = list.title, dated = false }: { title?: string; dated?: boolean } = {},
 ): TemplateDoc {
-  const items: TemplateItem[] = sortRows(rows.filter((r) => r.view.visible))
+  const items: TemplateItem[] = sortRows(rows.filter((r) => r.view.visible && !(list.kind === 'todo' && r.data.done)))
     .slice(0, TEMPLATE_MAX_ITEMS)
     .map((r) => {
       const it: TemplateItem = { title: r.data.title };
       if (r.data.section) it.section = r.data.section;
       if (r.view.qty != null) it.qty = r.view.qty;
       if (r.view.unit) it.unit = r.view.unit;
+      if (r.view.more) it.more = r.view.more;
       if (typeof r.data.note === 'string' && r.data.note) it.note = r.data.note;
       if (r.data.col) it.col = r.data.col;
       if (r.data.perNight) it.perNight = true;
       if (r.data.who) it.who = r.data.who;
       if (r.data.repeat) it.repeat = r.data.repeat;
+      if (dated && r.data.due) it.due = r.data.due;
+      if (dated && r.data.time) it.time = r.data.time;
       return it;
     });
   const doc: TemplateDoc = { title, emoji: list.emoji, kind: list.kind, source, items, at: now };
@@ -63,8 +69,11 @@ export function instantiate(template: Pick<TemplateDoc, 'items' | 'nights' | 'ki
     const input: AddInput = { title: it.title };
     if (it.section) input.section = it.section;
     if (it.unit) input.unit = it.unit;
+    if (it.more) input.more = it.more;
     if (it.note) input.note = it.note;
     if (it.repeat) input.repeat = it.repeat;
+    if (it.due) input.day = it.due;
+    if (it.time) input.time = it.time;
     const who = resolveWho(it.who, opts.me, opts.partner);
     if (who) input.who = who;
     if (template.kind === 'packing') {

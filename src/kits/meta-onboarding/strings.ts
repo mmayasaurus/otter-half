@@ -135,6 +135,8 @@ export const STRINGS = {
   'basket.kept': 'Never tucked in, still yours to give.',
   'basket.btn.give': 'Hand it over',
   'basket.btn.drop': 'Let it go',
+  'basket.drop.title': 'Let this one go?',
+  'basket.drop.body': 'Only you have ever seen it.',
   'basket.dropped': 'Let go.',
   'basket.aboard': 'Your person is aboard already, so new things go to them another way.',
   'basket.receive.title': 'A basket from {name}',
@@ -310,8 +312,8 @@ export const STRINGS = {
 
   // S13 set ashore
   'adrift.title': 'Back ashore',
-  'adrift.body': "This wasn't the Raft you were looking for. You're back ashore, and nothing of yours stayed behind.",
-  'adrift.btn.code': 'Enter a different code',
+  'adrift.body': "This phone isn't on that Raft any more. Got a code? Climb aboard again, or start a Raft of your own.",
+  'adrift.btn.code': 'Enter a code',
 
   // Concepts (one per screen, once per member)
   'concept.shells': 'Shells come from anything either of you does.',
@@ -334,7 +336,7 @@ export const NEWS = {
   'notice.left.body': 'Add yours to open both.',
   'notice.basket.title': 'A basket from {name}',
   'feed.paired': 'We tied the Raft. Aboard {raft}: {a} and {b}.',
-  'feed.paired.plain': '{a} and {b} are both aboard.',
+  'feed.paired.plain': 'We tied the Raft. Both of us are aboard.',
   'feed.question': 'We opened our first question.',
   'feed.crate': 'We unpacked {title}.',
   'feed.crate.many': 'We unpacked {n} crates.',

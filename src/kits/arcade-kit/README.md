@@ -162,7 +162,7 @@ All collections are written by the kit alone.
 |---|---|---|
 | `arcade-kit.bests` | `<game>.<variant>.<member>` | `{ score, at, comfort, seed, rulesVersion, runs, hold?, prev?, before?, until? }`; see below |
 | `arcade-kit.coopRecords` | `<game>.<key>` | `{ value, better, at }` |
-| `arcade-kit.challenges` | `<id>` | the header: game, seed, style, note, status, winner, scores, payout, payDay, seen |
+| `arcade-kit.challenges` | `<id>` | the header: game, seed, style, note, status, winner, scores, payDay, pearl, payout, seen |
 | `arcade-kit.entries` | `<challenge>.<member>` | chase entries with their try count |
 | `arcade-kit.sealed` | `<scope key>.<member>` | `{ v, at }` or `{ void: true, at }`; the server hides it until both sides exist |
 | `arcade-kit.daily.<YYYY>` | `<raft day>` | the day's pick, then `both`, `pairScore`, `scores`, `kept` (comfort and lateness for a replay) |

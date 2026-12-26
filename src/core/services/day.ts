@@ -69,14 +69,7 @@ function pad(n: number, width = 2): string {
   return String(n).padStart(width, '0');
 }
 
-/** The device's IANA time zone ('Europe/Berlin'); 'UTC' when the platform cannot tell. */
-export function deviceZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}
+export { deviceZone } from '../zone';
 
 /** True for a well-formed 'YYYY-MM-DD' string naming a real calendar date. */
 export function isDayKey(value: unknown): value is DayKey {

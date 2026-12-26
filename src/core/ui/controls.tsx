@@ -282,6 +282,8 @@ export function SegmentedControl<T extends string | number>({ label, options, va
   const index = opts.findIndex((o) => o.value === value);
   const root = useRef<HTMLDivElement>(null);
   const tabStop = index >= 0 && !opts[index].disabled ? index : opts.findIndex((o) => !o.disabled);
+  // How long the words are decides how early two options go one above the other; an icon counts as three letters.
+  const longest = Math.max(0, ...opts.map((o) => (typeof o.label === 'string' ? o.label.length : 0) + (noIcon(o.icon) ? 0 : 3)));
   const onKeyDown = (event: KeyboardEvent) => {
     const next = rovingIndex(event.key, index, opts.map((o) => o.disabled === true));
     if (next === null) return;
@@ -301,7 +303,7 @@ export function SegmentedControl<T extends string | number>({ label, options, va
       onKeyDown={onKeyDown}
     >
       {/* Laid out in two columns by a container query when the text is large or the box narrow (components.css). */}
-      <div className="oh-seg__row" data-count={Math.min(5, opts.length)} role="presentation">
+      <div className="oh-seg__row" data-count={Math.min(5, opts.length)} data-words={longest > 9 ? 'long' : longest > 5 ? 'mid' : undefined} role="presentation">
         <span className="oh-seg__thumb" data-hidden={index < 0 ? 'true' : undefined} aria-hidden="true" />
         {opts.map((o, i) => (
           <button

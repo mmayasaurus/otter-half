@@ -147,7 +147,23 @@ export function countsAsJointWin(doc: SharedDeckDoc): boolean {
 
 /** The short record a new deck keeps of the launched one it replaces. */
 export function launchedDeck(doc: SharedDeckDoc): LaunchedDeck {
-  return { deckNo: doc.deckNo, score: doc.core.score, counts: countsAsJointWin(doc) };
+  const { core, seats, placedBy } = doc;
+  return {
+    deckNo: doc.deckNo, score: core.score, counts: countsAsJointWin(doc),
+    facts: { seats, placedBy, lashes: core.lashes, bestChain: core.bestChain, board: core.board, ...(doc.record ? { record: true as const } : {}) },
+  };
+}
+
+/** The launch this member never saw, because the next deck was begun first (`seen`: the newest launch they have seen). */
+export function missedLaunch(doc: SharedDeckDoc, seen: number): LaunchedDeck | null {
+  return doc.prev?.facts && doc.prev.deckNo > seen ? doc.prev : null;
+}
+
+/** Whether opening the deck should replay its latest placement: the partner's, and one I have not watched yet. */
+export function isUnseenMove(doc: SharedDeckDoc, seat: Seat, seen: { deckNo: number; moveNo: number }): boolean {
+  const { last } = doc;
+  if (!last || last.moveNo !== doc.moveNo || last.kind !== 'place' || last.seat === seat) return false;
+  return seen.deckNo !== doc.deckNo || seen.moveNo < doc.moveNo;
 }
 
 /** Launched decks this member has not had their share of yet (`settled`: the last deck number they have), oldest first. */

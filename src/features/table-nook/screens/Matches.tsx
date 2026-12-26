@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { LayoutGroup } from 'motion/react';
 import { ChevronDown } from 'lucide-react';
 import { useNav } from '@/core/nav';
-import { useToday } from '@/core/services';
+import { useMySetting, useToday } from '@/core/services';
 import { now } from '@/core/sdk';
 import { Badge, Button, Card, EmptyState, ListRow, Section, Skeleton } from '@/core/ui';
 import { BACK_SHELF_OPEN_MAX, DAY_MS, RECENT_FINISHED_DAYS, RECENT_FINISHED_MAX } from '../config';
@@ -11,6 +11,8 @@ import { EMPTY } from '../content/copy';
 import { useHub } from '../data/useHub';
 import type { Bucket, MatchRow } from '../logic/matches';
 import { inOrder } from '../logic/records';
+import { NO_FILTER } from '../logic/shelf';
+import type { ShelfFilter } from '../logic/shelf';
 import { ActiveRow, FinishedRow, ShelvedRow } from '../parts/MatchRowView';
 import { QuietCard } from '../parts/QuietCard';
 import { Unread } from '../parts/Unread';
@@ -21,6 +23,7 @@ export function Matches({ buckets }: { buckets: Record<Bucket, MatchRow[]> }) {
   const hub = useHub();
   const nav = useNav();
   const today = useToday();
+  const [, setFilter] = useMySetting<ShelfFilter>('table-nook.shelf', NO_FILTER);
   const [open, setOpen] = useState(hub.visit.shelfOpen);
   const recent = useMemo(
     () => (today ? inOrder(hub.results.filter((r) => hub.installed.has(r.game) && now() - r.finishedAt < RECENT_FINISHED_DAYS * DAY_MS)).reverse().slice(0, RECENT_FINISHED_MAX) : []),
@@ -29,7 +32,11 @@ export function Matches({ buckets }: { buckets: Record<Bucket, MatchRow[]> }) {
   const toShelf = (): void => nav.go('/', { replace: true });
 
   if (!hub.partner) {
-    return <EmptyState icon="🌊" title={EMPTY.unpairedMatches.title} body={EMPTY.unpairedMatches.body} action={<Button onClick={toShelf}>{EMPTY.unpairedMatches.action}</Button>} />;
+    const wholeShelf = (): void => {
+      setFilter(NO_FILTER).catch((err: unknown) => console.error('[table-nook] could not clear the filter', err));
+      toShelf();
+    };
+    return <EmptyState icon="🌊" title={EMPTY.unpairedMatches.title} body={EMPTY.unpairedMatches.body} action={<Button onClick={wholeShelf}>{EMPTY.unpairedMatches.action}</Button>} />;
   }
 
   const { mine, theirs, shelf } = buckets;

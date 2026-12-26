@@ -1,4 +1,4 @@
-import { useEffect, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { Button } from '@/core/ui';
@@ -14,6 +14,8 @@ import { has, hubPath, useWorld } from '../saveReads';
 export function Welcome(): JSX.Element | null {
   const nav = useNav();
   const { c, camp, party, partner, myHero, theirHero, me } = useWorld();
+  // the level this Tender walked in at, not the one the party reaches while the card is open
+  const [joined] = useState(party.level);
   const mine = gearArt(c, useEquipped(me.id));
   const theirs = gearArt(c, useEquipped(partner?.id ?? me.id));
   const pair = myHero !== undefined && theirHero !== undefined;
@@ -50,7 +52,7 @@ export function Welcome(): JSX.Element | null {
         <p className="max-w-xs text-balance">
           {pair && b ? say(WELCOME.bothBody, { a: a.name, b: b.name }) : partner ? say(WELCOME.oneBody, { partner: partner.name }) : say(WELCOME.oneAlone)}
         </p>
-        {party.level > 1 && <p className="font-bold">{say(WELCOME.joins, { n: party.level })}</p>}
+        {joined > 1 && <p className="font-bold">{say(WELCOME.joins, { n: joined })}</p>}
       </div>
     </RpgScreen>
   );

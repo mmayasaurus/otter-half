@@ -1,8 +1,8 @@
 // The couple layer of this module: offers, never reports. Each one is a link into another module.
-import { HeartHandshake, ListPlus, Waves } from 'lucide-react';
+import { EllipsisVertical, HeartHandshake, ListPlus, Waves } from 'lucide-react';
 import { useNav } from '@/core/nav';
 import { usePartner } from '@/core/sdk';
-import { ListRow, Menu, type MenuItem } from '@/core/ui';
+import { IconButton, ListRow, Menu, type MenuItem } from '@/core/ui';
 import { useInstalled } from '../bridge';
 import { duetLink, pinLink } from '../logic/links';
 import type { MenuEntry, Variant } from '../types';
@@ -45,11 +45,16 @@ export function useHandOffs(entry: MenuEntry | undefined, variant: Variant, name
   return list;
 }
 
+/** The three dots, in a size that leaves the title its room when the text is large. */
+export function HeadMenu({ items }: { items: MenuItem[] }) {
+  return <Menu label="More" items={items} trigger={(props) => <IconButton {...props} className="pcl-head-key" label="More" icon={EllipsisVertical} />} />;
+}
+
 /** Header menu of a tool. Draws nothing when there is nothing to offer. */
 export function MoreMenu({ handOffs, patterns }: { handOffs: HandOff[]; patterns?: () => void }) {
   const items: MenuItem[] = handOffs.map((h) => ({ label: h.short, icon: h.icon, onSelect: h.go }));
   if (patterns) items.push({ label: 'All patterns', icon: Waves, onSelect: patterns });
-  return items.length > 0 ? <Menu label="More" items={items} /> : null;
+  return items.length > 0 ? <HeadMenu items={items} /> : null;
 }
 
 export function HandOffRow({ handOff }: { handOff: HandOff }) {

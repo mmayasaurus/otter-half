@@ -33,15 +33,18 @@ async function claimReport(ringKey: string, flag: 'finish' | 'together'): Promis
   return mine;
 }
 
-/** Finish and together: once per member per day, on whichever visit gets through. */
-export async function reportOwed(dayKey: DayKey, owed: readonly Moment[]): Promise<void> {
+/**
+ * Finish and together: once per member per day, on whichever visit gets through. `at` says when a day that is over was
+ * played, so that a late report counts for that day and not for today.
+ */
+export async function reportOwed(dayKey: DayKey, owed: readonly Moment[], at?: number): Promise<void> {
   const ref = dailyKey(dayKey);
   for (const type of owed) {
     if (type === 'finish') {
       // No outcome on purpose: the kit pays a Pearl for a co-op clear, and Half Tide can be one person's work.
-      if (await claimReport(ref, 'finish')) await wordMoment(MODULE, { type: 'finished', ref, mode: 'coop' });
+      if (await claimReport(ref, 'finish')) await wordMoment(MODULE, { type: 'finished', ref, mode: 'coop', at });
     } else if (type === 'together') {
-      if (await claimReport(ref, 'together')) await wordMoment(MODULE, { type: 'together', ref, reason: 'anemone-high-tide' });
+      if (await claimReport(ref, 'together')) await wordMoment(MODULE, { type: 'together', ref, reason: 'anemone-high-tide', at });
     } else if (type === 'king') {
       await announceKing(dayKey);
     }

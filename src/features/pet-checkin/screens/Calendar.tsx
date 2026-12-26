@@ -78,11 +78,12 @@ export default function Calendar({ who }: { who: Who }): ReactNode {
     <Screen title="Calendar" subtitle="Only you can see this">
       <Stack gap={4}>
         <Card padded="sm">
-          <div className="mb-2 flex items-center justify-between gap-1">
+          {/* In large text the month takes a line of its own, above the arrows. */}
+          <div className="@container mb-2"><div className="flex flex-wrap items-center justify-between gap-1">
             <IconButton label="Earlier month" icon={<ChevronLeft size={22} strokeWidth={2.6} />} disabled={month <= first} onClick={() => page(-1)} />
-            <h2 aria-live="polite" className="min-w-0 flex-1 text-balance text-center font-display text-lg font-semibold leading-tight text-ink">{monthName(month)}</h2>
+            <h2 aria-live="polite" className="order-first w-full text-balance @min-[13.5rem]:order-none @min-[13.5rem]:w-auto @min-[13.5rem]:min-w-0 @min-[13.5rem]:flex-1 text-center font-display text-lg font-semibold leading-tight text-ink">{monthName(month)}</h2>
             <IconButton label="Later month" icon={<ChevronRight size={22} strokeWidth={2.6} />} disabled={month >= last} onClick={() => page(1)} />
-          </div>
+          </div></div>
           <div key={month} className="@container" role="group" aria-label={monthName(month)} style={{ touchAction: 'pan-y' }}
             onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
             onPointerCancel={() => { swipe.current = null; }}

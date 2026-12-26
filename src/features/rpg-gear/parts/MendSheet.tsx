@@ -1,5 +1,5 @@
 // One step sturdier: what it is, what it will be, what it costs.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRight, Hammer } from 'lucide-react';
 import { go } from '@/core/nav';
 import { Button, cx, Sheet, toast } from '@/core/ui';
@@ -31,6 +31,7 @@ export function MendSheet({ item, open, onClose }: { item: ItemInstance; open: b
   const { busy, run } = useChanges();
   const [stamped, setStamped] = useState(0);
   const [shakes, setShakes] = useState(0);
+  const body = useRef<HTMLDivElement>(null);
   useHold(open);
   const v = viewItem(item, g.c);
   const step = mendStep(item, g.c);
@@ -50,6 +51,8 @@ export function MendSheet({ item, open, onClose }: { item: ItemInstance; open: b
     if (ok === undefined) return;
     if (!ok) { short(); return; }
     setStamped((n) => n + 1);
+    // the button may be gone with the next step, and the focus must not go with it
+    body.current?.focus({ preventScroll: true });
     sfx.play('place');
     haptics.medium();
     toast(step.to === ONE_KEY_MAX ? COPY.mendMax : say(pick(MEND_LINES, `${item.uid}${step.to}`), { n: step.to }), { tone: 'good', key: 'rpg-gear.mend' });
@@ -64,12 +67,12 @@ export function MendSheet({ item, open, onClose }: { item: ItemInstance; open: b
   );
   return (
     <Sheet
-      open={open} onClose={onClose} title={COPY.mendTitle} description={item.plus ? `${v.name} +${item.plus}` : v.name} tone="adventure" dismissible={busy === null}
+      open={open} onClose={onClose} title={COPY.mendTitle} description={item.plus ? `${v.name} +${item.plus}` : v.name} tone="adventure"
       footer={step && (low ? <NeedsBench level={step.workbench} /> : (
         <Button block icon={Hammer} loading={busy === 'mend'} disabled={!g.online} onClick={() => void mend()}>{COPY.mendIt}</Button>
       ))}
     >
-      <div className="flex flex-col gap-4 pb-2" data-testid="mend">
+      <div ref={body} tabIndex={-1} className="flex flex-col gap-4 pb-2 outline-none" data-testid="mend">
         {step ? (
           <>
             <div className="flex items-center gap-2 rounded-card bg-surface-2 p-4">

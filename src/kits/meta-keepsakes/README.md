@@ -160,7 +160,8 @@ Everything merges key by key, so two phones never undo each other. Payments use 
 - **Days turn at 04:00**, as in the Tide Chart (`localDay`), not at midnight.
 - **The Logbook tells its own payments.** Every grant is `quiet`, so the app adds no toast of its own. A stone's toast
   shows its Shells and, for the top stone of something that takes both, the Raft's 2 Pearls. A finished shelf gets a small
-  toast (off with "Keystone toasts") and says it on its page. Everything waits for `useQuietScreen()`.
+  toast (off with "Keystone toasts") and says it on its page. Everything waits for `useQuietScreen()`, and the small
+  toasts come after the stones of the same moment.
 - **Tiers are raised once levels and unlocks are known**, a moment after the start. Until then a stone could be raised
   without its line in the feed.
 - **Two pins at once.** Each pin carries its time and only the newest three count, on both phones alike. Pins that

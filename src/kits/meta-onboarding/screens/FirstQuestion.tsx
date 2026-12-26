@@ -15,7 +15,7 @@ import { isOffline } from '../ops/basket';
 import { useEnv } from '../ports';
 import { t } from '../strings';
 import type { RewardReceipt } from '../types';
-import { QuestionPick } from './BasketPack';
+import { QuestionPick, useDraftSaver } from './BasketPack';
 import { Frame } from './parts';
 
 function Clam({ name, color, text, waiting }: { name: string; color: string; text?: string; waiting: string }): ReactElement {
@@ -60,12 +60,20 @@ export function FirstQuestionBeat({ onAnswered }: { onAnswered?(): void }): Reac
   const crew = useCrew();
   const { question, offered, mine, theirsWaiting, choose, answer } = useFirstQuestion();
   const { docs } = useBasketDocs(crew?.raft.me);
+  const draft = docs.answerDraft;
   const [picked, setPicked] = useState<string | null>(null);
   const [text, setText] = useState('');
+  const keep = useDraftSaver('answer');
+  // Words I left here (or in the basket) are back in the field, unless they answer another question.
+  const [restored, setRestored] = useState(false);
+  if (!restored && draft?.text && !text && mine === undefined && (!question || question.id === draft.questionId)) {
+    setRestored(true);
+    setPicked(draft.questionId);
+    setText(draft.text);
+  }
   const [note, setNote] = useState('');
   const [receipt, setReceipt] = useState<RewardReceipt | null>(null);
   const { busy, failed, run } = useBusy();
-  const draft = docs.answerDraft;
   const shown = question ?? questionById(picked ?? undefined);
   const name = crew?.partner?.name ?? t('friend');
 
@@ -94,15 +102,22 @@ export function FirstQuestionBeat({ onAnswered }: { onAnswered?(): void }): Reac
             onPick={() => {
               sfx.play('pop');
               setPicked(q.id);
-              if (draft?.questionId === q.id && !text) setText(draft.text);
+              if (text) keep({ questionId: q.id, text });
             }}
           />
         ))}
       </div>
     );
   }
+  const write = (v: string) => {
+    const next = clipTo(v, LIMIT.answer);
+    setRestored(true);
+    setText(next);
+    keep({ questionId: shown.id, text: next });
+  };
   const send = () => run(async () => {
     setNote('');
+    keep({ questionId: shown.id, text }, true); // nothing of the draft is left to save once the answer is in
     if (!question) {
       try {
         // First pick wins on the server; if theirs got there first the prompt changes and nothing is sent.
@@ -120,7 +135,7 @@ export function FirstQuestionBeat({ onAnswered }: { onAnswered?(): void }): Reac
   return (
     <div className="flex flex-col gap-4">
       {theirsWaiting && <p className="rounded-card bg-primary-soft p-3 text-center text-ink">{t('first.waiting', { name })}</p>}
-      <TextArea label={shown.text} value={text} minRows={3} showCount maxLength={LIMIT.answer} onChange={(v) => setText(clipTo(v, LIMIT.answer))} />
+      <TextArea label={shown.text} value={text} minRows={3} showCount maxLength={LIMIT.answer} onChange={write} />
       {!question && <Button size="sm" variant="ghost" className="self-start" onClick={() => setPicked(null)}>{t('basket.answer.other')}</Button>}
       <p aria-live="polite" className="text-[0.95rem] text-ink-2 empty:hidden">{note || (failed ? t('error.retry') : '')}</p>
       <Button size="lg" block loading={busy} disabled={text.trim() === ''} onClick={() => void send()}>{t('first.btn')}</Button>

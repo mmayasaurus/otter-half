@@ -168,16 +168,25 @@ export function Shelf({ view, openId, cameFromShelf }: { view: ShelfView; openId
   const hearts = useHearts();
   usePairMoments(keepsakes, hearts);
 
-  const open = useCallback((id: string) => nav.go(`/shelf/i/${encodeURIComponent(id)}`), [nav]);
+  const [closing, setClosing] = useState<{ id: string; stay: boolean } | null>(null);
+  const open = useCallback((id: string) => { setClosing(null); nav.go(`/shelf/i/${encodeURIComponent(id)}`); }, [nav]);
   const current = openId ? keepsakes.find((k) => k.id === openId) ?? null : null;
-  const [closing, setClosing] = useState<string | null>(null);
-  useEffect(() => { if (!openId) setClosing(null); }, [openId]);
+  const shut = closing !== null && closing.id === openId;
   const close = useCallback(() => {
-    if (!openId || closing === openId) return;
-    setClosing(openId);
+    if (!openId || shut) return;
+    setClosing({ id: openId, stay: !cameFromShelf });
     if (cameFromShelf) nav.back();
-    else setTimeout(() => nav.go('/shelf', { replace: true }), 260); // a link from the feed: there is no shelf underneath to go back to
-  }, [openId, closing, cameFromShelf, nav]);
+  }, [openId, shut, cameFromShelf, nav]);
+  // A link from the feed has no shelf underneath to go back to, so its address turns into the shelf's. The sheet hands
+  // back its own step in the history meanwhile, and on a slow phone that lands on the keepsake's address once more:
+  // hence the id stays shut until things have been quiet for a while.
+  useEffect(() => {
+    if (!closing) return;
+    const settled = openId !== closing.id;
+    if (!settled && !closing.stay) return;
+    const timer = setTimeout(() => (settled ? setClosing(null) : nav.go('/shelf', { replace: true })), settled ? 1500 : 260);
+    return () => clearTimeout(timer);
+  }, [closing, openId, nav]);
 
   // An id nobody knows: say so once the shelf has had time to arrive, and stay on the shelf.
   const told = useRef<string | null>(null);
@@ -223,7 +232,7 @@ export function Shelf({ view, openId, cameFromShelf }: { view: ShelfView; openId
         {!kind && <Tabs label={SHELF.title} idPrefix="shelf" tabs={TABS} value={tab} onChange={(t) => nav.go(PATHS[t], { replace: true })} />}
       </>}>
       {kind ? body : <TabPanel idPrefix="shelf" value={tab}>{body}</TabPanel>}
-      <KeepsakeSheet keepsake={current} hearts={hearts} open={current !== null && closing !== openId} onClose={close} />
+      <KeepsakeSheet keepsake={current} hearts={hearts} open={current !== null && !shut} onClose={close} />
     </Screen>
   );
 }

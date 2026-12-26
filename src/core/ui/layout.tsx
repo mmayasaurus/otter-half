@@ -206,7 +206,7 @@ export function Section({ title, description, action, className, children, ref, 
     <section ref={ref} className={cx('oh-section', className)} {...rest}>
       {hasHead && (
         <div className="oh-section__head">
-          <div className="min-w-0">
+          <div className={action == null ? 'min-w-0' : undefined}>
             {title != null && <h2 className="oh-section__title">{title}</h2>}
             {description != null && <p className="oh-section__desc">{description}</p>}
           </div>

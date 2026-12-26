@@ -10,6 +10,7 @@ export default defineFeature({
   keywords: ['message', 'text', 'talk', 'photo', 'sticker'],
   order: 10,
   needsPartner: false,
+  showsConnection: true,
   shelf: 'talk',
   models: ['shared-state', 'realtime'],
   soloPlay: 'prepare',

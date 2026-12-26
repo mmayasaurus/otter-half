@@ -44,6 +44,16 @@ describe('a run', () => {
     expect(progressQuarter({ got: 3, total: 4, fraction: 0.75 })).toBe(3);
   });
 
+  it('keeps what was picked up when a late clear sweeps it, and drops what was removed', () => {
+    const got = { done: true, doneAt: T0 + 5 };
+    const p = runProgress([
+      row('a', 'a', { ...got, clearedAt: T0 + 9 }), row('b', 'b', got), row('c', 'c'),
+      row('before', 'd', { done: true, doneAt: T0 - 9, clearedAt: T0 + 9 }), row('removed', 'e', { ...got, deletedAt: T0 + 9 }),
+      row('last time', 'f', { ...got, clearedAt: T0 - 1, doneAt: T0 - 2, adds: { [ME]: { at: T0 - 5 } } }),
+    ], run());
+    expect(p).toMatchObject({ got: 2, total: 3 });
+  });
+
   it('pings once per half hour, and never about a private list or into the void', () => {
     expect(pingAllowed([], 'L', ME, T0, true, true)).toBe(true);
     expect(pingAllowed([run()], 'L', ME, T0 + 60_000, true, true)).toBe(false);

@@ -5,15 +5,18 @@ import type { Campaign, ExpeditionDoc, RunDoc } from '@/kits/rpg-save';
 import { settle } from '@/kits/rpg-save/testing';
 import type { FakeServer } from '@/kits/rpg-save/testing';
 import type { SBeatOf } from './script';
+import { checkBonus } from '@/kits/rpg-engine';
 import { allBeats, resolvePull } from './script';
 import type { Ref } from './book';
 import { FESTIVALS, pagesOf } from './book';
 import { finishStep, frayFinishes, freshPull, takeEnd } from './rules/pull';
+import { castOf } from './rules/outcome';
 import { settleVotes, crossMark } from './rules/vote';
 import { walk } from './rules/walk';
 import { CAST, SOLO, contextOf, page, scriptOf } from './testkit';
 import { faultAt, phone, twoPhones } from './testing';
 import type { Phone } from './testing';
+import { FRAY } from './types';
 import type { PageDoc } from './types';
 
 const A = 'm-a';
@@ -39,6 +42,11 @@ const balance = allBeats(fx).find((b) => b.id === 'balance') as SBeatOf<'check'>
 const PIPS = { paws: 3, grit: 1, tether: 0 };
 
 describe('a page', () => {
+  it('names its heroes by their members, in seat order, and Fray by itself', () => {
+    const ids = (heroes: 1 | 2): string[] | undefined => castOf(twoPhones(index, { heroes }).a.kit.read.snapshot(), checkBonus)?.map((h) => h.id);
+    expect(ids(2)).toEqual([A, B]);
+    expect(ids(1)).toEqual([A, FRAY]);
+  });
   it('is made once, whoever opens it first', async () => {
     const { server, a, b } = twoPhones(index);
     const runId = await a.kit.rpg.openRun({ kind: 'scene', defId: 'fx0-fork', origin: { free: true }, returnTo: '/f/rpg-hub' });

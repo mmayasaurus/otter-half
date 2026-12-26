@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { botMove, isLegalMove, serializeState, sgRng, type Move, type SgState } from '@/kits/arcade-seaglass-kit';
 import { TIDE_MOVES } from './constants';
-import { isTideOver, newTideRun, tideDetail, tideMove } from './tide';
+import { isTideOver, newTideRun, tideDetail, tideLink, tideMove } from './tide';
 
 const bad = (s: SgState): Move => {
   for (let a = 0; a < 49; a++) if (!isLegalMove(s, { a, b: a + 7 })) return { a, b: a + 7 };
@@ -33,5 +33,11 @@ describe('Tide 15', () => {
     const a = newTideRun(77, 'calm', { kind: 'daily', raftDay: '2026-05-01' });
     const b = newTideRun(77, 'choppy', { kind: 'daily', raftDay: '2026-05-01' });
     expect(serializeState(a.state)).toBe(serializeState(b.state));
+  });
+  it('reads the address the way the arcade does: a challenge before a dip, else a free board', () => {
+    expect(tideLink('')).toEqual({ kind: 'free' });
+    expect(tideLink('?daily=2026-05-01')).toEqual({ kind: 'daily', raftDay: '2026-05-01' });
+    expect(tideLink('?daily=2026-05-01&challenge=c1')).toEqual({ kind: 'challenge', challengeId: 'c1' });
+    expect(tideLink('?challenge=')).toEqual({ kind: 'free' });
   });
 });

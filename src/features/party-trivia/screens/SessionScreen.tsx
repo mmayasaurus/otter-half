@@ -1,19 +1,21 @@
 // The player for a Daily Six and a Duel leg: question, payoff, waiting, result. Restorable at every point.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { haptics } from '@/core/fx';
 import { useNav } from '@/core/nav';
-import { useMe, usePartner } from '@/core/sdk';
+import { useConnection, useMe, usePartner } from '@/core/sdk';
+import { useToday } from '@/core/services';
 import { Button, EmptyState, Screen, Skeleton, toast } from '@/core/ui';
 import { useComfort } from '@/kits/party-deck-kit';
 import { notifyPartner, useSealedAll, useSealedStep, useSession } from '@/kits/party-play-kit';
 import { SealedBubble, SessionShell, SummaryCard, WaitingPanel, partySfx } from '@/kits/party-stage-kit';
 import { DAILY_N, DUEL_ROUNDS, MODULE_ID } from '../config';
 import { useBank } from '../hooks/useBank';
+import { useCarried } from '../hooks/useCarried';
 import { useFinish } from '../hooks/useFinish';
 import { useLiveLink } from '../hooks/useLiveLink';
 import { later } from '../hooks/quiet';
 import { useStart } from '../hooks/useStart';
-import { useTriviaSessions, type TriviaSession } from '../hooks/useTriviaSessions';
+import { dailyId, useTriviaSessions, type TriviaSession } from '../hooks/useTriviaSessions';
 import { nextView } from '../logic/flow';
 import { planDaily, planDuel } from '../logic/plan';
 import { scoreDaily, scoreDuelLeg, seatsOf } from '../logic/score';
@@ -29,6 +31,7 @@ import { ResultList } from '../ui/ResultList';
 import { BARNACLE } from '../ui/who';
 import { DailyResult } from './DailyResult';
 import { DuelResult } from './DuelResult';
+import { OfflineDaily } from './OfflineDaily';
 
 export function Drifted({ title, line }: { title: string; line: string }) {
   const nav = useNav();
@@ -49,12 +52,61 @@ export function Loading({ title }: { title: string }) {
 
 export function SessionScreen({ id }: { id: string }) {
   const { status, session } = useSession<DailyConfig, StepItem, DailySummary | DuelSummary>(id);
+  const { online } = useConnection();
+  const { all: carried } = useCarried();
+  const today = useToday();
+  const [held, setHeld] = useState(false);
+  const dayKey = id.startsWith(dailyId('')) ? id.slice(dailyId('').length) : null;
+  const local = dayKey !== null && (held || carried.some((c) => c.day === dayKey) || (dayKey === today && status === 'missing' && !online));
   if (status === 'loading') return <Loading title="Trivia Tides" />;
+  if (local) return <OfflineDaily dayKey={dayKey} hold={setHeld} />;
   if (status === 'missing' || !session || session.status === 'archived') return <Drifted title="Trivia Tides" line="This one drifted off." />;
   return <Player key={id} session={session} />;
 }
 
-interface Feedback { step: number; answer: TriviaAnswer }
+export interface Feedback { step: number; answer: TriviaAnswer }
+
+/** One question: choose, lock in, and then the payoff until "Next". */
+export function StepView({ shell, steps, at, done, daily, feedback, busy, onLock, onNext }: {
+  shell: Omit<ComponentProps<typeof SessionShell>, 'children' | 'footer' | 'step' | 'steps'>;
+  steps: readonly StepItem[]; at: number; done: readonly number[]; daily: boolean; feedback: Feedback | null; busy: boolean;
+  onLock: (answer: TriviaAnswer) => void; onNext: () => void;
+}) {
+  const me = useMe();
+  const [pick, setPick] = useState<number | null>(null);
+  const [guess, setGuess] = useState('');
+  const step = steps[at]!;
+  const next = (): void => { setPick(null); setGuess(''); onNext(); };
+  const lock = (): void => onLock(step.num ? { id: step.id, n: Number(guess) } : { id: step.id, pick: pick as OptionIndex });
+  const correct = feedback && !step.num ? feedback.answer.pick === step.a : null;
+  const off = feedback?.answer.n !== undefined && step.num ? Math.abs(feedback.answer.n - step.num.value) : null;
+  const footer = feedback ? <Button size="lg" block onClick={next}>{at === steps.length - 1 ? 'Done' : 'Next'}</Button>
+    : <LockBar ready={step.num ? guess !== '' : pick !== null} busy={busy} onLock={lock} />;
+  return (
+    <SessionShell {...shell} step={at} steps={steps.length} footer={footer}>
+      {daily ? (
+        <div className="flex justify-between px-1" aria-hidden="true">
+          {steps.map((s, i) => <ShellDot key={s.id} state={done.includes(i) ? 'done' : 'todo'} />)}
+        </div>
+      ) : null}
+      <QuestionCard key={step.id} step={step}
+        {...(step.num ? { eyebrow: 'One for the tide. It only counts if you finish level.' } : {})}
+        {...(!daily && at === DUEL_ROUNDS - 1 ? { badge: <span className="flex-none rounded-full bg-tone-soft px-2.5 py-0.5 text-sm font-bold text-ink">Counts double</span> } : {})}>
+        {step.num ? (
+          feedback ? null : <NumberPad value={guess} onChange={setGuess} {...(step.num.unit ? { unit: step.num.unit } : {})} disabled={busy} />
+        ) : feedback ? (
+          <OptionList step={step} reveal={{ fresh: true, picks: [{ who: me, me: true, pick: feedback.answer.pick ?? null }] }} />
+        ) : (
+          <OptionList step={step} value={pick} onChange={setPick} locked={busy} />
+        )}
+      </QuestionCard>
+      {feedback ? (
+        <PayoffPanel step={step} correct={correct}
+          {...(off !== null ? { extra: off === 0 ? 'Spot on.' : `You said ${withUnit(feedback.answer.n!)}. You were ${off.toLocaleString('en-GB')} away.` } : {})} />
+      ) : null}
+    </SessionShell>
+  );
+}
 
 function Player({ session }: { session: TriviaSession }) {
   const { id, steps } = session;
@@ -65,8 +117,6 @@ function Player({ session }: { session: TriviaSession }) {
   const { myFences } = useComfort();
   const all = useSealedAll<TriviaAnswer>(id);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [pick, setPick] = useState<number | null>(null);
-  const [guess, setGuess] = useState('');
   const [busy, setBusy] = useState(false);
 
   const mine = useMemo(() => all.mine.map((s) => s.step), [all.mine]);
@@ -97,11 +147,9 @@ function Player({ session }: { session: TriviaSession }) {
   }, [mineDone, partner, partnerDone, daily, id, link]);
 
   const at = feedback?.step ?? (view.kind === 'question' ? view.step : 0);
-  const step = steps[at]!;
   const sealed = useSealedStep<TriviaAnswer>(id, at);
-  const lock = async (): Promise<void> => {
+  const lock = async (answer: TriviaAnswer): Promise<void> => {
     if (busy) return;
-    const answer: TriviaAnswer = step.num ? { id: step.id, n: Number(guess) } : { id: step.id, pick: pick as OptionIndex };
     setBusy(true);
     try {
       await sealed.seal(answer);
@@ -115,7 +163,6 @@ function Player({ session }: { session: TriviaSession }) {
       setBusy(false);
     }
   };
-  const next = (): void => { setFeedback(null); setPick(null); setGuess(''); };
 
   const title = daily ? 'Daily Six' : 'Duel';
   const shell = {
@@ -130,34 +177,9 @@ function Player({ session }: { session: TriviaSession }) {
   }
 
   if (feedback || view.kind === 'question') {
-    const correct = feedback && !step.num ? feedback.answer.pick === step.a : null;
-    const off = feedback?.answer.n !== undefined && step.num ? Math.abs(feedback.answer.n - step.num.value) : null;
-    const last = at === steps.length - 1;
-    const footer = feedback ? <Button size="lg" block onClick={next}>{last ? 'Done' : 'Next'}</Button>
-      : <LockBar ready={step.num ? guess !== '' : pick !== null} busy={busy} onLock={() => void lock()} />;
     return (
-      <SessionShell {...shell} step={at} steps={steps.length} footer={footer}>
-        {daily ? (
-          <div className="flex justify-between px-1" aria-hidden="true">
-            {steps.map((s, i) => <ShellDot key={s.id} state={mine.includes(i) ? 'done' : 'todo'} />)}
-          </div>
-        ) : null}
-        <QuestionCard key={step.id} step={step}
-          {...(step.num ? { eyebrow: 'One for the tide. It only counts if you finish level.' } : {})}
-          {...(!daily && at === DUEL_ROUNDS - 1 ? { badge: <span className="flex-none rounded-full bg-tone-soft px-2.5 py-0.5 text-sm font-bold text-ink">Counts double</span> } : {})}>
-          {step.num ? (
-            feedback ? null : <NumberPad value={guess} onChange={setGuess} {...(step.num.unit ? { unit: step.num.unit } : {})} disabled={busy} />
-          ) : feedback ? (
-            <OptionList step={step} reveal={{ fresh: true, picks: [{ who: me, me: true, pick: feedback.answer.pick ?? null }] }} />
-          ) : (
-            <OptionList step={step} value={pick} onChange={setPick} locked={busy} />
-          )}
-        </QuestionCard>
-        {feedback ? (
-          <PayoffPanel step={step} correct={correct}
-            {...(off !== null ? { extra: off === 0 ? 'Spot on.' : `You said ${withUnit(feedback.answer.n!)}. You were ${off.toLocaleString('en-GB')} away.` } : {})} />
-        ) : null}
-      </SessionShell>
+      <StepView shell={shell} steps={steps} at={at} done={mine} daily={daily} feedback={feedback} busy={busy}
+        onLock={(answer) => void lock(answer)} onNext={() => setFeedback(null)} />
     );
   }
   if (view.kind === 'waiting') return <SessionShell {...shell}><Waiting session={session} answers={all.mine.map((s) => s.answer)} /></SessionShell>;

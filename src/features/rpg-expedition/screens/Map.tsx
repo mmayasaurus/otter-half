@@ -1,16 +1,16 @@
 // The chart screen: strip, chart or list, dock, and every sheet that opens from them.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import { sfx, useReducedMotion } from '@/core/fx';
 import { go, useNav } from '@/core/nav';
 import { getPref, setPref, usePref } from '@/core/prefs';
 import { useChannel } from '@/core/sdk';
-import { Button, Chip, IconButton, Menu, SegmentedControl, confirmDialog } from '@/core/ui';
+import { Button, Chip, IconButton, Menu, SegmentedControl, confirmDialog, toast } from '@/core/ui';
 import { RegionBackdrop } from '@/kits/rpg-art-world';
 import { rpg, rpgLinks, useItems } from '@/kits/rpg-save';
 import { RpgNotice, RpgScreen, fmt } from '@/kits/rpg-ui';
-import { keepSeen, receiptOf, rememberKit, settleTrip, sweep } from '../data';
-import { rowNow, rowsOf } from '../logic/map';
+import { keepSeen, receiptOf, rememberKit, settleRegroup, settleTrip, sweep } from '../data';
+import { LANE_X, laneLabels, rowNow, rowsOf } from '../logic/map';
 import { sinceLast } from '../logic/since';
 import type { Look, SinceLine } from '../logic/since';
 import { total } from '../logic/supplies';
@@ -111,7 +111,6 @@ export function MapScreen({ road, other, unrolls }: { road: Road; other: string 
   const [away, setAway] = useState(false);
   const [unroll] = useState(() => unrolls && !calm);
   const area = useRef<HTMLDivElement>(null);
-  const opening = useOpening(road, announce);
   const since = useSince(road);
   const peek = usePeek(road, sheet);
   useSettling(road);
@@ -120,6 +119,7 @@ export function MapScreen({ road, other, unrolls }: { road: Road; other: string 
   useEffect(() => { if (unroll) sfx.play('slide'); }, [unroll]);
 
   const due = useArrivals(road);
+  const opening = useOpening(road, announce, due !== null || sheet !== null);
   const shown = useRef(new Set<string>());
   useEffect(() => {
     if (!due || sheet || shown.current.has(due)) return;
@@ -164,6 +164,12 @@ export function MapScreen({ road, other, unrolls }: { road: Road; other: string 
     void confirmDialog({ title: say('map.early.title'), body: say('map.early.body'), confirmLabel: say('map.early'), cancelLabel: say('map.early.stay') })
       .then((yes) => (yes ? rpg.leaveExpedition(exp.id) : undefined)).catch(tellError);
   };
+  const onward = (): void => {
+    road.onward();
+    // moving on is walking away from the Kettle, also for a phone that had the map open the whole time
+    settleRegroup(road.deps, exp.id).then((tide) => { if (tide) toast(say('dock.tide'), { key: 'supplies' }); }, tellError);
+  };
+  const lanes = useMemo(() => laneLabels(exp.map), [exp.map]);
   const openNode = (id: string): void => setSheet({ id, write: false });
 
   return (
@@ -171,8 +177,6 @@ export function MapScreen({ road, other, unrolls }: { road: Road; other: string 
       title={road.title} subtitle={road.subtitle} regionId={ch?.regionId ?? exp.chapterId} back={rpgLinks.hub()} steps={road.steps} party={road.view}
       {...(road.names ? { names: road.names } : {})} scroll={false} padded={false}
       actions={(
-        <>
-          <IconButton label={say('map.marks')} icon={<FlagIcon size={22} />} onClick={() => setNotes(true)} {...(unread ? { badge: unread } : {})} />
           <Menu
             label={say('map.menu')} items={[
               { label: say(asList ? 'map.chart' : 'map.list'), icon: asList ? <ChartIcon /> : <ListIcon />, onSelect: () => setAsList(!asList) },
@@ -180,9 +184,8 @@ export function MapScreen({ road, other, unrolls }: { road: Road; other: string 
               exp.kind === 'far' && exp.status === 'active' && { label: say('map.early'), disabled: !online, onSelect: early },
             ]}
           />
-        </>
       )}
-      footer={<Dock road={road} opening={opening} onNode={openNode} onWaymark={() => setSheet({ id: exp.openNodeId ?? road.ways[0]?.id ?? exp.map.finale, write: true })} onOnward={road.onward} announce={announce} />}
+      footer={<Dock road={road} opening={opening} onNode={openNode} onWaymark={() => setSheet({ id: exp.openNodeId ?? road.ways[0]?.id ?? exp.map.finale, write: true })} onOnward={onward} announce={announce} />}
       banner={online ? undefined : <p role="status" className="bg-surface-2 px-4 py-2 text-center text-sm font-semibold">{say('offline.banner')}</p>}
     >
       <div className="flex min-h-0 flex-1 flex-col">
@@ -196,6 +199,13 @@ export function MapScreen({ road, other, unrolls }: { road: Road; other: string 
           </div>
         )}
         {road.content === 'missing' && <RpgNotice kind="missing-chapter" compact onAction={() => go(rpgLinks.hub())} />}
+        {lanes.length > 0 && !asList && (
+          <div className="flex-none border-b border-line bg-surface" data-testid="lanes">
+            <div className="relative mx-auto h-6 w-full max-w-[430px]">
+              {lanes.map((name, i) => name && <span key={name} className="absolute top-1/2 -translate-1/2 text-xs font-bold tracking-wide whitespace-nowrap text-ink-2 [font-variant-caps:all-small-caps]" style={{ left: `${LANE_X[i]}%` }}>{name}</span>)}
+            </div>
+          </div>
+        )}
         <div className="relative isolate min-h-0 flex-1 overflow-hidden">
           <div className="absolute inset-0 -z-10 overflow-hidden" aria-hidden="true"><RegionBackdrop regionId={ch?.regionId ?? exp.chapterId} variant="map" decorative still /></div>
           <div
@@ -220,6 +230,9 @@ export function MapScreen({ road, other, unrolls }: { road: Road; other: string 
               </span>
             )}
           </div>
+          <span className="absolute right-3 bottom-3 rounded-pill bg-surface shadow-card">
+            <IconButton label={say('map.marks')} icon={<FlagIcon size={22} />} onClick={() => setNotes(true)} {...(unread ? { badge: unread } : {})} />
+          </span>
           {away && !asList && (
             <Button
               className="exp-rise absolute! bottom-3 left-1/2 -translate-x-1/2" size="sm" variant="secondary"

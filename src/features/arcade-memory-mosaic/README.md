@@ -39,6 +39,9 @@ In dev builds the board exposes `window.__mosaic` for `e2e.play.mjs`.
   offline is marked `done` wherever its owner is when the connection returns. Until then the gallery detail already shows it.
 - **Personal Shells wait for the server.** Grants need a connection, so a finish seen offline is noted on the member's `seen`
   marker (`owed`) and paid by `useOwedShells` when the phone is back. Both grants carry a key and cannot pay twice.
+- **The ledger line** for a solo finish reads "Finished a mosaic", not the spec's `mosaic-finished`: the app shows it as words.
+- **The gallery plays an unseen finish first.** The spec's notice links to the gallery, where a partner who was away would never
+  have seen it, so the detail sends them through the board once. If the picture cannot be drawn, the gallery opens as it is.
 - **When the finisher dropped off** and the other phone settles after ten seconds, its feed line says it "saw the last
   piece … go in", and no notice is sent: the partner who placed the piece has seen the finish.
 - **The partner chip** ("<Name> is here") sits on the playfield, because the HUD has no room for it at 360 px.

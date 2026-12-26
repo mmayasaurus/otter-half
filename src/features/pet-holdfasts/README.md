@@ -35,6 +35,9 @@ climbs. It only ever grows. Spec: `docs/specs/pet/pet-holdfasts.md`.
 - **A paw card also shows** to a partner who has not joined; "Add your paw" joins first.
 - **A paw added after midnight** counts for the day it was asked for, as in the kit, so today stays open. With mine done
   for today, an older mark of my partner's no longer offers a paw: it settles by itself.
+- **A mark that settles** while the garden is open lights its bulb without a sound or a line.
+- **Known limit.** If the server refuses one old month of care entries while newer ones load, a checkpoint pass can move
+  past that month, and spans that were never folded from it are not counted. The kit offers no per-month loading state.
 
 ## Later (not built)
 

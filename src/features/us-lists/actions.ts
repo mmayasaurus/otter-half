@@ -1,6 +1,6 @@
 // Everything the module writes. Screens call these; the rules live in logic/, the documents in the SDK. Plain
 // writes apply at once and queue offline, so nothing here makes a screen wait except sharing and claiming.
-import { db, newId, now } from '@/core/sdk';
+import { OfflineError, connection, db, newId, now } from '@/core/sdk';
 import type { BatchOp, Json, Member } from '@/core/sdk';
 import { link } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
@@ -9,12 +9,13 @@ import { moment } from '@/kits/us-common-kit';
 import type { UsRef, Who } from '@/kits/us-common-kit';
 import { keyAt, keyBetween, nameId, normalizeName, patchKeepingPrev, restore, softDelete } from '@/kits/us-plan-kit';
 import type { QuickAddResult } from '@/kits/us-plan-kit';
-import { COLL, FEATURE, FLARES_PER_DAY, MAX_LIST_TITLE, MAX_TITLE, SETTING } from './constants';
+import { COLL, FEATURE, FLARES_PER_DAY, MAX_LIST_TITLE, MAX_TITLE, SETTING, SHARE_WAIT_MS } from './constants';
 import { COUNTABLES } from './content/packing.data';
 import { itemRowsOf, listRowsOf, overridesOf } from './hooks';
 import type { ListRowData } from './hooks';
-import { planAdd, planGroceryRename, routeByHint } from './logic/add';
+import { planAdd, planGroceryRename, planSetUnit, routeByHint } from './logic/add';
 import type { AddContext, AddInput, AddOutcome } from './logic/add';
+import { stepOf } from './logic/amounts';
 import { claimDibs, holderOf, nextLocalMidnight } from './logic/dibs';
 import type { ClaimResult } from './logic/dibs';
 import { createDigester, digestAllowed, digestMessage, digestSpent } from './logic/digest';
@@ -23,13 +24,14 @@ import { EMPTY_FLARE_LOG, flareGate, flareSpent } from './logic/flare';
 import { selectPurge } from './logic/housekeeping';
 import { lastPos } from './logic/itemState';
 import type { ItemRow } from './logic/itemState';
+import { normOf } from './logic/names';
 import { planRescale, scaleFresh } from './logic/packing';
 import { isActiveRun, pingAllowed, planEndRun, planRunRepairs, planStartRun, runProgress } from './logic/run';
 import type { RunProgress } from './logic/run';
 import { sectionFor } from './logic/sections';
 import { seedOps } from './logic/seed';
 import { autoSweepTargets, planSweep, planUncheckAll, planUnsweep, tickPatch, undoTickPatch, untickPatch } from './logic/sweep';
-import { snapshotTemplate } from './logic/templates';
+import { instantiate, snapshotTemplate } from './logic/templates';
 import { planComplete, planUndoComplete } from './logic/todo';
 import type { CompletePlan } from './logic/todo';
 import { doneRef, itemRef, listRef, routes, runRef } from './refs';
@@ -40,6 +42,7 @@ import type {
 export interface Scope { me: Member; partner: Member | null; today: LocalDay }
 
 const BATCH_MAX = 90;
+const REVEALS_AT_ONCE = 12;
 const json = (v: unknown): Json => v as Json;
 
 /** Send operations in batches; a refused write is rolled back and reported by the platform. */
@@ -129,7 +132,7 @@ export function createActions(scope: Scope) {
     for (const o of plan.outcomes) if (o.feedback === 'twin') moment('list.twin-add', { about: itemRef(o.id, o.title, list.data.emoji), quiet: true });
     if (digest && partner) {
       const run = list.data.runId ? db.get<RunDoc>(COLL.runs, list.data.runId)?.data : undefined;
-      digester.add(list.id, plan.outcomes.filter((o) => o.feedback !== 'already').map((o) => o.title), isActiveRun(list.data, list.data.runId ?? undefined, run, now()));
+      digester.add(list.id, plan.outcomes.filter((o) => o.feedback !== 'already' && o.feedback !== 'noted').map((o) => o.title), isActiveRun(list.data, list.data.runId ?? undefined, run, now()));
     }
     return plan.outcomes;
   }
@@ -191,7 +194,9 @@ export function createActions(scope: Scope) {
     }
     return () => patchItem(row.id, undoTickPatch(row.data) as Partial<Record<keyof ItemDoc, unknown>>);
   }
-  const untick = (row: ItemRow): void => patchItem(row.id, untickPatch() as Partial<Record<keyof ItemDoc, unknown>>);
+  /** Back on the list, also when the basket it was in has been cleared in the meantime. */
+  const untick = (row: ItemRow): void =>
+    patchItem(row.id, { ...(untickPatch() as Partial<Record<keyof ItemDoc, unknown>>), ...(row.view.cleared ? { clearedAt: null } : {}) });
 
   function complete(list: ListRowData, row: ItemRow): { plan: CompletePlan; undo(): void } {
     const known = (id: string): DoneDoc | undefined => {
@@ -243,7 +248,7 @@ export function createActions(scope: Scope) {
   function remember(title: string, section: SectionId): BatchOp {
     return {
       op: 'merge', coll: COLL.overrides, id: nameId('sec', title),
-      patch: { norm: normalizeName(title), title, section, at: now() },
+      patch: { norm: normOf(title), title, section, at: now() },
     };
   }
 
@@ -277,7 +282,7 @@ export function createActions(scope: Scope) {
     if (!clean || clean === row.data.title) return row.id;
     if (list.data.kind !== 'groceries') {
       later(patchKeepingPrev<ItemDoc>(COLL.items, row.id, 'title', clean, me.id));
-      patchItem(row.id, { norm: normalizeName(clean) });
+      patchItem(row.id, { norm: normOf(clean) });
       return row.id;
     }
     const plan = planGroceryRename(row.id, clean, context(list));
@@ -287,18 +292,12 @@ export function createActions(scope: Scope) {
   }
 
   const setNote = (row: ItemRow, note: string): void => later(patchKeepingPrev<ItemDoc>(COLL.items, row.id, 'note', note.trim(), me.id));
-  /** The stepper: counted on the server, so both phones' taps add up. Never below a shown 1. */
+  /** The stepper: counted on the server, so both phones' taps add up. It stops at the smallest sensible amount. */
   function bump(row: ItemRow, by: 1 | -1): void {
-    if ((row.view.qty ?? 1) + by < 1) return;
-    later(db.inc(COLL.items, row.id, 'adj', by));
+    const delta = stepOf({ qty: row.view.qty ?? 1, unit: row.view.unit }, by);
+    if (delta !== 0) later(db.inc(COLL.items, row.id, 'adj', delta));
   }
-  function setUnit(row: ItemRow, unit: string): void {
-    // The first unit among this cycle's adders is the one shown, so that is whose word changes.
-    const owner = row.view.adders.find((m) => row.data.adds[m]?.unit) ?? me.id;
-    const stamp = row.data.adds[owner];
-    if (!stamp || !row.view.adders.includes(owner)) return;
-    patchItem(row.id, { adds: { [owner]: { unit: unit.trim() || null } } });
-  }
+  const setUnit = (row: ItemRow, unit: string): void => later(send(planSetUnit(row, unit)));
 
   const removeItem = (row: ItemRow): (() => void) => {
     lowerFlare(row);
@@ -354,13 +353,35 @@ export function createActions(scope: Scope) {
   function endRun(list: ListRowData, run: { id: string; data: RunDoc }, outcome: 'landed' | 'cancelled'): RunProgress {
     const progress = runProgress(itemsOf(list.id), run.data);
     if (db.get<RunDoc>(COLL.runs, run.id)?.data?.endedAt != null) return progress; // the other phone landed it first
-    later(send(planEndRun(run.id, list.id, me.id, now(), outcome, progress)));
     endCall(run);
-    if (outcome === 'landed' && progress.got >= 3) {
+    later(closeRun(planEndRun(run.id, list.id, me.id, now(), outcome, progress)).then((first) => {
+      if (!first || outcome !== 'landed' || progress.got < 3) return;
       // A private list earns the same and never makes a feed line.
       moment('list.run-landed', list.isPrivate ? { noFeed: true } : { about: runRef(run.id, list.data.title, list.data.emoji) });
-    }
+    }));
     return progress;
+  }
+  /**
+   * Both of us may press Landed at the same moment; only the phone whose word arrives first has ended the run.
+   * Without a connection there is nobody to ask, so the run simply ends here.
+   */
+  async function closeRun([end, letGoOfIt]: ReturnType<typeof planEndRun>): Promise<boolean> {
+    const doc = db.get<RunDoc>(COLL.runs, end.id);
+    if (doc && !doc.pending && connection.get().online) {
+      let first = false as boolean;
+      try {
+        await db.update<RunDoc>(COLL.runs, end.id, (cur) => {
+          first = cur !== undefined && cur.endedAt == null;
+          return first ? { ...cur!, ...(end.patch as Partial<RunDoc>) } : undefined;
+        });
+        if (first) await db.batch([letGoOfIt]);
+        return first;
+      } catch (error) {
+        if (!(error instanceof OfflineError)) throw error;
+      }
+    }
+    await db.batch([end, letGoOfIt]);
+    return true;
   }
   function repairRuns(list: ListRowData, runs: readonly { id: string; data: RunDoc }[]): void {
     const ops = planRunRepairs({ id: list.id, runId: list.data.runId }, runs, me.id, now());
@@ -401,12 +422,12 @@ export function createActions(scope: Scope) {
   function star(title: string, section: SectionId, isPrivate: boolean, on: boolean): void {
     const id = buyId(title, isPrivate, me.id);
     const exists = db.get(COLL.history, id) !== undefined;
-    const patch = on ? { kind: 'buy', title, norm: normalizeName(title), section, star: true, starAt: now() } : { star: false };
+    const patch = on ? { kind: 'buy', title, norm: normOf(title), section, star: true, starAt: now() } : { star: false };
     if (on || exists) later(db.merge(COLL.history, id, patch, exists ? undefined : createOpts(isPrivate)));
   }
 
   function saveTemplate(list: ListRowData, title: string): void {
-    const doc = snapshotTemplate(list.data, itemsOf(list.id), 'saved', now(), title.trim().slice(0, MAX_LIST_TITLE) || list.data.title);
+    const doc = snapshotTemplate(list.data, itemsOf(list.id), 'saved', now(), { title: title.trim().slice(0, MAX_LIST_TITLE) || list.data.title });
     later(db.set(COLL.templates, newId(), doc, createOpts(list.isPrivate)));
   }
   /** Archive a trip and keep its snapshot; both having packed everything is a small moment for the Raft. */
@@ -423,23 +444,57 @@ export function createActions(scope: Scope) {
   function setTrip(list: ListRowData, trip: { nights: number; tags: TripTag[] }, rescale: boolean): void {
     const old = list.data.trip?.nights ?? trip.nights;
     patchList(list.id, { trip });
-    if (rescale) later(send(planRescale(itemsOf(list.id), me.id, old, trip.nights, now())));
+    if (rescale) later(send(planRescale(itemsOf(list.id), old, trip.nights)));
   }
 
-  /** One way: the rows first, then the list, so the partner sees all of it or none. Rejects when offline. */
+  /**
+   * Everything of mine that hangs on a list and is still hidden: its rows, finished turns, runs and trip snapshot.
+   * My partner's phone writes to those very documents, and is refused as long as they are private. What I bought
+   * for myself (`buy-…`) belongs to no list and stays mine.
+   */
+  async function hiddenParts(listId: string): Promise<[coll: string, id: string][]> {
+    await Promise.all([COLL.items, COLL.history, COLL.runs, COLL.templates].map((c) => db.load(c)));
+    const mine = <T>(coll: string, belongs: (id: string, data: T) => boolean): [string, string][] =>
+      db.list<T>(coll).filter((d) => d.private && d.rev > 0 && d.data && belongs(d.id, d.data)).map((d) => [coll, d.id]);
+    return [
+      ...mine<ItemDoc>(COLL.items, (_, d) => d.listId === listId),
+      ...mine<HistoryDoc>(COLL.history, (_, d) => d.kind === 'done' && d.listId === listId),
+      ...mine<RunDoc>(COLL.runs, (_, d) => d.listId === listId),
+      ...mine(COLL.templates, (id) => id === `trip.${listId}`),
+    ];
+  }
+  async function revealParts(listId: string): Promise<void> {
+    const parts = await hiddenParts(listId);
+    for (let i = 0; i < parts.length; i += REVEALS_AT_ONCE) {
+      await Promise.all(parts.slice(i, i + REVEALS_AT_ONCE).map(([coll, id]) => db.reveal(coll, id)));
+    }
+  }
+  /**
+   * One way: the parts first, then the list, so the partner sees all of it or none. It happens now or not at all:
+   * without a connection it rejects, and nothing is left behind that would share the list later on its own.
+   */
   async function share(list: ListRowData): Promise<void> {
-    await db.flush();
-    for (const r of itemsOf(list.id)) if (r.isPrivate) await db.reveal(COLL.items, r.id);
+    if (!connection.get().online) throw new OfflineError();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLong = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new OfflineError()), SHARE_WAIT_MS);
+    });
+    try {
+      await Promise.race([db.flush(), tooLong]);
+    } finally {
+      clearTimeout(timer);
+    }
+    await revealParts(list.id);
     await db.reveal(COLL.lists, list.id);
   }
-  /** A share that was cut short: on opening a shared list, show any row of mine that is still hidden. */
+  /** A share that was cut short: on opening a shared list, show whatever of mine is still hidden. */
   async function finishShare(list: ListRowData): Promise<void> {
-    if (list.isPrivate) return;
-    for (const r of itemsOf(list.id)) if (r.isPrivate && r.rev > 0) await db.reveal(COLL.items, r.id);
+    if (!list.isPrivate && connection.get().online) await revealParts(list.id);
   }
   function duplicatePrivate(list: ListRowData): string {
-    const snap = snapshotTemplate(list.data, itemsOf(list.id), 'saved', now());
-    return createList({ kind: list.data.kind, title: list.data.title, emoji: list.data.emoji, isPrivate: true, trip: list.data.trip ?? undefined }, snap.items);
+    const snap = snapshotTemplate(list.data, itemsOf(list.id), 'saved', now(), { dated: true });
+    const items = instantiate(snap, { me: me.id, partner: partner?.id ?? null });
+    return createList({ kind: list.data.kind, title: list.data.title, emoji: list.data.emoji, isPrivate: true, trip: list.data.trip ?? undefined }, items);
   }
 
   return {

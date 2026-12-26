@@ -163,7 +163,7 @@ export async function shareInvite(env: Env, code: string): Promise<ShareOutcome 
 export function pairedLine(raft: string, a: string, b: string): string {
   const line = news('feed.paired', { raft, a, b });
   const fits = Array.from(line).length <= FEED_LINE_MAX && lintCopy({ line }, { names: [a, b] }).length === 0;
-  return fits ? line : news('feed.paired.plain', { a, b });
+  return fits ? line : news('feed.paired.plain');
 }
 const FEED_LINE_MAX = 90;
 
@@ -230,8 +230,11 @@ export async function declinePartner(env: Env): Promise<Res<void, 'already-confi
     await continueRestart(env);
     return ok(undefined);
   }
-  await env.docs.merge(COLL.journey, JOURNEY_ID, { firstOpened: null, bothOpened: null });
   const theirs = answerDoc(env, partner.id);
+  if (theirs) { // whoever comes next opens a first question of their own
+    await env.docs.merge(COLL.journey, JOURNEY_ID, { firstOpened: null });
+    await env.docs.merge(COLL.me, raft.me, { leftCleared: null }, { private: true });
+  }
   if (theirs) await env.docs.del(COLL.firstq, partner.id);
   for (const kind of ['note', 'gift'] as const) if (packed[kind]?.openedAt) await env.docs.merge(COLL.basket, kind, { openedAt: null });
   if (theirs && packed.answer) { // a seal only counts on a new document

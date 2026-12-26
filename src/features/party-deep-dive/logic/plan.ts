@@ -109,6 +109,21 @@ export function strandedSlots(plan: Plan, mine: Readonly<Record<number, SeenEntr
   });
 }
 
+/**
+ * Is there a card both of us have answered that I have not looked at yet? Goes by the ids of the answer documents
+ * (`sid.slot.member`), so it knows before the session does. Its reveal comes before any new card.
+ */
+export function unopenedPair(plan: Plan, me: MemberId, answerIds: Iterable<string>): boolean {
+  const who = new Map<number, Set<string>>();
+  for (const id of answerIds) {
+    const [sid, slot, member] = id.split('.');
+    if (sid !== plan.sessionId || member === undefined) continue;
+    const i = Number(slot);
+    who.set(i, (who.get(i) ?? new Set<string>()).add(member));
+  }
+  return [...who].some(([i, members]) => members.size > 1 && members.has(me) && !plan.seen?.[me]?.[i] && !plan.slots[i]?.drifted);
+}
+
 /** Quiet sessions get generic notification wording. Decided by what was dealt, never by a pick. */
 export function isQuiet(plan: Pick<Plan, 'slots'> | undefined): boolean {
   return Object.values(plan?.slots ?? {}).some((s) => s.depth === 4 || s.heat >= 2);

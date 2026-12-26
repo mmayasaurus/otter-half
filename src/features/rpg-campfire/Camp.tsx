@@ -10,10 +10,11 @@ import { rollInt, rollKey } from '@/kits/rpg-engine';
 import { rpgLinks } from '@/kits/rpg-save';
 import { RewardSummary, RpgNotice, RpgScreen, TetherMeter, useRpgUiPrefs } from '@/kits/rpg-ui';
 import type { RpgPartyView } from '@/kits/rpg-ui';
-import { Actions, gainText } from './Actions';
+import { Actions } from './Actions';
 import { BANKED } from './content/lines';
 import { useAnswer } from './forms';
-import { formOf, isOpen, stageOf } from './keep';
+import { gainText } from './gain-text';
+import { formOf, stageOf } from './keep';
 import { Kettle } from './Kettle';
 import { Outcome } from './Outcome';
 import { t } from './strings';
@@ -38,12 +39,16 @@ function Scene({ v, stage }: { v: NightView; stage: Stage }) {
   const typing = useKeyboardInset() > 0;
   const { a, b } = v.heroes;
   const look = a.build?.look ?? b.build?.look;
+  // presence ends with the stop: from then on the picture remembers who took part
+  const cameBy = v.camp?.[v.other].by === 'self' || v.pair.theirs !== undefined;
+  const away = v.done ? !cameBy : !v.partnerHere;
   if (!look) return null;
   return (
-    <div className="-mx-4 -mt-4 flex justify-center overflow-hidden bg-surface-2">
-      <div className="w-full transition-[max-width] duration-300" style={{ maxWidth: `calc(${typing ? 24 : 34}vh * 1.6)` }}>
+    // the fire stays in the picture; the sky makes room first when there is something to write
+    <div className="-mx-4 -mt-4 flex items-end justify-center overflow-hidden bg-surface-2 transition-[max-height] duration-300" style={{ maxHeight: `${typing ? 16 : stage === 'kettle' ? 21 : 34}vh` }}>
+      <div className="w-full" style={{ maxWidth: '60vh' }}>
         <CampScene
-          regionId={v.regionId} a={look} b={b.build?.look} kettle={ART[stage]} frayHolds={!v.partnerHere} frayHoldsSeat={v.other} me={v.seat}
+          regionId={v.regionId} a={look} b={b.build?.look} kettle={ART[stage]} frayHolds={away} frayHoldsSeat={v.other} me={v.seat}
           aName={a.name} bName={b.name} className="block"
         />
       </div>
@@ -151,7 +156,7 @@ function Fire({ v, kind }: { v: NightView; kind: NightDoc['kind'] }) {
   const leave = (
     <Button
       block={!writing} size={writing ? 'md' : 'lg'} variant={last ? 'primary' : 'ghost'} loading={v.banking === 'busy'}
-      onClick={away ? (kind === 'camp' && last && !isOpen(v.pair) ? () => setStage('banked') : toMap) : v.act.bank}
+      onClick={away ? toMap : v.act.bank}
     >
       {t(kind === 'festival' ? 'footer.home' : v.done ? 'footer.map' : v.banking === 'waiting' || !v.online ? 'footer.bank.offline' : 'footer.bank')}
     </Button>

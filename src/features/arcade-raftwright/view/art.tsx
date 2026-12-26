@@ -6,6 +6,7 @@ import { OtterAvatar } from '@/core/ui';
 import type { Member } from '@/core/sdk';
 import { SEA_TOKENS, ShapeIcon, tokenSet, useCalmEffects } from '@/kits/arcade-board-kit';
 import type { HowToStep } from '@/kits/arcade-kit';
+import { unpackBoard } from '../logic/deck';
 import { HOW_TO } from '../content';
 import { bundle } from '../logic/bundles';
 import { SECTIONS_PER_RAFT, raftLook } from '../logic/fleet';
@@ -70,6 +71,7 @@ export function RaftArt({ k, sections = SECTIONS_PER_RAFT, label, className }: {
 type Grid = readonly string[];
 const TONE: Record<string, [string, string]> = {
   h: ['#D9A441', '#9E6F1C'], r: ['#B5623A', '#7A3A1E'], p: ['#E9D2A6', '#B99A63'], d: ['#A9A39A', '#6F6A62'], m: ['#8A9A4B', '#56652A'],
+  t: ['#4A3F3A', '#2A2320'], w: ['#F4EEE6', '#B3A6C4'],
 };
 
 /** Letters are planks, '.' is empty, '*' is a cell to look at. */
@@ -93,6 +95,25 @@ function MiniDeck({ grid, cell = 13, children }: { grid: Grid; cell?: number; ch
       }))}
       {children}
     </svg>
+  );
+}
+
+/** Board values 1 to 7 as letters of TONE, in the order of TONES. */
+const LETTERS = '.phrdmtw';
+
+/** A finished Shared Deck as a keepsake: what the two of you built, with both otters admiring it. */
+export function LaunchedDeckPicture({ board, me, partner }: { board: string; me: Member; partner: Member }) {
+  const calm = useCalmEffects();
+  const cells = unpackBoard(board);
+  const grid = Array.from({ length: 9 }, (_, r) => Array.from(cells.slice(r * 7, r * 7 + 7), (v) => LETTERS[v] ?? '.').join(''));
+  return (
+    <div className="flex items-end justify-center gap-3" aria-hidden="true">
+      <OtterAvatar look={me.otter} size={68} mood="happy" animated={!calm} />
+      <motion.div initial={calm ? false : { y: -14, rotate: -2 }} animate={{ y: 0, rotate: 0 }} transition={{ type: 'spring', stiffness: 160, damping: 9 }}>
+        <MiniDeck grid={grid} cell={14} />
+      </motion.div>
+      <OtterAvatar look={partner.otter} size={68} mood="happy" animated={!calm} />
+    </div>
   );
 }
 

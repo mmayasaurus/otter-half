@@ -105,7 +105,7 @@ function Ceremony({ crew, receipt, onDone }: { crew: Crew; receipt: RewardReceip
         <RaftScene otters={[{ look: crew.me.otter, color: crew.me.color, memberId: crew.me.id, mood: 'love' }, crew.partner ? { look: crew.partner.otter, color: crew.partner.color, memberId: crew.partner.id, mood: 'love' } : null]} together height={210} />
       </div>
       <h2 className="text-[1.6rem] text-ink">{t('confirm.done.title')}</h2>
-      <p className="text-ink-2">{t('confirm.done.body', { name: crew.partner?.name ?? '', raft: crew.raft.name })}</p>
+      <p className="max-w-full text-ink-2 [overflow-wrap:anywhere]">{t('confirm.done.body', { name: crew.partner?.name ?? '', raft: crew.raft.name })}</p>
       <env.parts.Chips receipt={receipt} />
       {(receipt?.pearls ?? 0) > 0 && <ConceptLine concept="pearls" />}
       <LateBasket />
@@ -126,7 +126,8 @@ function LateBasket(): ReactElement | null {
   const [state, setState] = useState<'ask' | 'kept' | 'done'>('ask');
   const late = lateDrafts(basket, { answered: firstq.some((d) => d.memberId === crew?.me.id), chosenId: journey?.firstQuestionId });
   if (state === 'done') return <p role="status" className="font-bold text-ink-2">{t('confirm.late.done')}</p>;
-  if (state === 'kept' || late.length === 0) return null;
+  if (state === 'kept') return <p role="status" className="text-ink-2">{t('confirm.late.kept')}</p>;
+  if (late.length === 0) return null;
   return (
     <div className="w-full rounded-card bg-surface-2 p-4 text-left" data-late-basket>
       <p className="text-ink">{t('confirm.late')}</p>

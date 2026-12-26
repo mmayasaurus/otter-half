@@ -1,5 +1,5 @@
 // Kelp Code on two phones: a whole duel, the hand-over in both directions, reloads, guessing offline, a rematch.
-export const timeout = 300;
+export const timeout = 420;
 
 export default async function ({ a, b, pair, shot, step, expect, reload, open, goto }) {
   const nameA = pair.a.name;
@@ -17,6 +17,10 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, g
     await button(page, 'Got it').tap();
     await expect(button(page, 'Got it')).toBeHidden();
   };
+
+  /** The activity feed, and everything in it that would tell how the first duel ended. */
+  const wake = (page) => goto(page, '/activity');
+  const ENDING = /won Kelp Code|took this one|cracked .* word/;
 
   await step('a new shore is friendly and empty', async () => {
     await expect(a.getByText('No words in the kelp yet')).toBeVisible();
@@ -86,6 +90,13 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, g
     await expect(a.getByText(/won Kelp Code/)).toHaveCount(0);
     await shot('inbox', { only: 'a' });
     await open(a, '/');
+    // The first to watch must not give the ending away on the other one's feed.
+    await expect(button(b, 'Rematch')).toBeVisible({ timeout: 30_000 });
+    await b.waitForTimeout(4000);
+    await wake(a);
+    await a.waitForTimeout(3000);
+    await expect(a.getByText(ENDING)).toHaveCount(0);
+    await open(a, '/');
     await a.getByText('Both boards are in.').tap();
     await a.waitForTimeout(1500);
     await shot('curtain');
@@ -110,6 +121,11 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, g
     await expect(b.getByText('You 1', { exact: true })).toBeVisible();
     await expect(b.getByText(`${nameA} 0`, { exact: true })).toBeVisible();
     await shot('lobby-history');
+    // Both have watched now, so the feed may tell it: once, and with each one's quick crack.
+    await wake(a);
+    await expect(a.getByText(/won Kelp Code against|took this one/)).toHaveCount(1, { timeout: 30_000 });
+    await expect(a.getByText(/on the very first guess/)).toHaveCount(1);
+    await shot('feed', { only: 'a' });
   });
 
   await step('both ask for the same rematch: one duel comes of it', async () => {

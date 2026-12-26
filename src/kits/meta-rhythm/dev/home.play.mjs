@@ -3,6 +3,8 @@
 // node scripts/play.mjs meta-rhythm --file src/kits/meta-rhythm/dev/home.play.mjs
 export const route = '/';
 export const timeout = 420;
+/** Home asks for the push key; the local Worker has none and says so with a 503. Nothing else is let through. */
+export const allowErrors = [/503 .*\/api\/push\/key/];
 
 /** Run `fn(kit, sdk)` inside the page. */
 const inApp = (page, fn) => page.evaluate(async (source) => {
@@ -38,7 +40,17 @@ export default async function ({ a, b, shot, step, expect, goto, reload, log }) 
 
   await step('the tenth opens its sheet once on each phone and is granted once', async () => {
     for (const page of [a, b]) await inApp(page, (kit) => kit.stampDay('care', 'meta-rhythm'));
-    for (const page of [a, b]) await expect(page.getByText('Ten Together Days')).toBeVisible({ timeout: 90_000 });
+    // The tide marks of the same week raise the Bond level: that sheet comes first, and this one waits its turn.
+    for (const page of [a, b]) {
+      const bond = page.getByRole('dialog').getByText(/^Bond \d/);
+      const tenth = page.getByRole('dialog').getByText('Ten Together Days');
+      await expect(bond.or(tenth).first()).toBeVisible({ timeout: 90_000 });
+      if (await bond.isVisible()) {
+        await expect(tenth).toHaveCount(0);
+        await page.getByRole('button', { name: 'Lovely' }).click();
+      }
+      await expect(tenth).toBeVisible({ timeout: 60_000 });
+    }
     await shot('tenth-day');
     const state = await raft(a);
     log(JSON.stringify(state));
@@ -60,6 +72,14 @@ export default async function ({ a, b, shot, step, expect, goto, reload, log }) 
     await shot('home-tide-goal');
     for (const page of [a, b]) await page.getByRole('img', { name: 'Together Days: 10' }).first().scrollIntoViewIfNeeded();
     await shot('home-chart');
+    // Home gives the small row what the pill leaves over: the shells shrink, they never run into each other.
+    for (const page of [a, b]) {
+      const clear = await page.evaluate(() => {
+        const row = [...document.querySelectorAll('section[aria-labelledby="mh-tide"] button span.grid > span > span, section[aria-labelledby="mh-tide"] button span.grid > span > svg')].map((el) => el.getBoundingClientRect());
+        return row.length === 7 && row.every((box, i) => box.width >= 10 && (i === 0 || box.left >= row[i - 1].right));
+      });
+      expect(clear).toBe(true);
+    }
   });
 
   await step('two tallies bumped at once right after a start keep their earlier days', async () => {

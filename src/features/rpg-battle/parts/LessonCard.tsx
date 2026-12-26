@@ -8,9 +8,9 @@ import { say, T } from '../strings';
 export function LessonCard({ lesson, onDone }: { lesson: Lesson; onDone?(): void }): JSX.Element {
   return (
     <Card variant="flat" tone="adventure" padded="sm" className="rpgb-lesson">
-      <div className="flex items-center gap-3">
-        <NpcPortrait npcId={lesson.by} size={44} still decorative />
-        <div className="min-w-0 flex-1"><h3 className="font-display text-base leading-tight font-semibold">{lesson.title}</h3><p className="text-sm leading-snug">{lesson.body}</p></div>
+      <div className="flex items-center gap-2.5">
+        <NpcPortrait npcId={lesson.by} size={onDone ? 34 : 44} still decorative />
+        <div className="min-w-0 flex-1"><h3 className="font-display text-base leading-tight font-semibold">{lesson.title}</h3><p className="text-sm leading-tight">{lesson.body}</p></div>
         {onDone && <Button size="sm" variant="secondary" onClick={onDone}>{say(T.gotIt)}</Button>}
       </div>
     </Card>

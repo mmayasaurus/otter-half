@@ -139,6 +139,8 @@ export const db = {
   },
   isLoading: (_coll: string): boolean => false,
   load: async (_coll: string): Promise<void> => undefined,
+  /** Online, this phone always holds what the server has. */
+  refresh: async (_coll: string): Promise<boolean> => phone().online,
   async fetch(coll: string): Promise<Doc[]> { return db.list(coll); },
   async set(coll: string, id: string, data: Json, opts?: { private?: boolean; ifRev?: number }): Promise<Doc | undefined> { submit([{ op: 'set', coll, id, data, opts }]); return get(coll, id); },
   async add(coll: string, data: Json, opts?: { private?: boolean }): Promise<Doc | undefined> { return db.set(coll, newId(), data, opts); },

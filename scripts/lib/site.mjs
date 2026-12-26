@@ -79,12 +79,52 @@ const stampOf = (own, entries) => {
     .join('\n');
 };
 
-function serve(dir, { modules = {}, problems = [] } = {}) {
-  const api = new URL(API_URL);
+// The shared Worker restarts whenever somebody saves a file in worker/. For a few seconds it then answers in plain text
+// (its own answers are always JSON) or not at all. Requests that may safely be sent twice wait for it here, so that an
+// edit elsewhere does not fail a run: reads, and the write batch, which the Worker recognises by its write id.
+export const RESTART_MS = 20_000;
+export const isRepeatable = (method, url) => /^(GET|HEAD)$/.test(method) || (method === 'POST' && /^\/api\/docs\/(query|batch)(\?|$)/.test(url));
+export const isRestarting = (status, type) => status >= 500 && !/json/i.test(type ?? '');
+
+/** Send one repeatable request, again and again while the Worker restarts; resolves with its last answer or null. */
+async function askPatiently(req, res, options) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const body = Buffer.concat(chunks);
+  const until = Date.now() + RESTART_MS;
+  for (;;) {
+    const answer = await new Promise((resolve) => {
+      const up = http.request(options, resolve);
+      up.on('error', () => resolve(null));
+      res.once('close', () => up.destroy());
+      up.end(body);
+    });
+    const again = !answer || isRestarting(answer.statusCode ?? 502, answer.headers['content-type']);
+    if (!again || res.destroyed || Date.now() > until) return answer;
+    answer?.resume();
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+
+export function serve(dir, { modules = {}, problems = [] } = {}, apiUrl = API_URL) {
+  const api = new URL(apiUrl);
   const target = { host: api.hostname, port: Number(api.port || 80) };
   const server = http.createServer((req, res) => {
     if (req.url.startsWith('/api')) {
-      const up = http.request({ ...target, method: req.method, path: req.url, headers: { ...req.headers, host: api.host } }, (r) => {
+      const options = { ...target, method: req.method, path: req.url, headers: { ...req.headers, host: api.host } };
+      if (isRepeatable(req.method, req.url)) {
+        res.setMaxListeners(0);
+        askPatiently(req, res, options).then(
+          (r) => {
+            if (res.destroyed) return r?.destroy();
+            res.writeHead(r?.statusCode ?? 502, r?.headers);
+            return r ? r.pipe(res) : res.end();
+          },
+          () => res.destroy(), // the page went away while it was still sending
+        );
+        return;
+      }
+      const up = http.request(options, (r) => {
         res.writeHead(r.statusCode ?? 502, r.headers);
         r.pipe(res);
       });

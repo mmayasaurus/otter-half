@@ -144,7 +144,9 @@ export const RESULT_COPY = {
 export const RESULT_SHORT = {
   went: 'Went to {a}', draw: 'Drawn', together: 'Together · {score}', team: 'You two won', tide: "The Tide's", solo: 'Yours', off: 'Put away',
 } as const;
-export const STAKE_LINE = 'On the table: {stake}.';
+export const STAKE_LINE = 'On the table: {stake}';
+/** The stake as a finished sentence, whatever it ends with itself. */
+export const stakeLine = (stake: string): string => `${fill(STAKE_LINE, { stake })}${/[.!?…]["'”’)]*$/u.test(stake) ? '' : '.'}`;
 
 // ---- 6.3 -----------------------------------------------------------------------------------------------------
 
@@ -161,6 +163,9 @@ export const STATUS = {
   away: "{name}'s go. We'll let you know when it's yours.",
 } as const;
 
+/** "Robin saved these yesterday." `when` is core's relative time; a plain date needs its preposition. */
+export const savedBy = (who: string, when: string): string => `${who} saved these ${/^\p{Lu}/u.test(when) ? 'on ' : ''}${when}.`;
+
 export const ACTIONS = {
   play: 'Play', endTurn: 'End turn', undo: 'Undo', takeBack: 'Take it back', oops: 'Oops…', tooLate: "Can't be undone", retry: 'Try again',
   unshelve: 'Bring it back', result: 'See the result', explicitNote: "Can't be taken back",
@@ -172,6 +177,7 @@ export const CAPTIONS = {
   takenBackSolo: 'Taken back.',
   undoTooLate: "Too late for that one. {name}'s seen it.",
   granted: '{name} gave it back. Go again.',
+  gaveBack: '{name} has that one back.',
   backOnline: 'Back online. Move played.',
   changed: 'The table moved on while you were away. Have another look.',
   noHint: 'The Tide has no opinion on this one.',

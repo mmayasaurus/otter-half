@@ -20,11 +20,30 @@ The couple's one private thread. Spec: `docs/specs/us/us-chat.md`.
 | `data/` | everything that reads or writes: `thread.ts` (month shards as one list), `send.ts`, `outbox.ts`, `composer.ts`, `cursors.ts`, `marks.ts`, `ear.ts`, `notify.ts`, `live.ts`. `data.test.ts` runs it against `fakeSdk.ts` |
 | `ui/MessageList.tsx` | the scroller: render window, steady scrolling, what counts as seen |
 | `ui/MessageRow.tsx` | the one pointer state machine per row |
+| `ui/chat.css` | what the message box, header and buttons do at 150% to 200% text |
 | `screens/`, `App.tsx` | routes; the photo viewer lies over the screen it was opened from |
 
 `us-chat.meta/totals` (`messages`, `photos`, `firstAt`) is a read-only contract for `us-almanac`.
 
+## Promises worth keeping when changing something
+
+- **Unsent words are gone everywhere.** `post()` checks the original just before a reply is written (also from the photo
+  outbox), and `scrubQuotes()` runs whenever messages come in, for replies that crossed the unsend. Sheets hold an id and
+  read the live message, so they close or go blank as well. The rules are in `logic/quotes.ts`.
+- **An unsend never rings.** `takeBackNotice()` updates an unread inbox item, removes a read one, and creates nothing.
+- **A long thread stays quick.** `logic/days.ts` keeps the local day of every quarter of an hour; without it each send asked
+  `Intl` once per loaded message.
+- **A link to a message is used up once it is shown**: its history entry becomes the thread, so Back leaves Chat or returns
+  to Search.
+
 ## Deviations from the spec, and why
+
+- **The offline line is shorter** than the spec's sentence, which took two rows at 360 px. `showsConnection` keeps the app shell's
+  own strip away from Chat.
+- **After an unsend a read inbox item is removed**, where the spec only says "refresh or clear": it may quote the words.
+- **With Seen off a notice counts from the last one they put away**, not from their last message: otherwise it would count
+  what they have already read.
+- **With both Ears open, mine folds to one line** (a tap opens it), so a short phone still shows the thread.
 
 - **The message menu is a bottom sheet**, not a popover on the bubble. The UI kit exposes no anchored layer for custom
   content, and the sheet brings focus trapping, Escape and the back gesture. Same content, reactions on top.
@@ -41,8 +60,6 @@ The couple's one private thread. Spec: `docs/specs/us/us-chat.md`.
 
 ## Known gaps
 
-- While offline two lines show: Chat's own under the header (the spec asks for it) and the app shell's strip at the
-  bottom of every screen. Only the shell can drop its own.
 - Two tabs of the same person open on Chat could both upload the same waiting photo.
 - Photos removed by an unsend while offline stay on the server unreferenced (the spec accepts this).
 

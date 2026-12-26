@@ -65,11 +65,13 @@ function SetupSheet({ onClose }: { onClose(): void }): ReactNode {
               {chosen.map((ref, i) => {
                 const { label, icon } = lanternItem(ref);
                 return (
-                  <li key={refKey(ref)} className="flex min-h-12 items-center gap-2 rounded-card border border-line bg-surface pl-3">
+                  <li key={refKey(ref)} className="flex min-h-12 flex-wrap items-center gap-x-2 rounded-card border border-line bg-surface pl-3">
                     <span aria-hidden="true">{icon}</span>
-                    <span className="min-w-0 flex-1 break-words text-ink">{label}</span>
-                    <IconButton label={SETUP_COPY.up(label)} icon={ArrowUp} disabled={i === 0} onClick={() => move(i, -1)} />
-                    <IconButton label={SETUP_COPY.down(label)} icon={ArrowDown} disabled={i === chosen.length - 1} onClick={() => move(i, 1)} />
+                    <span className="min-w-0 flex-1 basis-32 break-words text-ink">{label}</span>
+                    <span className="ml-auto flex">
+                      <IconButton label={SETUP_COPY.up(label)} icon={ArrowUp} disabled={i === 0} onClick={() => move(i, -1)} />
+                      <IconButton label={SETUP_COPY.down(label)} icon={ArrowDown} disabled={i === chosen.length - 1} onClick={() => move(i, 1)} />
+                    </span>
                   </li>
                 );
               })}

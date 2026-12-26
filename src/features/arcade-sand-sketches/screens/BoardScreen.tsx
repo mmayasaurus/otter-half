@@ -69,19 +69,23 @@ function Shared({ id, board, puzzle }: { id: string; board: BoardDoc; puzzle: Pu
     onScreen.add(id);
     return () => { onScreen.delete(id); };
   }, [id]);
-  const settling = useRef(false);
+  const settling = useRef<Promise<RewardGrant[] | null> | null>(null);
   const here = useRef(live.partnerHere);
   useEffect(() => { here.current = live.partnerHere; });
   useEffect(() => {
     if (!solved || done || !online || settling.current) return;
-    settling.current = true;
-    later(settleBoard(people, id, here.current).then((got) => { if (got) setGrants(got); }).finally(() => { settling.current = false; }));
+    const job = settleBoard(people, id, here.current);
+    settling.current = job;
+    // A board that was not quite solved after all may be tried again.
+    later(job.then((got) => { if (!got) settling.current = null; }, (error: unknown) => { settling.current = null; throw error; }));
   }, [solved, done, online, people, id, grid.cells]);
+  // Whichever phone closed it, both of us get our own share here.
   const collected = useRef(false);
   useEffect(() => {
-    if (!done || collected.current || settling.current) return;
+    if (!done || collected.current) return;
     collected.current = true;
-    later(collect('coop.win', id).then((got) => { if (got.length) setGrants((old) => (old.length ? old : got)); }));
+    const mine = settling.current?.catch(() => null) ?? Promise.resolve(null);
+    later(mine.then((got) => got ?? collect('coop.win', id)).then(setGrants));
   }, [done, id]);
 
   // Two strokes can cross on the way: solved here for a moment, and then not quite.

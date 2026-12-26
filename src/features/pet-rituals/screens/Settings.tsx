@@ -50,7 +50,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose(): voi
       <Sheet open={open} onClose={onClose} title={SETTINGS_COPY.title}>
         <div className="flex flex-col gap-5">
           <div>
-            <ListRow leading="🏮" title={SETTINGS_COPY.lantern} subtitle={lantern.items.map((r) => lanternItem(r).label).join(' · ')} clamp={false}
+            <ListRow title={SETTINGS_COPY.lantern} subtitle={lantern.items.map((r) => lanternItem(r).label).join(' · ')} clamp={false}
               onClick={() => { onClose(); setSetup(true); }} />
             <Switch label={SETUP_COPY.dim} value={lantern.dimScene} onChange={(dimScene) => setLantern({ dimScene })} />
           </div>

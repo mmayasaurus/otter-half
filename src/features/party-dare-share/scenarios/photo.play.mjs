@@ -1,6 +1,8 @@
 // Photos, bottles, "said it", and the three-game limit (spec section 10, items 7, 8, 9, 14, 15).
 import { tools } from './tools.mjs';
 
+// Pulling the plug makes the browser log every request that fails; nothing else is let through.
+export const allowErrors = [/ERR_INTERNET_DISCONNECTED|WebSocket/];
 export const timeout = 480;
 
 export default async function (ctx) {

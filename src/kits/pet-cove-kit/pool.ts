@@ -2,11 +2,11 @@
 import { useMemo } from 'react';
 import { OfflineError, db, now, useSession } from '@/core/sdk';
 import { link } from '@/core/nav';
-import { activity, day, rewards, stats, useToday as useDayKey } from '@/core/services';
+import { activity, day, rewards, stats } from '@/core/services';
 import type { GrantReceipt } from '@/core/services';
 import { COLL, COVE, KIT_ID } from './constants';
 import { POOL, REWARD_REASON } from './content/copy';
-import { useEngine, useLists } from './hooks';
+import { useDayKey, useEngine, useLists } from './hooks';
 import { addDays, prevWeek, weekOf, weekStart } from './logic/dates';
 import { restDaySet } from './logic/due';
 import { poolState, sparkleOf } from './logic/poolMath';

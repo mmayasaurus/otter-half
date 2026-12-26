@@ -28,7 +28,7 @@ export function NextThing({ resolved, caption, loading, busy, run }: {
           {also.map((t) => (
             <button
               key={t.key} type="button" onClick={() => run(t)} disabled={busy !== null} data-kind={t.kind}
-              className="min-h-11 rounded-pill px-2.5 text-sm leading-tight font-bold text-adventure-ink underline decoration-line-strong underline-offset-4 active:opacity-70 disabled:opacity-60"
+              className="min-h-11 rounded-pill px-2.5 text-sm leading-tight font-bold text-adventure underline decoration-line-strong underline-offset-4 active:opacity-70 disabled:opacity-60"
             >
               {t.label}
             </button>

@@ -21,13 +21,15 @@ import { useChatSound, usePublishInThread, useTyping } from '../data/live';
 import type { PartnerHere } from '../data/live';
 import { dropMark, toggleMark, useMarks } from '../data/marks';
 import { useOutbox } from '../data/outbox';
-import { healUnsent, replyRef, sendTap, setReaction, unsend, wasSentHere } from '../data/send';
+import { healUnsent, replyRef, scrubQuotes, sendTap, setReaction, unsend, wasSentHere } from '../data/send';
 import { useThread } from '../data/useThread';
 import { detectLate, newTailIds, showSeen, snapshotOf } from '../logic/cursor';
 import type { Snapshot } from '../logic/cursor';
+import { dayLookup } from '../logic/days';
 import { needsHeal } from '../logic/edit';
 import type { MenuAction } from '../logic/edit';
 import { monthLabel } from '../logic/months';
+import { honestQuote } from '../logic/quotes';
 import { toggle } from '../logic/reactions';
 import { buildRows } from '../logic/rows';
 import type { Row } from '../logic/rows';
@@ -77,7 +79,7 @@ function useAway(online: boolean): boolean {
 
 interface Track { messages: Msg[]; snap: Snapshot; tail: Msg[]; late: string[]; fresh: ReadonlySet<string>; primed: boolean }
 
-export function Thread({ me, partner, space, online, here, apart, target, active, draftReady, pickPhotos, onPicked, onPhoto }: {
+export function Thread({ me, partner, space, online, here, apart, target, onTarget, active, draftReady, pickPhotos, onPicked, onPhoto }: {
   me: Member;
   partner: Member | null;
   space: Space;
@@ -85,6 +87,8 @@ export function Thread({ me, partner, space, online, here, apart, target, active
   here: PartnerHere;
   apart: boolean;
   target: Target | null;
+  /** the message of a link has been shown, or could not be found */
+  onTarget(): void;
   /** nothing covers the thread (the photo viewer does) */
   active: boolean;
   draftReady: boolean;
@@ -112,8 +116,9 @@ export function Thread({ me, partner, space, online, here, apart, target, active
 
   const list = useRef<ListHandle>(null);
   const box = useRef<ComposerHandle>(null);
-  const [menuFor, setMenuFor] = useState<Msg | null>(null);
-  const [keeping, setKeeping] = useState<Msg | null>(null);
+  // Sheets hold on to an id and read the message as it is now, so words that are unsent leave them too.
+  const [menuFor, setMenuFor] = useState<{ id: string; open: boolean } | null>(null);
+  const [keeping, setKeeping] = useState<{ id: string; open: boolean } | null>(null);
   const [earOpen, setEarOpen] = useState(false);
   const [below, setBelow] = useState(0);
   const [surfaced, setSurfaced] = useState<string | null>(null);
@@ -139,7 +144,7 @@ export function Thread({ me, partner, space, online, here, apart, target, active
 
   const outboxRows = useMemo(() => outbox.map((o) => ({ key: o.key, count: o.photos.length, failed: o.failed })), [outbox]);
   const rows = useMemo(
-    () => buildRows(messages, outboxRows, { me: me.id, readAtOpen: readAt ? readAt.id : CAUGHT_UP, dayOf: (at) => day.key(at), today }),
+    () => buildRows(messages, outboxRows, { me: me.id, readAtOpen: readAt ? readAt.id : CAUGHT_UP, dayOf: dayLookup(day), today }),
     [messages, outboxRows, me.id, readAt, today],
   );
   const hasDivider = useRef(false);
@@ -220,10 +225,18 @@ export function Thread({ me, partner, space, online, here, apart, target, active
     setWanted(null);
   }, [wanted, rows, settled, flashRow]);
   const targetKey = target ? `${target.m}/${target.id}` : null;
+  const onTargetRef = useRef(onTarget);
+  onTargetRef.current = onTarget;
   useEffect(() => {
     if (!targetKey || !settled) return;
     const [m = '', id = ''] = targetKey.split('/');
-    background('finding a message', jump({ m, id }));
+    let gone = false;
+    background('finding a message', jump({ m, id }).finally(() => {
+      if (!gone) onTargetRef.current();
+    }));
+    return () => {
+      gone = true;
+    };
   }, [targetKey, settled, jump]);
 
   // Housekeeping on what is loaded: unsent stays unsent, and no mark outlives its message.
@@ -234,7 +247,11 @@ export function Thread({ me, partner, space, online, here, apart, target, active
       healed.current.add(`${msg.id}.${msg.d.editedAt ?? 0}`);
       healUnsent(msg);
     }
-  }, [messages, me.id]);
+    scrubQuotes();
+    const { replyTo } = composer().get();
+    const honest = honestQuote(replyTo, replyTo ? store.get(replyTo.id)?.d : undefined);
+    if (honest !== replyTo) composer().set({ replyTo: honest });
+  }, [messages, me.id, store]);
   useEffect(() => {
     for (const mark of marks.list) {
       const msg = store.get(mark.id);
@@ -284,7 +301,7 @@ export function Thread({ me, partner, space, online, here, apart, target, active
     box.current?.focus();
   }, []);
   const actions = useMemo<RowActions>(() => ({
-    menu: setMenuFor, reply, react, jump: (to) => background('finding a message', jump(to)),
+    menu: (msg) => setMenuFor({ id: msg.id, open: true }), reply, react, jump: (to) => background('finding a message', jump(to)),
     photo: (msg, n) => onPhotoRef.current(msg, n), sound: (name, options) => ambient.current.sound.play(name, options), chime: () => ambient.current.sound.chime(),
   }), [reply, react, jump]);
 
@@ -297,7 +314,7 @@ export function Thread({ me, partner, space, online, here, apart, target, active
     } else if (action === 'star') {
       const on = toggleMark(msg, 'star');
       haptics.light();
-      if (on) toast(t('star.toast'), msg.d.inEar ? {} : { duration: 6000, action: { label: t('star.keep'), onClick: () => setKeeping(msg) } });
+      if (on) toast(t('star.toast'), msg.d.inEar ? {} : { duration: 6000, action: { label: t('star.keep'), onClick: () => setKeeping({ id: msg.id, open: true }) } });
     } else if (action === 'later') {
       if (toggleMark(msg, 'later')) toast(t('later.toast'));
     } else if (action === 'edit') {
@@ -329,6 +346,10 @@ export function Thread({ me, partner, space, online, here, apart, target, active
     );
   };
 
+  const menuMsg = menuFor ? store.get(menuFor.id) ?? null : null;
+  const keepMsg = keeping ? store.get(keeping.id) ?? null : null;
+  const usable = (msg: Msg | null): boolean => msg !== null && !isUnsent(msg.d);
+
   const empty = settled && rows.length === 0;
   const top = !view.primed && rows.length === 0 ? <LoadingBubbles /> : (
     <>
@@ -356,7 +377,7 @@ export function Thread({ me, partner, space, online, here, apart, target, active
 
   return (
     <Screen
-      scroll={false} padded={false}
+      className="us-chat" scroll={false} padded={false}
       title={<HeaderTitle partner={partner} online={here.shown} here={here.shown && here.inThread} typing={typing.theirs} apart={apart} />}
       actions={<HeaderActions paired={partner !== null} onEar={() => setEarOpen(true)} />}
       footer={(
@@ -405,10 +426,11 @@ export function Thread({ me, partner, space, online, here, apart, target, active
         />
       </RowActionsContext.Provider>
       <MessageMenu
-        msg={menuFor} me={me.id} starred={menuFor ? marks.stars.has(menuFor.id) : false} later={menuFor ? marks.laters.has(menuFor.id) : false}
-        onClose={() => setMenuFor(null)} onReact={react} onAction={(action, msg) => background(`message action "${action}"`, act(action, msg))}
+        open={menuFor?.open === true && usable(menuMsg)} msg={menuMsg} me={me.id}
+        starred={menuMsg ? marks.stars.has(menuMsg.id) : false} later={menuMsg ? marks.laters.has(menuMsg.id) : false}
+        onClose={() => setMenuFor((was) => was && { ...was, open: false })} onReact={react} onAction={(action, msg) => background(`message action "${action}"`, act(action, msg))}
       />
-      <KeepSheet msg={keeping} onClose={() => setKeeping(null)} />
+      <KeepSheet open={keeping?.open === true && usable(keepMsg)} msg={keepMsg} onClose={() => setKeeping((was) => was && { ...was, open: false })} />
       <EarSheet open={earOpen} pin={myEar.active && myEar.pin ? myEar.pin : null} onClose={() => setEarOpen(false)} />
     </Screen>
   );

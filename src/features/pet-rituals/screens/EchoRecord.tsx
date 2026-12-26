@@ -86,7 +86,7 @@ function Intro({ onBegin }: { onBegin(): void }): ReactNode {
   return (
     <Screen title={BREATH_COPY.recordTitle} back footer={<Button block size="lg" onClick={onBegin}>{BREATH_COPY.begin}</Button>}>
       <div className="flex min-h-full flex-col gap-4">
-        <EchoSwell className="min-h-60 flex-1" sample={STILL} left={{ memberId: me.id }} label={fill(BREATH_SCENES.still, { my })} />
+        <EchoSwell className="flex-1" sample={STILL} left={{ memberId: me.id }} label={fill(BREATH_SCENES.still, { my })} />
         <p className="text-ink">{BREATH_COPY.recordIntro}</p>
         <div className="flex flex-col gap-2">
           <ThumbChoice />
@@ -175,7 +175,7 @@ function Recording({ onFinish, onBreathed }: RecordingProps): ReactNode {
   };
 
   return (
-    <Screen title={BREATH_COPY.recordTitle} scroll={false} back={() => void letGo(nav.back)}
+    <Screen title={BREATH_COPY.recordTitle} back={() => void letGo(nav.back)}
       footer={(
         <div className="flex flex-col gap-1">
           {enough
@@ -184,14 +184,15 @@ function Recording({ onFinish, onBreathed }: RecordingProps): ReactNode {
           <Button block variant="ghost" onClick={() => void letGo(() => undefined)}>{BREATH_COPY.letGo}</Button>
         </div>
       )}>
-      <div className="flex min-h-0 flex-1 flex-col gap-3" data-recording={started ? 'on' : 'waiting'}>
-        <EchoSwell className="min-h-0 flex-1" sample={sample} left={{ memberId: me.id }} label={fill(BREATH_SCENES.recording, { my })} rings={breaths}
+      <div className="flex min-h-full flex-col gap-3" data-recording={started ? 'on' : 'waiting'}>
+        <EchoSwell className="flex-1" sample={sample} left={{ memberId: me.id }} label={fill(BREATH_SCENES.recording, { my })} rings={breaths}
           bar={{ label: BREATH_COPY.progress, notch: ECHO.minRecordMs / ECHO.maxRecordMs }} />
         <div className="text-center">
           <p role="status" className="text-ink-2">{!started ? BREATH_COPY.start : enough ? BREATH_COPY.after : BREATH_COPY.before}</p>
           <p className="nums min-h-7 font-display text-lg text-ink" data-breaths={breaths}>{breaths > 0 ? breathCount(breaths) : ''}</p>
         </div>
-        <div className="flex justify-center pb-1"><ThumbPad mode={input} onIn={onIn} onOut={onOut} /></div>
+        {/* On a short phone, or with large text, the words scroll and the pad stays under the thumb. */}
+        <div className="sticky bottom-0 z-10 flex justify-center pb-1"><ThumbPad mode={input} onIn={onIn} onOut={onOut} /></div>
       </div>
     </Screen>
   );
@@ -237,7 +238,7 @@ function Review({ beats, onKept, onLetGo }: { beats: number[]; onKept(): void; o
     <Screen title={BREATH_COPY.yourEcho} back
       footer={<TwoButtons quiet={BREATH_COPY.letGo} onQuiet={onLetGo} main={partner ? BREATH_COPY.leaveFor(their) : BREATH_COPY.keep} onMain={() => void keep()} disabled={stage !== 'open'} />}>
       <div className="flex min-h-full flex-col gap-4" data-review>
-        <EchoSwell className="min-h-60 flex-1" sample={sample} left={{ memberId: me.id, ...(stage === 'gone' ? { pose: 'wave', face: 'happy' } : {}) }}
+        <EchoSwell className="flex-1" sample={sample} left={{ memberId: me.id, ...(stage === 'gone' ? { pose: 'wave', face: 'happy' } : {}) }}
           label={fill(BREATH_SCENES.preview, { my })} flourish={stage === 'gone' ? 'bubble' : undefined} />
         <p className="text-center font-display text-xl text-ink">{echoLabel(sum(beats))} · {breathCount(beats.length / 2)}</p>
         <section className="flex flex-col gap-3">

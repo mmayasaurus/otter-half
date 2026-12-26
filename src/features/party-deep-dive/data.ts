@@ -7,7 +7,7 @@ import type { PartySession } from '@/kits/party-play-kit';
 import type { DiveCard } from './deck';
 import { depthForSlot, prefixLen } from './logic/arc';
 import { purgeTargets } from './logic/history';
-import { newPlan, nextWildDue, ORPHAN_TTL_MS, pickOurs, WILD_START, wildcardDue, withSlot } from './logic/plan';
+import { newPlan, nextWildDue, ORPHAN_TTL_MS, pickOurs, unopenedPair, WILD_START, wildcardDue, withSlot } from './logic/plan';
 import type { Answer, Cap, Cfg, Depth, Draft, Entry, Heat, Length, Plan, DepthPick, Slot, Source, Step, Tide, WildState } from './logic/plan';
 
 export const MODULE = 'party-deep-dive';
@@ -97,6 +97,16 @@ async function countPrompt(by = 1): Promise<void> {
 }
 
 const dealing = new Map<string, Promise<void>>();
+
+/**
+ * May the next card be dealt? A phone that has just been opened still shows what it knew yesterday. Dealing from that
+ * would use up the card a "go deeper" was meant for, so it asks the server first whether a reveal is waiting.
+ */
+export async function clearToDeal(sid: string, me: Member): Promise<boolean> {
+  const current = await Promise.all([db.refresh(PLANS), db.refresh(ANSWERS)]);
+  const plan = db.get<Plan>(PLANS, sid)?.data;
+  return current.every(Boolean) && plan !== undefined && !unopenedPair(plan, me.id, db.list<Answer>(ANSWERS).map((d) => d.id));
+}
 
 /** Fills slot `i`, unless the other phone already has. Needs the server. */
 export function dealSlot(decks: Decks, plan: Plan, i: number): Promise<void> {

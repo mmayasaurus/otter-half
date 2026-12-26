@@ -24,7 +24,7 @@ export function Sealed(p: SealedProps): JSX.Element {
       {p.opening ? <p className="text-center font-display text-lg" role="status">{say(T.opening)}</p> : (
         <>
           {p.offline && <p className="text-center text-sm font-semibold" role="status">{say(T.offline)}</p>}
-          {p.together ? p.together : !p.live && <p className="px-2 text-center font-display text-base leading-snug text-balance text-ink-2">{p.line}</p>}
+          {p.together ? p.together : !p.live && <p className="px-2 text-center font-display text-base leading-snug text-balance text-ink-2">{p.mayAddTwo ? say(T.addTwoTogether, { partner: p.partnerName }) : p.line}</p>}
         </>
       )}
       <PhaseFooter>

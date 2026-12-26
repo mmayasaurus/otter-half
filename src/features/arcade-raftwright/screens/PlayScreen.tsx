@@ -16,7 +16,7 @@ import type { RunDoc, Variant } from '../logic/types';
 import { HOW_TO_STEPS } from '../view/art';
 import { EndBanner } from '../view/EndBanner';
 import { Playfield, type PlayfieldHandle } from '../view/Playfield';
-import { Pill, PlaySettings, useOffline } from '../view/bits';
+import { Pill, PlaySettings, useLeave, useOffline } from '../view/bits';
 
 interface Assignment {
   context: RunContext;
@@ -58,13 +58,14 @@ export function PlayScreen({ variant }: { variant: Variant }) {
     if (other) nav.go(`/play/${other.variantId}?challenge=${other.id}`, { replace: true });
   }, [other, nav]);
 
+  const back = useLeave();
   const playFree = useCallback((seed?: number) => {
     setFreeSeed(seed);
     nav.go(`/play/${variant}`, { replace: true });
   }, [nav, variant]);
 
   if (!me || other || (dipPending && held?.for !== wanted) || (launch.kind === 'challenge' && launch.state === 'loading' && !run)) return <DeckSkeleton />;
-  if (!run) return <LaunchNotice launch={launch} onBack={() => nav.go('/', { replace: true })} onFreeRun={playFree} />;
+  if (!run) return <LaunchNotice launch={launch} onBack={back} onFreeRun={playFree} />;
   const seed = run.context.kind === 'free' ? freeSeed : run.seed;
   return (
     <Board
@@ -116,7 +117,6 @@ interface GameProps extends BoardProps {
 }
 
 function Game({ me, variant, context, seed, onFree, slot, saved, latest, onNewer }: GameProps) {
-  const nav = useNav();
   const [comfort] = useComfort(GAME_ID);
   const best = useBests(GAME_ID, variant).mine?.score;
   const offline = useOffline();
@@ -124,6 +124,7 @@ function Game({ me, variant, context, seed, onFree, slot, saved, latest, onNewer
   const [run, setRun] = useState(opened.run);
   const current = useRef(run);
   const [paused, setPaused] = useState(false);
+  const exit = useLeave(useCallback(() => setPaused(false), []));
   const [done, setDone] = useState<{ run: RunDoc; outcome?: RunOutcome } | null>(null);
   const field = useRef<PlayfieldHandle>(null);
   const clock = useRef(performance.now());
@@ -209,7 +210,7 @@ function Game({ me, variant, context, seed, onFree, slot, saved, latest, onNewer
 
   const leave = (): void => {
     if (context.kind !== 'free') toast(context.kind === 'daily' ? copy.play.keptToday : copy.play.kept);
-    nav.go('/', { replace: true });
+    exit();
   };
 
   const startOver = async (): Promise<void> => {
@@ -224,7 +225,7 @@ function Game({ me, variant, context, seed, onFree, slot, saved, latest, onNewer
   };
 
   if (done) {
-    return <ResultsScreen key={done.run.runId} result={resultOf(done.run, copy.results)} outcome={done.outcome} onRetry={retry} onExit={() => nav.go('/', { replace: true })} />;
+    return <ResultsScreen key={done.run.runId} result={resultOf(done.run, copy.results)} outcome={done.outcome} onRetry={retry} onExit={exit} />;
   }
 
   const { core } = run;

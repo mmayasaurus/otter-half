@@ -12,7 +12,7 @@ import { memberOf, OPENINGS, useJar, useSteady } from './context';
 import { CLOSING, COPY } from './content/copy';
 import { Glass, GlassArt } from './Glass';
 import { toneOf } from './glass';
-import { GLASS_EDGE, JarVessel } from './JarVessel';
+import { GLASS_EDGE, JarVessel, TIP_MS } from './JarVessel';
 import { background, FaceDown, FaceUp, spokenText, Turnable } from './PieceCard';
 import { inJar, mineOf } from './pieces';
 import { chimeFor, faceDownCount, nextFor, phaseOf, sinceOf, spillOf, togetherNow, turnedCount, type Handful, type Spill } from './pour';
@@ -20,7 +20,6 @@ import { jarRef, pourRef } from './refs';
 
 type PourMsg = { t: 'tip'; day: LocalDay } | { t: 'aww' };
 
-const TIP_MS = 950;
 const FOLLOW_MS = 600;
 const GATHER_MS = 120;
 const AWW_MS = 800;

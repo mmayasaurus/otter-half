@@ -2,15 +2,17 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { useFeatures } from '@/core/registry';
 import { now, useSession } from '@/core/sdk';
-import { settings, useMySetting, useToday as useDayKey } from '@/core/services';
-import { settle, useCareItems, useCareRange, useCareToday, useToday } from '@/kits/pet-cove-kit';
-import type { CareEntry, CareItem } from '@/kits/pet-cove-kit';
+import { day as days, settings, useMySetting, useToday as useDayKey } from '@/core/services';
+import { COVE, settle, useCareItems, useCareRange, useCareToday, useToday, useVisibleRestDays } from '@/kits/pet-cove-kit';
+import type { Bead, CareEntry, CareItem } from '@/kits/pet-cove-kit';
 import type { GoalIdea } from './content/ideas';
 import type { Blades } from './logic/beads';
 import { addDays } from './logic/dates';
 import type { LocalDay } from './logic/dates';
+import { goalRhythm } from './logic/rhythm';
 import { buildToday, idsOf } from './logic/today';
 import type { TodayView } from './logic/today';
+import { usePauses } from './pauses';
 
 // ---- small settings --------------------------------------------------------------------------------------------
 
@@ -126,6 +128,19 @@ export function useForageDay(): ForageDay {
     [rows, goals.all, entriesToday, today, recent, installed],
   );
   return useMemo(() => ({ ...goals, today, view, entriesToday, recent, installed }), [goals, today, view, entriesToday, recent, installed]);
+}
+
+/** The last fourteen days of one of my goals and how settled it is. A pause never costs anything. */
+export function useGoalRhythm(item: CareItem): { score: number; beads: Bead[]; createdDay: LocalDay } {
+  const meId = useSession().me?.id ?? '';
+  const today = useDayKey();
+  const range = useCareRange(addDays(today, -COVE.rhythmLookbackDays), today);
+  const lowTide = useVisibleRestDays(meId);
+  const pauses = usePauses();
+  return useMemo(() => {
+    const createdDay = days.key(item.createdAt);
+    return { createdDay, ...goalRhythm({ item, entries: range.filter((e) => e.by === meId), pauses, lowTide, today, createdDay, viewer: meId }) };
+  }, [item, range, meId, pauses, lowTide, today]);
 }
 
 /** Server time that moves on by itself exactly when the next of `moments` has passed (an undo window closing). */

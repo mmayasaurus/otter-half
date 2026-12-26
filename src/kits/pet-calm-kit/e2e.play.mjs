@@ -197,5 +197,9 @@ export default async function ({ a, b, goto, reload, shot, step, expect }) {
     await onScreen('Finish here');
     await expect(word(a)).toBeInViewport({ ratio: 0.9 });
     await shot('text-200-breathing', { only: 'a', settle: 0 });
+    // With room again (a screen hides its own controls, the text size goes back), the whole scene returns.
+    await a.evaluate(() => { document.documentElement.style.fontSize = '100%'; });
+    await expect.poll(() => a.locator('[data-pacer-view]').evaluate((el) => el.scrollTop)).toBe(0);
+    await expect(word(a)).toBeInViewport({ ratio: 0.9 });
   });
 }

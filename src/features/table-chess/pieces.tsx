@@ -48,6 +48,14 @@ export function LyingKing({ tone, falling, size }: { tone?: Tone; falling?: bool
   );
 }
 
-/** `renderToken` that lays one king down and leaves every other piece to the kit. */
-export const lyingAt = (cell: number, tones: [Tone, Tone], falling: boolean) => (t: Token): ReactNode =>
-  t.kind === 'K' && t.cell === cell && t.side !== 'neutral' ? <LyingKing tone={tones[t.side]} falling={falling} /> : undefined;
+export interface Fallen { cell: number; falling: boolean }
+
+/** `renderToken` for the pieces that are not simply standing: a mated king, and a piece under a ghost. The kit draws the rest. */
+export function pieceArt(tones: [Tone, Tone], fallen: Fallen | null, underGhost: number | null = null): ((t: Token) => ReactNode) | undefined {
+  if (!fallen && underGhost === null) return undefined;
+  return (t) => {
+    if (t.side === 'neutral') return undefined;
+    if (t.kind === 'K' && t.cell === fallen?.cell) return <LyingKing tone={tones[t.side]} falling={fallen.falling} />;
+    return t.cell === underGhost ? <g opacity={0.3}><ChessPiece kind={t.kind as Kind} tone={tones[t.side]} /></g> : undefined;
+  };
+}

@@ -29,7 +29,10 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 const settingsCache = new Map<string, LazyExoticComponent<ComponentType<any>>>();
 function FeatureSettings({ feature }: { feature: Feature }) {
   let Block = settingsCache.get(feature.id);
-  if (!Block) settingsCache.set(feature.id, (Block = lazy(feature.settings!)));
+  if (!Block) {
+    Block = lazy(() => feature.settings!().catch((error: unknown) => (settingsCache.delete(feature.id), Promise.reject(error)))); // fetched again next time
+    settingsCache.set(feature.id, Block);
+  }
   return (
     <ErrorBoundary fallback={() => null}>
       <Suspense fallback={<Skeleton height={64} />}>

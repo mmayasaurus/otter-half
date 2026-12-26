@@ -1,6 +1,6 @@
 // Half a Splice held out by one, taken by the other.
 import { previewAction } from '@/kits/rpg-engine';
-import type { ActionOption, BattleState, CallingId, ContentIndex, Id } from '@/kits/rpg-engine';
+import type { ActionOption, BattleEvent, BattleState, CallingId, ContentIndex, Id } from '@/kits/rpg-engine';
 import { spliceName } from '@/kits/rpg-content';
 import type { Draft, Seat, SignalsDoc, Slot, SlotIndex } from './types';
 import { otherSeat } from './types';
@@ -45,3 +45,16 @@ export function partnerOffer(doc: SignalsDoc | undefined, round: number, theirsL
 }
 export const answered = (offer: Offer, slots: readonly Slot[]): boolean =>
   slots[offer.slot]?.use === 'splice' && slots[offer.slot]?.splice === offer.mine;
+
+/** Why a Splice did not come off, told where the (second) half that missed is played. */
+export function missedAt(events: readonly BattleEvent[], i: number): 'same' | 'lone' | null {
+  const missed = (e: BattleEvent | undefined): boolean => e?.t === 'act' && e.was === 'splice';
+  if (!missed(events[i])) return null;
+  let j = i - 1;
+  while (j >= 0 && events[j]!.t !== 'round') {
+    if (missed(events[j])) return 'same';
+    j -= 1;
+  }
+  for (j = i + 1; j < events.length && events[j]!.t !== 'round'; j++) if (missed(events[j])) return null;
+  return 'lone';
+}

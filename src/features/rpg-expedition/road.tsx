@@ -186,11 +186,11 @@ export function useRoad(crew: Crew, exp: ExpeditionDoc): Road {
     const conditions = [ch?.condition, ...exp.buffs.map((b) => index?.get<ConditionDef>('condition', b)).filter((c) => c?.kind === 'far-line')];
     const conditionReveal = conditionNumber(conditions, 'reveal');
     const upTo = revealedTo(exp, { chartLevel, buffs: exp.buffs, conditionReveal, seenTo: trip.seenTo });
-    const names2 = outcome?.k === 'split' ? { winner: crew.nameOf(outcome.winner), other: crew.nameOf(outcome.other) } : {};
+    const who: Record<string, string> = outcome?.k === 'split' ? { winner: crew.nameOf(outcome.winner), other: crew.nameOf(outcome.other) } : {};
     const key = `${exp.id}.${node?.row ?? 0}`;
     const outcomeLine = !outcome ? null
       : outcome.k === 'agreed' ? pickLine(SETS.sync, key)
-        : say(isCoin(trip.claims, outcome.row) ? 'reveal.coin' : 'reveal.turn', names2);
+        : say(isCoin(trip.claims, outcome.row) ? 'reveal.coin' : 'reveal.turn', who);
     const costAt = (n: MapNode): 0 | 1 => costOf({ partnerHere: steps.freeNow, together: isTogether(n), far, paid: exp.paid.includes(n.id) });
     const stood = regroupedRun({ db: appDb }, exp);
     // a stop chosen and paid for is taken again without asking

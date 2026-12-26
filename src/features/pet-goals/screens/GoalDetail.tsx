@@ -5,15 +5,15 @@ import { Archive, MoonStar, Pencil, Undo2, Waves } from 'lucide-react';
 import { haptics, sfx } from '@/core/fx';
 import { link, useNav } from '@/core/nav';
 import { useSession } from '@/core/sdk';
-import { Badge, Button, Card, EmptyState, IconButton, ListRow, Menu, Row, Screen, Section, Sheet, Skeleton, Stack, Stepper } from '@/core/ui';
-import { useCareItems, useLowTide, useRhythm } from '@/kits/pet-cove-kit';
+import { Button, Card, EmptyState, IconButton, ListRow, Menu, Row, Screen, Section, Sheet, Skeleton, Stack, Stepper } from '@/core/ui';
+import { useCareItems, useLowTide } from '@/kits/pet-cove-kit';
 import type { CareItem } from '@/kits/pet-cove-kit';
 import { useGoalActions } from '../actions';
 import { FinishLineCheer, RibbonGlyph } from '../components/FinishLineCheer';
 import { RhythmFrond } from '../components/RhythmFrond';
 import { RhythmString } from '../components/RhythmString';
 import { areaOf } from '../content/areas';
-import { findGoal, useForageDay, useForageUi, useNowUntil, useReady } from '../hooks';
+import { findGoal, useForageDay, useForageUi, useGoalRhythm, useNowUntil, useReady } from '../hooks';
 import type { ForageDay } from '../hooks';
 import { latelySentence, rhythmBand } from '../logic/beads';
 import type { Blades } from '../logic/beads';
@@ -89,7 +89,7 @@ function Detail({ item, day }: { item: CareItem; day: ForageDay }): ReactNode {
         <IconButton label="Edit goal" icon={Pencil} onClick={() => nav.go(edit)} />
         <Menu label="More" items={[
           canUntick && last && { label: 'Untick', icon: Undo2, onSelect: () => void actions.untick(last.id, ribbon !== undefined) },
-          !paused && !complete && canSetAside({ lane: 'me', complete, item }) && { label: 'Not today', icon: Waves, onSelect: () => void actions.setAside(item) },
+          !paused && tide !== undefined && canSetAside(tide) && { label: 'Not today', icon: Waves, onSelect: () => void actions.setAside(item) },
           { label: 'Rest this goal…', icon: MoonStar, onSelect: () => setResting(true) },
           { label: 'Tuck away', icon: Archive, onSelect: () => void actions.tuckAway(item).then((done) => { if (done) nav.go('/', { replace: true }); }) },
         ]} />
@@ -103,9 +103,9 @@ function Detail({ item, day }: { item: CareItem; day: ForageDay }): ReactNode {
       <div className="flex items-start gap-4">
         <span aria-hidden="true" className="grid size-18 shrink-0 place-items-center rounded-full bg-tone-soft text-4xl">{item.icon}</span>
         <div className="min-w-0 flex-1 pt-1">
-          <h2 className="text-2xl leading-tight break-words text-ink">{item.title}</h2>
-          {item.anchor && <p className="mt-1 break-words text-ink-2">{anchorSentence(item.anchor, item.title)}</p>}
-          {item.tiny && <Badge tone="shell" className="mt-2 max-w-full whitespace-normal">Tiny: {item.tiny}</Badge>}
+          <h2 className="text-2xl leading-tight wrap-anywhere text-ink">{item.title}</h2>
+          {item.anchor && <p className="mt-1 wrap-anywhere text-ink-2">{anchorSentence(item.anchor, item.title)}</p>}
+          {item.tiny && <p className="mt-2 w-fit max-w-full rounded-control bg-shell-soft px-3 py-1.5 text-sm font-bold wrap-anywhere text-ink">Tiny: {item.tiny}</p>}
         </div>
         {ribbon?.folded && <RibbonGlyph entryId={ribbon.entryId} />}
       </div>
@@ -123,7 +123,7 @@ function Detail({ item, day }: { item: CareItem; day: ForageDay }): ReactNode {
       <Section title="Lately"><p className="text-ink">{latelySentence(lately, LATELY_DAYS)}</p></Section>
       <Section>
         <Card padded={false}>
-          <ListRow title="How often" subtitle={scheduleSummary({ ...item.schedule, part: 'any' })} clamp={false} />
+          <ListRow title="How often" subtitle={scheduleSummary({ ...item.schedule, part: 'any' }, today)} clamp={false} />
           {kind !== 'anytime' && <ListRow title="Part of day" subtitle={PART_LABELS[item.schedule.part ?? 'any']} />}
           <ListRow title="Area" subtitle={area ? `${area.emoji} ${area.name}` : 'None'} />
           {canLaunch && <ListRow title="Opens" subtitle={label} />}
@@ -143,7 +143,7 @@ function Detail({ item, day }: { item: CareItem; day: ForageDay }): ReactNode {
 }
 
 function RhythmBlock({ item, holding, showFrond, active }: { item: CareItem; holding: boolean; showFrond: boolean; active: readonly CareItem[] }): ReactNode {
-  const { score, beads } = useRhythm(item.id);
+  const { score, beads, createdDay } = useGoalRhythm(item);
   const ready = useReady();
   const band = rhythmBand(score);
   const [about, setAbout] = useState(false);
@@ -171,7 +171,7 @@ function RhythmBlock({ item, holding, showFrond, active }: { item: CareItem; hol
   return (
     <Section title="Rhythm">
       <button type="button" onClick={() => setAbout(true)} className="block w-full rounded-card text-left" aria-describedby="pg-band">
-        <RhythmString beads={beads} item={item} />
+        <RhythmString beads={beads} item={item} createdDay={createdDay} />
         {showFrond && (
           <span className="mt-1 flex items-center gap-3">
             <RhythmFrond key={`${band.blades}`} blades={band.blades} grow={grow} />

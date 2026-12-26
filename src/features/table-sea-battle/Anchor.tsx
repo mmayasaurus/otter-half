@@ -142,6 +142,7 @@ export function Anchor({ p, fx, pace }: { p: ViewProps<SeaState, SeaMove, SeaEve
   const [drag, setDrag] = useState<Drag | null>(null);
   const canDrag = interactive && comfort.drag;
   const ready = view.sides[otherSeat(me)].placed;
+  const landing = drag?.landing && <BoatShape len={FLEET[drag.boat]!} at={drag.landing.at} dir={drag.landing.dir} owner={me} outline={drag.free ? 'free' : 'blocked'} />;
   return (
     <div className="flex w-full flex-col items-center gap-1.5 px-4" onKeyDown={onKeyDown} data-face="anchor" data-live={interactive}>
       <p className="flex h-11 w-full items-center text-sm leading-4.5 text-ink-2" style={ROW_STYLE} data-top>
@@ -157,8 +158,9 @@ export function Anchor({ p, fx, pace }: { p: ViewProps<SeaState, SeaMove, SeaEve
             {canDrag && <DragLayer fleet={fleet} drag={drag} setDrag={setDrag} onDrop={(i, at) => { setSelected(i); settle(fleet.map((m, j) => (j === i ? at : m))); }} />}
             {drag && (
               <svg viewBox={VIEW_BOX} aria-hidden="true" className="absolute inset-0 block size-full overflow-visible">
-                {drag.landing && !drag.home && <BoatShape len={FLEET[drag.boat]!} at={drag.landing.at} dir={drag.landing.dir} owner={me} outline={drag.free ? 'free' : 'blocked'} />}
+                {drag.free && !drag.home && landing}
                 <Carried drag={drag} mooring={fleet[drag.boat]!} owner={me} />
+                {!drag.free && !drag.home && landing /* over the boat in hand, or it could not be seen */}
               </svg>
             )}
             <FxLayer items={fx} pace={pace} foggy={false} />

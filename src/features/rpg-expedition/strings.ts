@@ -71,7 +71,6 @@ export const S = {
   'map.pockets': 'Your pockets are empty',
   'map.pack': 'Pack',
   'map.label': 'The chart, row {n} of {total}',
-  'map.missing': 'The pages about this island are not on this phone yet. The chart still reads.',
   'offline.banner': 'Browsing only until the signal is back.',
   'offline.button': 'Needs a signal',
   'since.title': 'Since your last look',
@@ -115,7 +114,6 @@ export const S = {
   'node.far': 'Too far to read from here. A better Chart Table reads farther.',
   'node.passed': 'Settled, and it stayed settled.',
   'node.leave': 'Leave a Waymark',
-  'node.mark.edit': 'Edit your Waymark',
   'node.visit': 'Visit the stall',
 
   // buttons
@@ -167,7 +165,6 @@ export const S = {
   'chip.hub': 'Back to the Ropewalk',
 
   // the reveal
-  'reveal.go': 'On we go',
   'reveal.tether': 'In Sync. Tether +1.',
   'reveal.full': 'In Sync. The Tether is already singing.',
   'reveal.turn': 'This one is {winner\'s} pick. The next split goes to {other}.',
@@ -183,7 +180,6 @@ export const S = {
   'mark.ph.1': 'This one looked like you.',
   'mark.ph.2': 'Save me some.',
   'mark.stamp': 'Stamp',
-  'mark.stamp.none': 'No stamp',
   'mark.more': 'Ten more stamps turn up once Tin Whistle Cliffs is tied.',
   'mark.arrive': 'Opens when we get there',
   'mark.arrive.why': 'It stays folded until you both reach this row.',
@@ -201,7 +197,6 @@ export const S = {
   'mark.folded': 'For when we get there.',
   'mark.none.title': 'Nobody has pinned anything yet',
   'mark.none.body': 'The trail is suspiciously tidy.',
-  'mark.new': 'New',
   'mark.notice': '{hero} left a Waymark on the map.',
 
   // trader
@@ -250,7 +245,6 @@ export const S = {
   'sum.xp': '{n} XP for the two of you',
   'sum.finds': 'Finds',
   'sum.finds.none': 'Pockets of sand, mostly.',
-  'sum.you': 'You',
   'sum.moments': 'Worth telling',
   'sum.quiet': 'Nine stops, no fuss. Suspicious.',
   'sum.quiet.short': 'Not one thing out of place. Suspicious.',
@@ -258,7 +252,6 @@ export const S = {
   'sum.next': 'Set out again: leg {n} of {total}',
   'sum.yarn': 'Read the Yarn',
   'sum.marks': 'The Waymarks you left',
-  'sum.early': 'This one is still being walked.',
   'hi.splice': 'First Splice of the trip: {splice}.',
   'hi.clean': 'The dice came up handsome, and nobody even blew on the paws.',
   'hi.insync': 'Same way, {n} times running.',

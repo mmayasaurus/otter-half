@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { VOYAGE_LEVELS, botMove, createState, serializeState, sgRng, type Move, type SgState } from '@/kits/arcade-seaglass-kit';
-import { applyAttemptMove, newAttempt, packAttempt, remainingText, replaceNeedsConfirm, tideAttemptKey, unpackAttempt } from './attempt';
+import {
+  applyAttemptMove, newAttempt, newDipAsks, packAttempt, remainingText, replaceNeedsConfirm, takeBackLoses, tideAttemptKey, unpackAttempt,
+} from './attempt';
 import { RULES_VERSION } from './constants';
 
 const rng = sgRng(9);
@@ -49,6 +51,26 @@ describe('an attempt', () => {
     expect(replaceNeedsConfirm(run, 13)).toBe(false);
     expect(replaceNeedsConfirm(run, 14)).toBe(run.state.status === 'playing');
     expect(replaceNeedsConfirm(null, 14)).toBe(false);
+  });
+  it('taking a board back asks only about moves or boards that would be lost', () => {
+    const start = { ...newAttempt(13, VOYAGE_LEVELS[12], 'rolling', 5), rescueId: 'r1', wheelUsed: true };
+    const sent = serializeState(start.state);
+    const stored = unpackAttempt(JSON.parse(JSON.stringify(packAttempt(start))));
+    expect(takeBackLoses(stored, 'r1', sent)).toBeNull();
+    const one = applyAttemptMove(start, next(start.state)).run;
+    expect(takeBackLoses(one, 'r1', sent)).toBe('moves');              // even a single move made since
+    expect(takeBackLoses(one, 'r2', sent)).toBeNull();
+    let run = one;
+    for (let i = 0; i < 2; i++) run = applyAttemptMove(run, next(run.state)).run;
+    if (run.state.status === 'playing') expect(takeBackLoses(run, 'r2', sent)).toBe('board');
+    expect(takeBackLoses(null, 'r1', sent)).toBeNull();
+  });
+  it('a new dip asks only about a begun one that is not over', () => {
+    const state = createState(VOYAGE_LEVELS[0], 1);
+    expect(newDipAsks(null)).toBe(false);
+    expect(newDipAsks({ state: { ...state, movesMade: 2 } })).toBe(false);
+    expect(newDipAsks({ state: { ...state, movesMade: 3 } })).toBe(true);
+    expect(newDipAsks({ state: { ...state, movesMade: 15, movesLeft: 0 } })).toBe(false);
   });
   it('names saved tide runs by context', () => {
     expect(tideAttemptKey({ kind: 'free' })).toBe('tide.free');

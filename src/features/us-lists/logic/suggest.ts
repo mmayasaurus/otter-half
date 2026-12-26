@@ -1,7 +1,8 @@
 // Suggestions for the add bar, the Recents row and the staples grid (spec 4.4, 4.6). Pure.
-import { addDays, normalizeName } from '@/kits/us-plan-kit';
+import { addDays } from '@/kits/us-plan-kit';
 import { OFTEN_MAX, RECENTS_MAX, SUGGEST_MAX } from '../constants';
 import type { BuyDoc, LocalDay, SectionId } from '../types';
+import { normOf } from './names';
 import { SECTION_META } from './sections';
 import type { VocabEntry } from './sections';
 
@@ -29,7 +30,7 @@ function matchRank(norm: string, prefix: string): number | null {
 /** The prefix as typed is still growing, so match on the raw lower-cased text as well as the normal form. */
 function prefixForms(prefix: string): string[] {
   const loose = prefix.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const strict = normalizeName(prefix);
+  const strict = normOf(prefix);
   return [...new Set([loose, strict].filter(Boolean))];
 }
 
@@ -87,7 +88,7 @@ export function rankPlain(prefix: string, own: readonly string[], vocab: readonl
   const seen = new Set<string>();
   const out: { title: string; norm: string; source: number; rank: number }[] = [];
   const push = (title: string, source: number): void => {
-    const norm = normalizeName(title);
+    const norm = normOf(title);
     if (!norm || seen.has(norm)) return;
     let rank: number | null = null;
     for (const f of forms) {

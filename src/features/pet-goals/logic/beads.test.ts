@@ -33,6 +33,24 @@ describe('beadView', () => {
   });
 });
 
+describe('a young goal', () => {
+  it('carries nothing on the days before it was planted, except a dive that was logged for one', () => {
+    const daily = { schedule: { kind: 'daily' as const } };
+    expect(beadView({ day: FRIDAY, state: 'open' }, daily, SATURDAY)).toEqual({ shape: 'none', word: 'not planted yet' });
+    expect(beadView({ day: FRIDAY, state: 'rest' }, daily, SATURDAY).shape).toBe('none');
+    expect(beadView({ day: FRIDAY, state: 'done' }, daily, SATURDAY).shape).toBe('shell');
+    expect(beadView({ day: SATURDAY, state: 'open' }, daily, SATURDAY).shape).toBe('ring');
+  });
+
+  it('says when it was planted, and counts only the days since', () => {
+    const beads: BeadLike[] = [{ day: '2026-12-24', state: 'rest' }, { day: FRIDAY, state: 'done' }, { day: SATURDAY, state: 'open' }];
+    expect(beadsAltText(beads, FRIDAY)).toBe('Last 3 days: done on 1. Planted on Friday 25 December.');
+    expect(beadsAltText(beads, SATURDAY)).toBe('Last 3 days: done on 1. Planted today.');
+    expect(beadsAltText(beads, '2026-12-24')).toBe('Last 3 days: done on 1, resting on 1.');
+    expect(beadsAltText(beads, '2026-01-01')).toBe('Last 3 days: done on 1, resting on 1.');
+  });
+});
+
 describe('rhythmBand', () => {
   it('has the five bands at their boundaries', () => {
     expect(rhythmBand(0)).toEqual({ blades: 1, name: 'New water' });

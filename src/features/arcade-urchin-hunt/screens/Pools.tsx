@@ -39,9 +39,8 @@ function OpenPool({ doc, partner }: { doc: Doc<PoolDoc>; partner: Member }) {
           <p className="truncate font-display text-xl">{name}</p>
           <p className="text-sm text-ink-2">{SIZE_NAMES[doc.data.size]} · {percent}% open</p>
           <div className="my-1"><PawPads ouches={ouchCount(state)} limit={OUCH_LIMIT} /></div>
-          {here ? <Badge tone="good">{partner.name} is here</Badge> : news > 0 && (
-            <p className="text-sm font-semibold">{partner.name} opened {news} since your last visit</p>
-          )}
+          {here && <Badge tone="good">{partner.name} is here</Badge>}
+          {news > 0 && <p className="text-sm font-semibold">{partner.name} opened {news} since your last visit</p>}
         </div>
       </div>
       <Button block className="mt-3" onClick={() => nav.go(`/pool/${doc.id}`)}>Hop in</Button>

@@ -85,12 +85,15 @@ const inbox = (): string[] => fake.all('core.inbox').map((d) => JSON.stringify(d
 
 beforeEach(() => {
   fake.reset();
+  localStorage.clear(); // what counts per day on this phone starts over
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   // The simulated DOM has no real animation or layout; still screens are what is tested here.
   Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: undefined });
   vi.stubGlobal('IntersectionObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
 });
 afterEach(close);
+/** The server turned nothing down: every write was one this person may make. */
+afterEach(() => expect(fake.refused).toEqual([]));
 
 describe('the first opening', () => {
   it('seeds the two lists once, and leaves later names alone', async () => {
@@ -265,6 +268,62 @@ describe('a Tide Run', () => {
     await until(() => window.location.pathname.endsWith('/list/groceries'));
   });
 
+  it('keeps the basket out of reach while a run is on, and survives a clear that arrives late', async () => {
+    await open('/list/groceries');
+    await add('rice, bread, eggs, tea');
+    await rest();
+    await tap(/Heading out/);
+    await until(() => document.querySelectorAll('[data-tile]').length === 4);
+    const tile = (t: string): HTMLElement | null => document.querySelector(`[data-tile="${t}"]`);
+    for (const t of ['rice', 'eggs', 'tea']) await act(async () => tile(t)?.click());
+    await open('/list/groceries');
+    await rest();
+    expect(within('Back to the run', document, 'button')).toBeDefined();
+    expect(within(/Join the run/)).toBeUndefined();
+    fake.hold(B);
+    await open('/list/groceries');
+    await until(() => text().includes('In the basket · 3'));
+    expect(within('Clear basket')).toBeUndefined();
+    await until(() => within(/Join the run/));
+    // A phone that was offline cleared the basket before it heard about the run.
+    const ticked = fake.all(COLL.items).filter((d) => (d.data as unknown as ItemDoc).done);
+    fake.pass(1000);
+    await act(async () => void ticked.forEach((d) => void fake.db.merge(COLL.items, d.id, { clearedAt: sdk.now() })));
+    expect(text()).toContain('3 of 4');
+    await open('/');
+    expect(text()).toContain('Robin is on a run · 3 of 4');
+    fake.hold(A);
+    await open('/list/groceries/run');
+    await until(() => document.querySelectorAll('[data-tile]').length === 4);
+    await act(async () => tile('tea')?.click());
+    expect(tile('tea')?.getAttribute('aria-checked')).toBe('false');
+    await act(async () => tile('tea')?.click());
+    await tap(/^Landed.*3 of 4/);
+    await until(() => paid('Finished a shopping run'));
+    expect(fake.all(COLL.runs)[0].data).toMatchObject({ got: 3, total: 4 });
+  });
+
+  it('pays only the phone that ended it when both press Landed at once', async () => {
+    await open('/list/groceries');
+    await add('rice, bread, eggs');
+    await rest();
+    await tap(/Heading out/);
+    await until(() => document.querySelectorAll('[data-tile]').length === 3);
+    for (const t of document.querySelectorAll<HTMLElement>('[data-tile]')) await act(async () => t.click());
+    const update = sdk.db.update;
+    const race = vi.spyOn(sdk.db, 'update').mockImplementation(async (coll, id, fn) => {
+      await fake.db.merge(COLL.runs, id, { endedAt: sdk.now(), endedBy: B.id, outcome: 'landed', got: 3, total: 3 });
+      return update(coll, id, fn);
+    });
+    await tap(/^Landed/);
+    await until(() => text().includes('3 of 3'));
+    await settle(100);
+    expect(race).toHaveBeenCalled();
+    race.mockRestore();
+    expect(fake.all(COLL.runs)[0].data).toMatchObject({ endedBy: B.id });
+    expect(paid('Finished a shopping run')).toBe(false);
+  });
+
   it('pays for a run on a list of my own without a word to anybody', async () => {
     await open('/new');
     await type('Name', 'Secret shop');
@@ -334,6 +393,22 @@ describe('to-dos', () => {
     expect(text().toLowerCase()).not.toContain('overdue');
   });
 
+  it('keeps a row for today where it was ticked', async () => {
+    await open('/list/todo');
+    await add('early today 9am, middle today 11am, late today 2pm');
+    await open('/');
+    const order = (): (string | null)[] => [...document.querySelectorAll('[data-item]')].map((r) => r.getAttribute('data-item'));
+    await until(() => order().length === 3);
+    expect(order()).toEqual(['early', 'middle', 'late']);
+    await tick('middle');
+    expect(order()).toEqual(['early', 'middle', 'late']);
+    await tick('early');
+    expect(order()).toEqual(['early', 'middle', 'late']);
+    await tick('middle');
+    expect(order()).toEqual(['early', 'middle', 'late']);
+    expect(items('middle')[0].done).toBe(false);
+  });
+
   it('lets one of us take it', async () => {
     await open('/list/todo');
     await add('call the landlord');
@@ -347,6 +422,59 @@ describe('to-dos', () => {
 });
 
 describe('private lists', () => {
+  it('hand over everything that hangs on them, so the partner can finish what I once undid', async () => {
+    await open('/new');
+    await tap(/^To-dos|To-do/, () => document.querySelector('[role=radiogroup]'));
+    await type('Name', 'Party');
+    await tap('Just me');
+    await tap('Create');
+    await add('order cake');
+    await tick('order cake');
+    await tick('order cake');
+    const id = fake.all(COLL.lists).find((l) => l.private)!.id;
+    expect(fake.all(COLL.history)).toHaveLength(1);
+    await open(`/list/${id}/settings`);
+    await tap(/^Share with/);
+    await tap('Share it');
+    await until(() => !fake.all(COLL.lists).find((l) => l.id === id)?.private);
+    expect(fake.all('us-lists').filter((d) => d.private)).toEqual([]);
+    fake.hold(B);
+    await open(`/list/${id}`);
+    await tick('order cake');
+    expect(items('order cake')[0]).toMatchObject({ done: true, doneBy: B.id });
+  });
+
+  it('do not share themselves later when there was no signal', async () => {
+    await open('/new');
+    await type('Name', 'Surprise');
+    await tap('Just me');
+    await tap('Create');
+    await add('candles');
+    const id = fake.all(COLL.lists).find((l) => l.private)!.id;
+    await open(`/list/${id}/settings`);
+    fake.online(false);
+    await tap(/^Share with/);
+    await tap('Share it');
+    await until(() => text().includes('Sharing needs a connection'));
+    await until(() => within(/^Share with/) && !within(/^Share with/)?.hasAttribute('disabled'));
+    await open('/');
+    fake.online(true);
+    await settle(200);
+    expect(fake.all('us-lists').filter((d) => d.coll !== COLL.history && !d.private).map((d) => d.id).sort()).toEqual(['groceries', 'todo']);
+  });
+
+  it('copy a to-do list with its days, and without what is finished', async () => {
+    await open('/list/todo');
+    await add('post parcel today 9am, old thing');
+    await tick('old thing');
+    await open('/list/todo/settings');
+    await tap('Duplicate as a private list');
+    await until(() => fake.all(COLL.items).some((d) => d.private));
+    const copies = fake.all(COLL.items).filter((d) => d.private).map((d) => d.data as unknown as ItemDoc);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatchObject({ title: 'post parcel', due: '2026-12-25', time: '09:00' });
+  });
+
   it('stay on one phone until they are shared, whole', async () => {
     await open('/new');
     await tap(/^Checklist|Checklist/, () => document.querySelector('[role=radiogroup]'));

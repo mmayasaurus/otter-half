@@ -123,6 +123,14 @@ export function RoomScreen({ which, scene }: { which: Which; scene: Scene }) {
     area.current.scrollLeft = (area.current.scrollWidth - area.current.clientWidth) / 2;
   }, [commons, measured, area]);
 
+  /* ---- the drawer never shrinks while I arrange, or the room would jump under my finger ---- */
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(0);
+  useLayoutEffect(() => {
+    const height = edit ? Math.min(340, barRef.current?.offsetHeight ?? 0) : 0;
+    if (!edit || height > barHeight) setBarHeight(height);
+  });
+
   /* ---- dragging ---- */
   const others = useMemo(() => piecesIn(den.state, room), [den.state, room]);
   const drag = useDrag({
@@ -259,7 +267,7 @@ export function RoomScreen({ which, scene }: { which: Which; scene: Scene }) {
       {edit && (
         <div ref={drawerRef} className="relative flex shrink-0 flex-col border-t border-line bg-surface pb-safe-1" data-testid="drawer">
           <p className={`px-4 pt-1.5 text-center text-sm ${complaint ? 'font-semibold text-warn' : 'text-ink-2'}`} data-testid="hint">{line}</p>
-          <div className="min-h-44">
+          <div ref={barRef} style={{ minHeight: Math.max(176, barHeight) }}>
             {selected && !view ? <PieceBar piece={selected} room={room} actions={actions} onClose={() => setSelected(null)} />
               : paw && !view ? <PawBar piece={paw} room={room} actions={actions} onClose={() => setPaw(null)} />
                 : (

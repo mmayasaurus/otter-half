@@ -106,6 +106,8 @@ export default function Widget() {
 
 All three are optional manifest fields, rendered by the built-in screens (types in `@/core/registry`).
 
+- `showsConnection: true` in the manifest: your screens say themselves when the phone is offline, and the shell's strip
+  stays away while the feature is open.
 - `todayItem()` is a **hook**, called once per render in a component of its own. Return
   `{ label, icon, link, state, order }` or `null`. States: `open`, `done`, `saved-for-partner`. Lower `order` first.
 - `quickActions`: pills on Home ("Add to a list"). At most two per feature and six in all, most recently used first.
@@ -176,7 +178,8 @@ screen signs the person in, navigate yourself afterwards.
 | `settings.sections` | after "This device" | whole sections with their own heading |
 | `hub.cove` `hub.together` `hub.play` `hub.adventure` | top of the built-in hub, hidden while searching | one card |
 
-Blocks get no props. Return `null` for nothing: no gap is left. The slots live in the **built-in** screens: a kit that
+Blocks get no props. Return `null` for nothing: no gap is left. A block whose code cannot be fetched (no signal) shows nothing
+and is fetched again until it arrives; one whose code throws is left out, with a line in the console. The slots live in the **built-in** screens: a kit that
 replaces `/`, `/settings` or a hub renders those slots itself with `<ShellBlocks slot="home.cards" />`.
 
 A route's screen is the page's `<main>`: a `Screen` brings one. A screen that draws its own frame, as Home does, renders one

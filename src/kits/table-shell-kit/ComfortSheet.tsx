@@ -88,7 +88,7 @@ export function ComfortSheet({ open, onClose, looks, cards, extra: Extra }: Comf
       )}
       <div className="rounded-control bg-surface-2 p-3 text-sm text-ink-2">
         <p>These are yours alone. {partner ? `${partner.name}'s` : "Your other half's"} table can look different.</p>
-        <Button variant="ghost" size="sm" className="mt-1 -ml-2" onClick={() => go('/settings')}>Sound, buzz and motion are in Settings</Button>
+        <Button variant="ghost" size="sm" className="mt-1 -ml-2 justify-start px-2 text-left" onClick={() => go('/settings')}>Sound, buzz and motion are in Settings</Button>
       </div>
     </SheetOrInline>
   );

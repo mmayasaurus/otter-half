@@ -425,10 +425,13 @@ export function decode(text: string): CkMove {
   return { path };
 }
 
+/** A preset's rules reach the engine only as far as the game declares them in `ruleSpecs`; what is left out is Classic. */
+const complete = (rules: Partial<CkRules> | undefined): CkRules => ({ capture: rules?.capture ?? CLASSIC.capture, goal: rules?.goal ?? CLASSIC.goal });
+
 export const game: TableGame<CkState, CkMove, CkEvent, CkRules> = {
   id: 'table-checkers',
   version: 1,
-  setup: (rules, _seed, ctx) => newState(rules, ctx.firstSeat, ctx.headStart),
+  setup: (rules, _seed, ctx) => newState(complete(rules), ctx.firstSeat, ctx.headStart),
   toMove: (s) => (s.over ? null : s.turn),
   legalMoves,
   apply,

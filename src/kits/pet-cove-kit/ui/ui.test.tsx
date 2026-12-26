@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/core/sdk', () => import('../testing/fakeSdk'));
 
+import { day } from '@/core/services';
 import { amend } from '../amend';
 import { CareToast, CovePeek, PawHold, TodayList, logCare, saveCareItem, setLowTide, useCareToday, useToday } from '..';
 import type { CareResult, RaftUpResult } from '..';
@@ -52,6 +53,21 @@ afterEach(async () => {
 const Count = (): ReactNode => <output>{useCareToday().length}</output>;
 const Done = (): ReactNode => <output>{useToday().filter((r) => r.done > 0).length}</output>;
 const output = (): string | null | undefined => document.querySelector('output')?.textContent;
+
+describe('the day', () => {
+  it('turns over by itself at midnight, and is not worked out again on every render', async () => {
+    await act(async () => { await logCare({ kind: 'breath', source: 'pet-calm' }); });
+    await show(<div><Count /><Done /></div>);
+    expect(output()).toBe('1');
+    const asked = vi.spyOn(day, 'today');
+    for (let i = 0; i < 5; i++) await act(async () => root.render(<div title={String(i)}><Count /><Done /></div>));
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+    world.time = NOON + 13 * 3_600_000;
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(output()).toBe('0');
+  });
+});
 
 describe('CareToast', () => {
   it('takes the entry back with Undo', async () => {

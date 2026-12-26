@@ -1,5 +1,5 @@
 // How in sync the two of you were, and up to three pairs worth a sentence (spec 3.7).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Waves } from 'lucide-react';
 import { useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
@@ -14,13 +14,20 @@ import type { SplitSession, SplitSummary } from '../logic/types';
 
 const FILL_MS = 1500;
 
-/** The meter fills one match at a time, once. */
+/** The meter fills one match at a time, once. It follows the clock, so a slow phone skips ahead instead of dragging on. */
 function useFilled(same: number, fresh: boolean): number {
   const reduced = useReducedMotion();
   const [n, setN] = useState(() => (fresh && !reduced ? 0 : same));
+  const from = useRef<number | null>(null);
   useEffect(() => {
     if (n >= same) return undefined;
-    const id = setTimeout(() => { setN((k) => k + 1); partySfx.pop(); }, FILL_MS / Math.max(same, 8));
+    from.current ??= performance.now();
+    const began = from.current;
+    const each = FILL_MS / Math.max(same, 8);
+    const id = setTimeout(() => {
+      setN(Math.min(same, Math.max(n + 1, Math.floor((performance.now() - began) / each))));
+      partySfx.pop();
+    }, Math.max(0, began + (n + 1) * each - performance.now()));
     return () => clearTimeout(id);
   }, [n, same]);
   return n;

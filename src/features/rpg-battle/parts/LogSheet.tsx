@@ -5,6 +5,7 @@ import type { BattleEvent, BattleState, ContentIndex, StandingOrders } from '@/k
 import { orderText } from '@/kits/rpg-ui';
 import { framesOf, rewind } from '../logic/rewind';
 import { splitRounds } from '../logic/reveal';
+import { missedAt } from '../logic/splice';
 import type { Seat } from '../logic/types';
 import { say, T } from '../strings';
 
@@ -35,7 +36,8 @@ export function LogSheet({ open, onClose, events, start: known, end, c, names, o
                 const line = lineOf(e, frames[r.at + i] ?? start, c, names);
                 if (!line) return null;
                 const rule = e.t === 'act' && e.byRule !== undefined ? orders[e.uid as Seat]?.rules[e.byRule] : undefined;
-                return <li key={i}>{line}{rule && e.t === 'act' && <span className="block text-sm text-ink-2">{say(T.asOrders, { hero: names[e.uid] ?? '', rule: orderText(rule, { skill }) })}</span>}</li>;
+                const missed = missedAt(events, r.at + i);
+                return <li key={i}>{line}{missed && ` ${say(missed === 'same' ? T.sameHalf : T.loneHalf)}`}{rule && e.t === 'act' && <span className="block text-sm text-ink-2">{say(T.asOrders, { hero: names[e.uid] ?? '', rule: orderText(rule, { skill }) })}</span>}</li>;
               })}
             </ul>
           </section>

@@ -68,6 +68,13 @@ Things worth knowing before a change:
 - **The empty lobby** also introduces the three styles, and `/new?style=clash|echo|coop` opens Setup with one picked.
 - **A closing pool** sends no notice to a partner who is looking at that pool or at its result.
 
+## Known gaps
+
+- If the app closes inside a single `wordMoment` call, the kit's device ledger may already hold the key and the call is
+  skipped next time (`docs/requests/word-tidepool--moment-ledger-order.md`).
+- If it closes between the `reported` flag and the word count right after it, that board's words are missing from
+  "Words you have netted" and the personal records.
+
 ## Later
 
 Bonus cells, a daily Lagoon, handicaps, a home widget, a race replay chart, themed planted words, a longer dictionary,

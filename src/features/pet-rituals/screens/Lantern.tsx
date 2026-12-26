@@ -198,8 +198,8 @@ function LineRow({ slot, item, rec }: { slot: number; item: ReturnType<typeof la
     );
   } else if (rec.line) {
     inside = (
-      <div className="flex items-center gap-2 pl-14" data-parked={parked !== null}>
-        <p className="min-w-0 flex-1 break-words text-ink">{parked !== null ? LANTERN_COPY.parked(parked) : LANTERN_COPY.noneParked}</p>
+      <div className="flex flex-wrap items-center gap-x-2 pl-[56px]" data-parked={parked !== null}>
+        <p className="min-w-0 flex-1 basis-32 break-words text-ink">{parked !== null ? LANTERN_COPY.parked(parked) : LANTERN_COPY.noneParked}</p>
         <Button size="sm" variant="ghost" onClick={edit}>{LANTERN_COPY.edit}</Button>
       </div>
     );
@@ -219,9 +219,9 @@ function Out({ rec }: { rec: LanternNight }): ReactNode {
       footer={mine
         ? <Button block size="lg" onClick={done}>{LANTERN_COPY.done}</Button>
         : (
-          <div className="flex gap-3">
-            <Button className="flex-1" size="lg" variant="ghost" onClick={done}>{LANTERN_COPY.done}</Button>
-            <Button className="flex-1" size="lg" onClick={() => nav.go(`/raft${carried}`)}>{LANTERN_COPY.raftUp}</Button>
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            <Button className="flex-1 basis-32" size="lg" variant="ghost" onClick={done}>{LANTERN_COPY.done}</Button>
+            <Button className="flex-1 basis-32" size="lg" onClick={() => nav.go(`/raft${carried}`)}>{LANTERN_COPY.raftUp}</Button>
           </div>
         )}>
       <div data-lantern="out">

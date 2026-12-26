@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Archive, Sparkles } from 'lucide-react';
-import { haptics, sfx } from '@/core/fx';
+import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { go, link, useNav } from '@/core/nav';
 import { useSession } from '@/core/sdk';
 import { useToday as useDayKey } from '@/core/services';
@@ -27,6 +27,11 @@ import { suggestTiny } from '../logic/tiny';
 /** A draft left behind with the phone's back gesture, kept for as long as the page lives. */
 let leftBehind: { path: string; draft: GoalDraft } | null = null;
 
+function keepDraft(path: string, draft: GoalDraft): void {
+  leftBehind = { path, draft };
+  toast('Not saved yet. Your draft is still here.', { duration: 6000, key: 'pet-goals:draft', action: { label: 'Pick it up', onClick: () => go(link('pet-goals', path)) } });
+}
+
 export default function GoalEditor({ goalId }: { goalId?: string }): ReactNode {
   const nav = useNav();
   const goals = useMyGoals();
@@ -47,19 +52,28 @@ export default function GoalEditor({ goalId }: { goalId?: string }): ReactNode {
       </Screen>
     );
   }
-  if (!goalId && goals.active.length >= GOAL_LIMITS.activeGoals) {
+  const idea = library.ideas?.find((i) => i.id === query.idea);
+  const start = existing ? draftFromItem(existing) : applyPrefill(idea ? draftFromIdea(idea, usual) : defaultDraft(usual), query);
+  return <Editor existing={existing} start={start} meId={goals.meId} title={title} full={!goalId && goals.active.length >= GOAL_LIMITS.activeGoals} />;
+}
+
+interface EditorProps { existing?: CareItem; start: GoalDraft; meId: string; title: string }
+
+/** Whether there is room is asked once, on opening: the thirtieth goal must not pull the form away from under its own save. */
+function Editor({ full, ...form }: EditorProps & { full: boolean }): ReactNode {
+  const nav = useNav();
+  const [noRoom] = useState(full);
+  if (noRoom) {
     return (
-      <Screen title={title}>
+      <Screen title={form.title}>
         <EmptyState icon="🌿" title={`Your kelp bed is full at ${GOAL_LIMITS.activeGoals}.`} body="Tuck one away to plant another." action={<Button onClick={() => nav.go('/tucked')}>See what's resting</Button>} />
       </Screen>
     );
   }
-  const idea = library.ideas?.find((i) => i.id === query.idea);
-  const start = existing ? draftFromItem(existing) : applyPrefill(idea ? draftFromIdea(idea, usual) : defaultDraft(usual), query);
-  return <EditorForm existing={existing} start={start} meId={goals.meId} title={title} />;
+  return <EditorForm {...form} />;
 }
 
-function EditorForm({ existing, start, meId, title }: { existing?: CareItem; start: GoalDraft; meId: string; title: string }): ReactNode {
+function EditorForm({ existing, start, meId, title }: EditorProps): ReactNode {
   const nav = useNav();
   const today = useDayKey();
   const { partner } = useSession();
@@ -70,6 +84,15 @@ function EditorForm({ existing, start, meId, title }: { existing?: CareItem; sta
   const [path] = useState(() => nav.path + (nav.query.size > 0 ? `?${nav.query}` : ''));
   const [draft, setDraft] = useState<GoalDraft>(() => (leftBehind?.path === path ? leftBehind.draft : first));
   const [touched, setTouched] = useState(false);
+  const reduced = useReducedMotion();
+  // What a step means is said under the dial, which sits right above the footer: bring it into view with the choice.
+  const sharing = useRef<HTMLDivElement>(null);
+  const shownShare = useRef(draft.share);
+  useEffect(() => {
+    if (shownShare.current === draft.share) return;
+    shownShare.current = draft.share;
+    sharing.current?.scrollIntoView({ block: 'end', behavior: reduced ? 'auto' : 'smooth' });
+  }, [draft.share, reduced]);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
   const suggestion = useRef(0);
@@ -80,20 +103,19 @@ function EditorForm({ existing, start, meId, title }: { existing?: CareItem; sta
   const icon = draft.icon || areaOf(draft.areaId)?.emoji || DEFAULT_ICON;
 
   // Left with the phone's own back gesture: nothing can ask first, so the draft is kept and offered back.
-  const latest = useRef({ draft, dirty, settled: false, leaving: 0 as ReturnType<typeof setTimeout> | 0 });
+  const latest = useRef({ draft, dirty, settled: false, gone: false, leaving: 0 as ReturnType<typeof setTimeout> | 0 });
   latest.current.draft = draft;
   latest.current.dirty = dirty;
   useEffect(() => {
     const state = latest.current;
     clearTimeout(state.leaving || undefined);
+    state.gone = false;
     leftBehind = null;
     return () => {
+      state.gone = true;
       if (state.settled || !state.dirty) return;
       // A moment later, so that a remount of the same screen (React's strict mode) does not count as leaving.
-      state.leaving = setTimeout(() => {
-        leftBehind = { path, draft: state.draft };
-        toast('Not saved yet. Your draft is still here.', { duration: 6000, key: 'pet-goals:draft', action: { label: 'Pick it up', onClick: () => go(link('pet-goals', path)) } });
-      }, 0);
+      state.leaving = setTimeout(() => keepDraft(path, state.draft), 0);
     };
   }, [path]);
 
@@ -107,15 +129,21 @@ function EditorForm({ existing, start, meId, title }: { existing?: CareItem; sta
     setTouched(true);
     if (!ok || saving) return;
     setSaving(true);
+    // From here on the goal is on its way: leaving now is not leaving a draft behind.
+    latest.current.settled = true;
     try {
       await saveCareItem(itemInputFromDraft(draft, { ownerId: meId, existing, toLink: link, defaultIcon: icon }));
-      latest.current.settled = true;
       sfx.play('place');
       haptics.tap();
       toast(existing ? 'Saved.' : 'Planted.');
-      nav.back();
+      if (!latest.current.gone) nav.back();
     } catch (error) {
       console.warn('[pet-goals] a goal was not saved', error);
+      latest.current.settled = false;
+      if (latest.current.gone) {
+        keepDraft(path, draft);
+        return;
+      }
       toast(saveProblem(error, "That didn't save. Try once more."));
       setSaving(false);
     }
@@ -159,7 +187,7 @@ function EditorForm({ existing, start, meId, title }: { existing?: CareItem; sta
           <Select label="Opens" options={opens} value={draft.launchId ?? 'tick'} onChange={(v) => change({ launchId: v === 'tick' ? null : v })}
             hint={draft.launchId ? 'A tap opens it. Finishing there ticks the goal.' : undefined} />
         )}
-        <div>
+        <div ref={sharing} className="scroll-mt-28 scroll-mb-32">
           <h2 className="mb-2 font-body text-sm font-bold text-ink">Who sees this</h2>
           <ShareDial value={draft.share} onChange={(share) => change({ share })} category="goals" />
           {draft.share !== 'me' && <p className="mt-1 text-sm text-ink-2">{partnerSeesLine(draft.share, partner?.name)}</p>}

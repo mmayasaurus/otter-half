@@ -188,6 +188,9 @@ export const openGift = (id: string, gift: NonNullable<PuzzleDoc['gift']>): void
 export const setHelper = (id: string, helper: boolean): Promise<unknown> => db.merge(PUZZLES, id, { gift: { helper } });
 export const setCaption = (id: string, caption: string): Promise<unknown> =>
   db.merge(PUZZLES, id, { caption: caption.trim().slice(0, CAPTION_MAX) });
+/** Finishes this phone could not draw (the picture or the memory is missing): the gallery shows them as they are. */
+export const undrawable = new Set<string>();
+
 /** I have seen the finish; `owed` are my Shells for it, paid by payOwed() as soon as the server is there. */
 export const markSeen = (id: string, seat: Seat, owed?: OwedShells): void =>
   quietly(db.set(SEEN, perSeat(id, seat), json({ at: now(), owed } satisfies SeenDoc)));
@@ -197,7 +200,7 @@ export async function payOwed(id: string, seat: Seat, owed: OwedShells): Promise
   const puzzle = db.get<PuzzleDoc>(PUZZLES, id);
   if (puzzle && valid(puzzle)) {
     if (owed === 'gift') await rewardMoment('gift.solved', { gameId: FEATURE, key: id });
-    else await rewards.grant({ feature: FEATURE, reason: 'mosaic-finished', shells: soloShells(countOf(puzzle.data)), key: doneKey(id) });
+    else await rewards.grant({ feature: FEATURE, reason: 'Finished a mosaic', shells: soloShells(countOf(puzzle.data)), key: doneKey(id) });
   }
   await db.merge(SEEN, perSeat(id, seat), { owed: null });
 }

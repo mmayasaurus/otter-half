@@ -17,6 +17,7 @@ import type { Cleared } from './Play';
 
 const STAR_GAP_MS = 250;
 const COUNT_MS = 700;
+const SHORT_PX = 780;
 
 function useCount(target: number, calm: boolean): number {
   const [value, setValue] = useState(calm ? target : 0);
@@ -56,6 +57,9 @@ export function Outro({ n, done, voyage, grants, onNext, onAgain, onChart }: {
   const theirs = chart.marks.get(n)?.theirs ?? summary.theirs;
   const chapter = chapterOf(n);
   const finishedIsland = summary.opened && !isOpenSea(n) && n === lastLevelOf(chapter, campaignLen());
+  // On a short phone, or when an island's card has to fit as well, the stars take less room.
+  const [short] = useState(() => window.innerHeight < SHORT_PX);
+  const small = short || finishedIsland;
   const hasNext = isLevel(n + 1);
   const { shells, pearls } = totals(grants);
 
@@ -108,9 +112,9 @@ export function Outro({ n, done, voyage, grants, onNext, onAgain, onChart }: {
         </div>
       )}
     >
-      <div className="flex flex-col gap-5 pt-3 pb-4" data-testid="sgv-outro">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <OtterAvatar look={me.otter} size={84} mood={run.stars === 3 ? 'excited' : 'happy'} animated={!calm} />
+      <div className={cx('flex flex-col pb-4', small ? 'gap-3 pt-1' : 'gap-5 pt-3')} data-testid="sgv-outro">
+        <div className={cx('flex flex-col items-center text-center', small ? 'gap-1' : 'gap-2')}>
+          {!finishedIsland && <OtterAvatar look={me.otter} size={short ? 60 : 84} mood={run.stars === 3 ? 'excited' : 'happy'} animated={!calm} />}
           <div ref={starBox} className="flex items-end gap-1" role="img" aria-label={`${starsWord(run.stars)} this time`}>
             {[1, 2, 3].map((i) => (
               <motion.span
@@ -118,16 +122,18 @@ export function Outro({ n, done, voyage, grants, onNext, onAgain, onChart }: {
                 initial={i <= lit && !calm ? { scale: 0.2, rotate: -40 } : false} animate={{ scale: 1, rotate: 0 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 14 }}
               >
-                <StarIcon on={i <= lit} size={i === 2 ? 60 : 50} />
+                <StarIcon on={i <= lit} size={(i === 2 ? 60 : 50) - (small ? 10 : 0)} />
               </motion.span>
             ))}
           </div>
-          <p className="font-display text-5xl leading-none nums" data-testid="sgv-score" data-score={run.score}>
+          <p className={cx('font-display leading-none nums', small ? 'text-4xl' : 'text-5xl')} data-testid="sgv-score" data-score={run.score}>
             <span aria-hidden="true">{fmt(score)}</span><span className="sr-only">{fmt(run.score)} points</span>
           </p>
           {bonus > 0 && <p className="text-sm font-bold text-ink-2 nums">Bright finish +{fmt(bonus)}</p>}
-          <p className="text-balance text-lg text-ink-2">{pick(OUTRO_LINES[run.stars], run.score)}</p>
+          {!finishedIsland && <p className={cx('text-balance text-ink-2', !small && 'text-lg')}>{pick(OUTRO_LINES[run.stars], run.score)}</p>}
         </div>
+
+        {finishedIsland && <ChapterCard chapter={chapter} voyage={voyage} />}
 
         {facts.length > 0 && (
           <ul className="flex flex-col items-center gap-2" data-testid="sgv-facts">
@@ -163,8 +169,6 @@ export function Outro({ n, done, voyage, grants, onNext, onAgain, onChart }: {
             </>
           )}
         />
-
-        {finishedIsland && <ChapterCard chapter={chapter} voyage={voyage} />}
       </div>
     </Screen>
   );

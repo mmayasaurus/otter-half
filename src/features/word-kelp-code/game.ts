@@ -21,6 +21,8 @@ export const game = defineGame<KelpState, KelpMove, KelpConfig>({
     if (event === 'over' && result?.reason !== 'resign') return { title: t('revealReady'), body: t('revealSub') };
     return event === 'half' ? null : standard;
   },
+  // The kit would post the winner as soon as the first of us has watched. We post it when both have (`Chores`).
+  feed: false,
   // The whole duel is one simultaneous step, so calling it off before that step is still a real resignation.
   minMoves: 0,
   historyLimit: 2,

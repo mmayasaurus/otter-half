@@ -10,7 +10,7 @@ import { ROOMS } from '../logic/rooms';
 import { ring } from '../sounds';
 import { useDen, type Den } from '../store/den';
 import type { RoomKey } from '../types';
-import { Crate } from './Crate';
+import { Crate, type CrateStage } from './Crate';
 import { DenOtter } from './DenOtter';
 import { FlagArt, MouthWater, RoomArt } from './RoomArt';
 import { Piece } from './Piece';
@@ -22,7 +22,7 @@ const TOUCH_REACH = 22;
 export function roomTitle(den: Den, room: RoomKey): string {
   if (room === 'commons') return S.commons;
   if (room === den.myNook) return S.yourNook;
-  return den.partner ? S.theirNook(den.otterName(den.partner.id)) : S.spareNook;
+  return den.partner ? S.theirNook(den.otterName(den.partner.id)) : S.sparePlaque;
 }
 
 export interface RoomProps {
@@ -54,7 +54,7 @@ export function Room({ room, cell, scene, mode, onOpen, onSlotPiece, selected, d
   const spec = ROOMS[room];
   const [taps, setTaps] = useState<Record<string, number>>({});
   const [note, setNote] = useState<{ id: string; text: string } | null>(null);
-  const [cheer, setCheer] = useState(false);
+  const [crate, setCrate] = useState<CrateStage>('shut');
   const edit = mode === 'edit';
 
   const pieces = useMemo(() => piecesIn(den.state, room).map((piece) => ({ piece, box: boxOf(room, piece.def, piece.spot) })), [den.state, room]);
@@ -101,6 +101,8 @@ export function Room({ room, cell, scene, mode, onOpen, onSlotPiece, selected, d
       aria-label={describeRoom(den.state, room, title, otters.map((o) => otterWords(den.otterName(o.memberId), o.pose)))}
       className="holt-room" style={{ width: spec.cols * cell, height: ROOM_HEIGHT * cell, cursor: mode === 'den' ? 'pointer' : undefined }}
       onClick={(event) => {
+        // React hands clicks in a crate's sheet up to the room it was opened from
+        if (!event.currentTarget.contains(event.target as Node)) return;
         const at = cellsAt(event.clientX, event.clientY);
         const near = nearestBox(pieces.map((p) => ({ id: p.piece.id, box: p.box })), at, TOUCH_REACH / cell);
         if (near) tapPiece(near.id, at);
@@ -122,7 +124,7 @@ export function Room({ room, cell, scene, mode, onOpen, onSlotPiece, selected, d
       {otters.map((spot) => (
         <DenOtter
           key={spot.memberId} spot={spot} cell={cell} cols={spec.cols} mine={spot.memberId === den.me.id} quiet={den.quiet} still={still}
-          watching={edit} cheer={cheer} label={otterWords(den.otterName(spot.memberId), spot.pose)}
+          watching={edit} cheer={crate === 'open'} label={otterWords(den.otterName(spot.memberId), spot.pose)}
           lean={edit && lookAt != null && !still ? Math.max(-6, Math.min(6, (lookAt - spot.x - 1) * 1.6)) : 0}
         />
       ))}
@@ -131,8 +133,8 @@ export function Room({ room, cell, scene, mode, onOpen, onSlotPiece, selected, d
       {!edit && flags.map((piece) => (
         <Flag key={piece.id} box={boxOf(room, piece.def, piece.spot)} cell={cell} cols={spec.cols} color={partnerColor} />
       ))}
-      {!edit && ((room === den.myNook && den.crates.mine) || (room === 'commons' && den.crates.raft) || cheer) && (
-        <Crate kind={room === 'commons' ? 'raft' : 'mine'} cell={cell} cols={spec.cols} onOpened={setCheer} {...(onArrange ? { onArrange } : {})} />
+      {!edit && ((room === den.myNook && den.crates.mine) || (room === 'commons' && den.crates.raft) || crate !== 'shut') && (
+        <Crate kind={room === 'commons' ? 'raft' : 'mine'} cell={cell} cols={spec.cols} stage={crate} setStage={setCrate} {...(onArrange ? { onArrange } : {})} />
       )}
       {room !== 'commons' && room !== den.myNook && !den.partner && (
         <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 text-center font-display" style={{ top: cell * 4.1, fontSize: Math.max(12, cell * 0.42), color: 'var(--h-plaque-ink)', opacity: 0.62, zIndex: 25 }}>{S.spareChalk}</p>

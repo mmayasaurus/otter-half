@@ -31,6 +31,8 @@
     --h-chalk: #d9d3bf; --h-outline: #17120e; --h-plaque: #3a342d; --h-plaque-ink: #f3e6cc;
     --h-fit: #84d9a2; --h-fit-soft: rgb(110 220 150 / 0.24); --h-nofit: #f7b55f; --h-nofit-soft: rgb(247 181 95 / 0.28);
   }
+  :root:not([data-theme='light']):not([data-theme='dark']) .holt[data-tod='night'] { --h-wash: radial-gradient(circle at 50% 62%, rgb(255 190 105 / 0.12), rgb(8 30 44 / 0.3)); }
+  :root:not([data-theme='light']):not([data-theme='dark']) .holt[data-tod='day'] { --h-sky: #4f8a9c; --h-sky-2: #d8c98e; }
 }
 
 .holt-room { position: relative; isolation: isolate; overflow: hidden; flex-shrink: 0; }

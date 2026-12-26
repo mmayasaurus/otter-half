@@ -14,7 +14,7 @@ import { isStage, pendingCeremony } from './about';
 import { clearInvite, wearOutfit } from './actions';
 import { ITEM_OF, POSES, markSeen, nameOf, useCovePresence, usePieces, usePrefs, useSeen } from './bridge';
 import { Ceremony } from './Ceremony';
-import { CoatFooter, CoatTab, useCoatDirty } from './CoatTab';
+import { CoatFooter, CoatTab, CreatorAhead, useCoatDirty } from './CoatTab';
 import { WORDS } from './content';
 import { DressTab } from './DressTab';
 import { draftTo, effective, isDirty, renormalise, tryOn } from './draft';
@@ -163,6 +163,7 @@ function Frame({ tab, profile, partner, partnerOtter, pieces, ready, matching, g
           )}
         </TabPanel>
       </div>
+      {tab !== 'coat' && <CreatorAhead profile={profile} />}
       {saving && <SaveLook profile={profile} onClose={() => setSaving(false)} />}
       <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Pool settings">
         <Switch label="Show growing-up moments when I open the pool" value={prefs.autoCeremony} onChange={(autoCeremony) => savePrefs({ autoCeremony })} />

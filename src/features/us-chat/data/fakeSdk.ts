@@ -112,7 +112,24 @@ export const sdk = {
     remove: vi.fn(async () => undefined),
   },
 };
-export const notify = { partner: vi.fn(async (_: { key: string; title: string; body?: string }) => undefined), clear: vi.fn(async (_: string) => undefined) };
+/** Items live in core.inbox like the real ones: one per person and key, unread again each time it is sent. */
+const INBOX = 'core.inbox';
+export const notify = {
+  partner: vi.fn(async (o: { key: string; title: string; body?: string }) => {
+    const to = who.partner?.id;
+    if (to) await db.set(INBOX, `${to}.${o.key}`, { to, key: o.key, title: o.title, ...(o.body ? { body: o.body } : {}) });
+  }),
+  clear: vi.fn(async (key: string) => {
+    for (const d of world.all(INBOX)) if (d.data.key === key) await db.del(INBOX, d.id);
+  }),
+};
+/** What is in someone's inbox, and putting it down as read. */
+export const inbox = {
+  of: (id: string): Data[] => world.all(INBOX).filter((d) => d.data.to === id).map((d) => d.data),
+  read(id: string): void {
+    for (const d of world.all(INBOX)) if (d.data.to === id) world.put(INBOX, d.id, { ...d.data, readAt: clock }, d.createdBy);
+  },
+};
 export const services = { notify, day: { today: () => '2026-12-15', key: (t: number) => new Date(t).toISOString().slice(0, 10) } };
 export const kit = {
   STICKERS: [{ id: 'cuddle', label: 'Cuddle' }], moment: vi.fn(async () => undefined), unkeep: vi.fn(async () => undefined), sendWave: vi.fn(async () => world.wave),

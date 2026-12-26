@@ -106,8 +106,10 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
     await board(one, t.at('aaaaaaaaaa.a..a.....bbbbbbbbbbbb'));
   });
 
-  await step('the other phone finds it, watches the slide and has the go', async () => {
+  await step('the other phone gets one notice, watches the slide and has the go', async () => {
     const { two } = t;
+    await goto(two, '/inbox');
+    await expect(two.getByText('Your turn in Checkers')).toHaveCount(1, { timeout: WAIT }); // a move, a take-back and a move later: still one
     await goto(two, APP);
     await expect(lobby(two)).toContainText('Your go', { timeout: WAIT });
     await shot('lobby', two);
@@ -118,17 +120,18 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
     await expect(two.locator('[data-ck-note]')).toHaveText("You're light");
   });
 
-  /** One ply on the phone that has the go; `after` is the board both phones must then show. */
-  const ply = async (mover, code, after) => {
+  /** One ply on the phone that has the go; `after` is the board both phones must then show. A compulsory reply may follow at once: `reply`. */
+  const ply = async (mover, code, after, reply) => {
+    const fine = [t.at(after), ...(reply ? [t.at(reply)] : [])];
     const path = squares(code).map(t.sq);
     await myGo(mover);
     await cell(mover, path[0]).click();
     await cell(mover, path[1]).click();
     // together a finished route plays at once; if the other phone is thought to be away, Play is asked for
     const play = button(mover, 'Play');
-    await expect.poll(async () => (await play.isVisible()) || (await boardOf(mover)) === t.at(after), { timeout: WAIT }).toBe(true);
+    await expect.poll(async () => (await play.isVisible()) || fine.includes(await boardOf(mover)), { timeout: WAIT }).toBe(true);
     if (await play.isVisible()) await play.click().catch(() => undefined);
-    for (const p of both) await board(p, t.at(after));
+    for (const p of both) await expect.poll(async () => fine.includes(await boardOf(p)), { timeout: WAIT }).toBe(true);
   };
 
   await step('together: a fork stops and asks, Start over lets go, and the choice plays at once', async () => {
@@ -173,12 +176,17 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
     await goto(b, `${APP}?m=${id}`);
     t = await seats();
     for (const p of both) await here(p, true);
+    let told; // the caption that explains the first compulsory reply is only there for a moment, so wait for it from the start
     for (const [i, [code, after, auto]] of GAME.entries()) {
       const mover = i % 2 ? t.two : t.one;
+      if (i === 1) {
+        told = expect(text(t.one, 'caption')).toContainText('the table played it for you', { timeout: 60_000 });
+        told.catch(() => undefined); // reported where it is awaited
+      }
       if (auto) {
         for (const p of both) await board(p, t.at(after));
         if (i === 2) {
-          await expect(text(mover, 'caption')).toContainText('the table played it for you');
+          await told;
           await shot('compulsory');
         }
       } else if (i === GAME.length - 1) {
@@ -187,7 +195,7 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
         await cell(mover, from).click();
         await cell(mover, to).click();
         if (await button(mover, 'Play').isVisible()) await press(mover, 'Play').catch(() => undefined);
-      } else await ply(mover, code, after);
+      } else await ply(mover, code, after, GAME[i + 1][2] && GAME[i + 1][1]);
       if (i === 8) await shot('double-jump');
       if (i === 16) await shot('late');
     }

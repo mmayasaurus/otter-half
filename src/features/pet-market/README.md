@@ -38,6 +38,8 @@ Idempotency: `pet-market:welcome:<memberId>` for the basket, `pet-market:pearl:<
 - **Keepers' lines** walk through the whole pool in a shuffled order instead of drawing by the spec's formula, which
   could say the same line two days running.
 - **One sample line** was reworded: it contained a word that the spec's own copy check forbids.
+- **Keepers' reactions** avoid "the {item} is": names can be plural (mittens, cuffs). One of the spec's samples was reworded for that.
+- **The welcome basket** is granted `quiet`: Marigold and the floating "+30" announce it, not the app's own toast.
 - **The gift note to myself** also stores whether the thing was wished for, and recovery leaves it alone for ten
   seconds, so that a second device does not touch a gift that is being sent right now.
 - **After any failure between paying and sending**, the thing waits under "Bought to give" on the Wishes screen.
@@ -54,5 +56,5 @@ Idempotency: `pet-market:welcome:<memberId>` for the basket, `pet-market:pearl:<
 
 ## Later
 
-Pearl shelf with the Shell route and the mode screen, Sets, Coming round again (all v1.1); sending things back, a look
+Pearl shelf with the Shell route and the mode screen, Sets, Coming round again (all v1.1; `seen` is recorded already); sending things back, a look
 in the Holt before buying, pointing something out to my partner, a Home widget, taking back a scheduled parcel.

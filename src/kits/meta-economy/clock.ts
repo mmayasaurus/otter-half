@@ -1,5 +1,6 @@
 // The built-in day clock: the device's own time zone, a day that starts at 04:00 (decision D4), server time.
 // `configureRewards({ dayClock })` replaces it once the rhythm kit is wired.
+import { deviceZone } from '@/core/zone';
 import { now } from './store';
 import type { DayClock } from './types';
 
@@ -31,13 +32,7 @@ export function dayDiff(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 }
 
-export function deviceZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}
+export { deviceZone };
 
 const CHECK_MS = 60_000;
 

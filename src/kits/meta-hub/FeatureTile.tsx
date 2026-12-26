@@ -124,9 +124,10 @@ export function FeatureTile({ id, size = 'md', onPress, badges: show = 'auto' }:
           else (onPress ?? tap)(id);
         }}
       >
-        <span className={cx('flex w-full min-w-0 gap-3', small ? 'flex-col items-center gap-1.5' : big ? 'items-center' : 'flex-col gap-1.5', badges.atSea === 'needs-signal' && 'opacity-55')}>
+        <span className={cx('flex w-full min-w-0 gap-3', small ? 'flex-col items-center gap-1.5' : big ? 'flex-wrap items-center' : 'flex-col gap-1.5', badges.atSea === 'needs-signal' && 'opacity-55')}>
           {icon}
-          <span className={cx('min-w-0', small && 'w-full', big && 'flex-1')}>
+          {/* At large text the words of the wide tile move under the icon instead of breaking into syllables. */}
+          <span className={cx(big ? 'min-w-[min(100%,8rem)] flex-1' : 'min-w-0', small && 'w-full')}>
             <span className={cx('block leading-tight text-ink [overflow-wrap:anywhere]', small ? 'line-clamp-2 text-[0.8rem] font-bold' : 'font-display font-semibold', big ? 'pr-9 text-[1.2rem]' : !small && 'text-[1.02rem]')}>
               {feature.title}
             </span>
@@ -136,12 +137,12 @@ export function FeatureTile({ id, size = 'md', onPress, badges: show = 'auto' }:
         {!big && signal && <span className={cx('absolute text-ink-3', small ? 'right-1 top-1' : 'bottom-2.5 right-3')}>{signal}</span>}
       </button>
       {big && (
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between gap-3">
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-[0.8rem] font-bold leading-tight text-ink-3">
+        <div className="@container pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between gap-3">
+          <span className="@max-[15rem]:hidden flex min-w-0 flex-wrap items-center gap-x-2 text-[0.8rem] font-bold leading-tight text-ink-3">
             {signal}
             {[timeLabel(feature.minutes), ...feature.models.slice(0, 2).map((m) => MODEL_LABELS[m].label)].join(' · ')}
           </span>
-          <Button size="sm" className="pointer-events-auto shrink-0" aria-label={`${feature.openLabel}: ${feature.title}`} onClick={() => openFeature(id)}>
+          <Button size="sm" className="pointer-events-auto ml-auto shrink-0" aria-label={`${feature.openLabel}: ${feature.title}`} onClick={() => openFeature(id)}>
             {feature.openLabel}
           </Button>
         </div>

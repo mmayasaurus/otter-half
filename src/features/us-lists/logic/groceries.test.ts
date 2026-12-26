@@ -43,6 +43,22 @@ describe('sectionFor', () => {
     expect(sectionFor('really nice tomatoes')).toBe('produce');
     expect(sectionFor('tomato soup')).toBe('pantry');
     expect(sectionFor('garlic zzz')).toBe('produce');
+    expect(sectionFor('🍕')).toBe('other');
+  });
+  it.each([
+    ['frozen', ['frozen mango', 'frozen spinach', 'peas']],
+    ['bakery', ['apple pie', 'cherry pie', 'lemon tart', 'cheesecake']],
+    ['pantry', ['lemon curd', 'cornflakes', 'bran flakes', 'linguine', 'fusilli', 'tinned peaches', 'chicken stock', 'tomato ketchup']],
+    ['drinks', ['ginger ale', 'soda', 'smoothie', 'mint tea', 'cherry juice', 'pear cider']],
+    ['chilled', ['potato salad']],
+    ['snacks', ['peanut butter cups', 'salt and vinegar crisps']],
+    ['baking', ['pumpkin seeds', 'chilli flakes', 'garlic powder', 'almond flour']],
+    ['household', ['fish food', 'hamster food', 'tea lights', 'fairy lights', 'coffee filters', 'dog treats', 'foil', 'kitchen foil']],
+    ['care', ['baby food', 'baby shampoo', 'fish oil']],
+    ['produce', ['baby carrots', 'jacket potatoes', 'cherry tomatoes']],
+    ['protein', ['vegan mince', 'smoked sausages', 'fish cakes']],
+  ])('puts these in %s', (section, titles) => {
+    expect(titles.filter((t) => sectionFor(t) !== section)).toEqual([]);
     expect(sectionFor('flibber')).toBe('other');
     expect(sectionFor('')).toBe('other');
   });

@@ -48,12 +48,10 @@ function KeepForm({ msg, onClose }: { msg: Msg; onClose(): void }): ReactElement
   );
 }
 
-export function KeepSheet({ msg, onClose }: { msg: Msg | null; onClose(): void }): ReactElement {
-  const [shown, setShown] = useState(msg);
-  if (msg && msg !== shown) setShown(msg);
+export function KeepSheet({ open, msg, onClose }: { open: boolean; msg: Msg | null; onClose(): void }): ReactElement {
   return (
-    <Sheet open={msg !== null} onClose={onClose} title={t('star.keep')} description="It joins the scrapbook you share.">
-      {shown ? <KeepForm key={shown.id} msg={shown} onClose={onClose} /> : null}
+    <Sheet open={open} onClose={onClose} title={t('star.keep')} description="It joins the scrapbook you share.">
+      {msg ? <KeepForm key={msg.id} msg={msg} onClose={onClose} /> : null}
     </Sheet>
   );
 }

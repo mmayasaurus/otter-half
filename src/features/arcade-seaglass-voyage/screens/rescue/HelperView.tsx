@@ -1,5 +1,5 @@
 // I have my partner's exact board and three free moves on it.
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { now, type Doc, type Member } from '@/core/sdk';
 import { sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
@@ -22,7 +22,7 @@ export function HelperView({ rescue, partner, initial }: { rescue: Doc<RescueDoc
   const name = partner?.name ?? 'Your partner';
   const [comfort] = useComfort(GAME_ID);
   const { hint } = useVoyageSettings();
-  const [sending, setSending] = useState(() => helpFinished(initial));
+  const [sending, setSending] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -30,16 +30,13 @@ export function HelperView({ rescue, partner, initial }: { rescue: Doc<RescueDoc
     const r = addHelpMove(run, move);
     return r.ok ? r : null;
   }, []);
-  const board = useBoard<HelpRun>(initial, apply, ({ run }) => saveHelpDraft(rid, run));
-  const { run } = board;
+  const board = useBoard<HelpRun>(initial, apply, ({ run }) => saveHelpDraft(rid, run), true);
+  const { run, hud, busy: moving } = board;
   const left = HELP_MOVES - run.moves.length;
   const finished = helpFinished(run);
   const gone = !isOpen(data, now()) && data.status !== 'returned';
-  const settle = board.boardProps.onStepsDone;
-  const onStepsDone = useCallback(() => {
-    settle?.();
-    if (helpFinished(board.peek())) setSending(true);
-  }, [settle, board]);
+  // Once the last glass has landed there is only one thing left to do.
+  useEffect(() => { if (!moving && finished) setSending(true); }, [moving, finished]);
 
   const send = async (): Promise<void> => {
     if (busy) return;
@@ -60,7 +57,7 @@ export function HelperView({ rescue, partner, initial }: { rescue: Doc<RescueDoc
       footer={gone ? (
         <Button block onClick={() => { dropHelpDraft(); nav.go('/', { replace: true }); }}>Back to the lobby</Button>
       ) : (
-        <Button block size="lg" disabled={run.moves.length === 0 || board.busy} variant={finished ? 'primary' : 'secondary'} onClick={() => setSending(true)}>
+        <Button block size="lg" disabled={run.moves.length === 0 || moving} variant={finished ? 'primary' : 'secondary'} onClick={() => setSending(true)}>
           {finished ? 'Send it back' : run.moves.length === 0 ? 'Make a move first' : 'Send back now'}
         </Button>
       )}
@@ -69,8 +66,8 @@ export function HelperView({ rescue, partner, initial }: { rescue: Doc<RescueDoc
         {gone && <p className="rounded-card bg-warn-soft px-4 py-2 text-sm font-bold">{copy.sailedOn(name)}</p>}
         {data.note && <NoteBubble member={partner} note={data.note} />}
         <div className="flex flex-wrap items-center gap-2">
-          <ObjectiveBar state={run.state} compact />
-          <span className="ml-auto rounded-pill bg-surface px-3 py-1 text-sm font-bold nums" data-testid="sgv-their-moves">{name}’s moves: {run.state.movesLeft}</span>
+          <ObjectiveBar state={hud} compact />
+          <span className="ml-auto rounded-pill bg-surface px-3 py-1 text-sm font-bold nums" data-testid="sgv-their-moves">{name}’s moves: {hud.movesLeft}</span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2 text-sm font-bold" role="img" aria-label={`Your free moves: ${left} of ${HELP_MOVES} left`} data-testid="sgv-pips" data-left={left}>
@@ -81,11 +78,11 @@ export function HelperView({ rescue, partner, initial }: { rescue: Doc<RescueDoc
               ))}
             </span>
           </span>
-          {run.state.level.current && <CurrentMarker spec={run.state.level.current} movesUntil={run.state.currentIn} />}
+          {run.state.level.current && <CurrentMarker spec={run.state.level.current} movesUntil={hud.currentIn} />}
         </div>
         <div className="min-h-0 flex-1">
           <BoardFit>
-            <SwapBoard {...board.boardProps} onStepsDone={onStepsDone} disabled={sending || finished || gone} hintAfterMs={hint ? COMFORT_HINT_MS[comfort] : null} />
+            <SwapBoard {...board.boardProps} disabled={sending || finished || gone} hintAfterMs={hint ? COMFORT_HINT_MS[comfort] : null} />
           </BoardFit>
         </div>
       </div>

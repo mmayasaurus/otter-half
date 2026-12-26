@@ -1,5 +1,5 @@
 // The Keystone toast: small, never modal, never takes focus, waits for quiet screens (spec 4.6).
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PointerEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
@@ -13,6 +13,7 @@ import { tierName, type LogbookNews, type WaitingTier } from './engine';
 import { LogbookRuntime } from './runtime';
 import { t } from './strings';
 import { toastPlan } from './toastPlan';
+import type { World } from './world';
 
 // ----- quiet screens ---------------------------------------------------------------------------------------------
 
@@ -150,18 +151,20 @@ export function ToastLayer() {
   const [show, setShow] = useState<Show | null>(null);
   const [resting, setResting] = useState(false);
 
+  const planFor = useCallback((now: World) => toastPlan({
+    unseen: engine.waiting(now), now: core.ports.now(), enabled: now.ambient.toasts, hold,
+    ...(now.seen.revealAt === undefined ? {} : { revealAt: now.seen.revealAt }),
+  }), [engine, core, hold]);
+
   useEffect(() => {
     if (!world || show || resting) return;
-    const plan = toastPlan({
-      unseen: engine.waiting(world), now: core.ports.now(), enabled: world.ambient.toasts, hold,
-      ...(world.seen.revealAt === undefined ? {} : { revealAt: world.seen.revealAt }),
-    });
+    const plan = planFor(world);
     if (plan.kind === 'silent') engine.markSeen(plan.tiers);
     if (plan.kind !== 'single' && plan.kind !== 'summary') return;
     const next: Show = plan.kind === 'single' ? { kind: 'single', tiers: [plan.tier] } : { kind: 'summary', tiers: plan.tiers, reveal: plan.reveal };
     const timer = setTimeout(() => setShow(next), TOAST_GATHER_MS);
     return () => clearTimeout(timer);
-  }, [world, show, resting, hold, core, engine]);
+  }, [world, show, resting, planFor, engine]);
 
   useEffect(() => {
     if (!show) return;
@@ -190,15 +193,19 @@ export function ToastLayer() {
     if (hold) setShow(null);
   }, [hold]);
 
-  // Small news waits for the end of a quiet screen like everything else.
+  // Small news comes last: after a quiet screen, and after the stones that were raised in the same breath.
   const [news, setNews] = useState<readonly LogbookNews[]>([]);
   useEffect(() => engine.onNews((next) => setNews((old) => [...old, next])), [engine]);
-  const toastsOn = world?.ambient.toasts ?? true;
   useEffect(() => {
-    if (hold || news.length === 0) return;
-    for (const item of news) tellNews(item, toastsOn);
-    setNews([]);
-  }, [hold, news, toastsOn]);
+    if (!world || hold || show || resting || news.length === 0) return;
+    const { kind } = planFor(world);
+    if (kind === 'single' || kind === 'summary') return;
+    const timer = setTimeout(() => {
+      for (const item of news) tellNews(item, world.ambient.toasts);
+      setNews([]);
+    }, 2 * TOAST_GATHER_MS);
+    return () => clearTimeout(timer);
+  }, [world, hold, show, resting, news, planFor]);
 
   return (
     <div

@@ -1,13 +1,13 @@
 // Growth you can see happen: compares the garden with how it looked a moment ago, plays each new thing once, and
 // remembers it as seen (spec 4.8, 8). On the first look it returns what grew while nobody was here.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { celebrate, floatText, haptics, sfx } from '@/core/fx';
+import { celebrate, floatText, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { db } from '@/core/sdk';
 import { useCoveSettings } from '@/kits/pet-cove-kit';
 import { playOtterCall } from '@/kits/pet-otter-kit';
 import type { PairScene } from '@/kits/pet-otter-kit';
 import { COPY, POOLS } from '../content/copy';
-import { ID, MINE } from '../logic/constants';
+import { ID, MINE, PAW_WINDOW_MS } from '../logic/constants';
 import { momentsSince, seenAfter } from '../logic/seen';
 import type { Moment, Seen, Watched } from '../logic/seen';
 import { fill, pick } from '../logic/text';
@@ -39,9 +39,11 @@ export interface Juice {
 }
 
 export function useJuice(garden: Garden, say: (line: string) => void, opts: { since: boolean }): Juice {
-  const { live, ready, loading, today } = garden;
+  const { live, ready, loading, today, at } = garden;
   const [{ quietCalls }] = useCoveSettings();
   const me = garden.me.id;
+  // Not even the still stars core shows instead: the light in the garden is enough (spec 8).
+  const reduced = useReducedMotion();
   const [known, setKnown] = useState(false);
   const [mood, setMoodState] = useState<PairScene>('float');
   const [fresh, setFresh] = useState<Record<string, number>>({});
@@ -73,11 +75,11 @@ export function useJuice(garden: Garden, say: (line: string) => void, opts: { si
   const cheer = useCallback((id?: string): void => {
     setMood('cheer', 3200);
     if (id) setRipple(id);
-    celebrate('stars');
+    if (!reduced) celebrate('stars');
     sfx.play('levelup');
     haptics.success();
     if (!quietCalls) later(() => playOtterCall('chuckle', { memberId: me }), 500);
-  }, [setMood, later, quietCalls, me]);
+  }, [setMood, later, quietCalls, me, reduced]);
 
   useEffect(() => {
     if (!ready || loading || !known) return;
@@ -96,14 +98,18 @@ export function useJuice(garden: Garden, say: (line: string) => void, opts: { si
       const v = g.view;
       if (!was) { changed.push(g); continue; }
       const u = was.view;
-      if (v.spans > u.spans) floatText(COPY.span, tipOf(g.item.id));
+      // A mark that settles by itself after a day does so without a word: the bulb is simply lit.
+      const quiet = was.live.open.some((o) => o.at + PAW_WINDOW_MS <= at);
+      if (v.spans > u.spans && !quiet) floatText(COPY.span, tipOf(g.item.id));
       if (v.lanterns > u.lanterns) {
         changed.push(g);
         setFresh((f) => ({ ...f, [g.item.id]: u.lanterns }));
-        haptics.success();
-        sfx.tone(660, 0.12, { delay: 0.3 });
-        sfx.tone(880, 0.18, { delay: 0.44 });
-        if (v.stage !== 'canopy' || u.stage === 'canopy') say(fill(pick(POOLS.lantern, `${g.item.id}${today}`), { title: g.item.title }));
+        if (!quiet) {
+          haptics.success();
+          sfx.tone(660, 0.12, { delay: 0.3 });
+          sfx.tone(880, 0.18, { delay: 0.44 });
+        }
+        if (!quiet && (v.stage !== 'canopy' || u.stage === 'canopy')) say(fill(pick(POOLS.lantern, `${g.item.id}${today}`), { title: g.item.title }));
       }
       if (v.fronds > u.fronds) changed.push(g);
       if (v.stage === 'canopy' && u.stage !== 'canopy') {
@@ -112,11 +118,11 @@ export function useJuice(garden: Garden, say: (line: string) => void, opts: { si
         cheer(g.item.id);
       }
       if (g.live.pearlAt !== undefined && was.live.pearlAt === undefined) {
-        later(() => { sfx.play('pearl'); celebrate('pearls'); }, v.stage !== u.stage ? 900 : 0);
+        later(() => { sfx.play('pearl'); if (!reduced) celebrate('pearls'); }, v.stage !== u.stage ? 900 : 0);
       }
     }
     if (changed.length) markSeen(me, changed);
-  }, [live, ready, loading, known, me, wantsSince, say, today, cheer, later]);
+  }, [live, ready, loading, known, me, wantsSince, say, today, at, cheer, later, reduced]);
 
   return { mood, setMood, fresh, ripple, since, cheer };
 }

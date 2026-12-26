@@ -116,6 +116,25 @@ export function useOnline(): boolean {
   return online || !lost;
 }
 
+// ---- room -------------------------------------------------------------------------------------------------
+
+const ROOM_REM = 28;
+/** Measured on the screen, not the window: a keyboard sliding in must not move the field somebody is typing in. */
+const isRoomy = (): boolean => window.screen.height / (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) >= ROOM_REM;
+
+/** Is the screen tall enough, at this text size, for buttons that stay at the bottom? */
+export function useRoomy(): boolean {
+  const [roomy, setRoomy] = useState(isRoomy);
+  useEffect(() => {
+    const look = (): void => setRoomy(isRoomy());
+    window.addEventListener('resize', look);
+    const watch = new MutationObserver(look);
+    watch.observe(document.documentElement, { attributes: true });
+    return () => { window.removeEventListener('resize', look); watch.disconnect(); };
+  }, []);
+  return roomy;
+}
+
 // ---- one dive ---------------------------------------------------------------------------------------------
 
 export interface Dive {

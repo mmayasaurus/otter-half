@@ -1,4 +1,5 @@
 // Pure day-label maths. A DayKey is a member's wall-clock date with a 04:00 rollover (overview D4).
+import { deviceZone as askZone } from '@/core/zone';
 import { RHYTHM } from './config';
 import type { DayKey } from './types';
 
@@ -27,12 +28,8 @@ export function isValidZone(timeZone: unknown): timeZone is string {
 
 /** The device's IANA zone, or 'UTC' when the engine cannot tell. */
 export function deviceZone(): string {
-  try {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return isValidZone(zone) ? zone : 'UTC';
-  } catch {
-    return 'UTC';
-  }
+  const zone = askZone();
+  return isValidZone(zone) ? zone : 'UTC';
 }
 
 interface Wall { y: number; m: number; d: number; h: number; min: number; s: number }

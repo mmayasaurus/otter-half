@@ -9,6 +9,7 @@ import { CoveError, archiveCareItem, completeCareItem, saveCareItem, undoCare, u
 import type { CareItem, CareResult } from '@/kits/pet-cove-kit';
 import { addDays, formatLong } from './logic/dates';
 import { GOAL_LIMITS, tidy } from './logic/schedule';
+import { beginPause, endPause } from './pauses';
 import { keepRibbon } from './ribbons';
 
 export const NOT_SAVED = "That didn't save. It's still here when you have signal.";
@@ -23,9 +24,20 @@ const ALREADY = 'That one is already gathered for today.';
 /** After a tick the same row ignores taps for this long, so a double tap is one dive. */
 const COOL_MS = 600;
 
+/** The pause itself is saved; only the note of its first day is on its way. Losing it costs a bead, not the goal. */
+export function remember(note: Promise<void>): void {
+  note.catch((error: unknown) => console.warn('[pet-goals] the days of a pause were not noted', error));
+}
+
 export interface GoalActions {
   /** ids being ticked right now */
   pending: ReadonlySet<string>;
+  /**
+   * Ticked or opened a moment ago: a second tap on it is the tail of the first, whatever it would do now. `at` is when
+   * the finger came down (`event.timeStamp`), because a busy phone may get round to the tap much later.
+   */
+  cooling(id: string, at?: number): boolean;
+  cool(id: string): void;
   /** Tick a goal. Resolves with what the kit made of it, or null when nothing happened. */
   complete(item: CareItem, opts?: { tiny?: boolean }): Promise<CareResult | null>;
   /** The tiny version; asks for one first when the goal has none yet. */
@@ -47,15 +59,17 @@ export function useGoalActions(onTick?: (result: CareResult, item: CareItem) => 
   const busy = useRef(new Set<string>());
   const coolUntil = useRef(new Map<string, number>());
   const { toastNode, show } = useCareToast();
+  const cooling = useCallback((id: string, at = performance.now()) => (coolUntil.current.get(id) ?? 0) > at, []);
+  const cool = useCallback((id: string): void => { coolUntil.current.set(id, performance.now() + COOL_MS); }, []);
 
   const complete = useCallback<GoalActions['complete']>(async (item, opts = {}) => {
-    if (busy.current.has(item.id) || (coolUntil.current.get(item.id) ?? 0) > performance.now()) return null;
+    if (busy.current.has(item.id) || cooling(item.id)) return null;
     busy.current.add(item.id);
     setPending(new Set(busy.current));
     haptics.light();
     try {
       const result = await completeCareItem(item.id, opts.tiny ? { tiny: true } : {});
-      coolUntil.current.set(item.id, performance.now() + COOL_MS);
+      cool(item.id);
       if (opts.tiny) {
         sfx.play('pop', { pitch: 1.35 });
         haptics.tap();
@@ -79,7 +93,7 @@ export function useGoalActions(onTick?: (result: CareResult, item: CareItem) => 
       busy.current.delete(item.id);
       setPending(new Set(busy.current));
     }
-  }, [onTick, show]);
+  }, [onTick, show, cool, cooling]);
 
   const save = useCallback(async (item: CareItem, change: Partial<CareItem>): Promise<CareItem | null> => {
     try {
@@ -118,15 +132,17 @@ export function useGoalActions(onTick?: (result: CareResult, item: CareItem) => 
   const wake = useCallback<GoalActions['wake']>(async (item) => {
     const saved = await save(item, { pausedUntil: undefined });
     if (!saved) return false;
+    remember(endPause(saved, today));
     sfx.play('place');
     haptics.tap();
     return true;
-  }, [save]);
+  }, [save, today]);
 
   const setAside = useCallback<GoalActions['setAside']>(async (item) => {
     sfx.play('slide');
     const saved = await save(item, { pausedUntil: addDays(today, 1) });
     if (!saved) return false;
+    remember(beginPause(saved, today, addDays(today, 1), true));
     toast("Set aside for today. It'll float back tomorrow.", {
       duration: 5000, key: 'pet-goals:aside', action: { label: 'Undo', onClick: () => void wake(saved) },
     });
@@ -136,8 +152,10 @@ export function useGoalActions(onTick?: (result: CareResult, item: CareItem) => 
   const rest = useCallback<GoalActions['rest']>(async (item, days) => {
     const until = addDays(today, days);
     const saved = await save(item, { pausedUntil: until });
-    if (saved) toast(`Resting. Back on ${formatLong(until)}.`, { icon: '🛌' });
-    return saved !== null;
+    if (!saved) return false;
+    remember(beginPause(saved, today, until, false));
+    toast(`Resting. Back on ${formatLong(until)}.`, { icon: '🛌' });
+    return true;
   }, [save, today]);
 
   const tuckAway = useCallback<GoalActions['tuckAway']>(async (item) => {
@@ -158,7 +176,7 @@ export function useGoalActions(onTick?: (result: CareResult, item: CareItem) => 
   }, []);
 
   return useMemo(
-    () => ({ pending, complete, completeTiny, untick, setAside, wake, rest, tuckAway, toastNode }),
-    [pending, complete, completeTiny, untick, setAside, wake, rest, tuckAway, toastNode],
+    () => ({ pending, cooling, cool, complete, completeTiny, untick, setAside, wake, rest, tuckAway, toastNode }),
+    [pending, cooling, cool, complete, completeTiny, untick, setAside, wake, rest, tuckAway, toastNode],
   );
 }

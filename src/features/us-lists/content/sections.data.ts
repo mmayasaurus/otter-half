@@ -14,13 +14,13 @@ export const SECTION_TERMS: Record<SectionId, string[]> = {
     'aubergine', 'eggplant', 'butternut squash', 'pumpkin', 'sweetcorn', 'corn on the cob', 'green beans',
     'mangetout', 'snow peas', 'asparagus', 'mushrooms', 'potatoes', 'new potatoes', 'sweet potatoes', 'yams',
     'plantain', 'okra', 'coriander', 'cilantro', 'parsley', 'basil', 'mint', 'dill', 'chives', 'rosemary', 'thyme',
-    'lemongrass', 'bean sprouts', 'fruit', 'veg', 'vegetables', 'herbs', 'something green',
+    'lemongrass', 'coconut', 'bean sprouts', 'fruit', 'veg', 'vegetables', 'herbs', 'something green',
   ],
   bakery: [
     'bread', 'sourdough', 'wholemeal bread', 'seeded loaf', 'rye bread', 'baguette', 'ciabatta', 'focaccia',
     'bread rolls', 'rolls', 'burger buns', 'hot dog buns', 'bagels', 'wraps', 'tortillas', 'pitta', 'pita',
     'naan', 'flatbreads', 'crumpets', 'english muffins', 'croissants', 'pastries', 'brioche', 'garlic bread',
-    'cake', 'muffins', 'doughnuts', 'donuts', 'scones',
+    'cake', 'muffins', 'doughnuts', 'donuts', 'scones', 'cheesecake', 'apple pie', 'brownies', 'pancakes', 'crepes',
   ],
   dairy: [
     'milk', 'whole milk', 'skimmed milk', 'oat milk', 'soy milk', 'soya milk', 'almond milk', 'milk of choice',
@@ -34,19 +34,19 @@ export const SECTION_TERMS: Record<SectionId, string[]> = {
     'ground beef', 'beef', 'steak', 'stewing beef', 'pork', 'pork chops', 'lamb', 'lamb chops', 'bacon', 'sausages',
     'chorizo', 'burgers', 'meatballs', 'duck', 'fish', 'salmon', 'cod', 'haddock', 'sea bass', 'trout', 'mackerel',
     'prawns', 'shrimp', 'mussels', 'squid', 'crab', 'tofu', 'tempeh', 'seitan', 'lentil burgers',
-    'veggie sausages', 'veggie mince', 'falafel', 'plant protein',
+    'fish cakes', 'veggie sausages', 'veggie mince', 'falafel', 'plant protein',
   ],
   chilled: [
     'hummus', 'houmous', 'fresh pasta', 'gnocchi', 'olives', 'coleslaw', 'pesto', 'gyoza', 'ham', 'salami',
     'sliced turkey', 'smoked salmon', 'tzatziki', 'guacamole', 'salsa', 'dips', 'something to dip',
     'fresh soup', 'pizza dough', 'shortcrust pastry', 'puff pastry', 'filo pastry', 'kimchi', 'sauerkraut', 'quiche',
-    'ready meal', 'sushi', 'stuffed vine leaves', 'fresh noodles',
+    'ready meal', 'sushi', 'stuffed vine leaves', 'fresh noodles', 'potato salad', 'pasta salad',
   ],
   frozen: [
     'peas', 'frozen peas', 'frozen spinach', 'frozen sweetcorn', 'frozen veg', 'frozen vegetables',
     'frozen berries', 'frozen fruit', 'ice cream', 'sorbet', 'ice lollies', 'popsicles', 'ice', 'ice cubes',
     'fish fingers', 'fish sticks', 'oven chips', 'frozen fries', 'hash browns', 'waffles', 'frozen pizza', 'pizza',
-    'dumplings', 'edamame', 'frozen prawns', 'frozen pastry', 'veggie nuggets',
+    'dumplings', 'edamame', 'frozen prawns', 'frozen pastry', 'veggie nuggets', 'chicken nuggets', 'sweet potato fries',
   ],
   pantry: [
     'pasta', 'spaghetti', 'penne', 'macaroni', 'lasagne sheets', 'rice', 'basmati rice', 'brown rice',
@@ -60,7 +60,9 @@ export const SECTION_TERMS: Record<SectionId, string[]> = {
     'miso', 'tahini', 'gochujang', 'harissa', 'mustard', 'ketchup', 'mayonnaise', 'mayo', 'peanut butter',
     'almond butter', 'jam', 'marmalade', 'honey', 'maple syrup', 'golden syrup', 'chocolate spread', 'pickles',
     'gherkins', 'capers', 'sun-dried tomatoes', 'nori', 'taco shells', 'breadcrumbs', 'panko', 'gravy',
-    'tinned fruit', 'canned fruit', 'instant noodles', 'ramen', 'salt', 'sea salt',
+    'tinned fruit', 'canned fruit', 'instant noodles', 'ramen', 'salt', 'sea salt', 'cornflakes', 'linguine', 'fusilli',
+    'tagliatelle', 'orzo', 'farfalle', 'rigatoni', 'lemon curd', 'chutney', 'chilli sauce', 'cider vinegar',
+    'coconut oil', 'cous cous', 'rice pudding', 'tinned soup',
   ],
   baking: [
     'flour', 'plain flour', 'self-raising flour', 'bread flour', 'cornflour', 'cornstarch', 'sugar', 'caster sugar',
@@ -70,21 +72,23 @@ export const SECTION_TERMS: Record<SectionId, string[]> = {
     'food coloring', 'gelatine', 'cumin', 'paprika', 'smoked paprika', 'turmeric', 'ground coriander',
     'cinnamon', 'nutmeg', 'cardamom', 'cloves', 'chilli flakes', 'chili flakes', 'chilli powder',
     'curry powder', 'garam masala', 'oregano', 'mixed herbs', 'bay leaves', 'black pepper', 'peppercorns',
-    'garlic powder', 'ground ginger', 'star anise', 'sesame seeds', 'spices',
+    'garlic powder', 'ground ginger', 'star anise', 'sesame seeds', 'pumpkin seeds', 'sunflower seeds', 'chia seeds',
+    'garlic salt', 'spices',
   ],
   snacks: [
     'crisps', 'chips', 'tortilla chips', 'crackers', 'rice cakes', 'oatcakes', 'breadsticks', 'pretzels',
     'popcorn', 'biscuits', 'cookies', 'chocolate', 'dark chocolate', 'milk chocolate', 'a good chocolate',
     'sweets', 'candy', 'chewing gum', 'nuts', 'mixed nuts', 'almonds', 'cashews', 'peanuts', 'walnuts',
     'pistachios', 'trail mix', 'cereal bars', 'granola bars', 'flapjacks', 'dried mango', 'seaweed snacks',
-    'jelly', 'marshmallows', 'something sweet', 'snacks',
+    'jelly', 'marshmallows', 'something sweet', 'snacks', 'ice cream cones', 'peanut butter cups', 'protein bars', 'jerky',
   ],
   drinks: [
     'coffee', 'ground coffee', 'coffee beans', 'instant coffee', 'decaf', 'tea', 'tea bags', 'green tea',
     'herbal tea', 'tea for later', 'hot chocolate', 'water', 'sparkling water', 'fizzy water', 'tonic water',
     'juice', 'orange juice', 'apple juice', 'squash', 'cordial', 'lemonade', 'cola', 'ginger beer', 'kombucha',
     'something fizzy', 'beer', 'alcohol-free beer', 'cider', 'wine', 'red wine', 'white wine', 'sparkling wine',
-    'gin', 'oat drink',
+    'gin', 'rum', 'vodka', 'whisky', 'oat drink', 'ginger ale', 'ale', 'soda', 'soda water', 'seltzer', 'smoothie', 'milkshake',
+    'coconut water', 'iced tea', 'orange squash',
   ],
   household: [
     'washing-up liquid', 'dish soap', 'dishwasher tablets', 'sponges', 'scourers', 'cloths', 'kitchen roll',
@@ -93,16 +97,32 @@ export const SECTION_TERMS: Record<SectionId, string[]> = {
     'fabric softener', 'stain remover', 'bleach', 'surface spray', 'all-purpose cleaner', 'toilet cleaner',
     'glass cleaner', 'rubber gloves', 'matches', 'candles', 'light bulbs', 'batteries', 'tea towels', 'cat litter',
     'cat food', 'dog food', 'dog biscuits', 'pet food', 'bird seed', 'air freshener', 'napkins', 'freezer bags',
+    'fish food', 'dog treats', 'cat treats', 'foil', 'tea lights', 'coffee filters', 'oven cleaner', 'paper plates',
+    'clothes pegs', 'potting soil', 'dog shampoo', 'flowers', 'greeting card', 'stamps',
   ],
   care: [
     'toothpaste', 'toothbrush', 'mouthwash', 'dental floss', 'shampoo', 'conditioner', 'shower gel', 'body wash',
     'soap', 'hand soap', 'hand cream', 'moisturiser', 'moisturizer', 'deodorant', 'razors', 'shaving foam',
     'loo roll', 'toilet roll', 'toilet paper', 'tissues', 'cotton pads', 'cotton buds', 'plasters', 'bandages',
     'painkillers', 'vitamins', 'sunscreen', 'sun cream', 'lip balm', 'tampons', 'pads', 'period pads', 'nappies',
-    'diapers', 'baby wipes', 'wet wipes', 'contact lens solution', 'hair ties', 'nail polish remover',
+    'diapers', 'baby wipes', 'wet wipes', 'contact lens solution', 'lens solution', 'hair ties', 'nail polish remover', 'baby food',
+    'baby formula', 'eye drops', 'hair dye', 'fish oil', 'condoms',
   ],
   other: [],
 };
+
+/**
+ * Last words that settle where a thing is kept, whatever stands in front of them: a cherry pie is not a fruit. Not
+ * in the vocabulary above, because nobody wants "food" suggested.
+ */
+export const DECIDING_WORDS: Readonly<Record<string, SectionId>> = {
+  pie: 'bakery', tart: 'bakery', crumble: 'bakery', curd: 'pantry', relish: 'pantry', flakes: 'pantry', dressing: 'pantry', powder: 'baking',
+  seasoning: 'baking', extract: 'baking', seeds: 'baking', cups: 'household', bars: 'snacks', drink: 'drinks', liqueur: 'drinks',
+  smoothies: 'drinks', food: 'household', treats: 'household', filters: 'household', lights: 'household', cleaner: 'household',
+  spray: 'household', bags: 'household', bulbs: 'household', towels: 'household', plates: 'household', wipes: 'care', tablets: 'care',
+};
+/** First words that do the same: whatever is frozen lives in the freezer, whatever is tinned on the shelf. */
+export const LEADING_WORDS: Readonly<Record<string, SectionId>> = { frozen: 'frozen', tinned: 'pantry', canned: 'pantry' };
 
 /** Pairs that must land in the same section (regional synonyms and near-twins); pinned by a unit test. */
 export const SYNONYM_PAIRS: [string, string][] = [

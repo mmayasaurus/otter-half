@@ -218,7 +218,17 @@ export async function packPockets(d: Deps, expId: string, slots: readonly (Id | 
   await mergeTrip(d, expId, { packed: { [d.me]: { counts, state: empty ? 'aboard' : 'loading' } } });
   return empty ? 'empty' : resumePacking(d, expId);
 }
-export async function resumePacking(d: Deps, expId: string): Promise<PackResult> {
+/** "Set off" loads the pockets and opens the map, and the map resumes whatever is unfinished: both get the same load. */
+const loading = new Map<string, Promise<PackResult>>();
+export function resumePacking(d: Deps, expId: string): Promise<PackResult> {
+  const key = packKey(expId, d.me);
+  const running = loading.get(key);
+  if (running) return running;
+  const load = loadPockets(d, expId).finally(() => loading.delete(key));
+  loading.set(key, load);
+  return load;
+}
+async function loadPockets(d: Deps, expId: string): Promise<PackResult> {
   const mine = tripIn(d, expId).packed[d.me];
   if (!mine || total(mine.counts) === 0) return 'empty';
   if (mine.state === 'aboard') return 'aboard';

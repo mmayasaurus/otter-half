@@ -1,13 +1,13 @@
 // What every screen of this module knows: content, the party, and what to call the two people.
 import { createContext, use } from 'react';
 import { getFeature } from '@/core/registry';
-import { useMe, usePartner, type Member } from '@/core/sdk';
-import { useMySetting } from '@/core/services';
+import { db, useMe, usePartner, type Member } from '@/core/sdk';
+import { settings, useMySetting } from '@/core/services';
 import { toast } from '@/core/ui';
 import type { ContentIndex, HeroBuild } from '@/kits/rpg-engine';
 import { RpgError, rpgErrorLine, rpgLinks, useCampaign, useParty } from '@/kits/rpg-save';
 import type { Campaign, PartyView } from '@/kits/rpg-save';
-import { NOTHING_SEEN, type Seen } from './growth';
+import { NOTHING_SEEN, same, type Seen } from './growth';
 
 export const ContentContext = createContext<ContentIndex | null>(null);
 /** Only below the gate of App.tsx, which waits for the content. */
@@ -31,10 +31,21 @@ export function useWorld(): World {
   return { c, party, camp: campaign, me, partner, partnerName: partner?.name ?? 'Fray', myHero: party.me, theirHero: party.partner };
 }
 
-export const useSeen = (): [Seen, (next: Partial<Seen>) => void] => {
-  const [stored, save] = useMySetting<Seen>('rpg-hero.seen', NOTHING_SEEN);
-  const seen = { ...NOTHING_SEEN, ...stored };
-  return [seen, (next) => { void save({ ...seen, ...next }).catch(() => undefined); }];
+const SEEN = 'rpg-hero.seen';
+/**
+ * Adds to what this person has seen, on all their devices. It reads the stored value again first: a screen that has only just opened
+ * still holds the empty fallback, and writing that back would forget everything.
+ */
+export function markSeen(next: Partial<Seen>): void {
+  void (async () => {
+    await db.load('core.mysettings');
+    const was = { ...NOTHING_SEEN, ...settings.getMine<Partial<Seen>>(SEEN, NOTHING_SEEN) };
+    if (!same({ ...was, ...next }, was)) await settings.setMine(SEEN, { ...was, ...next });
+  })().catch(() => undefined);
+}
+export const useSeen = (): [Seen, typeof markSeen] => {
+  const [stored] = useMySetting<Partial<Seen>>(SEEN, NOTHING_SEEN);
+  return [{ ...NOTHING_SEEN, ...stored }, markSeen];
 };
 
 /** Another part of the Adventure, once it is there. */

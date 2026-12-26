@@ -1,8 +1,10 @@
 // Packing lists (spec 4.12): scaling countables by nights and picking "like last time". Pure.
 import type { BatchOp } from '@/core/sdk';
 import { COLL } from '../constants';
-import type { MemberId, TemplateDoc, TripTag } from '../types';
+import type { TemplateDoc, TripTag } from '../types';
+import { baseOf } from './amounts';
 import type { ItemRow } from './itemState';
+import { statedAmounts } from './itemState';
 
 const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
 
@@ -43,23 +45,17 @@ export function bestTrip<T extends { id: string; data: TemplateDoc }>(templates:
 }
 
 /**
- * "Rescale countables?" after the nights changed: each perNight row gets its quantity rescaled by setting my
- * own number so the row total is the target, and clearing the stepper delta.
+ * "Rescale countables?" after the nights changed: each perNight row reaches its new total through the
+ * stepper delta. Nobody's own number is touched, so it works whichever of us typed it.
  */
-export function planRescale(rows: readonly ItemRow[], me: MemberId, oldNights: number, newNights: number, now: number): BatchOp[] {
+export function planRescale(rows: readonly ItemRow[], oldNights: number, newNights: number): BatchOp[] {
   const ops: BatchOp[] = [];
   for (const r of rows) {
     if (!r.view.visible || r.data.perNight !== true || r.view.qty == null) continue;
     const target = scaleFromTrip(r.view.qty, oldNights, newNights);
-    const others = r.view.adders
-      .filter((m) => m !== me)
-      .map((m) => r.data.adds[m].qty)
-      .reduce<number>((a, q) => a + (typeof q === 'number' ? q : 0), 0);
-    const mineAt = r.view.adders.includes(me) ? r.data.adds[me].at : Math.max(now, r.view.lastAdd);
-    ops.push({
-      op: 'merge', coll: COLL.items, id: r.id,
-      patch: { adj: null, adds: { [me]: { at: mineAt, qty: Math.max(0, target - others) } } },
-    });
+    const stated = statedAmounts(r.data, r.view.adders)[0] ?? { qty: 1 };
+    const adj = baseOf({ qty: target, unit: r.view.unit }) - baseOf(stated);
+    ops.push({ op: 'merge', coll: COLL.items, id: r.id, patch: { adj: adj || null } });
   }
   return ops;
 }

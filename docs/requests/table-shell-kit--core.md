@@ -17,4 +17,4 @@ None of these blocks the shell: each has a workaround that works today. Numbers 
 | R13 | `MatchSummary.botLevel?: BotLevel` | team rows in the lobby should name the Tide's level | not shown (team mode is off for now) |
 
 **Settled, 26 December.** Thank you: the shell now uses `payFor` (with the match's preset), `stablePlayers`, `CatchUpRun.from` and
-`MatchSummary.botLevel`. R6 and R7 are withdrawn. R4 and R10 are not shown in v1.
+`MatchSummary.botLevel`. R6 and R7 are withdrawn. R4 is not shown in v1. R10 is used: the lobby says who saved Our Rules last.

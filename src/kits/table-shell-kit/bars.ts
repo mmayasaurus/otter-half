@@ -38,13 +38,26 @@ export interface BarInput {
   slow: boolean;
 }
 
+/** My own last commit: the count when I tapped, and the number it got once it was in. */
+export interface OwnCommit {
+  both: boolean;
+  from: number;
+  n?: number;
+}
+
+/** Is my half of a 'both' phase the only one in? Not if the other one got there first, in the same second. */
+export function onlyMineIn(mine: OwnCommit | null, commitNo: number, myTurn: boolean): boolean {
+  if (!mine?.both || myTurn) return false;
+  return mine.n === undefined ? commitNo <= mine.from + 1 : mine.n === mine.from + 1 && mine.n === commitNo;
+}
+
 /** '' while loading: the bar draws a skeleton. */
 export function barStatus(i: BarInput): string {
   const name = { name: i.otherName };
   if (i.phase === 'loading') return '';
+  if (i.phase === 'shelved') return STATUS.shelved;
   if (i.hold === 'offline') return STATUS.offline;
   if (i.hold === 'committing') return STATUS.committing;
-  if (i.phase === 'shelved') return STATUS.shelved;
   if (i.phase === 'over') return i.resultShort;
   if (i.proposal !== 'none') return STATUS.proposal;
   if (i.phase === 'play') return i.toMove === 'both' ? fill(i.layout?.bothStatus ?? STATUS.both, name) : STATUS.mine;
@@ -90,6 +103,7 @@ export interface SecondaryKind {
 
 /** The undo ladder. */
 export function barSecondary(i: BarInput): SecondaryKind | null {
+  if (i.phase === 'shelved' || i.phase === 'over' || i.phase === 'loading') return null;
   if (i.proposal !== 'none' || i.hold === 'offline') return { id: 'cancel', label: ACTIONS.undo };
   if (i.hold === 'committing' || (i.phase !== 'play' && i.phase !== 'waiting')) return null;
   if (i.canUndo === 'live' && i.chip) return { id: 'chip', label: ACTIONS.undo };

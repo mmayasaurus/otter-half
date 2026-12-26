@@ -15,6 +15,7 @@ import { FakeServer, HOUR } from '../testing/server';
 export const WREN: MemberSetup = { name: 'Wren', color: PALETTE[1].color, otter: PRESETS[2].look };
 export const JUNO: MemberSetup = { name: 'Juno', color: PALETTE[4].color, otter: PRESETS[1].look };
 export const RAFT = 'The Kelp Knot';
+const LONG = 'WWWWWWWWWWWWWWWWWWWWWWWW';
 
 export interface Stage { server: FakeServer; wren: Phone; juno: Phone; shown: 'wren' | 'juno' }
 interface SceneDef { title: string; group: string; wren?: PhoneOptions; juno?: PhoneOptions; shown?: 'wren' | 'juno'; to: string; prep?(s: Stage): Promise<void> }
@@ -51,11 +52,24 @@ export const SCENES = {
   raft: { group: 'Start', title: 'Raft name', to: '/welcome/raft', prep: async (s) => draft(s.wren, { name: 'Wren', color: WREN.color, otter: WREN.otter, raftName: RAFT }) },
   invite: { group: 'Start', title: 'Invite', wren: { push: null }, to: '/welcome/invite', prep: launch },
   basket: { group: 'Start', title: 'Basket, empty', to: '/welcome/basket', prep: launch },
+  'raft-long': { group: 'Start', title: 'Raft name, very long', to: '/welcome/raft', prep: async (s) => draft(s.wren, { name: 'Wren', color: WREN.color, otter: WREN.otter, raftName: LONG }) },
+  'invite-long': { group: 'Start', title: 'Invite, very long name', wren: { push: null }, to: '/welcome/invite', prep: async (s) => void (await launchRaft(s.wren.env, { raftName: LONG, me: WREN })) },
   'basket-packed': { group: 'Start', title: 'Basket, packed', to: '/welcome/basket', prep: async (s) => { await launch(s); await pack(s); } },
 
   join: { group: 'Join', title: 'Enter the code', shown: 'juno', to: '/join', prep: launch },
   'join-found': { group: 'Join', title: 'Code found', shown: 'juno', to: '/join?c=CODE', prep: launch },
   'join-plain': { group: 'Join', title: 'Code, server cannot look', shown: 'juno', juno: { canPeek: false }, to: '/join?c=CODE', prep: launch },
+  'join-lost': { group: 'Join', title: 'The answer got lost', shown: 'juno', to: '/join', prep: async (s) => {
+    await launch(s);
+    const joining = { code: code(s), peek: null };
+    s.juno.loseNextJoinAnswer();
+    await joinRaft(s.juno.env, { code: joining.code, me: JUNO });
+    draft(s.juno, { step: 'join', name: 'Juno', color: JUNO.color, otter: JUNO.otter, joining, problem: { reason: 'offline', code: joining.code } });
+  } },
+  'join-pause': { group: 'Join', title: 'Too many tries', shown: 'juno', to: '/join', prep: async (s) => {
+    for (let i = 0; i < 12; i++) s.server.peek('CCCCCC');
+    draft(s.juno, { step: 'join', problem: { reason: 'slow-down', code: 'CCCCCC' } });
+  } },
   'join-unknown': { group: 'Join', title: 'Unknown code', shown: 'juno', to: '/join?c=K7M4QX' },
   aboard: { group: 'Join', title: 'Arrival', shown: 'juno', to: '/welcome/aboard', prep: async (s) => { await launch(s); await pack(s); await board(s); } },
   'aboard-twin': { group: 'Join', title: 'Arrival, same colour', shown: 'juno', to: '/welcome/aboard', prep: async (s) => { await launch(s); await board(s, { ...JUNO, color: WREN.color }); } },
@@ -65,6 +79,13 @@ export const SCENES = {
   } },
   confirm: { group: 'Join', title: 'Is this your person?', to: '/', prep: async (s) => { await launch(s); await seen(s.wren); await saveDraft(s.wren.env, 'note', 'Not quite finished'); await board(s); } },
   'confirm-restart': { group: 'Join', title: 'The same, today\'s server', wren: { removal: 'restart' }, to: '/', prep: async (s) => { await launch(s); await board(s); } },
+  'basket-kept': { group: 'Join', title: 'Things kept back', to: '/welcome/basket', prep: async (s) => {
+    await launch(s);
+    await saveDraft(s.wren.env, 'note', 'The good blanket is on your side already.');
+    await saveDraft(s.wren.env, 'gift', { giftId: 'gift.star-blanket', tag: 'for cold feet' });
+    await board(s);
+    await confirmYes(s.wren.env);
+  } },
   adrift: { group: 'Join', title: 'Back ashore', shown: 'juno', to: '/', prep: async (s) => { await launch(s); await board(s); s.server.remove(s.wren.raft()?.id ?? '', s.juno.me() ?? ''); } },
 
   'home-solo': { group: 'First week', title: 'Home, day one', to: '/', prep: async (s) => { await launch(s); await seen(s.wren); } },

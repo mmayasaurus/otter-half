@@ -37,6 +37,11 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await menu(p, text);
     await sheet(p).getByRole('button', { name: action, exact: true }).click();
   };
+  const unsend = async (p, text) => {
+    await choose(p, text, 'Unsend');
+    await p.getByRole('alertdialog').getByRole('button', { name: 'Unsend' }).click();
+  };
+  const path = (p) => p.evaluate(() => location.pathname);
   const atEnd = (p) => p.getByRole('log').evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
 
   await step('a new thread invites', async () => {
@@ -87,6 +92,14 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(row(a, 'kettle')).toBeVisible();
     await a.waitForTimeout(1500);
     await expect(b.getByText('seen', { exact: true })).toHaveCount(0);
+    // With Seen off this phone cannot tell what they have read, so taking a message back must never ring.
+    await say(a, 'A slip of the paw');
+    await expect(row(b, 'A slip of the paw')).toBeVisible();
+    await goto(b, '/');
+    await unsend(a, 'A slip of the paw');
+    await a.waitForTimeout(1500);
+    const waiting = (await docs(b, 'core.inbox')).filter((d) => /us-chat:new/.test(d.data.key ?? '') && d.data.to === pair.b.memberId && d.data.readAt == null);
+    expect(waiting).toEqual([]);
     await open(b, '/settings');
     await b.getByRole('switch', { name: 'Seen' }).click();
     await expect(b.getByRole('switch', { name: 'Seen' })).toBeChecked();
@@ -168,12 +181,55 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await choose(b, 'Dinner at seven', 'Reply');
     await say(b, 'Yes please');
     await expect(row(a, 'Yes please')).toBeVisible();
-    await choose(a, 'Dinner at seven', 'Unsend');
-    await a.getByRole('alertdialog').getByRole('button', { name: 'Unsend' }).click();
+    await unsend(a, 'Dinner at seven');
     await expect(a.getByText('You unsent a message')).toBeVisible();
     await expect(b.getByText(`${nameA} unsent a message`)).toBeVisible();
     for (const p of [a, b]) await expect(row(p, 'Yes please').getByText('Unsent message')).toBeVisible();
     await expect.poll(async () => JSON.stringify(await docs(b, MESSAGES))).not.toContain('Dinner at');
+  });
+
+  await step('unsent while it is being answered: the menu closes and the answer holds none of it', async () => {
+    await say(a, 'The surprise is a kayak');
+    await expect(row(b, 'a kayak')).toBeVisible();
+    await choose(b, 'The surprise is a kayak', 'Reply');
+    await menu(b, 'The surprise is a kayak');
+    await unsend(a, 'The surprise is a kayak');
+    await expect(sheet(b)).toHaveCount(0);
+    await expect(b.getByRole('group', { name: `Replying to ${nameA}` })).toContainText('Unsent message');
+    await say(b, 'What was that?');
+    await expect(row(a, 'What was that?').getByText('Unsent message')).toBeVisible();
+    for (const p of [a, b]) expect(JSON.stringify(await docs(p, MESSAGES))).not.toContain('kayak');
+  });
+
+  await step('a quick second tap on Send does nothing', async () => {
+    await box(a).fill('Only once');
+    const { x, y, width, height } = await btn(a, 'Send').boundingBox();
+    await a.mouse.dblclick(x + width / 2, y + height / 2);
+    await a.waitForTimeout(600);
+    await expect(sheet(a)).toHaveCount(0);
+    await expect(row(b, 'Only once')).toHaveCount(1);
+  });
+
+  await step('words past the limit are kept, and it says how many are too many', async () => {
+    await box(a).fill('long words '.repeat(400)); // a draft or a starter can put this much here; typing cannot
+    await expect(a.getByText(/^Too long for one message by 399\./)).toBeVisible();
+    await expect(btn(a, 'Send')).toBeDisabled();
+    await box(a).fill('');
+  });
+
+  await step('text at 200% leaves room to read and write', async () => {
+    const size = (v) => Promise.all([a, b].map((p) => p.evaluate((s) => {
+      document.documentElement.style.fontSize = s;
+    }, v)));
+    await size('200%');
+    await a.waitForTimeout(500);
+    await shot('text-200');
+    for (const p of [a, b]) {
+      await fits(p);
+      expect(await box(p).evaluate((el) => el.clientWidth / innerWidth)).toBeGreaterThan(0.6);
+      expect(await p.getByRole('log').evaluate((el) => el.clientHeight / innerHeight)).toBeGreaterThan(0.4);
+    }
+    await size('');
   });
 
   await step('offline: writing goes on, and lands in order as one kind note', async () => {
@@ -181,12 +237,13 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await docs(a, MESSAGES); // a page that is offline cannot import the SDK for the checks below
     allowErrors(/ERR_INTERNET_DISCONNECTED|Failed to fetch|Load failed|WebSocket|net::/i);
     await a.context().setOffline(true);
-    await expect(a.getByText("You're offline. Keep writing, it all goes when you surface.")).toBeVisible({ timeout: 40_000 });
+    await expect(a.getByText('Offline. It all goes when you surface.')).toBeVisible({ timeout: 40_000 });
     await say(a, 'First from under water');
     await say(a, 'Second from under water');
     await expect(row(a, 'Second from under water')).toBeVisible();
     await expect(box(a)).toBeEnabled();
     expect((await docs(a, MESSAGES)).filter((d) => d.pending).length).toBe(2);
+    await expect(a.getByText(/^Offline\b/)).toHaveCount(1);
     await shot('offline');
     await a.context().setOffline(false);
     await expect.poll(async () => (await docs(a, MESSAGES)).filter((d) => d.pending).length, { timeout: 40_000 }).toBe(0);
@@ -268,7 +325,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
   await step('photos picked offline wait, survive a reload, and go', async () => {
     const [one] = await makePhotos(1);
     await a.context().setOffline(true);
-    await expect(a.getByText("You're offline. Keep writing, it all goes when you surface.")).toBeVisible({ timeout: 40_000 });
+    await expect(a.getByText('Offline. It all goes when you surface.')).toBeVisible({ timeout: 40_000 });
     await a.getByTestId('photo-input').setInputFiles([one]);
     await expect(btn(a, 'Remove photo 1')).toBeVisible();
     await box(a).fill('from the ferry');
@@ -343,6 +400,17 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(row(b, 'blue mug')).toBeInViewport();
     await b.waitForTimeout(1200);
     await expect(row(b, 'blue mug')).toBeInViewport();
+    await btn(b, 'Back').click();
+    await expect.poll(() => path(b)).toBe('/f/us-chat/search');
+  });
+
+  await step('a link to a message opens cold, shows it, and the first Back leaves Chat', async () => {
+    const { id } = (await docs(a, MESSAGES)).find((d) => /blue mug/.test(d.data.text ?? ''));
+    await goto(b, `/f/us-chat/m/${month}/${id}`);
+    await expect(row(b, 'blue mug')).toBeInViewport();
+    await expect.poll(() => path(b)).toBe('/f/us-chat');
+    await btn(b, 'Back').click();
+    await expect.poll(() => path(b)).toBe('/');
   });
 
   await step('the gallery opens a photo and leads back to its message; settings are switches', async () => {

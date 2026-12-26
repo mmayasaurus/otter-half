@@ -37,10 +37,11 @@ export function HeroCard({ build, stats, level, compact, onPress, me, poise, foc
     <span className="flex min-h-14 items-center gap-2.5 px-3 py-2">
       {portrait(40)}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-display text-base leading-tight font-semibold">{name}</span>
-          {tags}
-          <span className="flex-1" />
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="rpgu-hero-name">
+            <span className="truncate font-display text-base leading-tight font-semibold">{name}</span>
+            {tags}
+          </span>
           {crest}
           {badge}
         </span>
@@ -54,33 +55,35 @@ export function HeroCard({ build, stats, level, compact, onPress, me, poise, foc
     </span>
   ) : (
     <span className="flex flex-col gap-3 p-4">
-      <span className="flex items-center gap-3">
+      <span className="flex flex-wrap items-center gap-3">
         {portrait(56)}
-        <span className="min-w-0 flex-1">
+        <span className="min-w-[min(100%,8rem)] flex-1">
           <span className="block font-display text-xl leading-tight font-semibold wrap-break-word">{name}</span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-bold text-ink-2">{crest}{calling}{(me || heldByFray) && <span className="flex items-center gap-1.5">{tags}</span>}</span>
         </span>
         {badge}
       </span>
-      {(poise || focus !== undefined) && <span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="min-w-40 flex-1">{bar('md')}</span>{focus !== undefined && <FocusPips value={focus} />}</span>}
-      <span className="grid grid-cols-3 gap-2">
+      {(poise || focus !== undefined) && <span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="min-w-[min(100%,10rem)] flex-1">{bar('md')}</span>{focus !== undefined && <FocusPips value={focus} />}</span>}
+      <span className="flex flex-wrap gap-2">
         {([['poise', stats.maxPoise], ['power', stats.power], ['ward', stats.ward]] as const).map(([id, n]) => (
-          <span key={id} className="flex flex-col items-center rounded-control bg-surface-2 px-1 py-1.5">
+          <span key={id} className="flex flex-[1_1_3.25rem] flex-col items-center rounded-control bg-surface-2 px-1 py-1.5">
             <span className="nums font-display text-lg leading-tight font-semibold">{whole(n)}</span>
             <span className="text-xs font-bold text-ink-2">{STAT_LABEL[id]}</span>
           </span>
         ))}
       </span>
-      <span className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-4 gap-y-1">
+      <span className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-x-4 gap-y-1">
         {TRAIT_ORDER.map((t) => {
           const n = whole(stats.traits[t] ?? 0, 0, 99);
           return (
-            <span key={t} className="flex min-h-7 items-center gap-2 text-sm font-bold">
+            <span key={t} className="flex min-h-7 flex-wrap items-center gap-x-2 text-sm font-bold">
               <span className="flex-1">{TRAIT_LABEL[t]}</span>
-              <span className="inline-flex gap-1" aria-hidden="true">
-                {[0, 1, 2, 3].map((i) => <span key={i} className={cx('size-2.5 rounded-full', i < n ? 'bg-adventure' : 'border-[1.5px] border-line-strong')} />)}
+              <span className="ml-auto flex items-center gap-2">
+                <span className="inline-flex gap-1" aria-hidden="true">
+                  {[0, 1, 2, 3].map((i) => <span key={i} className={cx('size-2.5 rounded-full', i < n ? 'bg-adventure' : 'border-[1.5px] border-line-strong')} />)}
+                </span>
+                <span className="nums w-3 text-right">{n}</span>
               </span>
-              <span className="nums w-3 text-right">{n}</span>
             </span>
           );
         })}

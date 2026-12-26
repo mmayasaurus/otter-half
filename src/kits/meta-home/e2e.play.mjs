@@ -138,7 +138,7 @@ export default async function (ctx) {
 
   await step('no signal: the touch is queued and sails on reconnect', async () => {
     await a.context().setOffline(true);
-    await expect(float(a).getByText(/^At sea/)).toBeVisible({ timeout: 45_000 }); // the Float knows it, not only the browser
+    await expect(float(a).getByText(/^At sea/).last()).toBeVisible({ timeout: 45_000 }); // the Float knows it, not only the browser
     await a.evaluate(() => {
       const line = document.querySelector('[data-testid=touch-caption]');
       window.__said = [];

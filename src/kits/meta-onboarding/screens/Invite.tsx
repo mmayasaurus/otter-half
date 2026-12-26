@@ -1,7 +1,7 @@
 // S6 /welcome/invite: the tide code, ways to send it, the basket, and home. Nothing here waits for anybody.
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { BellRing, Copy, QrCode, RefreshCw, Share2 } from 'lucide-react';
-import { Button, Card, Currency, Spinner, confirmDialog, toast } from '@/core/ui';
+import { Button, Card, Currency, Spinner, confirmDialog, formatTime, toast } from '@/core/ui';
 import { dateLabel } from '@/core/copy';
 import { sfx } from '@/core/fx';
 import { BasketArt } from '../art/things';
@@ -12,7 +12,7 @@ import { useBusy, useMine, useRaft } from '../hooks';
 import { codeText, CodeBoard, Frame, QrCard, TextButton } from './parts';
 import { useNudges } from '../nudges';
 import { usePairing } from '../pairing';
-import { liveCode } from '../ops/pairing';
+import { liveCode, shareInvite } from '../ops/pairing';
 import { useEnv } from '../ports';
 import { t } from '../strings';
 
@@ -34,15 +34,24 @@ function NudgeCard(): ReactElement | null {
 }
 
 export function useShareInvite(): { busy: boolean; send(): Promise<void> } {
-  const { share } = usePairing();
+  const env = useEnv();
+  const { path } = env.nav.useLocation();
   const { busy, run } = useBusy();
   return {
     busy,
     send: async () => {
-      const outcome = await run(share);
+      const outcome = await run(async () => {
+        const code = await liveCode(env);
+        return code.ok ? shareInvite(env, code.value.code) : code.reason;
+      });
       if (outcome === 'copied') toast(t('invite.copied.message'), { key: 'copy' });
-      else if (outcome === undefined) toast(t('invite.stale'), { key: 'copy', tone: 'warn' });
       else if (outcome === 'shared') sfx.play('whoosh');
+      else if (outcome === 'full') toast(t('invite.done.title'), { key: 'copy' });
+      else if (outcome === 'blocked') {
+        // Neither the share sheet nor the clipboard: the code has to be read, so it has to be on the screen.
+        toast(t('invite.copy.failed'), { key: 'copy' });
+        if (path !== '/welcome/invite') env.nav.go('/welcome/invite');
+      } else if (outcome !== 'dismissed') toast(t('invite.stale'), { key: 'copy', tone: 'warn' });
     },
   };
 }
@@ -106,14 +115,14 @@ export function Invite(): ReactElement {
       <div className="mx-auto flex max-w-[26rem] flex-col gap-5">
         {first && raft && (
           <div className="flex flex-col items-center gap-1.5 rounded-card bg-shell-soft px-4 py-3 text-center" data-first-shells>
-            <p className="font-display text-xl text-ink">{t('invite.launched', { raft: raft.name })}</p>
+            <p className="max-w-full font-display text-xl text-ink [overflow-wrap:anywhere]">{t('invite.launched', { raft: raft.name })}</p>
             {starter > 0 && <p className="flex items-center gap-2 text-ink-2"><Currency kind="shells" amount={starter} signed /> {t('invite.starter')}</p>}
             <ConceptLine concept="shells" />
           </div>
         )}
         <div className="flex flex-col items-center gap-3 pt-1 text-center" aria-live="polite">
           {code ? <CodeBoard code={code} dim={!live} /> : <div className="grid h-[3.7rem] place-items-center">{online ? <Spinner /> : null}</div>}
-          <p className="text-ink-2">{line ? `${line} ` : ''}{live ? t('invite.good', { date: dateLabel(new Date(live.expiresAt), 'long') }) : !online || (!minting && !code) ? t('invite.stale') : ''}</p>
+          <p className="text-ink-2">{line ? `${line} ` : ''}{live ? t('invite.good', { date: dateLabel(new Date(live.expiresAt), 'short'), time: formatTime(live.expiresAt) }) : !online || (!minting && !code) ? t('invite.stale') : ''}</p>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" icon={Copy} disabled={!live} onClick={() => void copy()}>{t('invite.btn.copy')}</Button>

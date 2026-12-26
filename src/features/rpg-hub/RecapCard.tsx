@@ -20,7 +20,7 @@ const GLYPH = {
 function Row({ glyph, children }: { glyph: keyof typeof GLYPH; children: ReactNode }) {
   return (
     <li className="flex items-start gap-2 text-sm leading-snug font-semibold">
-      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" className="flex-none text-adventure-ink" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{GLYPH[glyph]}</svg>
+      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" className="flex-none text-adventure" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{GLYPH[glyph]}</svg>
       <span className="min-w-0 wrap-anywhere">{children}</span>
     </li>
   );

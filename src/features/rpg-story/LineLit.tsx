@@ -53,13 +53,16 @@ export function BothHeroes({ scene, pose, size = 120 }: { scene: Scene; pose: 'h
   return <span className="flex items-end justify-center gap-2">{[a, b].map((h) => <HeroFace key={h.id} scene={scene} hero={h} size={size * 0.6} />)}</span>;
 }
 
-interface LitProps { scene: Scene; step: StepOf<'pull'>; fresh: boolean; saving: string | null; onSeen(): void; onNext(): void }
+interface LitProps {
+  scene: Scene; step: StepOf<'pull'>; fresh: boolean; /** Only the lighting, for somebody who has been paid already. */ replay?: boolean; nextLabel?: string;
+  saving: string | null; onSeen(): void; onNext(): void;
+}
 export function LineLit(p: LitProps): JSX.Element {
   const [again, setAgain] = useState(0);
-  return <Lighting key={again} {...p} playing={p.fresh || again > 0} settled={!p.fresh || again > 0} onAgain={() => setAgain((n) => n + 1)} />;
+  return <Lighting key={again} {...p} playing={p.fresh || p.replay === true || again > 0} settled={!p.fresh || again > 0} onAgain={() => setAgain((n) => n + 1)} />;
 }
 
-function Lighting({ scene, step, playing, settled, saving, onSeen, onNext, onAgain }: Omit<LitProps, 'fresh'> & { playing: boolean; /** The reward has been shown before. */ settled: boolean; onAgain(): void }): JSX.Element {
+function Lighting({ scene, step, playing, settled, saving, nextLabel = STRINGS.party, onSeen, onNext, onAgain }: Omit<LitProps, 'fresh' | 'replay'> & { playing: boolean; /** The reward has been shown before. */ settled: boolean; onAgain(): void }): JSX.Element {
   const { calm } = useCalm();
   const { stage, skip } = useStages(MS, true, calm || !playing);
   const model = useMemo(() => resolvePull(scene.index, step.pullId), [scene.index, step.pullId]);
@@ -105,11 +108,11 @@ function Lighting({ scene, step, playing, settled, saving, onSeen, onNext, onAga
       {over && saving && <p role="status" className="rounded-card bg-surface-2 px-4 py-3 text-center text-sm font-semibold text-ink-2">{saving}</p>}
       {over && !saving && !receipt && <Skeleton height={96} />}
       {over && receipt && !paid && (
-        <RewardSummary bundle={receipt} item={(uid) => items.find((i) => i.uid === uid)} forBoth={receipt.joint} doneLabel={STRINGS.party} onDone={() => { setPaid(true); onNext(); }} />
+        <RewardSummary bundle={receipt} item={(uid) => items.find((i) => i.uid === uid)} forBoth={receipt.joint} doneLabel={nextLabel} onDone={() => { setPaid(true); onNext(); }} />
       )}
       {over && paid && (
         <div className="flex flex-col gap-2">
-          <Button block size="lg" onClick={onNext}>{STRINGS.party}</Button>
+          <Button block size="lg" onClick={onNext}>{nextLabel}</Button>
           <Button block variant="ghost" onClick={onAgain}>{STRINGS.watchAgain}</Button>
         </div>
       )}

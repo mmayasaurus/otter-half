@@ -127,7 +127,7 @@ function TraitSection({ w, hero, mine, locked }: TabProps & { locked: boolean })
               </span>
               {mine && now[t] > floor[t] && <IconButton label={`${TRAIT_LABEL[t]}, one less`} icon={Minus} variant="soft" disabled={locked} onClick={() => step(t, -1)} />}
               <TraitPips value={now[t]} was={rethinking ? undefined : hero.traits[t]} />
-              {mine && <IconButton label={`${TRAIT_LABEL[t]}, one more`} icon={Plus} variant="tone" className={cx(left === 0 && 'invisible')} disabled={locked || left === 0 || now[t] >= TRAIT_MAX} onClick={() => step(t, 1)} />}
+              {mine && <IconButton label={`${TRAIT_LABEL[t]}, one more`} icon={Plus} variant="tone" className={cx(left === 0 && (plan ? 'invisible' : 'hidden'))} disabled={locked || left === 0 || now[t] >= TRAIT_MAX} onClick={() => step(t, 1)} />}
             </li>
           ))}
         </ul>
@@ -166,7 +166,7 @@ export function GrowthTab(p: TabProps): JSX.Element {
   const far = useLocked(p.w.camp?.farExpeditionId);
   const locked = p.mine && (story || far);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 *:mt-0">
       {locked && <LockedLine />}
       {p.mine && p.pending.some((x) => x.kind === 'trait')
         ? <><TraitSection {...p} locked={locked} /><PathSection {...p} locked={locked} /></>

@@ -229,6 +229,11 @@ function freeze<T>(value: T): T {
 }
 
 describe('contract', () => {
+  it('is Classic when the match says nothing about the rules', () => {
+    const bare = game.setup({} as CkRules, { seed: 's', n: 0 }, { firstSeat: 0 });
+    expect(bare).toEqual(start());
+    expect(game.setup(RELAXED, { seed: 's', n: 0 }, { firstSeat: 0 }).rules).toEqual(RELAXED);
+  });
   it('refuses with a sentence', () => {
     const k1 = play(start(), '11-15 22-18');
     expect(refusal(start(), [21, 17], 1)).toBe(LINES.notYet);

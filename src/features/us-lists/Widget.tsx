@@ -6,7 +6,7 @@ import { useUs } from '@/kits/us-common-kit';
 import { WaveTrack, shopperOf } from './components/RunCard';
 import { FEATURE } from './constants';
 import { nice } from './content/copy';
-import { useAllItems, useLists, useRun } from './hooks';
+import { useAllItems, useLists, useRun, useRunRows } from './hooks';
 import { isOpen } from './logic/itemState';
 import { runProgress } from './logic/run';
 import { todayStrip } from './logic/todo';
@@ -19,12 +19,13 @@ export default function Widget() {
   const live = lists.filter((l) => l.data.archivedAt == null);
   const list = live.find((l) => l.data.kind === 'groceries' && !l.isPrivate) ?? live.find((l) => l.data.kind === 'groceries');
   const { active } = useRun(list);
+  const runRows = useRunRows(list?.id ?? '', active);
   if (loading && lists.length === 0) return <Skeleton variant="text" lines={2} />;
   const due = todayStrip(live.filter((l) => l.data.kind === 'todo').flatMap((l) => byList.get(l.id) ?? []), me.id, today);
   const rows = list ? (byList.get(list.id) ?? []).filter((r) => r.view.visible) : [];
   const open = rows.filter(isOpen);
   const shopper = active ? shopperOf(active, me, partner) : null;
-  const progress = active ? runProgress(rows, active.data) : null;
+  const progress = active ? runProgress(runRows, active.data) : null;
   const line = 'flex min-h-11 w-full items-center gap-2 text-left active:opacity-70';
   return (
     <div className="flex flex-col">

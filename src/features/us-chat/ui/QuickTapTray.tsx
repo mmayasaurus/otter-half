@@ -50,21 +50,21 @@ export function QuickTapTray({ onTap, invite, waves }: { onTap(tap: QuickTapId):
             key={q.id} type="button" onClick={() => tap(q.id)} aria-disabled={rest}
             aria-label={dots ? `${q.a11y}, ${left} left today` : q.a11y}
             className={cx(
-              'relative inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill border border-line bg-surface px-3.5 text-sm font-bold text-ink transition-transform duration-150 active:scale-95',
+              'relative inline-flex h-[clamp(44px,2.75rem,60px)] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill border border-line bg-surface px-3.5 text-sm font-bold text-ink transition-transform duration-150 active:scale-95',
               rest && 'text-ink-2',
             )}
           >
             <span aria-hidden="true" className="text-lg leading-none">{q.emoji}</span>
             <span aria-hidden="true">{q.chip}</span>
             {dots ? (
-              <span aria-hidden="true" className="absolute inset-x-0 bottom-1 flex justify-center gap-[3px]">
-                {[0, 1, 2].map((i) => <span key={i} className={cx('size-1 rounded-pill', i < left ? 'bg-primary' : 'bg-line-strong')} />)}
+              <span aria-hidden="true" className="absolute inset-x-0 bottom-[4px] flex justify-center gap-[3px]">
+                {[0, 1, 2].map((i) => <span key={i} className={cx('size-[4px] rounded-pill', i < left ? 'bg-primary' : 'bg-line-strong')} />)}
               </span>
             ) : null}
             {rest ? (
               <svg className="pointer-events-none absolute inset-0 size-full overflow-visible fill-none stroke-primary" aria-hidden="true">
                 <motion.rect
-                  x="0" y="0" width="100%" height="100%" rx="22" strokeWidth="2.5" strokeLinecap="round"
+                  x="0" y="0" width="100%" height="100%" rx="30" strokeWidth="2.5" strokeLinecap="round"
                   initial={{ pathLength: 1 }} animate={{ pathLength: 0 }} transition={{ duration: TAP_COOLDOWN_MS / 1000, ease: 'linear' }}
                 />
               </svg>

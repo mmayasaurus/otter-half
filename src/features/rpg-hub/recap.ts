@@ -32,8 +32,11 @@ const ROLLED = ['run.scene', 'run.camp', 'run.tieup'];
 const FOUGHT = ['run.untangle', 'run.knotty', 'run.snarl'];
 const upperFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** A new Tender gets a whole card of their own (4.9), so the slip does not tell it a second time. */
+const TOLD = 'hero.sworn';
+
 export function recapView(i: RecapInput): RecapView | null {
-  const fresh = i.entries.filter((e) => e.at > i.recapAt);
+  const fresh = i.entries.filter((e) => e.at > i.recapAt && e.kind !== TOLD);
   const theirs = i.partnerId === null ? [] : fresh.filter((e) => e.by === i.partnerId).sort((a, b) => b.at - a.at);
   if (theirs.length === 0) return null;
   const facts = theirs.map((e) => ({ e, f: yarnFacts(e) }));
@@ -71,6 +74,6 @@ export function recapView(i: RecapInput): RecapView | null {
 /** News that is only mine or ours moves the cursor by itself. null: leave it. */
 export function quietCursor(entries: readonly YarnEntry[], recapAt: number, partnerId: MemberId | null): number | null {
   const fresh = entries.filter((e) => e.at > recapAt);
-  if (fresh.length === 0 || fresh.some((e) => partnerId !== null && e.by === partnerId)) return null;
+  if (fresh.length === 0 || fresh.some((e) => partnerId !== null && e.by === partnerId && e.kind !== TOLD)) return null;
   return Math.max(...fresh.map((e) => e.at));
 }

@@ -74,9 +74,10 @@ export function formatLong(day: LocalDay): string {
   return `${weekdayName(day)} ${Number(day.slice(8, 10))} ${MONTH_NAMES[Number(day.slice(5, 7)) - 1]}`;
 }
 
-/** "14 Jan" */
-export function formatShort(day: LocalDay): string {
-  return `${Number(day.slice(8, 10))} ${MONTH_SHORT[Number(day.slice(5, 7)) - 1]}`;
+/** "14 Jan", or "14 Jan 2027" when that is not the year of `today`. */
+export function formatShort(day: LocalDay, today?: LocalDay): string {
+  const year = today && today.slice(0, 4) !== day.slice(0, 4) ? ` ${day.slice(0, 4)}` : '';
+  return `${Number(day.slice(8, 10))} ${MONTH_SHORT[Number(day.slice(5, 7)) - 1]}${year}`;
 }
 
 /** The inclusive list of days from `from` to `to`, oldest first ([] when `to` is earlier). */

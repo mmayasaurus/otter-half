@@ -50,6 +50,7 @@ const label = (id: number): string => button(id).getAttribute('aria-label')!;
 const line = (): string => box.querySelector('[data-preview]')!.textContent;
 const chip = (): string | undefined => box.querySelector('[data-chip]')?.textContent;
 const marked = (word: string): number[] => Array.from({ length: 14 }, (_, i) => i).filter((i) => label(i).includes(word));
+const rims = (): number[] => [...box.querySelectorAll('[data-rim]')].map((el) => Number(el.getAttribute('data-rim')));
 /** A finger on a pit, as this phone draws it. */
 const finger = (type: string, x: number, y: number): void => act(() => {
   button(0).dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, isPrimary: true, button: 0, pointerType: 'touch' }));
@@ -96,14 +97,11 @@ describe('the board', () => {
     expect(propose).toHaveBeenCalledTimes(1);
   });
 
-  it('off turn only my own houses answer, and a shelved match not at all', () => {
+  it('off turn only my own houses go to the shell, which says whose go it is', () => {
     show(<View {...props(after('1'), 0)} />);
     act(() => button(9).click());
     act(() => button(6).click());
     expect(why).not.toHaveBeenCalled();
-    act(() => button(2).click());
-    expect(propose).toHaveBeenCalledTimes(1);
-    show(<View {...props(after(''), 0, { phase: 'shelved', interactive: false, legal: [] })} />);
     act(() => button(2).click());
     expect(propose).toHaveBeenCalledTimes(1);
   });
@@ -111,6 +109,11 @@ describe('the board', () => {
   it('gives learners a star where a sowing goes home', () => {
     show(<View {...props(after(''), 0, { hints: true })} />);
     expect(marked('suggested')).toEqual([2]);
+    expect(rims()).toEqual([0, 1, 2, 3, 4, 5]);
+    show(<View {...props(after('3'), 0, { hints: true, proposed: { t: 'sow', house: 1 } })} />);
+    expect(rims()).toEqual([]);
+    show(<View {...props(after('3'), 0, { hints: true })} />);
+    expect(rims()).toEqual([0, 1, 3, 4, 5]);
     show(<View {...props(after(''), 0, { hints: true, hint: { t: 'sow', house: 5 } })} />);
     expect(marked('suggested')).toEqual([5]);
     show(<View {...props(after(''), 0)} />);

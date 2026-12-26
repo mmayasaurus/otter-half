@@ -15,7 +15,7 @@ export {
 } from './store/api';
 export {
   useGoodsReady, useInventory, useOwnership, useSetProgress, usePearlMode, useAsks, useGiftable, useStash, usePocket,
-  useRainyDayRelease, useWishes, dailyStall, useStallOwnership, useDailyStall,
+  useRainyDayRelease, useWishes, useSwappableWishes, dailyStall, useStallOwnership, useDailyStall,
 } from './store/hooks';
 export { GoodsError } from './store/errors';
 export { RarityDot, PriceTag } from './ui/bits';

@@ -121,9 +121,9 @@ export default async function ({ a, b, pair, shot, step, expect, reload, baseUrl
     await open(a, '/draw');
     await expect(id(a, 'ss-fair')).toHaveAttribute('data-kind', 'thin');
     await a.waitForFunction(() => typeof window.__ss?.draw === 'function');
-    // Two loose pairs that could swap places: nobody could tell which way round they go.
+    // Two loose grains that could swap places: nobody could tell which way round they go.
     await a.evaluate(() => window.__ss.draw([
-      '..........', '..1....2..', '..........', '..2....1..', '..........', '...6666...', '..666666..', '..666666..', '...6666...', '..........',
+      '..........', '..1.......', '..........', '.......1..', '..........', '...6666...', '..666666..', '..666666..', '...6666...', '..........',
     ]));
     await expect(id(a, 'ss-fair')).toHaveAttribute('data-kind', 'stuck');
     await expect(button(a, 'Wrap it')).toBeDisabled();
@@ -163,6 +163,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, baseUrl
   await step('B leaves halfway, comes back and uncovers it', async () => {
     await fill(b, 6);
     const half = await progress(b).innerText();
+    await b.waitForTimeout(2500); // private work is written at most every two seconds, and a reload is the hardest way to leave
     await reload(b);
     await expect(progress(b)).toHaveText(half);
     await fill(b);

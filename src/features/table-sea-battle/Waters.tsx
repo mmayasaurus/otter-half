@@ -3,7 +3,7 @@ import { useCallback, useMemo, type ReactElement, type ReactNode } from 'react';
 import { cx } from '@/core/ui';
 import { Board, squareGrid, type Mark, type Token } from '@/kits/table-board-kit';
 import { HIDDEN, type Seat } from '@/kits/table-core-kit';
-import { BoatShape, EdgeNames, Fog, PebbleShape, Silhouette } from './art';
+import { BoatShape, EdgeNames, Enter, Fog, PebbleShape, Silhouette, VIEW_BOX } from './art';
 import { SPOKEN, TEXT, boatName } from './content';
 import type { DemoId } from './content';
 import { FLEET, SIZE } from './fleet';
@@ -73,7 +73,13 @@ export function Chart(p: ChartProps): ReactElement {
     <div className="w-full" data-waters={mine ? 'mine' : 'theirs'}>
       <Board
         geometry={GRID} tokens={NO_TOKENS} marks={marks} renderToken={pebbleArt} label={p.label} reserve={p.reserve ?? RESERVE_PX}
-        describeCell={p.describeCell ?? describe} onCell={p.onCell} overlay={p.overlay}
+        describeCell={p.describeCell ?? describe} onCell={p.onCell}
+        overlay={
+          <>
+            {chosen.length > 0 && <Laid cells={chosen} />}
+            {p.overlay}
+          </>
+        }
         underlay={
           <>
             {covered && <Fog cells={open} lifting={lifting} />}
@@ -85,6 +91,19 @@ export function Chart(p: ChartProps): ReactElement {
         }
       />
     </div>
+  );
+}
+
+/** The pebbles in hand, solid: the board draws its own ghosts too pale to count on fog. */
+function Laid({ cells }: { cells: readonly number[] }): ReactElement {
+  return (
+    <svg viewBox={VIEW_BOX} aria-hidden="true" className="absolute inset-0 block size-full overflow-visible">
+      {cells.map((c) => (
+        <g key={c} transform={`translate(${(c % SIZE) * 100 + 50} ${Math.floor(c / SIZE) * 100 + 50})`}>
+          <Enter frames={[{ opacity: 0, transform: 'translateY(-26px) scale(1.25)' }, { opacity: 1, transform: 'none' }]} options={{ duration: 130, easing: 'ease-out' }}><PebbleShape /></Enter>
+        </g>
+      ))}
+    </svg>
   );
 }
 

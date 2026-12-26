@@ -33,7 +33,7 @@ export function TemperamentPicker({ value, onChange, look, theirs, seed }: {
         <p className="font-display text-lg leading-tight font-semibold" aria-live="polite">
           {a && b ? say(WIZARD.mostly, { a, b }) : a ? say(WIZARD.mostlyOne, { a }) : say(WIZARD.mostlyNone)}
         </p>
-        {a && b && <Button size="sm" variant="ghost" icon={ArrowLeftRight} onClick={() => { onChange([value[1]!, value[0]!]); sfx.play('slide', { volume: 0.5 }); }}>{say(WIZARD.swapOrder)}</Button>}
+        {a && b && <Button size="sm" variant="ghost" className="flex-none whitespace-nowrap" icon={ArrowLeftRight} onClick={() => { onChange([value[1]!, value[0]!]); sfx.play('slide', { volume: 0.5 }); }}>{say(WIZARD.swapOrder)}</Button>}
       </div>
       <div role="group" aria-label="Temperaments" className="grid grid-cols-2 gap-2.5">
         {temperaments(c).map((t) => {

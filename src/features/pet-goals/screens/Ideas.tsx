@@ -1,5 +1,5 @@
 // The ideas library: 120 small goals, so nobody starts from a blank field.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { haptics, sfx } from '@/core/fx';
@@ -14,7 +14,7 @@ import { useIdeas, useInstalled, useMyGoals } from '../hooks';
 import { draftFromIdea, filterIdeas, hasIdea } from '../logic/ideas';
 import { launchLabel } from '../logic/launch';
 import { launchById } from '../content/launches';
-import { GOAL_LIMITS, anchorSentence, itemInputFromDraft, scheduleSummary, scheduleTag } from '../logic/schedule';
+import { GOAL_LIMITS, anchorSentence, asSentence, itemInputFromDraft, scheduleSummary, scheduleTag } from '../logic/schedule';
 
 export default function Ideas(): ReactNode {
   const nav = useNav();
@@ -33,6 +33,16 @@ export default function Ideas(): ReactNode {
 
   const show = (next: { area?: AreaId; low?: boolean }): void =>
     nav.go(next.area ? `/ideas?area=${next.area}` : next.low ? '/ideas?low=1' : '/ideas', { replace: true });
+
+  // Arriving by a link, the chosen filter may be far along the row: bring it to the middle.
+  const chips = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = chips.current;
+    const chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !chosen) return;
+    const off = chosen.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - chosen.offsetWidth) / 2;
+    row.scrollLeft += off;
+  }, [area, low]);
 
   const add = async (idea: GoalIdea): Promise<void> => {
     if (active.length >= GOAL_LIMITS.activeGoals) {
@@ -60,7 +70,7 @@ export default function Ideas(): ReactNode {
     <Screen title="Goal ideas" headerExtra={
       <div>
         <TextField label="Search ideas" hideLabel placeholder="Search ideas" value={query} onChange={setQuery} leading={<Search size={18} aria-hidden="true" />} clearable type="search" />
-        <div className="scrollbar-none -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Show">
+        <div ref={chips} className="scrollbar-none -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Show">
           <Chip selected={!area && !low} onClick={() => show({})}>All</Chip>
           <Chip selected={low} icon="🪫" onClick={() => show(low ? {} : { low: true })}>Low battery</Chip>
           {AREAS.map((a) => <Chip key={a.id} selected={area === a.id} icon={a.emoji} onClick={() => show(area === a.id ? {} : { area: a.id })}>{a.name}</Chip>)}
@@ -92,7 +102,7 @@ export default function Ideas(): ReactNode {
         ))}>
         {open && (
           <Stack gap={3}>
-            <p className="text-ink"><span className="font-bold">Tiny:</span> {open.tiny}. <span className="text-ink-2">Counts exactly the same.</span></p>
+            <p className="text-ink"><span className="font-bold">Tiny:</span> {asSentence(open.tiny)} <span className="text-ink-2">Counts exactly the same.</span></p>
             {open.anchorCue && <p className="text-ink-2">{anchorSentence(open.anchorCue, open.title)}</p>}
             <div className="flex flex-wrap gap-2">
               <Badge>{scheduleSummary(open.schedule)}</Badge>

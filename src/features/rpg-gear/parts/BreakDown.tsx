@@ -97,18 +97,20 @@ export function BreakDownProvider({ children }: { children: ReactNode }) {
       <Sheet open={open} onClose={() => setOpen(false)} title={COPY.gained} tone="adventure" footer={<Button block onClick={() => setOpen(false)}>{COPY.lovely}</Button>}>
         {result && (
           <div className="flex flex-col items-center gap-4 pb-2 text-center" data-testid="broken">
-            {!reduced && result.gone.length > 0 && (
-              <div className="flex flex-wrap justify-center gap-1.5" aria-hidden="true">
-                {result.gone.map((i, at) => (
-                  <span key={i.uid} className="gear-a-unravel" style={{ animationDelay: `${120 + at * 40}ms` }}>
-                    <ItemIcon baseId={i.baseId} art={viewItem(i, c).art} rarity={i.rarity} size={40} />
-                  </span>
-                ))}
-              </div>
-            )}
             {result.gone.length > 0 && (
               <>
-                <GainChips mats={result.mats} c={c} drop={!reduced} />
+                <div className="relative grid min-h-24 w-full place-items-center">
+                  {!reduced && (
+                    <div className="absolute inset-0 flex flex-wrap content-center justify-center gap-1.5" aria-hidden="true">
+                      {result.gone.map((i, at) => (
+                        <span key={i.uid} className="gear-a-unravel" style={{ animationDelay: `${120 + at * 40}ms` }}>
+                          <ItemIcon baseId={i.baseId} art={viewItem(i, c).art} rarity={i.rarity} size={40} />
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <GainChips mats={result.mats} c={c} drop={!reduced} wait={300 + result.gone.length * 40} />
+                </div>
                 <p className="font-display text-lg leading-snug">{pick(BREAK_LINES, result.gone[0]!.uid)}</p>
               </>
             )}

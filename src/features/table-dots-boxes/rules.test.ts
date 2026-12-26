@@ -47,7 +47,12 @@ describe('setup', () => {
     expect(() => game.setup({ size: 4 as Size, border: false }, { seed: 'x', n: 0 }, { firstSeat: 0 })).toThrow(RangeError);
   });
   it('offers rules the core kit accepts', () => {
-    for (const p of PRESETS) expect(normalizeRules(RULE_SPECS, p.rules)).toEqual(p.rules);
+    for (const p of PRESETS) {
+      const stored = normalizeRules(RULE_SPECS, p.rules); // only what has a spec: no word about the border
+      expect(stored).toEqual({ size: p.rules.size });
+      const s = game.setup(stored, { seed: 'x', n: 0 }, { firstSeat: 0 });
+      expect(openLines(s)).toHaveLength(2 * p.rules.size! * (p.rules.size! + 1));
+    }
   });
 });
 

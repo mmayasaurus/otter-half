@@ -31,7 +31,11 @@ export function isLowering(from: ShareLevel, to: ShareLevel): boolean {
   return SHARE_STEPS.indexOf(to) < SHARE_STEPS.indexOf(from);
 }
 
-/** One line, in the second person, saying what the partner sees at a step. */
+/**
+ * One line, in the second person, saying what the partner sees at a step. It promises only what is true: a shown goal
+ * is one document, so its other fields reach the partner's phone too, although no screen draws them there
+ * (docs/requests/pet-goals--shown-goal-card.md).
+ */
 export function partnerSeesLine(share: ShareLevel, partnerName?: string | null): string {
   const who = partnerName?.trim() || 'Your partner';
   switch (share) {
@@ -40,7 +44,7 @@ export function partnerSeesLine(share: ShareLevel, partnerName?: string | null):
     case 'sky':
       return `${who} sees a wordless glint on the water when you finish. No title, no icon, no schedule.`;
     case 'full':
-      return `${who} sees the title and icon, and a mark when you finish. Never your schedule or what you set aside.`;
+      return `${who} sees the title and icon, and a mark when you finish. The app shows nothing else of it, but the whole goal is kept on both phones.`;
   }
 }
 

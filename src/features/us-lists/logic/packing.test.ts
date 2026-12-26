@@ -30,8 +30,12 @@ describe('scaling', () => {
       row('b', 'tops', { perNight: true, adds: { [YOU]: { at: T0, qty: 2 } } }), row('c', 'book', { adds: { [ME]: { at: T0, qty: 2 } } }),
     ];
     rows.forEach((r) => s.docs.set(`us-lists.items/${r.id}`, r.data));
-    s.apply(planRescale(rows, ME, 2, 4, T0 + 1));
+    s.apply(planRescale(rows, 2, 4));
     expect(s.rows().map((r) => r.view.qty)).toEqual([8, 4, 2]);
+    // Down again, below what either of us typed, and with nobody's own number changed.
+    s.apply(planRescale(s.rows(), 4, 1));
+    expect(s.rows().map((r) => r.view.qty)).toEqual([2, 1, 2]);
+    expect(s.rows()[1].data.adds).toEqual({ [YOU]: { at: T0, qty: 2 } });
   });
 });
 
@@ -56,6 +60,13 @@ describe('like last time', () => {
     expect(instantiate(snap, { me: ME, partner: YOU, nights: 6, countableRate: rate })).toEqual([
       { title: 'keys', col: 'both', perNight: false }, { title: 'socks', col: ME, perNight: true, qty: 8 },
     ]);
+  });
+  it('leaves finished to-dos and dates out of a template, and keeps the dates in a copy for now', () => {
+    const list = { title: 'To-dos', emoji: '✅', kind: 'todo' as const };
+    const rows = [row('1', 'call mum', { due: TODAY, time: '10:00' }), row('2', 'done ages ago', { done: true, doneAt: T0 - 60 * DAY_MS, pos: 'a1' })];
+    expect(snapshotTemplate(list, rows, 'saved', T0).items).toEqual([{ title: 'call mum' }]);
+    const copy = snapshotTemplate(list, rows, 'saved', T0, { dated: true });
+    expect(instantiate(copy, { me: ME, partner: null })).toEqual([{ title: 'call mum', day: TODAY, time: '10:00' }]);
   });
   it('carries quantities, notes and repeats of other lists as they were', () => {
     const inputs = instantiate({ kind: 'groceries', items: [{ title: 'eggs', qty: 6, unit: 'pack', note: 'free range', section: 'dairy' }] }, { me: ME, partner: null });
@@ -137,5 +148,19 @@ describe('seeding and housekeeping', () => {
   it('stops at the limit', () => {
     const items = Array.from({ length: 300 }, (_, i) => ({ id: `x${i}`, data: {} as ItemDoc }));
     expect(selectPurge({ lists: [], items, history: [], runs: [] }, T0, TODAY)).toHaveLength(200);
+  });
+  it('lets go of a big removed list only after its last row, so no row is ever left without one', () => {
+    const later = T0 + 200 * DAY_MS;
+    let lists = [{ id: 'L', data: { kind: 'groceries', title: 'x', emoji: 'x', pos: 'a', deletedAt: T0 } as ListDoc }];
+    let items = Array.from({ length: 250 }, (_, i) => ({ id: `i${i}`, data: item(`t${i}`) }));
+    const pass = (): void => {
+      const gone = new Set(selectPurge({ lists, items, history: [], runs: [] }, later, TODAY).map((t) => t.id));
+      lists = lists.filter((l) => !gone.has(l.id));
+      items = items.filter((i) => !gone.has(i.id));
+    };
+    pass();
+    expect([lists.length, items.length]).toEqual([1, 50]);
+    pass();
+    expect([lists.length, items.length]).toEqual([0, 0]);
   });
 });

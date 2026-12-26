@@ -1,10 +1,10 @@
 // The front room of a game (spec 4.3): whose go it is where, practice, rules, and what has been played.
 import { useMemo, useState, type ReactElement } from 'react';
 import { Archive, BookOpen, ChevronDown, CircleHelp, ScrollText, SlidersHorizontal } from 'lucide-react';
-import { useSession } from '@/core/sdk';
+import { now, useSession } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
 import { useNav } from '@/core/nav';
-import { Avatar, AvatarPair, Badge, Button, Card, EmptyState, IconButton, ListRow, Menu, Screen, Section, SegmentedControl, Skeleton, TimeAgo, confirmDialog, cx } from '@/core/ui';
+import { Avatar, AvatarPair, Badge, Button, Card, EmptyState, IconButton, ListRow, Menu, Screen, Section, SegmentedControl, Skeleton, TimeAgo, confirmDialog, cx, formatRelative } from '@/core/ui';
 import { headToHead, ruleChips, useOurRules, useResults, useSoloSession, useTableMatches } from '@/kits/table-core-kit';
 import type { BotChooser, BotLevel, MatchSummary, ResultRecord, TableError } from '@/kits/table-core-kit';
 import { ComfortSheet } from './ComfortSheet';
@@ -12,7 +12,7 @@ import { OurRulesSheet } from './OurRulesSheet';
 import { Boundary } from './PlaySurface';
 import { RulesSheet } from './RulesSheet';
 import { entryOf, modesOf, titleOf } from './catalog';
-import { LOBBY, TIDE_LEVELS, clip, fill } from './copy';
+import { LOBBY, TIDE_LEVELS, clip, fill, savedBy } from './copy';
 import { LAST, NO_CHOICES, defaultDraft, defaultLevel, offeredModes, rememberChoice, seatOfMember, toOptions } from './newMatch';
 import { finishedLine, recordLine, teamLine } from './result';
 import { EmptyTable } from './small/art';
@@ -78,6 +78,8 @@ export function TableLobby({ def, onOpenMatch, onNew, tideOut, rulesOpen }: Tabl
   const team = teamLine(results);
   const empty = !loading && matches.length === 0 && results.length === 0;
   const chips = ours.saved ? ruleChips(def.ruleSpecs, ours.rules) : [];
+  const saver = ours.updatedBy === undefined ? null : ours.updatedBy === me?.id ? 'You' : ours.updatedBy === partner?.id ? partner.name : null;
+  const savedLine = saver && ours.updatedAt !== undefined ? savedBy(saver, formatRelative(ours.updatedAt, now())) : undefined;
   const LobbyTop = def.lobbyTop;
   const row = (m: MatchSummary): ReactElement => (
     <MatchRow key={m.matchId} m={m} def={def} hidden={entry?.hidden ?? def.game.viewFor !== undefined} meId={me?.id} partnerName={partner?.name ?? 'your partner'} seat={me ? seatOfMember(me, partner ?? null) : 0} onOpen={() => openMatch(m.matchId)} />
@@ -165,7 +167,7 @@ export function TableLobby({ def, onOpenMatch, onNew, tideOut, rulesOpen }: Tabl
         title={`How to play ${title}`} onOurRules={() => setOpen('ours')}
       />
       <OurRulesSheet
-        specs={def.ruleSpecs} presets={def.presets} value={ours.rules} name={ours.name} partnerName={partner?.name} open={open === 'ours'} onClose={close}
+        specs={def.ruleSpecs} presets={def.presets} value={ours.rules} name={ours.name} partnerName={partner?.name} savedLine={savedLine} open={open === 'ours'} onClose={close}
         onChange={(r, name) => ours.save(r, name || undefined)}
       />
       <ComfortSheet {...def.comfort} open={open === 'comfort'} onClose={close} />

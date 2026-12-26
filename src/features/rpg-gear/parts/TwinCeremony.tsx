@@ -31,7 +31,7 @@ function Duo({ twin, playing }: { twin: TwinPair; playing: boolean }) {
       <HeroFigure look={left.hero.look} gearArt={leftArt} size={112} facing="right" pose={playing ? 'ready' : 'cheer'} />
       <HeroFigure look={right.hero.look} gearArt={rightArt} size={112} facing="left" pose={playing ? 'ready' : 'cheer'} />
       {icon(a, 'a')}{icon(b, 'b')}
-      <svg className="gear-rings" width={64} height={40} viewBox="0 0 64 40" fill="none" stroke="currentColor" strokeWidth={5}>
+      <svg className="gear-rings" width={50} height={30} viewBox="4 1 56 38" fill="none" stroke="currentColor" strokeWidth={5}>
         <circle cx="23" cy="20" r="14" /><circle cx="41" cy="20" r="14" /><path d="M36.6 6.8A14 14 0 0 1 37 20" stroke="currentColor" />
       </svg>
     </div>

@@ -10,12 +10,25 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
   const theirs = (page) => page.getByTestId('door-theirs-1');
   const long = { timeout: 45_000 };
   const row = (page, name) => page.getByRole('listitem').filter({ hasText: name });
+  /** Nothing on screen can be scrolled sideways, and nothing I can tap reaches over the edge. */
+  const fits = async (...pages) => {
+    for (const page of pages) {
+      const wide = await page.evaluate(() => [...document.querySelectorAll('body, body *')].filter((el) => {
+        const box = el.getBoundingClientRect();
+        const scrolls = /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1;
+        const over = el.matches('button, a, input') && box.width > 0 && box.right > innerWidth + 1;
+        return scrolls || over;
+      }).map((el) => `${el.tagName}.${el.getAttribute('class') ?? ''}`).concat(document.documentElement.scrollWidth > innerWidth + 1 ? ['page'] : []));
+      expect(wide).toEqual([]);
+    }
+  };
 
   await step('before the harbor is tied the door is closed, kindly', async () => {
     await goto(a, SHED);
     await expect(a.getByText('The Ropewalk is a short walk from the start.')).toBeVisible(long);
     await expect(button(a, 'To the map')).toBeVisible();
     await shot('closed');
+    await fits(a);
   });
 
   await step('both partners walk in', async () => {
@@ -30,6 +43,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
       await expect(page.getByText('There is a spare bunk. Three have asked.')).toBeVisible();
     }
     await shot('shed');
+    await fits(a, b);
   });
 
   await step('the errand board', async () => {
@@ -38,6 +52,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await a.getByRole('radio', { name: /Low Water Walk/ }).click();
     await expect(button(a, 'Send Fern')).toBeEnabled();
     await shot('errand-board');
+    await fits(a);
     await a.goBack();
     await expect(a.getByRole('radio')).toHaveCount(0);
   });
@@ -69,6 +84,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect(paper(a)).toBeVisible(long);
     expect(await paper(a).getAttribute('aria-label')).toBe(note);
     await shot('docket');
+    await fits(a, b);
     for (const page of both) {
       const pin = button(page, 'Pin it up');
       await expect(pin).toBeVisible(long);
@@ -90,6 +106,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await row(b, 'Workbench').getByRole('button').click();
     await expect(b.getByText('Fern added 4 spare line, 1 weathered plank and 30 Shells.')).toBeVisible(long);
     await shot('station-half');
+    await fits(a, b);
     for (const chip of await b.getByRole('button', { name: 'All that is needed' }).all()) await chip.click();
     // two planks have no shortcut
     await more(b, 'Weathered plank', 2);
@@ -100,6 +117,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     }
     await a.waitForTimeout(900);
     await shot('ceremony');
+    await fits(a, b);
     for (const page of both) {
       await button(page, 'Lovely').click();
       await expect(page.getByTestId('ceremony')).toHaveCount(0);
@@ -120,6 +138,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await button(a, 'Seal my pick').click();
     await expect(b.getByText(/Moss|Fern/).first()).toBeVisible();
     await shot('bunk-sealed');
+    await fits(a, b);
     await b.getByRole('radio').nth(1).click();
     await button(b, 'Seal my pick').click();
     const told = [];
@@ -143,6 +162,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await button(b, 'Read the beam').click();
     await expect(b.getByText('Workbench, level 2')).toBeVisible();
     await shot('lodger-and-beam');
+    await fits(a, b);
   });
 
   await step('without a signal everything is still there', async () => {

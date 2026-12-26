@@ -175,3 +175,5 @@ is idempotent, and every grant has a deterministic source, so running it on both
 - `meta-seasons` and `meta-recap` do not ask `shouldHoldAppNotice` yet, so the partner who stayed aboard still gets their notices:
   `docs/requests/meta-rhythm--ask-before-shared-notices.md`. The settings page has its own "Stay longer", which still starts at 3 days:
   `docs/requests/meta-rhythm--settings-stay-longer.md`.
+- On the real Home the small chart shares its row with the count, so its shells shrink to about 17 px on a 390 px phone:
+  `docs/requests/meta-rhythm--room-for-the-small-chart.md`.

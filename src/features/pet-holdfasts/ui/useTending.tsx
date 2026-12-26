@@ -38,7 +38,9 @@ export interface Tending {
 export function useTending(garden: Garden, onPaw?: () => void): Tending {
   const { toastNode, show } = useCareToast();
   const [busy, setBusy] = useState<string | null>(null);
-  const [note, say] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const said = useRef(0);
+  const say = useCallback((line: string | null): void => { said.current += 1; setNote(line); }, []);
   const lock = useRef(false);
   const { me, partner, myOtter, partnerName, today } = garden;
 
@@ -69,12 +71,14 @@ export function useTending(garden: Garden, onPaw?: () => void): Tending {
 
   const tick = useCallback((g: Growing, tiny = false): void => {
     void run(g.item.id, async () => {
+      const before = said.current;
       show(await completeCareItem(g.item.id, tiny ? { tiny: true } : {}));
       const seed = `${g.item.id}${today}`;
       const pool = g.item.mode === 'side-by-side' ? (partner ? POOLS.marked : [COPY.markedAlone]) : POOLS.grew;
-      say(fill(pick(pool, seed), { title: g.item.title, partner: partnerName }));
+      // The garden may have had bigger news from this very tick: a lantern, or the canopy. That line stays.
+      if (said.current === before) say(fill(pick(pool, seed), { title: g.item.title, partner: partnerName }));
     });
-  }, [run, show, today, partner, partnerName]);
+  }, [run, show, say, today, partner, partnerName]);
 
   const paw = useCallback((g: Growing): void => {
     void run(g.item.id, async () => {
@@ -92,7 +96,7 @@ export function useTending(garden: Garden, onPaw?: () => void): Tending {
       say(null);
       toast(await undoCare(entryId) ? COPY.undone : COPY.undoLate);
     });
-  }, [run]);
+  }, [run, say]);
 
   const join = useCallback((item: CareItem, size?: { tiny: string; perDay: number }): Promise<boolean> =>
     run(item.id, async () => {
@@ -103,7 +107,7 @@ export function useTending(garden: Garden, onPaw?: () => void): Tending {
       }
       tellJoined(item);
       say(fill(COPY.joined, { title: item.title }));
-    }), [run, me.id, tellJoined]);
+    }), [run, me.id, say, tellJoined]);
 
-  return useMemo(() => ({ toastNode, busy, note, say, tick, paw, undo, join }), [toastNode, busy, note, tick, paw, undo, join]);
+  return useMemo(() => ({ toastNode, busy, note, say, tick, paw, undo, join }), [toastNode, busy, note, say, tick, paw, undo, join]);
 }

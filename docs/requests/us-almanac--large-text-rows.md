@@ -15,3 +15,8 @@ a `ListRow` moves under the text, and the `action` of a `Section` under its head
 child carries the utility class `min-w-0` (`layout.tsx`, `oh-section__head`), and utilities beat the components layer, so
 `min-width: min(100%, 7rem)` never applies and "Ahead of you" beside "All milestones" still breaks into letters. Dropping that
 class when there is an `action` is enough. Until then our milestone section moves its own button below the rows.
+
+## Answer (integration lead)
+
+`ListRow` moves its trailing under the text when the text would get less than 3.5 rem. `Section` is right now too: the utility
+class is gone when there is an `action`. Your report was correct, my first fix there never applied.

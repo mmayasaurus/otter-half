@@ -4,10 +4,12 @@
 //   node scripts/play.mjs party-dare-share --file src/features/party-dare-share/scenarios/<photo|warm|launch>.play.mjs
 import { tools } from './scenarios/tools.mjs';
 
+// Pulling the plug makes the browser log every request that fails; nothing else is let through.
+export const allowErrors = [/ERR_INTERNET_DISCONNECTED|WebSocket/];
 export const timeout = 600;
 
 export default async function (ctx) {
-  const { a, b, shot, step, expect, open, reload } = ctx;
+  const { a, b, shot, step, expect, open, reload, pair } = ctx;
   const { btn, chip, feed, cardId, gameId, hold, docs, wallet, fits, waiting, quickTurn } = tools(ctx);
   const passed = [];
   let first;
@@ -139,7 +141,7 @@ export default async function (ctx) {
     await expect(a.getByLabel('Your answer')).toHaveValue('Half a thou');
   });
 
-  await step('a card finished offline waits, survives the reload, and leaves by itself', async () => {
+  await step('a card finished offline waits here, and leaves by itself once the connection is back', async () => {
     await a.context().setOffline(true);
     await a.getByLabel('Your answer').fill('Half a thought is plenty');
     await btn(a, 'Send').click();
@@ -189,21 +191,26 @@ export default async function (ctx) {
     expect(await feed(b)).toHaveLength(1); // the first game of its kind is worth a line; a Warm one never is (warm.play.mjs)
   });
 
-  await step('nothing B can read has a trace of the two passes', async () => {
+  await step('no game, stamp, feed line or count that B can read has a trace of the two passes', async () => {
     const seen = await b.evaluate(async () => {
       const { db } = await import('/src/core/sdk/index.ts');
-      const names = ['party-dare-share.drafts', 'party-dare-share.signals', 'party-dare-share.extras',
-        'party-deck-kit.seen', 'party-deck-kit.cycles', 'party-deck-kit.marks', 'party-deck-kit.custom', 'party-deck-kit.raft'];
-      const out = {};
       const { game } = await import('/src/features/party-dare-share/game.ts');
-      for (const name of [game.collection, ...names]) { await db.load(name); out[name] = db.list(name); }
+      const names = [game.collection, 'party-dare-share.drafts', 'party-dare-share.signals', 'party-dare-share.extras',
+        'party-deck-kit.marks', 'party-deck-kit.custom', 'party-deck-kit.raft', 'party-deck-kit.seen', 'party-deck-kit.cycles',
+        'party-play-kit.finishes', 'party-play-kit.stats', 'party-play-kit.storyQueue', `core.activity.${new Date().toISOString().slice(0, 7)}`];
+      const out = {};
+      for (const name of names) { await db.load(name); out[name] = db.list(name); }
       return { all: out, turns: out[game.collection].length };
     });
     expect(seen.turns).toBe(2); // the check below does look at real games
-    for (const [name, value] of Object.entries(seen.all)) {
-      const text = JSON.stringify(value);
-      for (const id of passed) expect(text.includes(id), `${id} in ${name}`).toBe(false);
+    // The one exception, by design of the deck kit: to never repeat a card it keeps, for the couple, which cards were
+    // dealt and which wait to come back (README, Known gaps). It must not say whose hand they were in.
+    const { 'party-deck-kit.seen': dealt, 'party-deck-kit.cycles': trail, ...rest } = seen.all;
+    for (const [name, value] of Object.entries(rest)) {
+      for (const id of passed) expect(JSON.stringify(value).includes(id), `${id} in ${name}`).toBe(false);
     }
+    expect(pair.a.memberId).toBeTruthy();
+    expect(JSON.stringify([...dealt, ...trail].map((d) => d.data))).not.toContain(pair.a.memberId);
     expect(await docs(a, 'party-dare-share.drafts')).toHaveLength(0); // and the card in hand left nothing behind on A either
     expect(await docs(b, 'party-dare-share.drafts')).toHaveLength(0);
   });

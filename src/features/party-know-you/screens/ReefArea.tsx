@@ -81,7 +81,7 @@ export function ReefArea({ area, coral }: { area: string; coral?: string }): JSX
       <div className="flex flex-col gap-4">
         <div>
           <CoralPortrait area={id} pieces={here.length} colors={reef.colors} />
-          <p className="mt-3 text-center leading-snug text-ink-2">{info.blurb} <span className="font-semibold text-ink">{`${here.length} ${here.length === 1 ? 'piece' : 'pieces'}, ${stageName(here.length)}.`}</span></p>
+          <p className="mt-3 text-center leading-snug text-ink-2">{info.blurb} <span className="mt-0.5 block font-semibold text-ink">{`${here.length} ${here.length === 1 ? 'piece' : 'pieces'}, ${stageName(here.length)}.`}</span></p>
         </div>
         {id === 'us' ? null : (
           <SegmentedControl label="Whose answers" value={side} onChange={setTab} options={[{ value: 'theirs', label: `About ${partner?.name ?? 'your otter'}` }, { value: 'mine', label: 'About you' }]} />

@@ -142,8 +142,11 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, o
     await a.getByRole('button', { name: /Rematch|Join the rematch/ }).click();
     await expect.poll(() => matchId(a) === matchId(b)).toBe(true);
     for (const p of [a, b]) await settle(p, 4);
-    await myGo(other(dark));
-    await expect(strip(other(dark))).toContainText("You're dark");
+    // who starts is the kit's choice; whoever it is, is dark, and both phones know it
+    await expect.poll(async () => (await Promise.all([a, b].map((p) => status(p).innerText()))).filter((t) => t.includes('Your go')).length).toBe(1);
+    const next = (await status(a).innerText()).includes('Your go') ? a : b;
+    await expect(strip(next)).toContainText("You're dark");
+    await expect(strip(other(next))).toContainText("You're light");
   });
 
   await step('practice on Ripple works in flight mode', async () => {

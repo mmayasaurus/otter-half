@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { link, useNav } from '@/core/nav';
 import { notify } from '@/core/services';
-import { Button, Chip, IconButton, PartnerGate, Screen, Skeleton } from '@/core/ui';
+import { Button, Chip, IconButton, PartnerGate, Screen } from '@/core/ui';
 import { BuySheet, RarityDot, SETS, getItem, itemName, usePearlMode } from '@/kits/pet-goods-kit';
 import type { BuyFor, BuyResult, ItemDef, ItemId, OwnedItem } from '@/kits/pet-goods-kit';
 import { PricedLabel, UnknownItem, WalletPill } from '../components/bits';
@@ -96,9 +96,7 @@ function Known({ m, def }: { m: Market; def: ItemDef }): ReactNode {
       footer={ready ? <Actions def={def} acts={acts} ctx={ctx} pearlAsk={mode === 'ask-first'} {...(partner ? { partnerName: partner.name } : {})}
         onBuy={setBuying} onWrap={() => nav.go(withQuery(`/gift/${def.id}`, { variant }))} /> : undefined}>
       <div className="flex flex-col gap-4">
-        {pearl && !partner && def.wearable
-          ? <Skeleton variant="card" height={220} />
-          : <TryOnStage def={def} me={me} partner={partner} who={query.get('try') === 'partner' ? 'partner' : 'me'} onWho={(who) => go({ try: who })} {...(variant ? { variant } : {})} />}
+        <TryOnStage def={def} me={me} partner={partner} who={query.get('try') === 'partner' ? 'partner' : 'me'} onWho={(who) => go({ try: who })} {...(variant ? { variant } : {})} />
         <div className="flex items-start gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <h2 className="font-display text-2xl leading-tight text-ink [overflow-wrap:anywhere]">{name}</h2>

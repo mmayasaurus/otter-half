@@ -1,7 +1,7 @@
 # Dare or Share (`party-dare-share`)
 
 One of you picks Share or Dare, gets a card, answers or does it, and hands the turn over. Passing is free, unlimited and
-leaves no trace. A game lasts until somebody taps "That's enough". Spec: `docs/specs/party/party-dare-share.md`.
+never shown to the other. A game lasts until somebody taps "That's enough". Spec: `docs/specs/party/party-dare-share.md`.
 
 ## What is built
 
@@ -23,8 +23,9 @@ All of the spec's v1 (section 11.6).
 | `screens/`, `parts/` | the screens and their pieces |
 | `testing/raft.ts` | two phones in memory, for `App.test.tsx` |
 
-**Passing leaves no trace** because the card in hand is one private document that is replaced in place, and nothing else
-is written until the card is played. Any new write on a pass breaks the promise of this game.
+**A pass is never shown, counted or sent.** The card in hand is one private document that is replaced in place, and this module
+writes nothing else until the card is played. Any new write on a pass breaks the promise of this game. The deck kit's own
+tally is the exception, see Known gaps.
 
 ## Browser scenarios
 
@@ -50,6 +51,14 @@ is written until the card is played. Any new write on a pass breaks the promise 
 
 ## Known gaps
 
+- **Acceptance item 19 is not met to the letter.** It wants no trace of a pass in any document the partner can read. Two shared
+  documents of the deck kit do hold the ids of passed cards: `party-deck-kit.seen` (every dealt card, and that a skipped one
+  waits to come back) and `party-deck-kit.cycles` (the last 20 dealt). That is how the couple never gets a card twice, spec
+  4.4 asks for `deck.skip`, and item 5 allows it. No screen shows it and the data names nobody, but somebody who reads the
+  synced data with developer tools could work it out. The tests hold everything else to "no trace". Asked for in
+  `docs/requests/party-dare-share--skip-trace.md`.
+- The reward toast at the end shows the play kit's own reason code ("party.finish.standard"). The kit writes it; already asked for
+  in `docs/requests/party-deep-dive--reward-reasons.md`.
 - The "is choosing" hint is best effort: it travels on a live channel and is gone after a while.
 - A photo needs a connection to be sent; offline the screen says so and the words-only way stays open.
 

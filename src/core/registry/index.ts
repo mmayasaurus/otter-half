@@ -32,6 +32,8 @@ export interface FeatureManifest {
   listed?: boolean;
   /** true = show an invite prompt until the second partner has joined. Default false. */
   needsPartner?: boolean;
+  /** true = this feature says itself when the phone is offline; the shell's connection strip stays away. Default false. */
+  showsConnection?: boolean;
 
   // ---- Optional hub metadata: fill in what applies; the hub derives sensible defaults for the rest ----
   /** Shelf inside its pillar (search and browse grouping). */

@@ -46,7 +46,7 @@ export async function closeDay(dayKey: DayKey): Promise<void> {
 
   const tide = tideOf(legalFinds(finds, ring.letters), ring.maxScore, { joint: [me.id, partner?.id ?? null] });
   const reported = db.get<MeDoc>(ME_COLL, meId(ringKey, me.id))?.data.reported;
-  await reportOwed(dayKey, momentsOwed(tide, me.id, partner?.id ?? null, reported));
+  await reportOwed(dayKey, momentsOwed(tide, me.id, partner?.id ?? null, reported), Math.max(...finds.map((f) => f.at)));
 }
 
 /** Long after a day is summarised its single words can go; the summary keeps the list. */

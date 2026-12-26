@@ -222,6 +222,11 @@ describe('packing', () => {
     expect(mats(a)).toBe(2);
     expect(exp().supplies).toEqual({ [PATCH]: 1 });
   });
+  it('loads once when the map opens while the pockets are still being loaded', async () => {
+    await Promise.all([packPockets(A, EXP, [PATCH, null, null], { [PATCH]: 3 }), resumePacking(A, EXP), resumePacking(A, EXP)]);
+    expect(await resumePacking(A, EXP)).toBe('aboard');
+    expect(expeditionIn(A, EXP)!.supplies).toEqual({ [PATCH]: 1 });
+  });
   it('packs without a signal once there is one again', async () => {
     a.client.setOnline(false);
     expect(await packPockets(A, EXP, [PATCH, null, null], { [PATCH]: 3 })).toBe('waits');

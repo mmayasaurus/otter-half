@@ -13,7 +13,7 @@ let root: Root | null = null;
 const errors: unknown[] = [];
 const settle = (ms = 30): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 const text = (): string => document.body.textContent ?? '';
-const path = (): string => window.location.pathname.replace(`/f/${ID}`, '') + window.location.search;
+const path = (): string => (window.location.pathname.replace(`/f/${ID}`, '') || '/') + window.location.search;
 async function until(what: () => unknown, ms = 12_000): Promise<void> {
   const end = Date.now() + ms;
   while (!what()) {
@@ -73,7 +73,8 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 390 });
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 600 });
   errors.length = 0;
-  vi.spyOn(console, 'error').mockImplementation((...args) => { errors.push(args); });
+  // The store answers between two acts, as the real one does; React's note about that says nothing about the app.
+  vi.spyOn(console, 'error').mockImplementation((...args) => { if (!String(args[0]).includes('not wrapped in act')) errors.push(args); });
 });
 afterEach(async () => {
   await close();
@@ -120,12 +121,9 @@ describe('alone', () => {
     expect(byId('ss-progress')!.textContent).toBe(full);
     await tap('Pause');
     await tap('Smooth it over');
-    await tap('Smooth it over'); // the question's own button is drawn last
-    await until(() => buttons('Smooth it over').length === 2 || byId('ss-progress')!.textContent!.startsWith('0 of'));
-    if (!byId('ss-progress')!.textContent!.startsWith('0 of')) {
-      await act(async () => buttons('Smooth it over').at(-1)!.click());
-      await until(() => byId('ss-progress')!.textContent!.startsWith('0 of'));
-    }
+    await until(() => buttons('Smooth it over').length === 2); // the question's own button is drawn last
+    await act(async () => buttons('Smooth it over').at(-1)!.click());
+    await until(() => byId('ss-progress')!.textContent!.startsWith('0 of'));
     expect(fake.all(`${ID}.work`)).toHaveLength(0);
   });
 });
@@ -159,7 +157,7 @@ describe('one grid for two', () => {
     await open();
     await settle(100);
     expect(shells(A)).toBe(5);
-    expect(fake.all('core.feed').filter((r) => JSON.stringify(r.data).includes('finished the sketch'))).toHaveLength(1);
+    expect(fake.all('core.activity.').filter((r) => JSON.stringify(r.data).includes('finished the sketch'))).toHaveLength(1);
     await open('/gallery/p-shelf-04');
     expect(text()).toContain('Uncovered together');
     await tap(/paw prints/);
@@ -245,7 +243,7 @@ describe('a gift', () => {
     await open(`/gallery/g-${id}`);
     expect(text()).toContain('Mine now');
     await until(() => shells(A) === 5);
-    expect(fake.all('core.feed').filter((r) => JSON.stringify(r.data).includes('sand sketch'))).toHaveLength(1);
+    expect(fake.all('core.activity.').filter((r) => JSON.stringify(r.data).includes('sand sketch'))).toHaveLength(1);
   });
 
   it('can be taken back while it is wrapped, and the other phone hears about it', async () => {
@@ -282,7 +280,7 @@ describe('a gift', () => {
 
   it('offers a fix for a drawing that needs a guess', async () => {
     await open('/draw');
-    await act(async () => window.__ss!.draw!(['..........', '..1....2..', '..........', '..2....1..', '..........', '...6666...', '..666666..', '..666666..', '...6666...', '..........']));
+    await act(async () => window.__ss!.draw!(['..........', '..1.......', '..........', '.......1..', '..........', '...6666...', '..666666..', '..666666..', '...6666...', '..........']));
     await until(() => byId('ss-fair')!.dataset.kind === 'stuck');
     await tap('See fixes');
     await until(() => document.querySelector('[data-testid^="ss-fix-"]'), 30_000);

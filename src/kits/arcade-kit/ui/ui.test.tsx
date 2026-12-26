@@ -7,9 +7,11 @@ import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Member } from '@/core/sdk';
+import { holdNews, tellNews } from '../store/quiet';
 import type { ChallengeView, RunOutcome, RunResult } from '../types';
 import { ChallengeReveal } from './Challenge';
 import { PeopleProvider } from './common';
+import { HoldingYourSpot } from './Holding';
 import { ResultsScreen } from './Results';
 import { ArcadeShell } from './Shell';
 
@@ -69,6 +71,18 @@ describe('ResultsScreen', () => {
     await show(<ResultsScreen result={result} outcome={outcome} onRetry={() => {}} onExit={() => {}} />);
     expect(find('ak-rewards')!.textContent).toContain('3');
     expect(box.textContent).toContain('11,200');
+  });
+
+  it('keeps a new best to itself for as long as it is open', async () => {
+    const tell = vi.fn();
+    await show(<ResultsScreen result={result} outcome={undefined} onRetry={() => {}} onExit={() => {}} />);
+    holdNews({ run: result, tell, seal: () => {}, undo: () => {} });
+    await wait(1800); // longer than a game without this screen would get
+    expect(tell).not.toHaveBeenCalled();
+    await show(null);
+    expect(tell).toHaveBeenCalledTimes(1);
+    tellNews();
+    expect(tell).toHaveBeenCalledTimes(1);
   });
 
   it('works without a partner and offers no challenge then', async () => {
@@ -145,5 +159,20 @@ describe('ChallengeReveal', () => {
     await show(<ChallengeReveal view={{ ...view, seen: true }} onDone={() => {}} />);
     expect(find('ak-reveal')).toBeNull();
     expect(find('ak-reveal-line')!.textContent).toContain('12,400 to 7,000');
+  });
+});
+
+describe('HoldingYourSpot', () => {
+  const labels = () => [...box.querySelectorAll('button')].map((b) => b.textContent);
+  const hold = (over: object) => show(
+    <HoldingYourSpot status="partner-away" awayReason="left" onKeepWaiting={() => {}} onContinueSolo={() => {}} onSaveForLater={() => {}} {...over} />,
+  );
+  it('offers a board to go on with only when there is one', async () => {
+    await hold({});
+    expect(labels()).toEqual(['Keep waiting', 'Continue solo', 'Save for later']);
+    await hold({ finished: true });
+    expect(labels()).toEqual(['Keep waiting', 'Count mine as a solo dip', 'Save for later']);
+    await hold({ finished: true, awayReason: 'round-void' });
+    expect(labels()).toEqual(['Back to the start line', 'Save for later']);
   });
 });

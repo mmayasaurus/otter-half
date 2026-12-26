@@ -11,7 +11,7 @@ export function WalletPill({ ref }: { ref?: Ref<HTMLSpanElement> }): ReactNode {
   const { shells, pearls } = useWallet();
   return (
     <span ref={ref} data-testid="wallet" role="img" aria-label={COPY.wallet(shells, pearls)}
-      className="flex items-center gap-2 rounded-pill bg-surface px-2.5 py-1 shadow-card">
+      className="flex max-w-[136px] flex-wrap items-center justify-end gap-x-2 rounded-card bg-surface px-2.5 py-1 shadow-card">
       <Currency kind="shells" amount={shells} size="sm" />
       <Currency kind="pearls" amount={pearls} size="sm" />
     </span>

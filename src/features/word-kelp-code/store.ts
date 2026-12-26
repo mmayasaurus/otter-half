@@ -3,13 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { link } from '@/core/nav';
 import { matchActions, overKey, turnKey, useMatch, useMatches } from '@/core/match';
 import type { MatchDoc } from '@/core/match';
-import { ConflictError, OfflineError, db, newId, now, session, useCollection, useConnection, useMe } from '@/core/sdk';
+import { ConflictError, OfflineError, db, newId, now, session, useCollection, useConnection, useMe, usePartner } from '@/core/sdk';
 import type { BatchOp, Doc, Member } from '@/core/sdk';
-import { notify, useInbox } from '@/core/services';
+import { activity, notify, useInbox } from '@/core/services';
 import { loadDictionary, recordFind, sealWord } from '@/kits/word-kit';
 import type { Word } from '@/kits/word-kit';
 import { wordMoment } from '@/kits/word-duo-kit';
-import { owns, t } from './copy';
+import { owns, resultLine, t } from './copy';
 import { MODULE_ID, game } from './game';
 import {
   PLATE_MAX, guessId, guessRun, hiddenWord, letGoId, mayNudge, other, plate, seatBoard, verdictFor,
@@ -48,6 +48,8 @@ export interface Duel {
   verdict: Verdict | null;
   flags: Flags;
   seen: boolean;
+  /** We have both watched the reveal: nothing about it is a secret any more. */
+  bothSeen: boolean;
   startedAt: number;
   finishedAt: number;
   /** When I last did something here: the start of a wait, for nudges. */
@@ -82,6 +84,7 @@ function toDuel(doc: Doc<KelpMatch>, meId: string, guesses: ReadonlyMap<string, 
     verdict: result ? verdictFor(state, result, mySeat) : null,
     flags: mineFlags,
     seen: mineFlags.seenAt !== undefined,
+    bothSeen: mineFlags.seenAt !== undefined && flags.get(`${doc.id}.${other(mySeat)}`)?.seenAt !== undefined,
     startedAt,
     finishedAt: finishedAt ?? 0,
     myLastMoveAt: guesses.get(lastId)?.updatedAt ?? startedAt,
@@ -348,25 +351,37 @@ export function useClearNotices(kind: 'invite' | 'duel', id: string): void {
 
 const MILESTONES: readonly number[] = [10, 25, 50, 100, 250];
 
-/** Marks a reveal as watched and tells the couple's story once: Pearls for a draw, feed moments, personal bests. */
-export function tellReveal(duel: Duel, all: readonly Duel[], partnerName: string): void {
+/** Marks a reveal as watched, asks for the Pearls of a draw and keeps my personal best. */
+export function watched(duel: Duel): void {
   db.merge(COLL.flags, `${duel.id}.${duel.mySeat}`, { seenAt: now() }).catch(report('reveal not marked'));
-  const { verdict, state, mine, mySeat, id } = duel;
+  const { verdict, state, mine, id } = duel;
   if (!verdict || duel.calledOff) return;
-  const path = link(MODULE_ID, `/m/${id}`);
-  const milestone = (key: string, feedText: string, together: boolean) =>
-    void wordMoment(MODULE_ID, { type: 'milestone', key, feedText, link: path, together });
   if (verdict.kind === 'in-sync' || verdict.kind === 'both-away') {
     void wordMoment(MODULE_ID, { type: 'together', ref: id, reason: `draw:${id}` });
   }
+  if (mine.status === 'cracked') {
+    void wordMoment(MODULE_ID, { type: 'best', key: `fewest-${state.cfg.length}`, value: mine.rows.length, higherIsBetter: false });
+  }
+}
+
+/** Tells the couple's feed about a duel both have watched. Every item has a key, so two phones telling it make one. */
+function tellFeed(duel: Duel, all: readonly Duel[], partnerName: string): void {
+  db.merge(COLL.flags, `${duel.id}.${duel.mySeat}`, { toldAt: now() }).catch(report('duel not marked as told'));
+  const { verdict, state, mine, mySeat, id } = duel;
+  if (!verdict) return;
+  const path = link(MODULE_ID, `/m/${id}`);
+  const text = resultLine(verdict.kind, partnerName);
+  // The Match kit's own key for a result: duels it told about before `feed: false` are not told twice.
+  if (text) activity.post({ feature: MODULE_ID, icon: game.icon, text, link: path, key: `${MODULE_ID}:match:${id}:result` }).catch(report('result not posted'));
+  if (duel.calledOff) return;
+  const milestone = (key: string, feedText: string, together: boolean) =>
+    void wordMoment(MODULE_ID, { type: 'milestone', key, feedText, link: path, together });
   if (verdict.kind === 'in-sync') {
     const each = verdict.mine === 1 ? '1 guess' : `${verdict.mine} guesses`;
     milestone(`in-sync:${id}`, `cracked each other's words in ${each} each. In sync!`, true);
   }
-  if (mine.status === 'cracked') {
-    const n = mine.rows.length;
-    void wordMoment(MODULE_ID, { type: 'best', key: `fewest-${state.cfg.length}`, value: n, higherIsBetter: false });
-    if (n <= 2) milestone(`flash:${id}:${mySeat}`, `cracked ${owns(partnerName)} word ${n === 1 ? 'on the very first guess.' : 'in 2.'}`, false);
+  if (mine.status === 'cracked' && mine.rows.length <= 2) {
+    milestone(`flash:${id}:${mySeat}`, `cracked ${owns(partnerName)} word ${mine.rows.length === 1 ? 'on the very first guess.' : 'in 2.'}`, false);
   }
   const words = [hiddenWord(state, 0), hiddenWord(state, 1)];
   if (words[0] && words[0] === words[1]) milestone(`twin:${id}`, `hid the same word for each other: ${words[0].toUpperCase()}.`, true);
@@ -466,13 +481,20 @@ export function Chores({ duels }: { duels: readonly Duel[] }): null {
     if (!online) return;
     for (const duel of duels) {
       if (duel.live || !closedLast.delete(duel.id) || duel.calledOff) continue;
-      const watched = db.get<Flags>(COLL.flags, `${duel.id}.${other(duel.mySeat)}`)?.data.seenAt !== undefined;
-      if (watched || db.get<KelpMatch>(COLL.matches, duel.id)?.updatedBy === me.id) continue;
+      const seen = db.get<Flags>(COLL.flags, `${duel.id}.${other(duel.mySeat)}`)?.data.seenAt !== undefined;
+      if (seen || db.get<KelpMatch>(COLL.matches, duel.id)?.updatedBy === me.id) continue;
       notify.partner({
         feature: MODULE_ID, kind: 'info', key: overKey(duel.id), title: t('revealReady'), body: t('revealSub'), link: link(MODULE_ID, `/m/${duel.id}`),
       }).catch(report('reveal notice not sent'));
     }
   }, [duels, online, me.id]);
+
+  // The feed is on both Home screens, so it hears of a duel only when neither of us can be spoiled any more.
+  const partnerName = usePartner()?.name;
+  useEffect(() => {
+    if (!partnerName) return;
+    for (const duel of duels) if (duel.bothSeen && duel.flags.toldAt === undefined) tellFeed(duel, duels, partnerName);
+  }, [duels, partnerName]);
 
   // My stored guesses are only scaffolding once the match holds the board. A called-off duel keeps them for the reveal.
   useEffect(() => {

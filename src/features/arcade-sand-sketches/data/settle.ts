@@ -17,7 +17,7 @@ import { dropWork, later, openGift, updateIf, type People } from './store';
 
 const RECENT_MS = 10 * 60_000;
 
-/** Boards and gifts whose own screen is open: that screen settles them, so it can show what they earned. */
+/** Boards and gifts whose own screen is open: that screen settles and collects them, so it can show what they earned. */
 export const onScreen = new Set<string>();
 
 const dailyFeed = (text: string, sub: string, together: boolean): void => later(activity.post({
@@ -161,6 +161,7 @@ export function useSettle(people: People): void {
       if (!data?.source) continue;
       if (boardDone(data)) {
         if (data.source.k === 'pack' && puzzleById(data.source.id)) writeUsSolve(id, data);
+        if (onScreen.has(id)) continue;
         // The reward table pays the phone that asks, so each of us collects our own share, once.
         if ((data.doneAt ?? 0) > collectedAt - RECENT_MS) once(`collect:${id}`, () => rewardMoment('coop.win', { gameId: GAME_ID, key: id }));
         newest = Math.max(newest, data.doneAt ?? 0);
@@ -172,6 +173,7 @@ export function useSettle(people: People): void {
     for (const { id, data } of gifts.docs) {
       if (!data?.clues) continue;
       if (data.status === 'solved') {
+        if (onScreen.has(id)) continue;
         if ((data.solvedAt ?? 0) > collectedAt - RECENT_MS) once(`collect:${id}`, () => rewardMoment('gift.solved', { gameId: GAME_ID, key: id }));
         newest = Math.max(newest, data.solvedAt ?? 0);
       } else if (data.to === people.me.id && !onScreen.has(id)) {

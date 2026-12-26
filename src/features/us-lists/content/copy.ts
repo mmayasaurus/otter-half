@@ -45,7 +45,7 @@ export const paddlingLines = (name: string): readonly string[] => [
 
 export const COPY = {
   offline: 'Offline. Everything you do here will sync.',
-  shareOffline: 'Sharing needs a connection. Nothing has changed.',
+  shareOffline: 'Sharing needs a connection. It’s still just yours.',
   lapsedSignal: 'paddling out of signal, will catch up',
   flareMany: 'A flare carries one thing. Pick the one that can’t wait.',
   flareSpent: 'That’s today’s flares used. It’s on the list, right at the top.',

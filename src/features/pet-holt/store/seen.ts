@@ -42,6 +42,8 @@ export function useAway(me: MemberId): readonly Away[] {
         asking = false;
         if (!alive || seen === null) return;
         visit ??= { of: me, gaps: [entryGap(seen, started)], ending: null };
+        // a first visit leaves its mark at once: should the one on leaving get lost, the next visit still has a before
+        if (seen === 0) remember(me);
         setGaps(visit.gaps);
       }, (error: unknown) => { asking = false; console.warn('[pet-holt] the last visit is not readable yet', error); });
     };

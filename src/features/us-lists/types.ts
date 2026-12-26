@@ -27,7 +27,9 @@ export interface ListDoc {
   deletedBy?: MemberId | null;
 }
 
-export interface AddStamp { at: number; qty?: number | null; unit?: string | null }
+export interface Amount { qty: number; unit?: string }
+/** `more`: further amounts that do not add up with the first ("2 + 1 bag"). */
+export interface AddStamp { at: number; qty?: number | null; unit?: string | null; more?: Amount[] | null }
 export interface Dibs { by: MemberId; at: number; until: number | null }
 export interface Flare { by: MemberId; at: number }
 
@@ -55,6 +57,8 @@ export interface ItemDoc {
   due?: LocalDay | null;
   time?: string | null;
   repeat?: RepeatRule | null;
+  /** a repeating to-do whose day was moved by hand: the day it stands in for */
+  turn?: LocalDay | null;
   lastDoneAt?: number | null;
   lastDoneBy?: MemberId | null;
   // packing
@@ -85,6 +89,7 @@ export interface DoneDoc {
   cycle: string;
   prevDue: LocalDay | null;
   nextDue?: LocalDay | null;
+  turn?: LocalDay | null;
   by: Record<MemberId, number>;
   undoneAt?: number | null;
 }
@@ -99,11 +104,15 @@ export interface TemplateItem {
   section?: SectionId;
   qty?: number;
   unit?: string;
+  more?: Amount[];
   note?: string;
   col?: Who;
   perNight?: boolean;
   who?: Who;
   repeat?: RepeatRule;
+  /** only in a copy made for right now; saved templates carry no dates */
+  due?: LocalDay;
+  time?: string;
 }
 
 /** us-lists.templates — id: newId() for saved, 'trip.' + listId for trip snapshots. */

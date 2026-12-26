@@ -26,6 +26,7 @@ Spec: `docs/specs/pet/pet-voyages.md`. Route `/f/pet-voyages`, with `/plan/:dest
   both launching at once, side care, the stand-in, the late reply, the kept postcard. It takes about four minutes.
 - `node scripts/play.mjs pet-voyages --keep --unpaired --w 360 --theme dark --file src/features/pet-voyages/e2e.solo.mjs`
   is one person alone on the narrowest phone: the empty states, the widget, the whole solo trip.
+- `/f/pet-voyages/dev-widget` (dev builds only) shows the home card at its real width and the boat in every pose.
 
 ## Where it differs from the spec, and why
 

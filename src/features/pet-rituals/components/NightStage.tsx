@@ -17,7 +17,8 @@ export interface NightStageProps extends Pick<FloatBackdropProps, 'timeOfDay' | 
   shade?: number;
   /** One description for the whole scene; leave it out when the otters inside describe themselves. */
   label?: string;
-  className?: string;
+  /** Must give the stage a position and a size: `relative h-60`, `absolute inset-0`. */
+  className: string;
   children(frame: StageFrame): ReactNode;
 }
 const WATER = 0.46;
@@ -44,7 +45,7 @@ export function NightStage({ timeOfDay, weather, kelp, garland, shade = 0, label
   const string = Math.min(box.w, box.h * 0.92);
   const fall = string * (60 / 360) - (top + height * REST);
   return (
-    <div ref={root} className={cx('relative overflow-hidden', className)} {...(label ? { role: 'img', 'aria-label': label } : {})}>
+    <div ref={root} className={cx('overflow-hidden', className)} {...(label ? { role: 'img', 'aria-label': label } : {})}>
       {box.w > 0 && box.h > 0 && (
         <div className="absolute inset-0" aria-hidden={label ? true : undefined}>
           <FloatBackdrop timeOfDay={timeOfDay} weather={weather} kelp={kelp} aspect={box.w / box.h} />

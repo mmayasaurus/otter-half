@@ -352,7 +352,7 @@ function Opening({ view, onDone }: ChallengeRevealProps) {
           <div className="min-h-12 text-center">
             <AnimatePresence mode="wait">
               {step === STEPS.end ? (
-                <motion.p key="line" className="font-display text-lg leading-snug" initial={{ opacity: 0 }} animate={{ opacity: 1 }} data-testid="ak-reveal-line">
+                <motion.p key="line" className="text-balance font-display text-lg leading-snug" initial={{ opacity: 0 }} animate={{ opacity: 1 }} data-testid="ak-reveal-line">
                   {line}
                 </motion.p>
               ) : (

@@ -15,6 +15,11 @@ export const CHASE_TRIES = 3;
 
 export interface Payout { shellsEach: number; pearls: number; xp: number; }
 
+export const CHALLENGE_SHELLS = 5;
+export const CHALLENGE_XP = 6;
+/** What a duel pays: the same for both, and the day's Pearl on the first one of the day. */
+export const duelPayout = (pearl: boolean): Payout => ({ shellsEach: CHALLENGE_SHELLS, pearls: pearl ? 1 : 0, xp: CHALLENGE_XP });
+
 /** `arcade-kit.challenges/<id>` */
 export interface ChallengeDoc {
   gameId: ArcadeGameId; variantId: string; seed: Seed; rulesVersion: number;
@@ -23,6 +28,9 @@ export interface ChallengeDoc {
   winner?: MemberId | 'tie'; scores?: Record<MemberId, number>;
   /** The settling phone's day: it names the Pearl of the day, whichever phone pays it and when. */
   payDay?: string;
+  /** Whether that Pearl belongs to this duel, when the reveal itself could settle it. */
+  pearl?: boolean;
+  /** Written once everything has been paid. */
   payout?: Payout;
   seen?: Record<MemberId, true>;
 }
@@ -117,7 +125,7 @@ export function challengeView(header: ChallengeHeader, entries: ChallengeEntries
     attemptsLeft: left,
     canPlay: !closed && left > 0 && (!chasing || !!entries.theirs),
     seen: d.seen?.[me] === true,
-    payout: d.payout,
+    payout: d.payout ?? (d.status === 'revealed' && d.pearl !== undefined ? duelPayout(d.pearl) : undefined),
   };
 }
 

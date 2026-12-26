@@ -8,9 +8,10 @@ import { beatAt, markersOf, type Beat } from '../logic/beat';
 import { buildCues, withLines, type Cue } from '../logic/director';
 import { framesOf } from '../logic/rewind';
 import { splitRounds, tallyRound } from '../logic/reveal';
+import { missedAt } from '../logic/splice';
 import type { ExchangeView, Seat } from '../logic/types';
 import { lineOf } from '../parts/LogSheet';
-import { DIGESTS, pickLine, say } from '../strings';
+import { DIGESTS, pickLine, say, T } from '../strings';
 import { usePlayer, type PlayerView } from './usePlayer';
 
 /** C, D, E, G, A and on: several cash-ins in one round play a small tune. */
@@ -99,6 +100,8 @@ export function useShow(o: {
       if (q.round !== round) continue;
       const text = lineOf(q.event, frames[q.i] ?? x.start, c, names);
       if (text) out.push({ key: `${x.key}:${q.i}`, text });
+      const missed = missedAt(x.events, q.i);
+      if (missed) out.push({ key: `${x.key}:${q.i}:miss`, text: say(missed === 'same' ? T.sameHalf : T.loneHalf) });
     }
     return out;
   }, [x, cues, k, round, frames, c, names]);

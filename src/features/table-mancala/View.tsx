@@ -2,14 +2,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent, ReactElement } from 'react';
 import { floatText, haptics, useReducedMotion } from '@/core/fx';
+import { cx } from '@/core/ui';
 import { Board, cellAt, useBoardAnimator } from '@/kits/table-board-kit';
 import type { Mark } from '@/kits/table-board-kit';
 import { otherSeat } from '@/kits/table-core-kit';
 import { usePlayEvents } from '@/kits/table-shell-kit';
 import type { ViewProps } from '@/kits/table-shell-kit';
-import { Chip, MyBand, PITS, chipFor, heaps, landingMarks } from './board';
+import { Chip, MyBand, PITS, Rims, chipFor, heaps, landingMarks } from './board';
 import { COACH, LINES, VIEW, WHY, landingLabel, previewLine } from './content';
-import { eyedHouse, houseOf, isStore, ownerOf, pit, previews, store } from './rules';
+import { HOUSES, eyedHouse, houseOf, isStore, ownerOf, pit, previews, store } from './rules';
 import type { MancalaEvent, MancalaMove, MancalaState } from './rules';
 import { FLOURISH_FROM, HEAVY_SCOOP, stepsFor } from './steps';
 
@@ -58,6 +59,8 @@ export function View(p: Props): ReactElement {
   const shown = (peeked ?? mine) === null ? null : all[(peeked ?? mine)!] ?? null;
   const theirs = shown === null && p.ghost ? all[sourceOf(p.ghost, them) ?? -1] ?? null : null;
   const suggested = sourceOf(p.hint, me);
+  const teaching = p.hints && p.interactive && !shown && suggested === null;
+  const playable = useMemo(() => (teaching ? HOUSES.map((h) => pit(me, h)).filter((cell) => all[cell]) : []), [teaching, all, me]);
   const marks = useMemo((): Mark[] => {
     const out: Mark[] = [];
     if (view.last) {
@@ -67,13 +70,8 @@ export function View(p: Props): ReactElement {
     if (shown) return [...out, ...landingMarks(shown, ownerOf(shown.from))];
     if (theirs) return [...out, ...landingMarks(theirs, them).filter((m) => m.kind !== 'capture')];
     if (suggested !== null) return [...out, { cell: suggested, kind: 'hint' }];
-    if (!p.hints || !p.interactive) return out;
-    for (const m of p.legal) {
-      const cell = sourceOf(m, me);
-      if (cell !== null) out.push({ cell, kind: all[cell]?.again ? 'hint' : 'legal' });
-    }
-    return out;
-  }, [view, shown, theirs, suggested, all, me, them, p.hints, p.interactive, p.legal]);
+    return [...out, ...playable.filter((cell) => all[cell]?.again).map((cell): Mark => ({ cell, kind: 'hint' }))];
+  }, [view, shown, theirs, suggested, all, them, playable]);
 
   // "Go again." stands until I touch a house
   const [touchedAt, setTouchedAt] = useState(-1);
@@ -81,9 +79,10 @@ export function View(p: Props): ReactElement {
   useEffect(() => {
     if (peeked !== null) touch();
   }, [peeked, touch]);
+  const goAgain = !shown && p.interactive && view.chain > 0 && touchedAt !== view.ply;
   const line = shown ? previewLine(shown, ownerOf(shown.from), me, partner)
     : p.phase === 'over' && view.over ? LINES.end(p.names, [view.pits[6]!, view.pits[13]!])
-    : p.interactive && view.chain > 0 && touchedAt !== view.ply ? VIEW.goAgain
+    : goAgain ? VIEW.goAgain
     : '';
 
   // in practice, one warning per position about what the Tide could take
@@ -98,9 +97,8 @@ export function View(p: Props): ReactElement {
     say(COACH.tideEye(eyed + 1));
   }, [watching, view, me, say]);
 
-  // ---- touching the board ----
+  // ---- touching the board ---- (the shell itself ignores proposals while something plays or the match rests)
   const onCell = (cell: number): void => {
-    if (busy || p.phase === 'shelved') return;
     if (ownerOf(cell) === me && !isStore(cell)) {
       if (p.interactive && view.pits[cell]! > 0) haptics.tap();
       touch();
@@ -119,17 +117,20 @@ export function View(p: Props): ReactElement {
   const tokens = useMemo(() => heaps(view.pits), [view.pits]);
   const chip = shown && chipFor(shown);
   return (
-    <div className="w-full px-4" data-mancala={view.ply} data-turn={view.over ? 'over' : view.turn}>
+    <div className="w-full px-4" data-mancala={view.ply} data-turn={view.over ? 'over' : view.turn} data-go={p.interactive}>
       <p className="min-h-5 text-center text-[13px] leading-5 text-ink-2">{VIEW.theirRow(partner)}</p>
       <div ref={box} {...hold.handlers}>
         <Board
           geometry={PITS} tokens={tokens} marks={marks} flip={flip} anim={anim} reserve={RESERVE_PX} label={VIEW.board}
-          underlay={<MyBand />} describeCell={describeCell} onCell={onCell}
+          underlay={<><MyBand /><Rims cells={playable} flip={flip} /></>} describeCell={describeCell} onCell={onCell}
           overlay={chip && !busy && <Chip key={`${shown.from}${chip}`} cell={shown.to} flip={flip}>{chip}</Chip>}
         />
       </div>
       <p className="min-h-5 text-center text-[13px] leading-5 text-ink-2">{VIEW.myRow}</p>
-      <p className="flex min-h-7 items-center justify-center text-center text-[13px] leading-[14px] text-balance text-ink" aria-live="polite" data-preview>
+      <p
+        className={cx('flex min-h-7 items-center justify-center text-center text-balance text-ink', goAgain ? 'font-display text-lg leading-7 font-bold' : 'text-[13px] leading-[14px]')}
+        aria-live="polite" data-preview
+      >
         {line}
       </p>
     </div>

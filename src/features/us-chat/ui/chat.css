@@ -10,3 +10,78 @@
   55% { opacity: 0.85; }
   100% { opacity: 0; }
 }
+
+/* A row that scrolls sideways inside a card: it fades out at the edges instead of being cut off by the border. */
+.us-chat-fade {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 0.875rem, #000 calc(100% - 1.5rem), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 0.875rem, #000 calc(100% - 1.5rem), transparent);
+}
+
+/* Requests for an ear never push the whole thread off the screen, whatever the text size and with the keyboard up. */
+.us-chat .oh-screen__main {
+  container: us-chat-main / inline-size;
+}
+.us-chat-ears {
+  max-height: calc((100dvh - var(--oh-kb, 0px)) * 0.45);
+  padding-bottom: 0.75rem;
+  /* Where it is cut it fades, so it reads as "scroll me"; the padding keeps the last card clear of the fade. */
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
+}
+.us-chat-ears:empty {
+  padding: 0;
+}
+@container us-chat-main (max-width: 16rem) {
+  .us-chat-ears {
+    max-height: calc((100dvh - var(--oh-kb, 0px)) * 0.34);
+  }
+}
+
+/* The message box and what stands on either side of it. */
+.us-chat-composer {
+  container: us-chat-composer / inline-size;
+}
+.us-chat-write {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.375rem;
+}
+.us-chat-words {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Text at 150% to 200% is for reading and writing: words grow all the way, while buttons and gutters, already a full
+   touch target, stop early and leave them the room. */
+.us-chat .oh-iconbtn {
+  width: clamp(44px, 2.75rem, 52px);
+  height: clamp(44px, 2.75rem, 52px);
+}
+.us-chat .oh-iconbtn > svg {
+  width: clamp(22px, 1.375rem, 28px);
+  height: clamp(22px, 1.375rem, 28px);
+}
+@container oh-header (max-width: 16rem) {
+  .us-chat .oh-screen__bar {
+    gap: 2px;
+    padding: 4px 6px 2px;
+  }
+  .us-chat .oh-screen__title {
+    display: block;
+    white-space: nowrap;
+  }
+}
+@container us-chat-composer (max-width: 14rem) {
+  .us-chat-write {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .us-chat-words {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  .us-chat-words textarea {
+    max-height: calc((100dvh - var(--oh-kb, 0px)) * 0.22);
+    overflow-y: auto !important; /* the kit decides by lines and does not know this limit */
+  }
+}

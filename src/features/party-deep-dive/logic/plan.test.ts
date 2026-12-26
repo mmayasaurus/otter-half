@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDrifted, isQuiet, needsKeep, newPlan, nextWildDue, pickOurs, strandedSlots, wildcardDue, withSlot } from './plan';
+import { isDrifted, isQuiet, needsKeep, newPlan, nextWildDue, pickOurs, strandedSlots, unopenedPair, wildcardDue, withSlot } from './plan';
 import type { Depth, Plan, Slot } from './plan';
 
 const slot = (cardId: string, depth: Depth = 2, more: Partial<Slot> = {}): Slot => ({ kind: 'prompt', cardId, depth, heat: 0, src: 'pack', ...more });
@@ -48,6 +48,20 @@ describe('strandedSlots', () => {
   });
   it('leaves skips and slots nobody has dealt here alone', () => {
     expect(strandedSlots(base, { 0: null, 2: typed('c') })).toEqual([]);
+  });
+});
+
+describe('unopenedPair', () => {
+  const both = ['s1.0.me', 's1.0.you'];
+  it('sees a pair I have not looked at', () => {
+    expect(unopenedPair(base, 'me', both)).toBe(true);
+  });
+  it('is not held up by one answer, another dive, or cards I am done with', () => {
+    expect(unopenedPair(base, 'me', ['s1.0.me', 's1.1.you'])).toBe(false);
+    expect(unopenedPair(base, 'me', ['s2.0.me', 's2.0.you'])).toBe(false);
+    expect(unopenedPair({ ...base, seen: { me: { 0: true } } }, 'me', both)).toBe(false);
+    expect(unopenedPair({ ...base, seen: { you: { 0: true } } }, 'me', both)).toBe(true);
+    expect(unopenedPair(withSlot(base, 0, slot('a', 1, { drifted: true })), 'me', both)).toBe(false);
   });
 });
 

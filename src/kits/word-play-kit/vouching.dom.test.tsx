@@ -123,6 +123,16 @@ describe('a verdict and a page that goes away', () => {
   });
 });
 
+describe('the word itself', () => {
+  it('comes in tiles while they fit at full size, in plain letters beyond that', async () => {
+    lexicon.entries = [asked({ word: 'bloopish' }), asked({ word: 'bloopishy' })];
+    await show(<VouchInbox variant="list" />);
+    expect(host.querySelectorAll('[data-word="bloopish"] .wpk-tile')).toHaveLength(8);
+    expect(host.querySelectorAll('[data-word="bloopishy"] .wpk-tile')).toHaveLength(0);
+    expect(host.querySelector('[data-word="bloopishy"]')?.textContent).toContain('bloopishy');
+  });
+});
+
 describe('VouchPrompt', () => {
   it('ignores the second half of a double tap on Ask', async () => {
     lexicon.entries = [];

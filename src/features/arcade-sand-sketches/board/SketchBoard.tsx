@@ -327,7 +327,7 @@ export function SketchBoard(props: SketchBoardProps) {
         <div
           className={cx('relative mx-auto transition-[margin,translate] duration-500 ease-glide motion-reduce:transition-none')}
           style={{
-            width: layout.boardW, height: layout.boardH, translate: `${shift.x}px 0px`, marginBottom: shift.y,
+            width: layout.boardW, height: layout.boardH, translate: `${shift.x}px 0px`,
             marginTop: solved ? 12 + shift.y : Math.max(0, (area.height - layout.boardH) / 2),
           }}
         >

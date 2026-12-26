@@ -150,4 +150,7 @@ export const WORDS = {
   keepstoneToast: '{Name} tucked the {stone} under {their} arm.',
   writeFailed: "That didn't stick. Try once more?",
   surprise: 'How about this?',
+  creatorMissingTitle: 'The brushes are still on their way',
+  creatorMissing: 'This tab needs a connection the first time. The rest of the pool works as usual.',
+  creatorMissingOnline: 'They got lost between the shore and your phone. Give it one more try.',
 } as const;

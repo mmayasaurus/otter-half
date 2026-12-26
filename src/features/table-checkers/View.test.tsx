@@ -3,10 +3,10 @@
 import { act, useState, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TableSession } from '@/kits/table-core-kit';
+import type { TableSession, TurnRecord } from '@/kits/table-core-kit';
 import { DEFAULT_COMFORT, type Seat } from '@/kits/table-core-kit';
 import type { ViewProps } from '@/kits/table-shell-kit';
-import { CLASSIC, LINES, cellOf, decode, encode, game, legalMoves, newState, position, type CkEvent, type CkMove, type CkState, type Sq } from './rules';
+import { CLASSIC, LINES, cellOf, decode, encode, game, legalMoves, nameOf, newState, position, type CkEvent, type CkMove, type CkState, type Sq } from './rules';
 import { View } from './View';
 
 type Props = ViewProps<CkState, CkMove, CkEvent>;
@@ -17,6 +17,7 @@ let host: HTMLElement;
 let said: string[];
 let played: string[];
 let problems: unknown[][];
+let history: TurnRecord<CkMove, CkEvent>[] = [];
 let update: (p: Partial<Props>) => void;
 
 const seat = (n: Seat, me: Seat) => ({ seat: n, who: `m${n}`, name: n === 0 ? 'Sam' : 'Robin', color: '#333333', otter: null, isMe: n === me });
@@ -27,7 +28,7 @@ function Table({ view, me, over }: { view: CkState; me: Seat; over: Partial<Prop
   update = (p) => setExtra((e) => ({ ...e, ...p }));
   const now = extra.view ?? view;
   const interactive = extra.interactive ?? now.turn === me;
-  const session = { mode: 'partner', seats: [seat(0, me), seat(1, me)], outcome: game.outcome(now), me, view: now } as unknown as TableSession<CkState, CkMove, CkEvent>;
+  const session = { mode: 'partner', seats: [seat(0, me), seat(1, me)], outcome: game.outcome(now), me, view: now, history: () => Promise.resolve(history) } as unknown as TableSession<CkState, CkMove, CkEvent>;
   return (
     <View
       session={session} view={now} me={me} legal={interactive ? legalMoves(now, me) : []} interactive={interactive} playing={null} onPlayed={() => undefined}
@@ -193,5 +194,29 @@ describe('what it says', () => {
       await new Promise((r) => setTimeout(r, 50));
     });
     expect(done).toHaveBeenCalledTimes(1);
+  });
+  it.each([[true, 1], [undefined, 0]] as const)('says so when the table played my only reply (auto: %s)', async (auto, times) => {
+    const start = game.apply(game.apply(newState(CLASSIC, 0), decode('11-15'), 0).state, decode('22-18'), 1).state;
+    const move = decode('15x22');
+    const { events } = game.apply(start, move, 0);
+    const say = vi.fn();
+    history = [{ n: 3, seat: 0, by: 'm0', move, events, at: 0, ...(auto ? { auto } : {}) }] as TurnRecord<CkMove, CkEvent>[];
+    show(start, 0, { say });
+    act(() => update({ playing: events, interactive: false }));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 60)));
+    expect(say).toHaveBeenCalledTimes(times);
+  });
+  it.each([1, 'off'] as const)('a chain of four at speed %s plays to its end and is announced', async (speed) => {
+    const start = position({ A: [6], b: [9, 10, 17, 18, 32] }, 0);
+    const { events } = game.apply(start, decode('6x13x22x15x6'), 0);
+    const done = vi.fn();
+    const say = vi.fn();
+    show(start, 1, { onPlayed: done, say, comfort: { ...DEFAULT_COMFORT, speed } });
+    const began = performance.now();
+    act(() => update({ playing: events, interactive: false }));
+    for (let i = 0; i < 80 && !done.mock.calls.length; i++) await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(performance.now() - began).toBeGreaterThan(speed === 'off' ? -1 : 900);
+    expect(say).toHaveBeenCalledWith(`Sam jumps four in a row, ${[6, 13, 22, 15, 6].map(nameOf).join(' to ')}.`);
   });
 });

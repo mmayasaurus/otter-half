@@ -73,7 +73,7 @@ export function AskCard({ ask, ctx, className }: AskCardProps): ReactNode {
       )}
       {!mine && ask.state === 'open' && short > 0 && <p className="mt-2 text-sm text-ink-2">{S.ask.funds}</p>}
       {mine && ask.state === 'open' && (
-        <Button className="mt-2" size="sm" variant="ghost" loading={busy !== null} disabled={!online} onClick={() => { void withdraw(); }}>{S.ask.withdraw}</Button>
+        <Button className="mt-2 -ml-3" size="sm" variant="ghost" loading={busy !== null} disabled={!online} onClick={() => { void withdraw(); }}>{S.ask.withdraw}</Button>
       )}
     </Card>
   );

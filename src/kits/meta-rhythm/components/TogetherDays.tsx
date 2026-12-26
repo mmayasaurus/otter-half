@@ -44,7 +44,7 @@ export function DaysCount({ size, n: togetherDays, next: nextMilestone, paired: 
   if (size === 'sm') {
     return (
       <span
-        className="inline-flex w-fit max-w-full items-center gap-2 rounded-pill bg-shell-soft py-1.5 pl-2.5 pr-3.5 text-[0.95rem] text-ink"
+        className="inline-flex w-fit max-w-full items-center gap-[8px] rounded-pill bg-shell-soft py-1.5 pl-[10px] pr-[14px] text-[0.95rem] text-ink"
         role="img" aria-label={t('days.aria', { n: togetherDays })}
       >
         <ShellMark mark="both" size={20} />

@@ -1,6 +1,7 @@
 import { useNav } from '@/core/nav';
 import { PartyProviders } from '@/kits/party-play-kit';
 import { MODULE_ID } from './config';
+import { CarryDaily } from './screens/CarryDaily';
 import { ClimbScreen } from './screens/ClimbScreen';
 import { Entry } from './screens/Entry';
 import { History } from './screens/History';
@@ -25,5 +26,5 @@ function Routes() {
 }
 
 export default function App() {
-  return <PartyProviders moduleId={MODULE_ID}><Routes /></PartyProviders>;
+  return <PartyProviders moduleId={MODULE_ID}><CarryDaily /><Routes /></PartyProviders>;
 }

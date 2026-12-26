@@ -1,23 +1,22 @@
 // Who lives in a tide pool: twelve line drawings in a 36-unit box around (0, 0). Cream bodies with a dark outline, so
-// they read on both kinds of pool; the little colour there is comes from the app's own tokens.
+// they read on both kinds of pool. The boards look the same in both app themes, so the colours are fixed like theirs.
 import type { ReactElement } from 'react';
 
 export interface Inks { body: string; edge: string }
 
-const CORAL = 'var(--color-accent)';
-const GOLD = 'var(--color-shell)';
-const LILAC = 'var(--color-pearl)';
-const KELP = 'var(--color-good)';
+const CORAL = '#F58A6E';
+const GOLD = '#F2C15F';
+const LILAC = '#C3AEEC';
+const KELP = '#86C79A';
 
 /** `b` is the pale body, `e` the outline. At most five shapes each: on Classic they are 22 px wide. */
 const ART: Record<number, (b: string, e: string) => ReactElement> = {
   // shore crab, one claw up
   1: (_b, e) => (
     <>
-      <path d="M-10 8L-15 13M10 8L15 13M-11 3L-16 4M11 3L16 5" />
-      <path d="M-9 0C-15 -3 -14 -9 -10 -10M9 0C15 -3 15 -11 11 -15" />
+      <path d="M-9 9L-14 14M9 9L14 14M-11 4L-16 5M11 4L16 5M-10 1C-15 -2 -14 -7 -11 -8M10 1C15 -2 15 -6 12 -8" stroke={CORAL} strokeWidth={3.4} />
       <ellipse cy={5} rx={11.5} ry={8} fill={CORAL} />
-      <circle cx={11} cy={-13.5} r={3.6} fill={CORAL} />
+      <path d="M12 -7C6 -8 5 -16 10 -17L12 -12L16 -17C20 -13 18 -7 12 -7Z" fill={CORAL} />
       <path d="M-4 2V3M4 2V3" stroke={e} strokeWidth={3.6} />
     </>
   ),
@@ -57,9 +56,10 @@ const ART: Record<number, (b: string, e: string) => ReactElement> = {
   // shrimp, mostly eyebrows
   6: (_b, e) => (
     <>
-      <path d="M12 -5C8 -13 -8 -12 -10 0C-11 9 -2 13 7 11L11 14V8L5 5C0 7 -3 4 -2 0C0 -4 8 -3 12 -5Z" fill={CORAL} />
-      <path d="M8 -9C11 -15 14 -16 17 -14M4 -10C3 -16 7 -18 11 -17" strokeWidth={3.2} />
-      <path d="M6 -6.4V-5.8" stroke={e} strokeWidth={3.4} />
+      <path d="M11 -7C4 -13 -8 -11 -11 -2C-13 6 -8 13 0 13L6 17L8 9L2 8C-2 7 -3 3 0 1C4 -1 10 1 11 -7Z" fill={CORAL} />
+      <path d="M-4 -10L-2 -2M-10 -3L-3 1M-9 8L-2 5M3 2V6M7 1V5" strokeWidth={2} />
+      <path d="M3 -13C5 -18 10 -18 12 -14M10 -11C13 -15 17 -14 17 -10" stroke={GOLD} strokeWidth={4} />
+      <path d="M5 -6V-5.6" stroke={e} strokeWidth={3.6} />
     </>
   ),
   // anemone
@@ -100,9 +100,10 @@ const ART: Record<number, (b: string, e: string) => ReactElement> = {
   // seahorse with a scarf
   11: (_b, e) => (
     <>
-      <path d="M-13 -9L-4 -10C-3 -16 7 -17 8 -8C9 -2 5 0 6 4C7 11 1 16 -4 14C-8 11 -4 7 -1 9C-1 5 -3 2 -2 -4L-12 -5Z" fill={GOLD} />
-      <path d="M-2.4 -2.6H7.4M6 -1L11 6" stroke={CORAL} strokeWidth={5} />
-      <path d="M1.4 -10V-9.6" stroke={e} strokeWidth={3.4} />
+      <path d="M-15 -8L-6 -10C-6 -14 -3 -16 -2 -18L1 -15L5 -17L6 -13L10 -12L8 -8C10 -4 14 -1 13 5C12 10 8 11 6 13C4 16 0 18 -4 16C-8 14 -7 9 -3 9C-1 9 0 11 -1 12C3 12 2 8 0 5C-3 1 -2 -2 -1 -4L-14 -4Z" fill={GOLD} />
+      <path d="M13 0L17 3L13 7" fill={GOLD} />
+      <path d="M-1 -2.6L9 -4M7 -3L6 5" stroke={CORAL} strokeWidth={5} />
+      <path d="M0 -10V-9.6" stroke={e} strokeWidth={3.6} />
     </>
   ),
   // a pearl, winking

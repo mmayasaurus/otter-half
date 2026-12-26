@@ -17,7 +17,9 @@ export function TileStrip({ tiles, chip }: { tiles: TileState[]; chip?: { key: s
   const still = useReducedMotion();
   return (
     <div className="relative">
-      <ul aria-label="What has popped so far" className="flex flex-wrap items-center justify-center gap-1.5" data-tiles="">
+      <ul aria-label="What has popped so far" className="mx-auto flex flex-wrap items-center justify-center gap-[5px]" data-tiles=""
+        // Ten tiles fit one row at 360 px; a longer round takes two even rows.
+        style={tiles.length > 10 ? { maxWidth: Math.ceil(tiles.length / 2) * 33 } : undefined}>
         {tiles.map((t, i) => (
           <li key={i} data-tile={t}>
             <motion.span role="img" aria-label={LOOK[t].label} className={cx('flex h-7 w-7 items-center justify-center rounded-[0.625rem]', LOOK[t].className)}

@@ -53,8 +53,12 @@ function TwinBlock({ twin, v, mine }: { twin: TwinView; v: ItemView; mine: boole
   const awake = g.statsOf(g.me)?.twins.includes(twin.id) && (mine ? g.mine : g.theirs)?.wornSet.has(v.item.uid);
   const values = { item: twin.otherName, partner: g.partnerName };
   const half = (list: ItemInstance[] | undefined): ItemInstance[] => (list ?? []).filter((i) => i.baseId === twin.otherId);
-  const [here, there] = [half(g.mine.items), half(g.theirs?.items)];
-  const where = there.some((i) => g.theirs?.wornSet.has(i.uid)) ? COPY.twinWornByPartner : there.length ? COPY.twinInPartnerBag : here.length ? COPY.twinAlsoMine : COPY.twinOut;
+  // seen from the bag the item is in
+  const [own, across] = mine ? [g.mine, g.theirs] : [g.theirs, g.mine];
+  const there = half(across?.items);
+  const where = there.some((i) => across?.wornSet.has(i.uid)) ? (mine ? COPY.twinWornByPartner : COPY.twinWornByMe)
+    : there.length ? (mine ? COPY.twinInPartnerBag : COPY.twinInMyBag)
+      : half(own?.items).length ? COPY.twinAlsoMine : COPY.twinOut;
   return (
     <Card variant="flat" className="flex flex-col gap-2.5" data-testid="twin">
       <div className="flex items-center gap-3">
@@ -116,7 +120,7 @@ function Detail({ item, onGift }: { item: ItemInstance; onGift(item: ItemInstanc
         {!v.known && <Hint>{COPY.unknownBody}</Hint>}
         {item.note && item.giftedBy && <PaperScrap giver={g.name(item.giftedBy)}>{item.note}</PaperScrap>}
         {mine && (
-          <div className="grid grid-cols-2 gap-2" data-testid="actions">
+          <div className="gear-actions" data-testid="actions">
             {mendStep(item, g.c) !== null || item.plus > 0 ? <Button variant="secondary" icon={Hammer} disabled={stuck || !v.known} onClick={() => setMending(true)}>{COPY.mendUp}</Button> : null}
             {v.known && <Button variant="secondary" icon={Gift} disabled={stuck} onClick={() => onGift(item)}>{COPY.wrap}</Button>}
             {canBreak(item, bag.wornSet, g.c) && <Button variant="secondary" icon={Scissors} disabled={stuck} onClick={() => void apart()}>{COPY.breakDown}</Button>}

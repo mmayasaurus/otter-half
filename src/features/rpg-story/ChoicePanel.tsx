@@ -71,12 +71,12 @@ export function ChoicePanel({ scene, line, gate, step, onNext }: {
     ...(looking === o.option.id ? { tag: t(STRINGS.looking, { partner: scene.partnerName }), tone: 'partner' as const } : {}),
   }));
   return (
-    <div ref={wrap} onPointerOver={(e) => look(e.target)} onFocus={(e) => look(e.target)}>
+    <div ref={wrap} className="flex flex-1 flex-col" onPointerOver={(e) => look(e.target)} onFocus={(e) => look(e.target)}>
       <LineFrame scene={scene} line={line} choices={choices} onChoice={pick}>
         <Note text={act.note} />
-        {!mine && <p className="text-sm font-semibold text-ink-2" data-testid="lead">{t(STRINGS.leadTheirs, { partner: scene.partnerName })}</p>}
+        {!mine && <p className="story-lead text-sm font-semibold text-ink-2" data-testid="lead">{t(STRINGS.leadTheirs, { partner: scene.partnerName })}</p>}
         {mine && alternate && scene.partnerIn && (
-          <div className="flex items-center justify-between gap-3">
+          <div className="story-lead flex items-center justify-between gap-3">
             <p className="text-sm font-semibold text-ink-2" data-testid="lead">{STRINGS.leadMine}</p>
             <Button size="sm" variant="ghost" disabled={act.busy !== null} onClick={() => act.go('pass', () => book.setLead(scene.me))}>{STRINGS.youPick}</Button>
           </div>

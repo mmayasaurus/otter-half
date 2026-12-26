@@ -148,6 +148,7 @@ export type ServerMsg =
 export type ClientMsg =
   | { t: 'batch'; id: string; ops: WireOp[] }
   | { t: 'presence'; at?: string | null; state?: Record<string, Json> }
+  | { t: 'fg'; on: boolean } // someone is looking at the app: kept on the server for web push, never told to the partner
   | { t: 'msg'; ch: string; d: Json };
 
 // ---------------------------------------------------------------------------------------------------------

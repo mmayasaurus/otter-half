@@ -1,7 +1,8 @@
 import type { JSX } from 'react';
 import { Badge } from '@/core/ui';
+import { MarkIcon } from '@/kits/rpg-art';
 import type { CallingId, ContentIndex } from '@/kits/rpg-engine';
-import { MARK_INFO, MarkChip } from '@/kits/rpg-ui';
+import { MARK_INFO } from '@/kits/rpg-ui';
 import { say, WIZARD } from '../content/copy';
 import { pairLine } from '../content/pair-lines';
 import { callingOf, splices } from '../core';
@@ -32,7 +33,7 @@ export function PairPanel({ c, mine, theirs, partner, deciding }: {
           <ul className="mt-1 flex flex-col gap-1">
             {links.map((l) => (
               <li key={`${l.setBy}${l.mark}`} className="flex items-center gap-2">
-                <span aria-hidden><MarkChip mark={l.mark} size="sm" /></span>
+                <MarkIcon mark={l.mark} size={22} />
                 <span className="min-w-0">{say(l.setBy === 'x' ? WIZARD.linkMine : WIZARD.linkTheirs, { mark: MARK_INFO[l.mark].label, partner })}</span>
               </li>
             ))}

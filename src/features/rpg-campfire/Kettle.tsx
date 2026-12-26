@@ -42,6 +42,7 @@ function Afterwards({ v }: { v: NightView }) {
     const kept = mine.keep === 'keep';
     return (
       <div className="flex flex-col items-center gap-2 text-center">
+        <span className="-mb-3 flex flex-col items-center text-xl" aria-hidden="true">⭐<span className="h-3 w-0.5 bg-line-strong" /></span>
         <motion.p
           role="status" className="origin-top rounded-control border-2 border-line bg-warn-soft px-4 py-2 font-display font-semibold"
           initial={justNow === 'keep' && lively ? { rotate: -14, scale: 1.4, opacity: 0 } : false} animate={{ rotate: justNow === 'keep' && lively ? [-14, 9, -5, 2, 0] : 0, scale: 1, opacity: 1 }} transition={{ duration: 0.9 }}

@@ -32,17 +32,31 @@ function Ribbon({ children, glow }: { children: ReactNode; glow?: boolean }): Re
   );
 }
 
-function Mine({ pin, onChange }: { pin: EarPin; onChange(): void }): ReactElement {
+/** The heading of a request that can be folded to one line. It keeps its height whether the words take one line or two. */
+function Fold({ folded, onToggle, children }: { folded: boolean; onToggle(): void; children: ReactNode }): ReactElement {
+  return (
+    <button type="button" aria-expanded={!folded} onClick={onToggle} className={cx('-mt-1.5 flex min-h-11 w-full items-center gap-2 py-1.5 text-left', folded ? '-mb-1.5' : '-mb-1')}>
+      <span className="min-w-0 flex-1 font-display text-base font-semibold leading-tight [overflow-wrap:anywhere]">{children}</span>
+      <ChevronDown className={cx('size-5 shrink-0 text-ink-2 transition-transform duration-200', !folded && 'rotate-180')} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** `crowded`: they asked for an ear too. Theirs is the one to act on, so mine waits as one line and the thread keeps its room. */
+function Mine({ pin, crowded, onChange }: { pin: EarPin; crowded: boolean; onChange(): void }): ReactElement {
   const [closing, setClosing] = useState(false);
+  const [wide, setWide] = useState(false);
+  const head = <>{earMode(pin.mode)?.emoji} {t('ear.mine', { label: earLabel(pin.mode) })}</>;
   const end = (helped: boolean): void => {
     haptics.light();
     background('closing an ear', endEar(pin, helped));
   };
+  if (crowded && !wide) return <Fold folded onToggle={() => setWide(true)}>{head}</Fold>;
   return (
     <>
-      <p className="font-display text-base font-semibold leading-tight">{earMode(pin.mode)?.emoji} {t('ear.mine', { label: earLabel(pin.mode) })}</p>
-      <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{pin.note ? `${pin.note} · ` : ''}{t('ear.until', { time: formatClock(pin.expiresAt) })}</p>
-      <div className="mt-1.5 flex flex-wrap gap-2">
+      {crowded ? <Fold folded={false} onToggle={() => setWide(false)}>{head}</Fold> : <p className="font-display text-base font-semibold leading-tight">{head}</p>}
+      <p className="mt-0.5 text-sm text-ink-2 [overflow-wrap:anywhere]">{pin.note ? `${pin.note} · ` : ''}{t('ear.until', { time: formatClock(pin.expiresAt) })}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
         {closing ? (
           <>
             <Button size="sm" onClick={() => end(true)}>{t('ear.thatHelped')}</Button>
@@ -67,17 +81,14 @@ function Theirs({ pin, partner, me, onStarter, onHug }: { pin: EarPin; partner: 
   const head = t('ear.theirs', { name: partner.name, label: earLabel(pin.mode) });
   return (
     <>
-      <button type="button" aria-expanded={!small} onClick={() => setFolded(small ? '' : pin.marker.id)} className="-my-1.5 flex min-h-11 w-full items-center gap-2 text-left">
-        <span className="min-w-0 flex-1 font-display text-base font-semibold leading-tight">{def?.emoji} {head}</span>
-        <ChevronDown className={cx('size-5 shrink-0 text-ink-2 transition-transform', !small && 'rotate-180')} aria-hidden="true" />
-      </button>
+      <Fold folded={small} onToggle={() => setFolded(small ? '' : pin.marker.id)}>{def?.emoji} {head}</Fold>
       {small ? null : (
         <>
           {pin.note ? <p className="mb-1 text-[0.9375rem] [overflow-wrap:anywhere]">“{pin.note}”</p> : null}
           <p className="text-sm text-ink-2">{def?.job}</p>
           {pin.mode === 'hug' ? <Button size="sm" className="mt-2" icon="🫂" onClick={onHug}>{t('ear.sendHug')}</Button> : (
-            <div className="scrollbar-none -mx-3.5 mt-1.5 flex gap-2 overflow-x-auto px-3.5" role="group" aria-label="Ways to start, for the message box">
-              {starters.map((s) => <Chip key={s} size="sm" className="shrink-0" onClick={() => onStarter(s)}>{s}</Chip>)}
+            <div className="us-chat-fade scrollbar-none -mx-3.5 -mb-1 mt-1 flex gap-2 overflow-x-auto px-3.5 py-1.5" role="group" aria-label="Ways to start, for the message box">
+              {starters.map((s) => <Chip key={s} className="max-w-none shrink-0" onClick={() => onStarter(s)}>{s}</Chip>)}
             </div>
           )}
         </>
@@ -116,12 +127,12 @@ export function EarBanners({ me, partner, mine, theirs, visible, onChange, onSta
   }, [marker, visible, partner.id]);
 
   return (
-    <div className="relative z-10 shrink-0" aria-live="polite">
+    <div className="us-chat-ears scrollbar-none relative z-10 shrink-0 overflow-y-auto" aria-live="polite">
       <AnimatePresence initial={false}>
         {theirs.active && theirs.pin ? (
           <Ribbon key="theirs"><Theirs pin={theirs.pin} partner={partner} me={me.id} onStarter={onStarter} onHug={onHug} /></Ribbon>
         ) : thanks ? <Ribbon key="thanks" glow><p className="text-center font-display text-base font-semibold">{t('ear.helped')}</p></Ribbon> : null}
-        {mine.active && mine.pin ? <Ribbon key="mine"><Mine key={mine.pin.marker.id} pin={mine.pin} onChange={onChange} /></Ribbon> : null}
+        {mine.active && mine.pin ? <Ribbon key="mine"><Mine key={mine.pin.marker.id} pin={mine.pin} crowded={theirs.active} onChange={onChange} /></Ribbon> : null}
       </AnimatePresence>
     </div>
   );

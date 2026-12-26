@@ -124,7 +124,7 @@ export interface NewsPort {
   send(n: NoticeSpec): Promise<void>;
   resolve(tag: string): Promise<void>;
   post(p: FeedSpec): Promise<void>;
-  bump(stat: 'crates-both' | 'raft-built'): void;
+  bump(stat: 'crates-both' | 'raft-built', by?: number): void;
 }
 
 export interface DaysPort {

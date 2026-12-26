@@ -4,10 +4,11 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { now, useConnection } from '@/core/sdk';
-import { Button, Card, Row, Screen, Skeleton, Stack, cx, formatTime, toast } from '@/core/ui';
+import { Button, Card, Row, Screen, Skeleton, Stack, cx, toast } from '@/core/ui';
 import { CareToast, useCareItems } from '@/kits/pet-cove-kit';
 import { Otter, playOtterCall } from '@/kits/pet-otter-kit';
 import type { OtterCall, OtterFace } from '@/kits/pet-otter-kit';
+import { clock } from '../ui/clock';
 import { savedLine } from '../content/lines';
 import { STATES } from '../content/states';
 import { leftUnticked } from '../goals';
@@ -111,11 +112,11 @@ function WhoSees({ entry, who }: { entry: EntryRow; who: Who }): ReactNode {
   const name = who.partner?.name;
   if (!name) return null;
   if (entry.share === 'full') return <p className="text-center font-semibold text-ink">Shared with {name}.</p>;
-  if (entry.share === 'sky') return sky ? <p className="text-center font-semibold text-ink">{name} can see a {STATES[sky.state].name} sky until {formatTime(sky.until)}.</p> : null;
+  if (entry.share === 'sky') return sky ? <p className="text-center font-semibold text-ink">{name} can see a {STATES[sky.state].name} sky until {clock(sky.until)}.</p> : null;
   if (!sky || left) return null;
   return (
     <Card variant="flat">
-      <p className="text-pretty font-semibold text-ink">Your sky still shows {STATES[sky.state].name} from {formatTime(sky.at)}.</p>
+      <p className="text-pretty font-semibold text-ink">Your sky still shows {STATES[sky.state].name} from {clock(sky.at)}.</p>
       <Row gap={2} className="mt-2" wrap>
         <Button size="sm" variant="secondary" onClick={() => setLeft(true)}>Leave it</Button>
         <Button size="sm" variant="ghost" onClick={() => void confirmTakeDown(who)}>Take it down</Button>

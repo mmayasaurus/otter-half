@@ -6,7 +6,7 @@ import { celebrate as fireworks, haptics, sfx } from '@/core/fx';
 import { Badge, Button, Checkbox, cx } from '@/core/ui';
 import type { BreakdownLine, Feat, LuckReport, ResultRecord, Seat, TableSession } from '@/kits/table-core-kit';
 import { OverlayContext } from './TableShell';
-import { STAKE_LINE, TIDE_LEVELS, clip, fill } from './copy';
+import { TIDE_LEVELS, clip, stakeLine } from './copy';
 import { nextStarter, resultHeadline } from './result';
 import { KelpLaurel, SmallShell } from './small/art';
 import { FairShakeCard } from './small/FairShakeCard';
@@ -116,6 +116,8 @@ export function ResultCard(p: ResultCardProps): ReactElement {
   const feats = p.feats ?? [];
   const seeded = s.fair.words.length > 0 && !s.calledOff;
   const other: Seat = s.me === 0 ? 1 : 0;
+  /** I am on the left everywhere on the card, as in the turn bar. */
+  const mineFirst = <T,>(pair: readonly [T, T]): [T, T] => [pair[s.me], pair[other]];
 
   const grab = {
     onPointerDown: (e: PointerEvent) => {
@@ -185,12 +187,12 @@ export function ResultCard(p: ResultCardProps): ReactElement {
         <div className="text-center">
           <h2 ref={heading} tabIndex={-1} className="font-display text-2xl leading-tight text-balance break-words outline-none" data-headline>{words.headline}</h2>
           <p className="mt-1 text-ink-2 text-balance" data-sub>{words.sub}</p>
-          {s.stake && outcome && <p className="mt-2 text-sm font-semibold break-words">{fill(STAKE_LINE, { stake: s.stake })}</p>}
+          {s.stake && outcome && <p className="mt-2 text-sm font-semibold break-words">{stakeLine(s.stake)}</p>}
         </div>
         {shown.length > 0 && (
           <ScoreSheet
-            columns={names} rows={shown.map((l) => ({ label: l.label, values: l.values }))}
-            totals={s.scores}
+            columns={mineFirst(names)} rows={shown.map((l) => ({ label: l.label, values: mineFirst(l.values) }))}
+            totals={s.scores && mineFirst(s.scores)}
           />
         )}
         {p.luck && words.tone !== 'called' && (
@@ -225,29 +227,30 @@ export function ResultCard(p: ResultCardProps): ReactElement {
           </div>
         )}
         {record?.rewarded && (
-          <p className="text-center text-sm text-ink-2" data-reward>
+          <p className="text-center text-sm text-balance text-ink-2" data-reward>
             Shells for you both, the same whoever took it.
-            {record.passport && <span className="block">New stamp: {p.gameTitle ?? 'this game'} is in your Table Passport.</span>}
+            {record.passport && <span className="block text-balance">New stamp: {p.gameTitle ?? 'this game'} is in your Table Passport.</span>}
           </p>
         )}
         {p.children}
-        <div className="flex flex-col gap-2">
-          {problem && <p role="alert" className="rounded-control bg-warn-soft px-3 py-2 text-sm">{problem}</p>}
-          {s.calledOff ? (
-            p.onNew && <Button block onClick={p.onNew}>New game</Button>
-          ) : (
-            <>
-              <Button block loading={busy} onClick={rematch}>{s.rematchId ? 'Join the rematch' : solo ? 'Play again' : 'Rematch'}</Button>
-              {sub && <p className="text-center text-xs text-ink-2">{sub}</p>}
-              {s.headStart && !s.rematchId && !solo && <Checkbox label="Head Start again?" value={again} onChange={setAgain} />}
-            </>
-          )}
-          {solo && !s.calledOff && p.onNew && <Button variant="secondary" block onClick={p.onNew}>Change level</Button>}
-          {p.onLobby && <Button variant={solo && !s.calledOff ? 'ghost' : 'secondary'} block onClick={p.onLobby}>Back to the games</Button>}
-          <div className="flex flex-wrap justify-center gap-1">
-            {p.onDismiss && <Button variant="ghost" size="sm" onClick={p.onDismiss}>Look at the board</Button>}
-            {seeded && <Button variant="ghost" size="sm" onClick={() => setFairOpen(true)}>Fair Shake</Button>}
+        {seeded && <Button variant="ghost" size="sm" className="self-center" onClick={() => setFairOpen(true)}>Fair Shake</Button>}
+      </div>
+      {/* outside the part that scrolls: another round is never below the fold */}
+      <div className="flex shrink-0 flex-col gap-1.5 border-t border-line px-5 pt-3 pb-2" data-result-actions>
+        {problem && <p role="alert" className="rounded-control bg-warn-soft px-3 py-2 text-sm">{problem}</p>}
+        {!s.calledOff && s.headStart && !s.rematchId && !solo && <Checkbox label="Head Start again?" value={again} onChange={setAgain} />}
+        {s.calledOff ? (
+          p.onNew && <Button block onClick={p.onNew}>New game</Button>
+        ) : (
+          <div className="flex gap-2">
+            {solo && p.onNew && <Button variant="secondary" className="flex-1 px-2 whitespace-nowrap" onClick={p.onNew}>Change level</Button>}
+            <Button className="flex-[1.2]" loading={busy} onClick={rematch}>{s.rematchId ? 'Join the rematch' : solo ? 'Play again' : 'Rematch'}</Button>
           </div>
+        )}
+        {!s.calledOff && sub && <p className="text-center text-xs text-ink-2">{sub}</p>}
+        <div className="flex flex-wrap items-center justify-center gap-x-1">
+          {p.onLobby && <Button variant="ghost" size="sm" className="px-2.5" onClick={p.onLobby}>Back to the games</Button>}
+          {p.onDismiss && <Button variant="ghost" size="sm" className="px-2.5" onClick={p.onDismiss}>Look at the board</Button>}
         </div>
       </div>
       <div className="shrink-0 pb-safe" />

@@ -138,6 +138,24 @@ describe('playing a commit', () => {
       show(before, 0);
     }
   });
+  it('makes the bar swell once for a wave, without starting the bar over', async () => {
+    // a1 closes a full column, row and diagonal
+    const cells = start.cells.map((_, i) => (i === 56 ? 0 : i === 0 || i === 7 || i === 63 ? 1 : 2) as 0 | 1 | 2);
+    const before: RvState = { ...start, cells };
+    const { events } = game.apply(before, { cell: 56 }, 0);
+    const bar = (): HTMLElement => host.querySelector('[data-balance] > div')!;
+    show(before, 0);
+    const same = bar();
+    show(before, 0, { playing: events, interactive: false });
+    let tallest = 1;
+    for (let t = 0; t < 30; t += 1) {
+      await wait(50);
+      tallest = Math.max(tallest, Number(/scaleY\(([\d.]+)\)/.exec(bar().style.transform)?.[1] ?? 1));
+    }
+    expect(tallest).toBeGreaterThan(1.8);
+    expect(bar()).toBe(same);
+    expect(bar().style.transform).toMatch(/^(none)?$/);
+  });
   it('leaves no timer behind when the screen closes mid-move', async () => {
     const { before, events } = after('d3c3e6d2d1e1b2c1');
     show(before, 0, { playing: events, interactive: false });

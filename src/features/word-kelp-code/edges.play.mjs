@@ -224,13 +224,13 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, all
     await goto(b, '/');
     const card = b.locator('[data-card="widget:word-kelp-code"], [data-widget="word-kelp-code"]');
     await expect(card).toHaveCount(1, { timeout: 30000 });
-    await b.waitForTimeout(1500);
-    const more = button(b, /^Show \d+ more/);
-    if (!(await card.isVisible()) && (await more.count()) > 0) await more.first().tap();
-    await expect(card.getByText('The reveal is ready')).toBeVisible({ timeout: 15000 });
+    await expect(card.getByText('The reveal is ready')).toHaveCount(1, { timeout: 15000 });
+    // Home shows very few cards on a couple's first day. Ours is mounted but folded away, so unfold it to look at it.
+    await card.evaluate((el) => { el.hidden = false; });
     await card.scrollIntoViewIfNeeded();
     await shot('home-card', { only: 'b' });
-    await card.getByText('The reveal is ready').tap();
+    // After this many duels Home may be showing a level-up sheet on top, which is not what this step is about.
+    await card.getByText('The reveal is ready').dispatchEvent('click');
     await b.waitForURL(/\/f\/word-kelp-code\/m\//, { timeout: 25000 });
     await expect(button(b, /^Rematch/)).toBeVisible({ timeout: 30000 });
     await b.waitForTimeout(800);

@@ -2,7 +2,7 @@
 import { behaviorRules } from '@/kits/rpg-content';
 import { hash32 } from '@/kits/rpg-engine';
 import type { BattleState, ContentIndex, Id, KeepDef, LooseEndDef, SnarlDef } from '@/kits/rpg-engine';
-import { OPENINGS, pickLine, say } from '../strings';
+import { OPENINGS, pickLine, say, T } from '../strings';
 import { foesOf } from './units';
 
 /** The rule-card sentences of a Loose End; without any, what its habit is and the answer to it. */
@@ -37,5 +37,10 @@ export function castOf(s: BattleState, c: ContentIndex): CastRow[] {
 /** The chapter's own words for this place, or one of ours; the same on both phones. */
 export const openingLine = (c: ContentIndex, encId: Id, seedKey: string): string =>
   c.line(`${encId}-intro`) ?? say(pickLine(OPENINGS, hash32(`${seedKey}|opening`)));
-export const settleLines = (s: BattleState, c: ContentIndex): string[] =>
-  [...new Set(foesOf(s).filter((u) => u.settled).map((u) => u.defId))].flatMap((id) => c.line(`settle-${id}`) ?? []);
+/** What is told about each kind that settled, once a kind. */
+export const settleTales = (s: BattleState, c: ContentIndex): { id: Id; line: string }[] =>
+  [...new Set(foesOf(s).filter((u) => u.settled).map((u) => u.defId))].map((id) => {
+    const snarl = c.get<SnarlDef>('snarl', id);
+    const line = (snarl?.settleLineId && c.line(snarl.settleLineId)) || c.line(`settle-${id}`);
+    return { id, line: line || say(T.settledOne, { foe: snarl?.name ?? c.get<LooseEndDef>('looseEnd', id)?.name ?? '' }) };
+  });

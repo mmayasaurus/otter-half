@@ -29,6 +29,7 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     });
     expect(over, `${where} scrolls sideways`).toBeLessThanOrEqual(1);
   };
+  allowErrors(/ERR_INTERNET_DISCONNECTED/, /404.*\/api\/blobs\/x{32}/s); // B goes away on purpose; one picture is lost on purpose
   const nothing = "Nothing waiting. The tide's all yours.";
   const back = (page) => page.getByRole('button', { name: 'Back' }).first().click();
 
@@ -242,14 +243,16 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await expect(b.locator('[data-stage="RevealStage"][data-phase="settled"]')).toBeVisible(slow);
     await shot('stack-opens-the-round', { only: 'b' });
     await button(b, 'See the summary').click(); // finishes the round for both; A still has a reveal to watch
-    await expect(b.locator('[data-stage="SummaryCard"]')).toBeVisible(slow);
-    await open(b);
+    await expect(b.locator('[data-rewards]').first()).toBeVisible(slow); // the round is over
+    await b.goBack(); // no reload: the stack has to notice by itself
     await expect(headline(b)).toHaveText('Two bubbles are waiting for you.', slow);
     await expect(headline(a)).toHaveText('One bubble is waiting for you.', slow);
     await expect(bubble(a, RATHER)).toContainText('1 ready to pop');
     await shot('ready-to-pop', { settle: 800 });
     await bubble(a, RATHER).click();
     await expect(a.locator('[data-stage="RevealStage"][data-phase="settled"]')).toBeVisible(slow);
+    await button(a, 'See the summary').click();
+    await expect(a.locator('[data-rewards]').first()).toBeVisible(slow);
     await a.goBack();
     await expect(headline(a)).toHaveText(nothing, slow);
     for (const sid of [rounds[1], other]) {
@@ -333,8 +336,9 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await a.waitForTimeout(1500);
     const moments = await b.evaluate(async () => {
       const { db } = await import('/src/core/sdk/index.ts');
-      await db.load('core.activity');
-      return db.list('core.activity').map((d) => JSON.stringify(d.data)).filter((t) => t.includes('hearted the same keepsake'));
+      const feed = `core.activity.${new Date().toISOString().slice(0, 7)}`;
+      await db.load(feed);
+      return db.list(feed).map((d) => JSON.stringify(d.data)).filter((t) => t.includes('hearted the same keepsake'));
     });
     expect(moments).toHaveLength(1);
     expect(moments[0]).toContain('/f/party-sandbar/shelf/i/e2e-doodle');
@@ -380,6 +384,7 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await expect(a.locator('[data-spark]')).toBeVisible(slow);
     const write = async (words) => {
       const fields = a.locator('form').first().locator('input[type="text"], input:not([type]), textarea');
+      await expect(fields.first()).toHaveValue('', slow); // the last bottle has drifted off and the form is back
       const n = await fields.count();
       for (let i = 0; i < n; i++) await fields.nth(i).fill(`${words} ${i + 1}`);
       await button(a, 'Cork it').click();
@@ -388,6 +393,8 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await expect(a.locator('[data-bottle="waiting"]')).toHaveCount(1, slow);
     await write('Hidden lighthouse');
     await expect(a.locator('[data-bottle="waiting"]')).toHaveCount(2, slow);
+    await noSideways(a, 'a bottle on its way');
+    await expect(a.locator('form').first()).toBeVisible(slow);
     await noSideways(a, 'a stash slot');
     await shot('stash-slot', { only: 'a', fullPage: true, settle: 900 });
     await open(b, '/stash');
@@ -429,7 +436,8 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
   });
 
   await part("A's notice switches are obeyed by B's phone", async () => {
-    const notices = async () => (await docs(a, 'core.inbox')).filter((t) => t.includes(RATHER) || t.includes('Something is waiting'));
+    const notices = () => docs(a, 'core.inbox');
+    const game = 'party-trivia'; // one B has not sent a notice about today: a game gets one a day
     await open(a, '/comfort');
     await at(b);
     const toggle = (name) => a.locator('[data-section="notify"]').getByRole('switch', { name });
@@ -438,17 +446,18 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     const before = await notices();
     await toggle(/^Bubbles waiting/).click();
     await expect.poll(async () => (await docs(b, 'party-sandbar.notifyPrefs')).join(), slow).toContain('"waiting":false');
-    const quietly = await bank(b, RATHER);
+    const quietly = await bank(b, game);
     await a.waitForTimeout(3000);
     expect(await notices()).toEqual(before);
     await toggle(/^Bubbles waiting/).click();
     await toggle(/^Keep them vague/).click();
     await expect.poll(async () => (await docs(b, 'party-sandbar.notifyPrefs')).join(), slow).toContain('"vague":true');
-    const vaguely = await bank(b, RATHER);
+    const vaguely = await bank(b, game);
     await expect.poll(async () => (await notices()).length, slow).toBe(before.length + 1);
     const fresh = (await notices()).find((t) => !before.includes(t));
     log('the vague notice:', fresh);
-    expect(fresh).not.toContain('Rather Otter');
+    expect(fresh).toContain('Something is waiting on the Sandbar.');
+    expect(fresh).toContain('"link":"/f/party-sandbar"');
     await a.locator('[data-section="notify"]').scrollIntoViewIfNeeded();
     await shot('notice-switches', { only: 'a' });
     for (const sid of [quietly, vaguely]) { await answer(a, sid); await watch(a, sid); await watch(b, sid); }
@@ -491,8 +500,9 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await a.waitForTimeout(2500);
     const n = await a.evaluate(async () => {
       const { db } = await import('/src/core/sdk/index.ts');
-      await db.load('core.activity');
-      return db.list('core.activity').filter((d) => JSON.stringify(d.data).includes('/shelf/i/e2e-book')).length;
+      const feed = `core.activity.${new Date().toISOString().slice(0, 7)}`;
+      await db.load(feed);
+      return db.list(feed).filter((d) => JSON.stringify(d.data).includes('/shelf/i/e2e-book')).length;
     });
     expect(n).toBe(1);
   });
@@ -534,10 +544,11 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
   await part('a turn game: my move is a bubble until I have moved', async () => {
     await at(b);
     await goto(a, `/f/${DARE}`);
-    await button(a, 'Deal the first card').click(slow);
+    await button(a, 'Set up a game first').click(slow);
+    await button(a.getByRole('dialog'), 'Deal').click();
     const share = async (page) => {
       await page.getByRole('radio', { name: /^Share/ }).click(slow);
-      await button(page, 'Said it on a call').click(slow);
+      await page.getByRole('button', { name: /^Said it/ }).first().click(slow);
       await expect(page.getByText('Card played. Nothing more to do here.')).toBeVisible(slow);
     };
     await share(a);

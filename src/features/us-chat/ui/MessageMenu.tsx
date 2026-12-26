@@ -15,7 +15,9 @@ import { palette, pushRecent } from '../logic/reactions';
 
 const RECENT_MAX = 3;
 
-export function MessageMenu({ msg, me, starred, later, onClose, onAction, onReact }: {
+export function MessageMenu({ open, msg, me, starred, later, onClose, onAction, onReact }: {
+  open: boolean;
+  /** the message as it is now; it stays while the sheet slides away */
   msg: Msg | null;
   me: string;
   starred: boolean;
@@ -24,20 +26,19 @@ export function MessageMenu({ msg, me, starred, later, onClose, onAction, onReac
   onAction(action: Exclude<MenuAction, 'react'>, msg: Msg): void;
   onReact(msg: Msg, emoji: string): void;
 }): ReactElement {
-  // The last message stays drawn while the sheet slides away.
-  const [shown, setShown] = useState(msg);
   const [more, setMore] = useState(false);
-  if (msg && msg !== shown) {
-    setShown(msg);
-    if (msg.id !== shown?.id) setMore(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setMore(false);
   }
   const [recent, setRecent] = useMySetting<string[]>(SETTING.reactions, []);
-  const actions = shown ? menuActions(shown, me, now()) : [];
-  const mine = shown?.d.rx?.[me];
+  const actions = msg ? menuActions(msg, me, now()) : [];
+  const mine = msg?.d.rx?.[me];
   const pick = (emoji: string): void => {
-    if (!shown) return;
+    if (!msg) return;
     if (mine !== emoji) setRecent(pushRecent(recent, emoji, RECENT_MAX));
-    onReact(shown, emoji);
+    onReact(msg, emoji);
     onClose();
   };
   const row = palette(REACTION_DEFAULTS, recent);
@@ -52,10 +53,10 @@ export function MessageMenu({ msg, me, starred, later, onClose, onAction, onReac
     { id: 'unsend', label: 'Unsend', glyph: <Undo2 className="size-[22px] text-bad" /> },
   ];
   return (
-    <Sheet open={msg !== null} onClose={onClose} label="Message actions" padded={false}>
-      {shown ? (
+    <Sheet open={open} onClose={onClose} label="Message actions" padded={false}>
+      {msg ? (
         <div className="px-3 pb-3">
-          <p className="truncate px-2 pb-2 text-sm text-ink-2">{snippetOf(shown.d, labels)}</p>
+          <p className="truncate px-2 pb-2 text-sm text-ink-2">{snippetOf(msg.d, labels)}</p>
           {actions.includes('react') ? (
             <div className="mb-1 flex items-center justify-between gap-0.5" role="group" aria-label="React">
               {shownRow.map((emoji) => (
@@ -78,7 +79,7 @@ export function MessageMenu({ msg, me, starred, later, onClose, onAction, onReac
                   key={i.id} leading={i.glyph} title={i.label} chevron={false} className={i.id === 'unsend' ? 'text-bad' : undefined}
                   onClick={() => {
                     onClose();
-                    onAction(i.id, shown);
+                    onAction(i.id, msg);
                   }}
                 />
               ))}

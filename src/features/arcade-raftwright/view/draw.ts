@@ -1,6 +1,6 @@
 // Canvas painting for the playfield. Wood, water and frame come from the board kit; this file adds the ghost, the
 // glow on lines about to be finished, emote badges and the little raft section.
-import { drawBoardFrame, drawPlankCell, drawWater, type BoardLayout } from '@/kits/arcade-board-kit';
+import { boardTheme, drawBoardFrame, drawPlankCell, drawWater, type BoardLayout, type PlankTone } from '@/kits/arcade-board-kit';
 import { TONES, bundle } from '../logic/bundles';
 import { DECK, type Board } from '../logic/deck';
 
@@ -35,6 +35,55 @@ export function toneAt(value: number): (typeof TONES)[number] {
   return TONES[value - 1] ?? 'honey';
 }
 
+/**
+ * One plank. Tarred wood is as dark as the deck at night, so there it gets a light rim all the way round.
+ */
+export function drawWood(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, tone: PlankTone, opts?: { alpha?: number }): void {
+  drawPlankCell(ctx, x, y, size, tone, opts);
+  if (tone !== 'tar' || boardTheme() !== 'night') return;
+  const inset = size * 0.05;
+  ctx.save();
+  ctx.globalAlpha *= opts?.alpha ?? 1;
+  ctx.strokeStyle = 'rgba(190, 177, 169, 0.78)';
+  ctx.lineWidth = Math.max(1, size * 0.035);
+  ctx.beginPath();
+  ctx.roundRect(x + inset, y + inset, size - inset * 2, size - inset * 2, size * 0.14);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function gridLines(ctx: CanvasRenderingContext2D, layout: BoardLayout, shift: number, rows: boolean): void {
+  ctx.beginPath();
+  for (let c = 1; c < DECK.cols; c++) {
+    const x = layout.x + c * layout.cell + shift;
+    ctx.moveTo(x, layout.y);
+    ctx.lineTo(x, layout.y + layout.h);
+  }
+  for (let r = 1; rows && r < DECK.rows; r++) {
+    const y = layout.y + r * layout.cell + shift;
+    ctx.moveTo(layout.x, y);
+    ctx.lineTo(layout.x + layout.w, y);
+  }
+  ctx.stroke();
+}
+
+/** Column seams, so a mast is as easy to read as a plank (the kit draws the row seams). */
+function drawSeams(ctx: CanvasRenderingContext2D, layout: BoardLayout): void {
+  ctx.save();
+  ctx.lineWidth = 1;
+  if (boardTheme() === 'night') {
+    // A dark line hardly shows on dark wood: every groove, both ways, also gets a lit edge.
+    ctx.strokeStyle = 'rgba(46, 38, 25, 0.8)';
+    gridLines(ctx, layout, 0, false);
+    ctx.strokeStyle = 'rgba(255, 233, 190, 0.13)';
+    gridLines(ctx, layout, 1, true);
+  } else {
+    ctx.strokeStyle = 'rgba(60, 40, 16, 0.16)';
+    gridLines(ctx, layout, 0.5, false);
+  }
+  ctx.restore();
+}
+
 export function drawDeck(
   ctx: CanvasRenderingContext2D, layout: BoardLayout, water: { x: number; y: number; w: number; h: number },
   board: Board, hidden: ReadonlySet<number>, timeMs: number,
@@ -46,22 +95,12 @@ export function drawDeck(
   drawWater(ctx, water, timeMs);
   ctx.restore();
   drawBoardFrame(ctx, layout, { well: 'deck' });
-  // Faint column seams, so a mast is as easy to read as a plank.
-  ctx.save();
-  ctx.strokeStyle = 'rgba(60, 40, 16, 0.16)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let c = 1; c < DECK.cols; c++) {
-    ctx.moveTo(layout.x + c * layout.cell + 0.5, layout.y);
-    ctx.lineTo(layout.x + c * layout.cell + 0.5, layout.y + layout.h);
-  }
-  ctx.stroke();
-  ctx.restore();
+  drawSeams(ctx, layout);
   for (let i = 0; i < board.length; i++) {
     const value = board[i]!;
     if (value === 0 || hidden.has(i)) continue;
     const { x, y } = cellXY(layout, i);
-    drawPlankCell(ctx, x, y, layout.cell, toneAt(value));
+    drawWood(ctx, x, y, layout.cell, toneAt(value));
   }
 }
 
@@ -128,7 +167,7 @@ export function drawBundle(
     }
     ctx.restore();
   }
-  for (const [c, r] of b.cells) drawPlankCell(ctx, x + c * cell, y + r * cell, cell, b.tone, { alpha });
+  for (const [c, r] of b.cells) drawWood(ctx, x + c * cell, y + r * cell, cell, b.tone, { alpha });
   if (!opts.loose) return;
   ctx.save();
   ctx.beginPath();

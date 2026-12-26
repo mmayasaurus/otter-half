@@ -29,6 +29,13 @@ describe('recapView', () => {
     expect(quietCursor([e('me', 'run.scene', 9)], 10, 'you')).toBeNull();
     expect(quietCursor([e('me', 'run.scene', 20)], 10, null)).toBe(20);
   });
+  it('leaves a new Tender to the card that is all about them', () => {
+    expect(view([e('you', 'hero.sworn', 20)])).toBeNull();
+    expect(quietCursor([e('you', 'hero.sworn', 20)], 10, 'you')).toBe(20);
+    expect(quietCursor([e('you', 'hero.sworn', 20), e('you', 'run.scene', 21)], 10, 'you')).toBeNull();
+    const played = e('you', 'run.scene', 21); // the wording hangs on the entry's id, so both views get the same one
+    expect(view([e('you', 'hero.sworn', 20), played])!.lines).toEqual(view([played])!.lines);
+  });
   it('best roll: the highest flourish, plain words without its numbers', () => {
     const roll = (at: number, total?: number) => e('you', 'run.scene', at, { band: 'flourish', trait: 'wits', ...(total ? { total } : {}) });
     expect(view([roll(20, 12), roll(21, 14), roll(22, 13)])!.best).toBe('Best roll: a flourish on Wits, 14 on the dice.');

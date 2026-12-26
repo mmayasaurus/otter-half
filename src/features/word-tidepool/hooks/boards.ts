@@ -250,10 +250,6 @@ export async function shareFinds(dict: Dictionary, words: readonly string[]): Pr
 /** Three days without the partner: my sealed boards become solo results and the set leaves both lobbies. */
 export async function bankSet({ setId, set, me, partner }: Omit<BoardRef, 'n'>, entryOf: (roundId: string) => TidepoolEntry | null): Promise<void> {
   const boards = bankable(set, me.id, partner?.id ?? null, now());
-  await db.merge<SetDoc>(COLL.sets, setId, { status: 'banked', bankedBy: me.id });
-  if (partner) {
-    await extra('clearing the notice', () => notify.clear(noticeKey('ghost', setId, partner.id)));
-  }
   for (const n of boards) {
     const round = roundIdOf(setId, n);
     await extra('banking a pool', async () => {
@@ -263,5 +259,10 @@ export async function bankSet({ setId, set, me, partner }: Omit<BoardRef, 'n'>, 
       await wordMoment(ID, { type: 'finished', ref: round, mode: 'solo', score: entry?.raw });
       if ((await claimReport(COLL.runs, runId)) && entry) await saveRecords(me.id, set.board, wordsOf(entry), rawScore(wordsOf(entry)));
     });
+  }
+  // Last: until this is written the set stays open, and the button is still there if the app closed before it.
+  await db.merge<SetDoc>(COLL.sets, setId, { status: 'banked', bankedBy: me.id });
+  if (partner) {
+    await extra('clearing the notice', () => notify.clear(noticeKey('ghost', setId, partner.id)));
   }
 }

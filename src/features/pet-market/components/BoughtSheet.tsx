@@ -62,11 +62,13 @@ function Body({ owned, meId, onClose }: { owned: OwnedItem; meId: string; onClos
       });
   };
   return (
-    <div className="flex flex-col items-center gap-3 pt-2 pb-1 text-center">
-      <div className="relative flex flex-col items-center pt-10">
-        <span className={reduced ? 'tm-fade' : 'tm-hop'}><ItemArt itemId={owned.itemId} size={104} {...(owned.variant ? { variant: owned.variant } : {})} /></span>
-        <Basket />
-        <Otter memberId={meId} pose={cheering ? 'cheer' : 'sit'} face="delighted" size={76} facing="left" className="absolute -right-16 bottom-0" />
+    <div className="flex flex-col items-center gap-3 pb-1 text-center">
+      <div className="flex items-end justify-center">
+        <span className="flex flex-col items-center">
+          <span className={reduced ? 'tm-fade' : 'tm-hop'}><ItemArt itemId={owned.itemId} size={104} {...(owned.variant ? { variant: owned.variant } : {})} /></span>
+          <Basket />
+        </span>
+        <span className="flex w-20 justify-center"><Otter memberId={meId} pose={cheering ? 'cheer' : 'sit'} face="delighted" size={132} facing="left" className="-mb-2 shrink-0" /></span>
       </div>
       <h2 className="font-display text-2xl text-ink">{owned.owner === 'raft' ? COPY.bought.raft : COPY.bought.mine}</h2>
       <p className="-mt-2 text-ink-2">{itemName(owned.itemId, owned.variant)}</p>

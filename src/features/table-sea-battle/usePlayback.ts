@@ -49,7 +49,12 @@ export function usePlayback(o: { view: SeaState; me: Seat; playing: SeaEvent[] |
   usePlayEvents(playing, o.onPlayed, async (events) => {
     const states = playback(view, events);
     const live = (): boolean => alive.current && current.current === events;
-    const show = (i: number): void => setStep({ of: events, state: states[i]! });
+    // "I have anchored" says nothing about where, so a chart drawn from it would have no boats on it. The arranging face,
+    // which knows, stays until the real view arrives.
+    const mineAnchoring = (e: SeaEvent): boolean => e.t === 'placed' && e.seat === me;
+    const show = (i: number): void => {
+      if (!mineAnchoring(events[i]!)) setStep({ of: events, state: states[i]! });
+    };
     const add = (owner: Seat, it: Fx): void => setFx((all) => [...all, { id: (ids.current += 1), owner, fx: it }]);
     setFx([]);
     if (pace === 0) {
@@ -70,6 +75,7 @@ export function usePlayback(o: { view: SeaState; me: Seat; playing: SeaEvent[] |
           add(owner, { t: 'placed' });
           sfx.play('place');
           await rest(MS.placed * pace);
+          if (mine && live()) setFx([]); // another face takes over; the ripples would start again there
           break;
         case 'volley':
           left = e.cells.length;

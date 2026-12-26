@@ -1,7 +1,7 @@
 // One goal on today's tide. Tap to tick, hold for the tiny version, swipe left for "not today"; every gesture is
 // also in the row's menu. The gesture rules themselves are in logic/gesture.ts.
-import { useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react';
 import { animate, motion, useMotionValue } from 'motion/react';
 import { Check, EllipsisVertical, Play, Waves } from 'lucide-react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
@@ -9,26 +9,30 @@ import { Badge, IconButton, Menu, cx } from '@/core/ui';
 import type { MenuProps } from '@/core/ui';
 import { GESTURE, canHold, gestureEnd, gestureMove, gestureStart, rowOffset } from '../logic/gesture';
 import type { GestureState } from '../logic/gesture';
+import { asSentence } from '../logic/schedule';
 import './forage.css';
 
 export interface GoalRowProps {
   title: string;
   icon: string;
   /** the quiet line under the title */
-  sub?: ReactNode;
+  sub?: string;
+  /** the line is about my partner */
+  subOurs?: boolean;
   /** "not done yet today", "done", "2 of 3": the spoken half of the row's name */
   state: string;
   done: boolean;
   tiny?: boolean;
-  /** opens an exercise instead of ticking */
-  launch?: boolean;
+  /** the exercise a tap opens instead of ticking */
+  launch?: string;
   /** a goal of both partners */
   ours?: boolean;
   pending?: boolean;
   /** scroll to it and pulse once */
   spotlight?: boolean;
   menu: MenuProps['items'];
-  onTap(openMenu: () => void): void;
+  /** `at`: when the finger did it, on the clock of `performance.now()` */
+  onTap(openMenu: () => void, at: number): void;
   /** long press; missing = a hold does nothing */
   onHold?(): void;
   /** swipe left; missing = the row only leans */
@@ -42,7 +46,7 @@ export interface GoalRowProps {
 /** The browser sends a click after a swipe or a long press; it is not a tap. */
 const GHOST_CLICK_MS = 700;
 
-export function GoalRow({ title, icon, sub, state, done, tiny, launch, ours, pending, spotlight, menu, onTap, onHold, onAside, extra, children, ref }: GoalRowProps): ReactNode {
+export function GoalRow({ title, icon, sub, subOurs, state, done, tiny, launch, ours, pending, spotlight, menu, onTap, onHold, onAside, extra, children, ref }: GoalRowProps): ReactNode {
   const reduced = useReducedMotion();
   const [holding, setHolding] = useState(false);
   const [pressed, setPressed] = useState(false);
@@ -52,6 +56,9 @@ export function GoalRow({ title, icon, sub, state, done, tiny, launch, ours, pen
   const notATap = useRef(-Infinity);
   const box = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLSpanElement>(null);
+  const facts = useId();
+  // The name says which goal and how it stands; everything else a row shows is read after it.
+  const aside = [sub !== state && sub, ours && 'A goal of ours', launch && !done && `Opens ${launch}`].filter((part) => typeof part === 'string').map(asSentence).join(' ');
 
   const stopHold = (): void => {
     timers.current.forEach(clearTimeout);
@@ -124,9 +131,9 @@ export function GoalRow({ title, icon, sub, state, done, tiny, launch, ours, pen
     home();
   };
   const openMenu = (): void => more.current?.querySelector('button')?.click();
-  const click = (): void => {
+  const click = (e: ReactMouseEvent<HTMLButtonElement>): void => {
     if (pending || performance.now() - notATap.current < GHOST_CLICK_MS) return;
-    onTap(openMenu);
+    onTap(openMenu, e.timeStamp);
   };
 
   return (
@@ -140,15 +147,16 @@ export function GoalRow({ title, icon, sub, state, done, tiny, launch, ours, pen
       <motion.div ref={box} style={{ x }} className="relative bg-surface">
         <div className="flex items-center">
           <button type="button" className="pg-row flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left focus-visible:-outline-offset-2"
-            aria-label={`${title}, ${state}`} aria-busy={pending || undefined}
+            aria-label={`${title}, ${state}`} aria-describedby={aside ? facts : undefined} aria-busy={pending || undefined}
             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onContextMenu={(e) => e.preventDefault()} onClick={click}>
-            <ShellButton icon={icon} done={done} tiny={tiny} launch={launch} pending={pending} holding={holding} pressed={pressed} />
+            <ShellButton icon={icon} done={done} tiny={tiny} launch={launch !== undefined} pending={pending} holding={holding} pressed={pressed} />
             <span className="min-w-0 flex-1">
               <span className={cx('line-clamp-2 font-bold break-words', done ? 'text-ink-2' : 'text-ink')}>{title}</span>
-              {sub && <span className="line-clamp-2 text-sm break-words text-ink-2">{sub}</span>}
+              {sub && <span className={cx('line-clamp-2 text-sm break-words', subOurs ? 'text-together' : 'text-ink-2')}>{sub}</span>}
             </span>
             {ours && <Badge tone="together">Ours</Badge>}
           </button>
+          {aside && <span id={facts} hidden>{aside}</span>}
           {extra}
           <span ref={more} className="shrink-0 pr-1">
             <Menu label={`More for ${title}`} items={menu} trigger={(p) => <IconButton {...p} label={`More for ${title}`} icon={EllipsisVertical} />} />

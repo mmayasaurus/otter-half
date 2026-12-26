@@ -1,6 +1,6 @@
 // Two phones, one Raft (spec 10.16 and 11.3): a doodle sent, replayed and guessed; a clue nobody gets; hearts and the
 // gallery; a full hand-over while each phone is offline in turn; a fence; and a live set with wet ink.
-export const timeout = 900;
+export const timeout = 1200;
 
 const ID = 'party-doodle';
 const SDK = '/src/core/sdk/index.ts';
@@ -199,12 +199,8 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await shot('gallery');
     await b.getByRole('radio', { name: 'Hearted' }).or(b.getByRole('button', { name: 'Hearted', exact: true })).first().click();
     await expect(b.getByTestId('tile')).toHaveCount(1);
-    const kept = await a.evaluate(async (sdk) => {
-      const { db } = await import(sdk);
-      await db.load('core.keepsakes');
-      return db.list('core.keepsakes').length;
-    }, SDK).catch(() => 'n/a');
-    log(`keepsakes: ${kept}`);
+    const kept = () => docs(b, 'party-play-kit.keepsakes').then((all) => all.filter((k) => k.moduleId === ID).length);
+    await expect.poll(kept, slow).toBe(1);
   });
 
   await step('hand-over: B is away while A sends two; A is away while B guesses them', async () => {
@@ -244,7 +240,8 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     });
     await expect(card(a).getByTestId('run')).toHaveText('Run of 1');
     await expect.poll(() => wallet(a), slow).not.toBe(mine);
-    await lobby(a);
+    await button(a, 'Back to the lobby').click();
+    await expect(a.getByTestId('came-back')).toContainText('1 of yours came back', slow);
     await a.getByTestId('came-back').click(slow);
     await expect(card(a)).toHaveAttribute('data-outcome', 'missed', slow);
     await expect(card(a).getByTestId('run')).toHaveText('Run of 0');
@@ -304,7 +301,8 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await lobby(a);
     await expect(b.getByTestId('for-me')).toBeVisible(slow);
     await b.getByRole('button', { name: /^Settings/ }).last().click();
-    await b.getByRole('switch', { name: /Money/i }).or(b.getByRole('button', { name: /Money/i })).or(b.getByRole('checkbox', { name: /Money/i })).first().click(slow);
+    await b.getByRole('button', { name: /^Topics to leave out/ }).click(slow);
+    await b.getByRole('button', { name: /Money/i }).click(slow);
     await shot('settings');
     await b.keyboard.press('Escape');
     await expect(b.getByTestId('for-me')).toHaveCount(0, slow);
@@ -381,8 +379,8 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     // B fishes it out and sends it with four more; the clues are written here to save ten minutes of drawing
     await lobby(b);
     await b.evaluate(async ([id, author]) => {
-      const { createRound } = await import(`/src/features/party-doodle/store/rounds.ts`);
-      const { roundConfig, newRid } = await import(`/src/features/party-doodle/store/send.ts`);
+      const { createRound } = await import('/src/features/party-doodle/store/rounds.ts');
+      const { roundConfig, newRid } = await import('/src/features/party-doodle/store/send.ts');
       const words = ['wobbly teapot', 'lighthouse keeper', 'paper plane', 'garden gnome', 'snow globe'];
       for (const [i, text] of words.entries()) {
         const word = i === 0 ? { text, tier: 2, alts: [], source: 'custom', authorId: author } : { text, tier: 2, alts: [], source: 'own' };

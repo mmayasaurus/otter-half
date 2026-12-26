@@ -11,7 +11,7 @@ import type { RunDoc } from '@/kits/rpg-save';
 import { RpgUiGallery } from '@/kits/rpg-ui';
 
 const PAIR: { name: string; calling: CallingId; main: HeroBuild['look']['palette']['main'] }[] = [
-  { name: 'Mo', calling: 'whipcord', main: 'brown' }, { name: 'Pip', calling: 'kelpwright', main: 'grey' },
+  { name: 'Mo', calling: 'whipcord', main: '#7A5236' }, { name: 'Pip', calling: 'kelpwright', main: '#8A8D93' },
 ];
 
 async function seed(second: boolean): Promise<void> {
@@ -20,7 +20,7 @@ async function seed(second: boolean): Promise<void> {
   const { name, calling, main } = PAIR[second ? 1 : 0]!;
   await rpg.createHero({
     name, calling, origin: ids('origin')[0]!, temperaments: [ids('temperament')[0]!, ids('temperament')[1]!],
-    look: { kin: 'otter', fur: 'plain', face: 'plain', ears: 'round', tail: 'plain', palette: { main, accent: 'cream', trim: 'teal' } },
+    look: { kin: 'otter', fur: 'plain', face: 'plain', ears: 'round', tail: 'plain', palette: { main, accent: '#E9D3B4', trim: second ? '#5A4A8A' : '#2F7F86' } },
     traits: { brawn: 1, finesse: 1, wits: 1, heart: 1 }, knownSkillIds: knownSkillsAt(index, calling, 1), skillIds: defaultLoadout(index, calling, 1),
   });
 }
@@ -45,7 +45,7 @@ function Walk() {
   const nav = useNav();
   const me = useMe();
   const { campaign } = useCampaign();
-  const { partner } = useParty();
+  const { partner, partnerHere } = useParty();
   const expedition = useExpedition();
   const { nodes, openRunId } = useReachable();
   const [said, setSaid] = useState('ready');
@@ -74,8 +74,14 @@ function Walk() {
     <Screen title="Walk" subtitle={`${chapterId} · ${partner ? 'two' : 'one'} · ${expedition?.path.length ?? 0} behind`}>
       <div className="flex flex-col gap-3">
         <p data-testid="walk-said">{said}</p>
+        <p data-testid="walk-settings">{campaign ? `${campaign.settings.tuning}, ${campaign.settings.openTable ? 'open' : 'sealed'} table` : 'none'}</p>
+        <p data-testid="walk-here">{partnerHere ? 'both here' : 'on my own'}</p>
         <p data-testid="walk-next">{openRunId ? 'run open' : nodes.map((n) => n.kind).join(' ') || 'nowhere'}</p>
         {act('set-out', () => rpg.startExpedition({ chapterId, index: legs, kind: chapterId === 'ch0' ? 'short' : 'story' }))}
+        {act('sworn', async () => {
+          const run = db.list<RunDoc>(COLLECTIONS.runs).find((r) => r.data.defId === 'ch0-sworn-in');
+          await rpg.finishRun(run!.id, { result: 'cleared', bundle: { flags: { signed: 1 } }, took: [me.id] });
+        })}
         {act('open', async () => { if (expedition && nodes[0]) await rpg.openNode(expedition.id, nodes[0].id); })}
         {act('finish', async () => { if (openRunId) await finish(openRunId); })}
         {act('tie', () => rpg.tieLine(chapterId))}

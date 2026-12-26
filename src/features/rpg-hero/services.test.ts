@@ -41,6 +41,7 @@ describe('signing the register', () => {
     await settle();
     expect(heroOf(a, 'm-a')!.name).toBe('Mo');
     expect(a.read.items({ ownerId: 'm-a' })).toHaveLength(1);
+    expect(new Set(a.port.of('feed').map(([line]) => JSON.stringify(line))).size).toBe(1);
     expect(a.port.of('grantKey').filter(([key]) => key === 'first.try').every(([, source]) => source === 'rpg-hero')).toBe(true);
   });
 

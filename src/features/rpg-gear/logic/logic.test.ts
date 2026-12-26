@@ -393,6 +393,53 @@ describe('against the real save', () => {
     });
   });
 
+  it('+3 waits for Workbench 2, and nothing is taken for asking', async () => {
+    await fill(a, { 'spare-line': 60, 'tumbled-glass': 20, 'weathered-plank': 5 });
+    const item = await own(a, 'it-lucky-bailer', { plus: 2 });
+    expect(mendStep(item, c)).toMatchObject({ to: 3, workbench: 2 });
+    const was = stock(a);
+    await a.rpg.upgrade(item.uid).catch(() => false);
+    expect([a.read.item(item.uid)!.plus, stock(a)]).toEqual([2, was]);
+  });
+
+  it('a gift passed back is a parcel again, with the new note and the new giver', async () => {
+    const { uid } = await own(a, 'it-good-pebble');
+    await a.rpg.gift(uid, 'For you');
+    await settle();
+    expect(kindOf(b.read.item(uid)!, 'm-b')).toBe('gift');
+    expect(a.read.items({ ownerId: 'm-a' })).toEqual([]);
+    await b.rpg.gift(uid, 'And back');
+    await settle();
+    const back = a.read.item(uid)!;
+    expect(back).toMatchObject({ ownerId: 'm-a', giftedBy: 'm-b', note: 'And back' });
+    // giving it away forgot the mark, so it waits in the tray like any other gift
+    expect(tray({ items: [back], deliveries: [], seen: {}, worn: new Set(), me: 'm-a' }).map((e) => e.k)).toEqual(['gift']);
+  });
+
+  it('a Twin wakes for a half each, and not for both halves on one Tender', async () => {
+    const needle = await own(a, 'it-needle');
+    const other = twinOfItem('it-needle', c)!;
+    const [mine, theirs] = [await own(a, other.otherId), await own(b, other.otherId)];
+    const slot = slotOf(needle, c)!;
+    const party = () => a.read.party().stats('m-a')!.twinActive ?? [];
+    await a.rpg.equip(slot, needle.uid);
+    await a.rpg.equip(slotOf(mine, c)!, mine.uid).catch(() => undefined);
+    expect(party()).toEqual([]);
+    await a.rpg.equip(slot, needle.uid);
+    await b.rpg.equip(slotOf(theirs, c)!, theirs.uid);
+    await settle();
+    expect(party()).toEqual([other.id]);
+  });
+
+  it('a full bag still takes loot, a gift and a craft', async () => {
+    for (let i = 0; i < 65; i += 1) await own(a, 'it-sensible-vest');
+    await a.rpg.exchange({ key: 'full', cost: {}, to: 'me', bundle: { items: [itemSeed('it-good-pebble', {}, c)] } });
+    const gift = await own(b, 'it-lucky-bailer');
+    await b.rpg.gift(gift.uid);
+    await settle();
+    expect(a.read.items({ ownerId: 'm-a' }).length).toBe(67);
+  });
+
   it('strength is the shown value', async () => {
     const item = await own(a, 'it-lucky-bailer', { plus: 2 });
     expect(viewItem(item, c).stat).toBe(itemStatPct(item));

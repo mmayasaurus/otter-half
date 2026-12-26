@@ -17,11 +17,17 @@ export function usePlayer(table: Timetable | null, o: { playKey: string; stepRou
   const clock = useRef({ key: '', t: 0, stop: 0 });
   const wake = useRef<() => void>(() => undefined);
   const { playKey, stepRounds } = o;
+  const was = useRef<Timetable | null>(null);
 
   useEffect(() => {
     if (!table) return undefined;
     // a new timetable for the same exchange (another speed) goes on from the cue it was at
     if (clock.current.key !== playKey) clock.current = { key: playKey, t: 0, stop: 0 };
+    else if (was.current && was.current !== table && clock.current.t > 0) {
+      const c = clock.current;
+      c.t = c.t >= was.current.total ? table.total : (table.cues[cueAt(was.current.cues, c.t)]?.at ?? 0);
+    }
+    was.current = table;
     let frame = 0;
     let last = 0;
     const step = (time: number): void => {

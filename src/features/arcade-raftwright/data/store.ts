@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { ConflictError, OfflineError, db, now, session, useDoc, useMe } from '@/core/sdk';
 import type { BatchOp, Doc, Json, Member } from '@/core/sdk';
-import { activity, day, notify, stats } from '@/core/services';
+import { activity, day, notify, stats, useMySetting } from '@/core/services';
 import { link } from '@/core/nav';
 import { newSeed, recordOutcome, rewardMoment, submitCoopRecord } from '@/kits/arcade-kit';
 import type { ComfortLevel, RunContext } from '@/kits/arcade-kit';
@@ -53,21 +53,36 @@ const ANSWER_LIMIT_MS = 4000;
  * False while "nothing here" may only mean "not here yet": a new device or an emptied browser starts without a cache.
  * True once the server has answered, when we are offline, or after a few seconds of silence.
  */
-function useAnswered(coll: string): boolean {
+function useAnswered(coll: string, limitMs = ANSWER_LIMIT_MS): boolean {
   const [answered, setAnswered] = useState(false);
   useEffect(() => {
     let live = true;
     const done = (): void => {
       if (live) setAnswered(true);
     };
-    const timer = setTimeout(done, ANSWER_LIMIT_MS);
+    const timer = setTimeout(done, limitMs);
     db.load(coll).then(done, done);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [coll]);
+  }, [coll, limitMs]);
   return answered;
+}
+
+/** Where the services keep a member's own settings (docs/api/services.md, "Collections the services own"). */
+const MY_SETTINGS = 'core.mysettings';
+/** Long enough for a phone that has just been opened, short enough not to hold up a screen. */
+const REMEMBER_LIMIT_MS = 1500;
+
+/**
+ * Something this partner has already seen. A plain setting reads as its fallback until it has been loaded, which would
+ * show a "first time" again after every reload; `known` says when the value can be trusted. `none` must be a constant.
+ */
+export function useRemembered<T>(key: string, none: T): { value: T; known: boolean; remember: (value: T) => Promise<void> } {
+  const [value, remember] = useMySetting<T>(`${GAME_ID}.${key}`, none);
+  const answered = useAnswered(MY_SETTINGS, REMEMBER_LIMIT_MS);
+  return { value, known: answered || value !== none, remember };
 }
 
 /** `loading` holds until a missing or finished run is known to be the last word, so a fresh deck never overwrites a kept one. */

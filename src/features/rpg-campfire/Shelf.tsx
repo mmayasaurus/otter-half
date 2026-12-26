@@ -9,26 +9,12 @@ import { RpgScreen } from '@/kits/rpg-ui';
 import { COMBO_IDS } from './camp';
 import { regionName } from './Camp';
 import { COMBOS } from './content/combos';
-import { onShelf, underLid } from './keep';
+import { shelfOf } from './shelf-view';
 import { ACTION_COPY, t } from './strings';
 import type { ActionId, NightDoc } from './types';
 import { useNights } from './useNight';
 
-const MOST = 20;
-const newest = (x: NightDoc, y: NightDoc): number => y.openedAt - x.openedAt || (x.runId < y.runId ? 1 : -1);
-
-/** What the shelf shows, newest first. */
-export function shelfOf(all: Pick<ReturnType<typeof useNights>, 'nights' | 'pair'>): { lid: NightDoc[]; kept: { chapterId: string; nights: NightDoc[] }[]; found: Set<string> } {
-  const sorted = [...all.nights].sort(newest);
-  const kept = new Map<string, NightDoc[]>();
-  for (const n of sorted) if (onShelf(all.pair(n.runId))) kept.set(n.chapterId, [...(kept.get(n.chapterId) ?? []), n]);
-  const order = (id: string): number => { const i = manifest.chapters.findIndex((c) => c.id === id); return i < 0 ? 99 : i; };
-  return {
-    lid: sorted.filter((n) => underLid(all.pair(n.runId))).slice(0, MOST),
-    kept: [...kept].map(([chapterId, nights]) => ({ chapterId, nights })).sort((x, y) => order(y.chapterId) - order(x.chapterId)),
-    found: new Set(all.nights.flatMap((n) => (n.camp ? [n.camp.comboId] : []))),
-  };
-}
+const CHAPTER_ORDER = manifest.chapters.map((c) => c.id);
 export const chapterStar = (id: string): string => manifest.chapters.find((c) => c.id === id)?.title ?? '';
 
 function Part({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
@@ -39,10 +25,10 @@ function Part({ title, sub, children }: { title: string; sub: string; children: 
     </section>
   );
 }
-function Page({ night, tag, onOpen }: { night: NightDoc; tag?: string; onOpen(): void }) {
+function Page({ night, tag, inChapter, onOpen }: { night: NightDoc; tag?: string; inChapter?: boolean; onOpen(): void }) {
   return (
     <button type="button" onClick={onOpen} className="flex min-h-14 w-full flex-col items-start gap-1 rounded-card border-2 border-line bg-surface px-4 py-3 text-left">
-      <span className="text-sm text-ink-2">⭐ {[regionName(night.regionId), chapterStar(night.chapterId)].filter(Boolean).join(' · ')}</span>
+      <span className="text-sm text-ink-2">⭐ {[regionName(night.regionId), inChapter ? '' : chapterStar(night.chapterId)].filter(Boolean).join(' · ')}</span>
       <span className="font-display text-base leading-snug font-semibold wrap-anywhere">{night.prompt.text}</span>
       {tag && <span className="rounded-pill bg-adventure-soft px-2.5 py-0.5 text-sm font-bold">{tag}</span>}
     </button>
@@ -67,7 +53,7 @@ export function Shelf() {
   const nav = useNav();
   const partner = usePartner();
   const all = useNights();
-  const { lid, kept, found } = shelfOf(all);
+  const { lid, kept, found } = shelfOf(all, CHAPTER_ORDER);
   const at = (n: NightDoc): string => `/${n.kind === 'festival' ? 'evening' : 'r'}/${encodeURIComponent(n.runId)}`;
   return (
     <RpgScreen title={t('title.shelf')} back={rpgLinks.hub()} actions={<Button variant="ghost" size="sm" onClick={() => nav.open('rpg-hub', '/settings')}>{t('shelf.depth')}</Button>}>
@@ -79,7 +65,7 @@ export function Shelf() {
             )}
             {lid.length > 0 && (
               <Part title={t('shelf.lid')} sub={t('shelf.lid.sub')}>
-                {lid.map((n) => <Page key={n.runId} night={n} tag={all.pair(n.runId).mine ? t('shelf.mine') : t('shelf.theirs', { partner: partner?.name ?? t('fray') })} onOpen={() => nav.go(at(n))} />)}
+                {lid.map((n) => <Page key={n.runId} night={n} tag={all.pair(n.runId).mine ? t('shelf.mine') : t('shelf.theirs', { partner: partner?.name ?? t('someday') })} onOpen={() => nav.go(at(n))} />)}
               </Part>
             )}
             {kept.length > 0 && (
@@ -87,7 +73,7 @@ export function Shelf() {
                 {kept.map(({ chapterId, nights }) => (
                   <div key={chapterId} className="flex flex-col gap-2">
                     <h3 className="font-display font-semibold text-ink-2">{chapterStar(chapterId)}</h3>
-                    {nights.map((n) => <Page key={n.runId} night={n} onOpen={() => nav.go(`/night/${encodeURIComponent(n.runId)}`)} />)}
+                    {nights.map((n) => <Page key={n.runId} night={n} inChapter onOpen={() => nav.go(`/night/${encodeURIComponent(n.runId)}`)} />)}
                   </div>
                 ))}
               </Part>

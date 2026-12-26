@@ -2,14 +2,14 @@
 import { useMemo } from 'react';
 import { db, newId, now, useSession } from '@/core/sdk';
 import type { BatchOp, Json } from '@/core/sdk';
-import { activity, day, notify, rewards, useToday as useDayKey } from '@/core/services';
+import { activity, day, notify, rewards } from '@/core/services';
 import type { GrantReceipt } from '@/core/services';
 import { setGrowth, stageFor } from '@/kits/pet-otter-kit';
 import { amend } from './amend';
 import { COLL, COVE, KIT_ID } from './constants';
 import { CARE_KIND_COPY, REWARD_REASON, TODAY, fill } from './content/copy';
 import { CoveError } from './errors';
-import { useEngine, useLists } from './hooks';
+import { useDayKey, useEngine, useLists } from './hooks';
 import { addMonths, monthOf, monthsBetween, weekOf } from './logic/dates';
 import { countedDay, doneOnOf, entriesFor, targetOf } from './logic/due';
 import { pearlStep } from './logic/pearlMath';

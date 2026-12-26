@@ -29,8 +29,11 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log }) 
       await page.evaluate(() => localStorage.setItem('pet-voyages.fast', '135'));
       await reload(page);
       await page.waitForFunction(() => window.__voyages?.otter);
-      await page.evaluate(() => window.__voyages.grow(30));
-      await expect(id(page, 'place-tall-green')).toBeVisible({ timeout: 20_000 });
+      // the kit writes nothing until the server has confirmed what is stored, and says: call again with the same count
+      await expect(async () => {
+        await page.evaluate(() => window.__voyages.grow(30));
+        await expect(id(page, 'place-tall-green')).toBeVisible({ timeout: 3_000 });
+      }).toPass({ timeout: 60_000 });
       await tap(page, 'Dev: warm up');
       await expect(warmth(page)).toHaveText('Warmth 30', { timeout: 90_000 });
     });

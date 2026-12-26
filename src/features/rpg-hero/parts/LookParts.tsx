@@ -23,7 +23,7 @@ export function KinRow({ look, onLook }: PartProps): JSX.Element {
     <div>
       <Tiles
         label="Kin" value={now?.id} onPick={(id) => { if (id !== look.kin) onLook(withKin(look, id)); }}
-        items={kin.map((k) => ({ value: k.id, label: k.name, node: <Head look={withKin(look, k.id)} size={64} /> }))}
+        items={kin.map((k) => ({ value: k.id, label: titled(k.name), node: <Head look={withKin(look, k.id)} size={64} /> }))}
       />
       {now && <p className="mt-1 text-sm text-ink-2">{now.blurb}</p>}
     </div>

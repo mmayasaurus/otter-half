@@ -12,6 +12,8 @@ export const COLL = {
 export const RUN_CHANNEL = 'us-lists.run';
 
 export const SETTLE_MS = 2000;
+/** how long sharing waits for earlier writes to arrive before it gives up */
+export const SHARE_WAIT_MS = 8000;
 export const UNDO_MS = 5000;
 export const AUTO_SWEEP_MS = 12 * 3_600_000;
 export const LAST_CALL_MS = 180_000;

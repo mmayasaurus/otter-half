@@ -2,7 +2,7 @@
 import type { CategoryId, Difficulty, TriviaItem } from './types';
 
 /** Bump on every content change. */
-export const BANK_REV = 1;
+export const BANK_REV = 2;
 
 export interface Category {
   id: CategoryId; title: string; glyph: string; prefix: string;

@@ -192,7 +192,7 @@ export function composeWeekly(input: {
     .sort((a, b) => b.bright - a.bright || (a.id < b.id ? -1 : 1))[0];
   const companionPick = r.int(0, 2);
   if (companion) {
-    const label = companion.kind === 'tag' ? `'${factorLabel(companion)}'` : factorLabel(companion);
+    const label = companion.kind === 'tag' ? `‘${factorLabel(companion)}’` : factorLabel(companion);
     sentences.push(COMPANION_LINES[companionPick].replace('{Label}', cap(label)).replace('{label}', label));
   }
 

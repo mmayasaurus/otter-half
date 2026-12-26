@@ -189,6 +189,8 @@ describe('the Kettle', () => {
     const counted = [...a.port.of('mirrorStat'), ...b.port.of('mirrorStat')].filter(([id]) => id === 'rpg.kettle');
     expect(counted).toHaveLength(1);
 
+    // the reward half belongs to the finished stop
+    s.put('rpg-save.runs', RUN, { ...run(), status: 'done', doneAt: s.clock.now() });
     await fa.look(RUN);
     await fa.look(RUN);
     await fb.look(RUN);
@@ -250,6 +252,35 @@ describe('banking', () => {
     await fb.collect(RUN, y.receipt);
     await fb.collect(RUN, y.receipt);
     for (const k of [a, b]) expect(new Set(k.port.of('pairHalf').map(([id]) => id)).size).toBe(1);
+  });
+
+  it('a lid that lifted before the fire is banked never stands in its way, and each half is still paid once', async () => {
+    await bothSealed();
+    await fa.settle(RUN, { picks: { a: 'cook', b: 'tale' }, stances });
+    await settle();
+    await fa.liftLid(RUN);
+    expect(await fa.look(RUN)).toBeNull();
+    expect(await fb.look(RUN)).toBeNull();
+    await settle();
+    const { receipt } = await fa.bank(run(), seats, { picks: {}, stances, hasBuff });
+    await settle();
+    expect(receipt).toMatchObject({ joint: true, duplicate: false });
+    expect(run().status).toBe('done');
+    for (const [f, k] of [[fa, a], [fb, b]] as const) {
+      await f.collect(RUN, receipt);
+      await f.look(RUN);
+      expect(new Set(k.port.of('pairHalf').map(([id]) => id))).toEqual(new Set([`run.${RUN}`]));
+    }
+  });
+
+  it('two answers make an evening of two even when one of them did the camp alone', async () => {
+    await bothSealed();
+    const { receipt } = await fa.bank(run(), seats, { picks: {}, stances, hasBuff });
+    await settle();
+    expect(receipt.joint).toBe(false);
+    await fa.collect(RUN, receipt);
+    await fb.collect(RUN, receipt);
+    for (const k of [a, b]) expect(k.port.of('pairHalf').length).toBeGreaterThan(0);
   });
 
   it('nobody chose: the usual jobs, still paid, and only the one who banked took part', async () => {

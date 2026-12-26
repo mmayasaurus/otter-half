@@ -22,7 +22,7 @@ export function Beam(): ReactNode {
         return (
           <li key={`${n.stationId}-${n.level}`} className="relative rounded-card bg-surface px-4 py-3 shadow-card before:absolute before:top-6 before:-left-5 before:h-1.5 before:w-5 before:rounded-pill before:bg-adventure">
             <h2 className="flex items-center gap-2 font-display text-base leading-tight font-semibold">
-              <Icon size={20} strokeWidth={2.4} className="flex-none text-adventure-ink" aria-hidden="true" />
+              <Icon size={20} strokeWidth={2.4} className="flex-none text-adventure" aria-hidden="true" />
               {say(T.notch, { station: stations?.find((s) => s.id === n.stationId)?.name ?? itemLabel(n.stationId), n: n.level })}
             </h2>
             <p className="mt-1 flex items-center gap-2 text-sm font-semibold">

@@ -58,9 +58,9 @@ function MorningLine(): ReactNode {
 function RitualCard({ icon, title, pitch, status, onOpen }: { icon: string; title: string; pitch: string; status?: string; onOpen(): void }): ReactNode {
   return (
     <Card onClick={onOpen} className="min-h-24 w-full" data-ritual={title}>
-      <span className="flex items-center gap-4 text-left">
+      <span className="flex flex-wrap items-center gap-x-4 gap-y-2 text-left">
         <span aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-card bg-cove-soft text-3xl">{icon}</span>
-        <span className="min-w-0">
+        <span className="min-w-0 flex-1 basis-40">
           <span className="block font-display text-xl leading-tight text-ink">{title}</span>
           <span className="block text-ink-2">{pitch}</span>
           {status && <span className="mt-0.5 block font-bold text-cove">{status}</span>}
@@ -104,8 +104,8 @@ export function Home(): ReactNode {
         <MorningLine />
         {rec && isLit(rec) && (
           <Card tone="cove" data-lit-banner>
-            <div className="flex items-center gap-3">
-              <p className="min-w-0 flex-1 font-display text-lg text-ink">{HOME_COPY.litBanner}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="min-w-0 flex-1 basis-40 font-display text-lg text-ink">{HOME_COPY.litBanner}</p>
               <Button size="sm" onClick={() => nav.go(`/lantern${carried}`)}>{HOME_COPY.backToIt}</Button>
             </div>
           </Card>

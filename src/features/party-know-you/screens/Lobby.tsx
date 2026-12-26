@@ -109,7 +109,7 @@ export function Lobby(): JSX.Element {
   const drifting = bottles.mine.filter((c) => c.dealtAt === undefined).length;
   const unsettled = notes.filter((d) => d.data && !d.data.settled && (d.data.watched?.length ?? 0) > 0).slice(-3).map((d) => d.id.slice(0, -me.length - 1));
   const { pieces } = reef.totals;
-  const full = !sessions.canBank && !own && pace === 'async';
+  const full = !sessions.canBank && !own;
   const broken = MODES.filter((m) => starter.broken(m.mode));
   const askSwim = Boolean(partner) && rounds.length >= 3 && !swimAsked && !swim.mine && !swim.loading;
 

@@ -33,7 +33,7 @@ export function OccRow({ occ, onDay, until = false }: { occ: Occ; onDay: LocalDa
         type="button" onClick={() => nav.go(occRoute(occ))}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 text-left transition-colors duration-150 active:bg-surface-2"
       >
-        <span className={cx('nums w-15 shrink-0 text-sm font-bold text-ink-2', time.length > 9 && 'text-xs')}>{time}</span>
+        <span className={cx('nums w-15 shrink-0 text-sm font-bold text-ink-2', time.length > 7 && 'text-xs')}>{time}</span>
         <OwnerMark who={occ.who} wrapped={isWrapped(occ)} size={12} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-baseline gap-1.5">

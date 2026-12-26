@@ -142,6 +142,17 @@ describe('proposal and commit', () => {
     expect(run(s, { t: 'cancel' })).toMatchObject({ hold: 'none', proposed: null });
     expect(run(s, { t: 'release' })).toMatchObject({ hold: 'none', proposed: { key: 'x' } });
   });
+  it('a take-back clears what was lined up on the old position, held or not', () => {
+    const back: Act = { t: 'resync', view: 5, n: 1, fade: true };
+    expect(run(proposed, back)).toMatchObject({ shown: { view: 5, n: 1 }, proposed: null, hold: 'none' });
+    const held = run(proposed, { t: 'commit' }, { t: 'held', view: 0, n: 0, proposal: proposed.proposed! });
+    expect(run(held, back)).toMatchObject({ proposed: null, hold: 'none', heldAt: null });
+    expect(run(run(ready, { t: 'commit' }), back).hold).toBe('committing');
+  });
+  it('a resync that moves nothing keeps it, and so does one while both may move', () => {
+    expect(run(proposed, { t: 'resync', view: 0, n: 0, fade: false }).proposed?.key).toBe('x');
+    expect(run(proposed, { t: 'resync', view: 5, n: 1, fade: true, keep: true }).proposed?.key).toBe('x');
+  });
   it('the other half of a both phase leaves my half-built turn alone', () => {
     const s = run(proposed, { t: 'absorb', key: 'z', view: 3, n: 1, events: ['e'] });
     expect(s).toMatchObject({ shown: { view: 3, n: 1 }, proposed: { key: 'x' }, unseen: true });

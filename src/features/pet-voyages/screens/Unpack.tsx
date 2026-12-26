@@ -147,7 +147,7 @@ export function Unpack({ voyage, startAtQuestion, onSent, onLater }: {
         {card === 0 && (
           <>
             <PlaceArt id="cove-edge" height={300} timeOfDay={v.sky.timeOfDay} tide={v.sky.tide} className="-mx-4 -mt-4">
-              <div className="absolute inset-x-0 bottom-6 flex justify-center"><div className="pvy-arrive"><Boat crew={passengers(v)} named={otters.named} size={220} pose="cheer" still={reduced} /></div></div>
+              <div className="absolute inset-x-0 bottom-[52px] flex justify-center"><div className="pvy-arrive"><Boat crew={passengers(v)} named={otters.named} size={220} pose="cheer" still={reduced} /></div></div>
             </PlaceArt>
             <p className="text-center font-display text-2xl leading-snug font-semibold text-balance text-ink" data-testid="homecoming">
               {fill(pickLine(HOMECOMING_LINES, id), speaker, { place: place.inText })}
@@ -157,7 +157,7 @@ export function Unpack({ voyage, startAtQuestion, onSent, onLater }: {
         {card === 1 && (
           <>
             <PlaceArt id={v.destinationId} height={168} timeOfDay={v.sky.timeOfDay} tide={v.sky.tide} className="-mx-4 -mt-4">
-              <div className="absolute inset-x-0 bottom-3 flex justify-center"><Boat crew={passengers(v)} named={otters.named} size={128} still={reduced} /></div>
+              <div className="absolute inset-x-0 bottom-7 flex justify-center"><Boat crew={passengers(v)} named={otters.named} size={128} still={reduced} /></div>
             </PlaceArt>
             <StoryBeats voyage={v} otters={otters} upTo={shown} />
           </>

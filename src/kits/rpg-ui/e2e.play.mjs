@@ -145,10 +145,21 @@ export default async function ({ a, b, step, shot, expect, allowErrors }) {
       await a.addStyleTag({ content: 'html { font-size: 200% !important; }' });
       await a.waitForTimeout(900);
       await a.screenshot({ path: `.shots/rpg-ui/big-${page}.png`, fullPage: true });
-      problems.push(...await a.evaluate((name) => [...document.querySelectorAll('.rpgu-screen p, .rpgu-screen h2, .rpgu-card, .rpgu-slot, [role="status"], [data-testid="reward-column"]')]
-        .map((el) => [el, el.getBoundingClientRect()])
-        .filter(([, r]) => r.width > 0 && (r.left < -1 || r.right > document.documentElement.clientWidth + 1))
-        .map(([el, r]) => `${name}: "${el.textContent.slice(0, 30)}" from ${Math.round(r.left)} to ${Math.round(r.right)}`), page));
+      problems.push(...await a.evaluate((name) => {
+        const page = document.documentElement;
+        const out = [];
+        if (page.scrollWidth > page.clientWidth) out.push(`${name}: scrolls sideways by ${page.scrollWidth - page.clientWidth} px`);
+        const skip = '.oh-sr, [role="tablist"], svg *, [aria-hidden="true"]';
+        for (const box of document.querySelectorAll('.rpgu-screen .oh-screen__bar, .rpgu-screen [role="status"], .rpgu-card, .rpgu-slot, [data-testid="reward-column"]')) {
+          const around = box.getBoundingClientRect();
+          for (const el of box.querySelectorAll('*')) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && !el.closest(skip) && !el.matches('.rpgu-card__check') && (r.left < around.left - 1 || r.right > around.right + 1)) out.push(`${name}: "${el.textContent.slice(0, 30)}" leaves its box by ${Math.round(Math.max(around.left - r.left, r.right - around.right))}`);
+          }
+        }
+        for (const el of document.querySelectorAll('.rpgu-title')) if (el.scrollHeight > el.clientHeight + 4) out.push(`${name}: the title is cut`);
+        return out;
+      }, page));
     }
     expect(problems).toEqual([]);
   });

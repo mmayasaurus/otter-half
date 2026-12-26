@@ -152,6 +152,12 @@ function endsOf(line: LineId): [number, number, number, number] {
   const y = PAD + 100 * Number(r);
   return dir === 'h' ? [x, y, x + 100, y] : [x, y, x, y + 100];
 }
+/** The same line, short enough to leave the pebbles at its ends alone. */
+function betweenDots(line: LineId): [number, number, number, number] {
+  const [x1, y1, x2, y2] = endsOf(line);
+  const [x, y] = [(x2 - x1) / 5, (y2 - y1) / 5];
+  return [x1 + x, y1 + y, x2 - x, y2 - y];
+}
 const middle = (line: LineId): [number, number] => {
   const [x1, y1, x2, y2] = endsOf(line);
   return [(x1 + x2) / 2, (y1 + y2) / 2];
@@ -188,7 +194,7 @@ function Overlay(p: OverlayProps): ReactElement {
         return <circle key={line} cx={x} cy={y} r={7} fill={theme.mark} stroke={theme.ground} strokeWidth={3} data-offer={line} />;
       })}
       {p.plan.map((line) => {
-        const [x1, y1, x2, y2] = endsOf(line);
+        const [x1, y1, x2, y2] = betweenDots(line);
         return (
           <g key={line} strokeLinecap="round" data-plan={line}>
             <g opacity={0.45}>
@@ -216,7 +222,7 @@ function Arrival({ pop, children }: { pop: boolean; children: ReactElement }): R
 }
 
 function Suggestion({ line, mark, ground }: { line: LineId; mark: string; ground: string }): ReactElement {
-  const [x1, y1, x2, y2] = endsOf(line);
+  const [x1, y1, x2, y2] = betweenDots(line);
   const [x, y] = middle(line);
   return (
     <g data-hint={line}>

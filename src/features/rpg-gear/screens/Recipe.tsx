@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Gift, Hammer } from 'lucide-react';
+import { Hammer } from 'lucide-react';
 import { useNav } from '@/core/nav';
 import { haptics, sfx } from '@/core/fx';
 import { newId } from '@/core/sdk';
@@ -48,7 +48,7 @@ function MadeDialog({ uid, onClose, onGift }: { uid: string | null; onClose(): v
       open={uid !== null && v !== undefined} onClose={onClose} title={COPY.madeTitle} tone="adventure" dismissible={busy === null}
       actions={pulled && v && (
         <>
-          <Button variant="ghost" icon={Gift} disabled={busy !== null || !g.online} onClick={() => onGift(v)}>{COPY.wrap}</Button>
+          <Button variant="ghost" disabled={busy !== null || !g.online} onClick={() => onGift(v)}>{COPY.wrap}</Button>
           <Button variant="secondary" disabled={busy !== null} onClick={onClose}>{COPY.intoBag}</Button>
           <Button loading={busy === 'wear'} disabled={!g.online} onClick={() => void wear()}>{COPY.wearIt}</Button>
         </>

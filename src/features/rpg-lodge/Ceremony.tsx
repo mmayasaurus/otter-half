@@ -98,6 +98,9 @@ export function CeremonyHost(): ReactNode {
     setShow({ news, before: { ...levels, ...Object.fromEntries(news.map((n) => [n.stationId, n.from])) } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [due, atRoot]);
+  // Watched already: on my other phone, or here a moment before a reload. The document can show its older self until
+  // the waiting write is back on top of it, so what is on screen follows the document and not the first look at it.
+  if (show && show.news.every((n) => (seen?.levels[n.stationId] ?? 1) >= n.to)) setShow(null);
   const done = useCallback(() => {
     if (!show) return;
     mark({ levels: Object.fromEntries(show.news.map((n) => [n.stationId, n.to])) });

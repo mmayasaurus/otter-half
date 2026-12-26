@@ -14,8 +14,8 @@ import { Avatar, Button, Card, EmptyState, IconButton, ProgressBar, Screen, Shee
 import { ArcadeShell, Hud, rewardMoment, useComfort, usePartnerComfort, useShellOtter } from '@/kits/arcade-kit';
 import { HOW_TO, pieces } from '../content';
 import {
-  CLOCKS, NOTES, PUZZLES, SEEN, VISITS, addTime, boardOf, countOf, createPuzzle, giftKey, markSeen, markVisit, newKey, openGift,
-  perSeat, removePuzzle, setHelper, titleOf, useNote, usePuzzle, useSeats, writeDrop,
+  CLOCKS, NOTES, PUZZLES, SEEN, VISITS, addTime, boardOf, countOf, createPuzzle, doneKey, giftKey, markSeen, markVisit, newKey, openGift,
+  perSeat, removePuzzle, setHelper, titleOf, useNote, usePuzzle, useSeats, writeDrop, undrawable,
 } from '../data';
 import type { Puzzle, Seats } from '../data';
 import { useAtTable, useLiveBoard, usePartnerAt } from '../live';
@@ -252,11 +252,12 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
   useEffect(() => {
     if (!ready || !synced || opened.current) return undefined;
     opened.current = true;
-    void Promise.resolve(notify.clear(newKey(id))).catch(() => undefined);
+    // Only my own: on the phone that started the mosaic, my partner's notice must stay.
+    for (const key of [newKey(id), doneKey(id)]) void Promise.resolve(notify.clear(key, { who: 'me' })).catch(() => undefined);
     const now0 = stage.board;
     if (unopened && gift) {
       openGift(id, gift);
-      void Promise.resolve(notify.clear(giftKey(id))).catch(() => undefined);
+      void Promise.resolve(notify.clear(giftKey(id), { who: 'me' })).catch(() => undefined);
       setUnwrapping(true);
       sfx.play('whoosh');
     }
@@ -388,6 +389,14 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
     return () => clearTimeout(timer);
   }, [finishing, calmMotion, id, mySeat]);
   useSettle({ puzzle, board, seats, partnerHere: at.here, before: flushClock });
+  // Finished, but the picture cannot be drawn here: no finish to play, so on to the gallery instead of a dead end.
+  const stuck = done && (phase.at === 'lost' || phase.at === 'memory');
+  useEffect(() => {
+    if (!stuck) return;
+    undrawable.add(id);
+    if (online) markSeen(id, mySeat, owes.current);
+    nav.go(`/gallery/${id}`, { replace: true });
+  }, [stuck, online, id, mySeat, nav]);
 
   // ---- dev hook for the two-phone scenario
   useEffect(() => {
@@ -539,7 +548,7 @@ function ToolToggle({ icon, label, note, on, onChange }: { icon: LucideIcon; lab
       type="button" aria-pressed={on} aria-label={note ? `${label} · ${note}` : label} onClick={() => onChange(!on)}
       className={cx(
         'flex min-h-11 min-w-14 flex-none flex-col items-center justify-center rounded-control border-2 px-1 text-xs font-bold leading-tight transition-transform active:scale-95 motion-reduce:transform-none',
-        on ? 'border-accent bg-accent-soft text-ink' : 'border-line-strong bg-surface text-ink-2',
+        on ? 'border-tone bg-tone-soft text-ink' : 'border-line-strong bg-surface text-ink-2',
       )}
     >
       <Icon size={18} aria-hidden="true" /><span className="whitespace-nowrap tabular-nums">{note ?? label}</span>

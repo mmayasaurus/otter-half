@@ -11,9 +11,10 @@ interface Base { open: boolean; onClose(): void }
 export const CastSheet = ({ open, onClose, rows, c, isNew }: Base & { rows: readonly CastRow[]; c: ContentIndex; isNew(id: Id): boolean }): JSX.Element => (
   <Sheet open={open} onClose={onClose} tone="adventure" title={say(T.menuWho)}><div className="pb-3"><CastCards rows={rows} c={c} isNew={isNew} /></div></Sheet>
 );
-export const HelpSheet = ({ open, onClose, lessons }: Base & { lessons: readonly Lesson[] }): JSX.Element => (
+export const HelpSheet = ({ open, onClose, lessons, hint }: Base & { lessons: readonly Lesson[]; hint: string }): JSX.Element => (
   <Sheet open={open} onClose={onClose} tone="adventure" title={say(T.menuHow)}>
     <div className="flex flex-col gap-2.5 pb-3">
+      <p className="leading-snug text-ink-2">{hint}</p>
       {lessons.length ? lessons.map((l) => <LessonCard key={l.id} lesson={l} />) : <EmptyState compact icon="📎" title={say(T.menuHow)} body={say(T.noLessons)} />}
     </div>
   </Sheet>

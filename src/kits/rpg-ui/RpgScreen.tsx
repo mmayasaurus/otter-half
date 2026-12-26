@@ -22,7 +22,7 @@ function StepChip({ banked, freeNow, cap = DEFAULT_CAP }: { banked: number; free
         aria-label={freeNow ? say(COPY.stepsFree) : count} onClick={() => setOpen(true)}
       >
         {freeNow ? <TwoPawsGlyph size={22} /> : <StepsGlyph size={18} />}
-        {freeNow ? <><span className="rpgu-steps__long">{say(COPY.stepsFree)}</span><span className="rpgu-steps__short">{say(COPY.stepsFreeShort)}</span></> : <><span className="rpgu-steps__long nums whitespace-nowrap" data-keep>{count}</span><span className="rpgu-steps__least nums">{n}</span></>}
+        {freeNow ? <><span className="rpgu-steps__long">{say(COPY.stepsFree)}</span><span className="rpgu-steps__short">{say(COPY.stepsFreeShort)}</span></> : <span className="nums whitespace-nowrap">{count}</span>}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={say(COPY.stepsTitle)} tone="adventure">
         <div className="flex flex-col gap-3 pb-2">

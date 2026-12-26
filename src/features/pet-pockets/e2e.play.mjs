@@ -187,7 +187,10 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
   await step('the home card calls too, and opens Pockets', async () => {
     await goto(a, '/');
     await goto(b, base);
-    const card = a.locator('[data-widget="pet-pockets"]');
+    const card = a.locator('[data-card="widget:pet-pockets"], [data-widget="pet-pockets"]');
+    await expect(card.getByText('Call across the water')).toHaveCount(1, slow);
+    // Home folds most cards away on a couple's first day, ours too. It is mounted; unfold it to look at it and use it.
+    await card.evaluate((el) => { el.hidden = false; });
     await card.scrollIntoViewIfNeeded(slow);
     await expect(card.getByText('Call across the water')).toBeVisible(slow);
     await shot('widget', { only: 'a' });

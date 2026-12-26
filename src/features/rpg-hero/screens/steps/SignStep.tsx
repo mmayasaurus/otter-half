@@ -18,7 +18,7 @@ export type Signing = 'no' | 'pen' | 'done';
 function Stamp({ reduced }: { reduced: boolean }): JSX.Element {
   return (
     <motion.svg
-      aria-hidden viewBox="0 0 84 84" className="absolute -top-4 right-2 size-21" initial={reduced ? { opacity: 0, rotate: -14 } : { scale: 2.1, opacity: 0, rotate: 4 }}
+      aria-hidden viewBox="0 0 84 84" className="absolute right-3 bottom-2 size-21" initial={reduced ? { opacity: 0, rotate: -14 } : { scale: 2.1, opacity: 0, rotate: 4 }}
       animate={{ scale: 1, opacity: 0.92, rotate: -14 }} transition={reduced ? { duration: 0.2 } : { type: 'spring', stiffness: 520, damping: 20 }}
       fill="none" stroke="var(--oh-accent)"
     >

@@ -1,8 +1,8 @@
 import type { Word } from '@/kits/word-kit';
 import { WordRow } from './WordRow';
 
-/** Up to here a word fits a phone in tiles you can still read. */
-const TILES_UP_TO = 10;
+/** Up to here a word fits a 360 px phone in full-size tiles. Smaller ones are hard to read. */
+const TILES_UP_TO = 8;
 
 /** A word somebody has to judge: in pebbles while they stay readable, in plain large letters beyond that. */
 export function SpelledWord({ word, size, start }: { word: Word; size: 'sm' | 'md'; /** hug the left edge */ start?: boolean }) {

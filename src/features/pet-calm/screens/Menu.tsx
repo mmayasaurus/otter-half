@@ -97,12 +97,12 @@ export function Menu() {
   return (
     <Screen
       title="Still Water"
-      subtitle={COPY.subtitle}
+      subtitle={<span className="pcl-subtitle">{COPY.subtitle}</span>}
       back={back}
       actions={
         <>
-          <IconButton label={LEE_COPY.title} icon={<LeeGlyph />} onClick={showLee} />
-          <IconButton label="Settings" icon={Settings2} onClick={() => setSettings(true)} />
+          <IconButton className="pcl-head-key" label={LEE_COPY.title} icon={<LeeGlyph />} onClick={showLee} />
+          <IconButton className="pcl-head-key" label="Settings" icon={Settings2} onClick={() => setSettings(true)} />
         </>
       }
     >
@@ -112,7 +112,7 @@ export function Menu() {
         <div className="relative -mx-4 overflow-hidden">
           {/* The water covers the last 24 px: the otter floats in it, the words stay clear of it at any text size. */}
           <div className="relative z-1 flex items-end gap-3 px-4">
-            <div className="shrink-0"><Otter memberId={me.id} pose="float" face="calm" size={96} animate /></div>
+            <div className="shrink-0"><Otter memberId={me.id} pose="float" face="calm" size={120} className="-mx-3 -mt-3" animate /></div>
             <p className="min-w-0 self-center pb-[28px] font-display text-lg leading-snug text-balance text-ink">{HERO_LINES[rng(today + me.id).int(0, HERO_LINES.length - 1)]}</p>
           </div>
           <WaterLine className="-mt-[24px]" />
@@ -120,9 +120,9 @@ export function Menu() {
         {waiting > 0 && <p role="status" className="-mt-1 text-center text-sm text-ink-2">{COPY.kept}</p>}
 
         <div className="flex flex-col gap-3">
-          <div role="group" aria-label="What for" className="flex flex-wrap gap-2">
+          <div role="group" aria-label="What for" className="flex flex-wrap gap-x-1.5 gap-y-2">
             {INTENTS.map((i) => (
-              <Chip key={i.value} selected={intent === i.value} onClick={() => setIntent(i.value)}>{i.label}</Chip>
+              <Chip key={i.value} className="px-2.75!" selected={intent === i.value} onClick={() => setIntent(i.value)}>{i.label}</Chip>
             ))}
           </div>
           <SegmentedControl label="How long" size="sm" options={BUCKETS} value={bucket} onChange={setBucket} />

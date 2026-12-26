@@ -89,7 +89,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, l
     await b.getByLabel('Name', { exact: true }).fill('Mo');
     await next(b).click();
     await radio(b, /^Second Career|Second Career/).click();
-    await radio(b, 'Brawn').click();
+    await b.getByRole('radio', { name: 'Brawn', exact: true }).click();
     await next(b).click();
     await b.getByRole('button', { name: /^Wry/ }).click();
     await b.getByRole('button', { name: /^Sunny/ }).click();
@@ -158,6 +158,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, l
     await shot('try-it');
     await a.getByRole('button', { name: 'Try three more' }).click();
     await expect(a.getByTestId('try-it')).toHaveAttribute('data-press', '1');
+    log(`and three more in ${await a.evaluate(() => document.documentElement.dataset.tryMs)} ms`);
     expect(await count()).toBe(before);
     await a.getByTestId('tally').scrollIntoViewIfNeeded();
     await shot('tally');
@@ -168,7 +169,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, l
   await step('level 8 brings a fourth skill, a Trait point and a Pair Knack', async () => {
     await goto(a, '/f/rpg-hero/dev');
     await a.getByRole('button', { name: 'Grant XP to level 8' }).click();
-    await expect(a.getByText('Level 8')).toBeVisible();
+    await expect(a.getByText('Level 8', { exact: true })).toBeVisible();
     await goto(a, '/f/rpg-hero');
     await expect(a.getByTestId('pending')).toContainText('A Pair Knack is ready');
     await a.waitForTimeout(800);
@@ -214,11 +215,9 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, l
     expect(x).toBe(y);
     const camp = (await docs(a, 'rpg-save.campaign'))[0];
     expect(camp.knacks).toEqual([x]);
-    expect([pair.a.id, pair.b.id]).toContain(camp.swayHeldBy);
+    expect([pair.a.memberId, pair.b.memberId]).toContain(camp.swayHeldBy);
     await reload(b);
     await expect(b.locator(`[data-tier="1"] [data-knack="${x}"]`)).toBeVisible();
     await expect(b.getByText('Both of you have this')).toBeVisible();
-    const feed = (await docs(a, 'core.feed').catch(() => [])).filter((f) => JSON.stringify(f).includes('rpg.knack.8'));
-    log(`feed lines for the Knack: ${feed.length}`);
   });
 }

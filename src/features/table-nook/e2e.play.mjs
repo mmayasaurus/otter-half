@@ -66,13 +66,13 @@ export default async function (kit) {
   let two;
   let first;
 
-  /** Plays one disc in the open match, however this phone wants it confirmed. */
-  const drop = async (p, col) => {
+  /** Plays disc number `n` of the open match, however this phone wants it confirmed. */
+  const drop = async (p, col, n) => {
     await expect(status(p)).toContainText('Your go');
-    const n = await discs(p).count();
-    await p.getByRole('button', { name: new RegExp(`^Column ${col + 1}, `) }).click();
+    await expect(discs(p)).toHaveCount(n - 1);
+    await p.getByRole('button', { name: new RegExp(`^Column ${col + 1}, (\\d of 6 filled|full)`) }).click();
     if (await button(p, 'Play').isVisible()) await button(p, 'Play').click();
-    await expect(discs(p)).toHaveCount(n + 1);
+    await expect(discs(p)).toHaveCount(n);
   };
   const patch = (p, coll, id, change) => p.evaluate(async ([c, i, x]) => {
     const { db } = await import('/src/core/sdk/index.ts');
@@ -83,7 +83,7 @@ export default async function (kit) {
   const ageMatch = async (p, game, id, days) => {
     const then = Date.now() - days * DAY;
     await patch(p, `${game}.matches`, id, { startedAt: then, updatedAt: then, table: { lastRun: { at: then } } });
-    await patch(p, 'table-core-kit.index', id, { startedAt: then - DAY, movedAt: then });
+    await patch(p, 'table-core-kit.index', id, { startedAt: then - DAY, movedAt: then, keptAt: null });
   };
   /** Sets up a four in a row from the hub's menu and returns its id. */
   const start = async (p) => {
@@ -170,10 +170,9 @@ export default async function (kit) {
       [one, two] = [b, a];
       await open(a, '/');
       await expect(tile(b, FOUR)).toContainText('Your move');
-      await tile(b, FOUR).getByRole('button').first().click();
       await goto(b, `/f/${FOUR}?m=${first}`);
     }
-    await drop(one, 3);
+    await drop(one, 3, 1);
   });
 
   await step('the other phone: badge on the tile, count on the tab, the row, and both otters at the table', async () => {
@@ -194,7 +193,7 @@ export default async function (kit) {
   await step('the reply is made from the row, and the row changes sides on both phones', async () => {
     await row(two, first).getByRole('button', { name: /Four in a Row/ }).first().click();
     await expect(two).toHaveURL(new RegExp(`m=${first}`));
-    await drop(two, 0);
+    await drop(two, 0, 2);
     for (const p of [one, two]) await open(p, '/matches');
     await expect(bucket(two, 'theirs').locator(`[data-match="${first}"]`)).toBeVisible();
     await expect(bucket(one, 'mine').locator(`[data-match="${first}"]`)).toBeVisible();
@@ -276,10 +275,10 @@ export default async function (kit) {
     const [x, y] = mine ? [one, two] : [two, one];
     winner = x;
     for (let n = 0; n < 3; n++) {
-      await drop(x, 3);
-      await drop(y, 0);
+      await drop(x, 3, 2 * n + 1);
+      await drop(y, 0, 2 * n + 2);
     }
-    await drop(x, 3);
+    await drop(x, 3, 7);
     for (const p of [a, b]) await open(p, '/records');
     for (const p of [a, b]) await expect(p.getByTestId('overall')).toContainText(`Played 1`);
     expect(await a.getByTestId('overall').innerText()).toBe(await b.getByTestId('overall').innerText());

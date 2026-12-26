@@ -7,7 +7,7 @@ import { partnerIn } from '../logic/pairing';
 import type { Env, RaftInfo } from '../ports';
 import { news } from '../strings';
 import type { Crate, RewardReceipt } from '../types';
-import { NOTHING } from './basket';
+import { NOTHING, isOffline } from './basket';
 import { crateOpen, journeyDoc, mergeMine, myDoc, planksDoc, quietly } from './store';
 
 export function openersOf(env: Env, raft: RaftInfo): Map<string, string[]> {
@@ -24,22 +24,39 @@ function crates(env: Env, raft: RaftInfo): Crate[] {
 }
 
 async function unpack(env: Env, raft: RaftInfo, id: string): Promise<RewardReceipt> {
-  const def = crateDef(id);
-  if (!def || crateOpen(env, id, raft.me)) return NOTHING;
+  if (!crateDef(id) || crateOpen(env, id, raft.me)) return NOTHING;
   await env.docs.set(COLL.crates, crateDocId(id, raft.me), { crateId: id, memberId: raft.me });
   let receipt = NOTHING;
   await quietly('crate pair', async () => {
     receipt = await env.money.pairHalf('pair.crate', `crate:${id}`);
   });
+  return receipt;
+}
+
+/**
+ * Counts and tells every crate both have opened, once per Raft. Read from the documents rather than from who came
+ * second: two phones opening the same crate at once each believe they were first.
+ */
+export async function settleCrates(env: Env, raft: RaftInfo): Promise<void> {
   const partner = partnerIn(raft);
-  if (partner && crateOpen(env, id, partner.id)) {
-    env.news.bump('crates-both');
+  if (!partner) return;
+  const both = CRATES.filter((c) => crateOpen(env, c.id, raft.me) && crateOpen(env, c.id, partner.id));
+  const known = journeyDoc(env)?.bothOpened ?? {};
+  if (both.every((c) => known[c.id])) return;
+  let fresh: typeof both = [];
+  await env.docs.update<JourneyDoc>(COLL.journey, JOURNEY_ID, (cur) => {
+    fresh = both.filter((c) => !cur?.bothOpened?.[c.id]);
+    if (fresh.length === 0) return undefined;
+    return { ...(cur ?? { v: 1, startedAt: raft.createdAt }), bothOpened: { ...cur?.bothOpened, ...Object.fromEntries(fresh.map((c) => [c.id, true as const])) } };
+  });
+  if (fresh.length === 0) return;
+  env.news.bump('crates-both', fresh.length);
+  for (const { id, title } of fresh) {
     await quietly('crate feed line', () => env.news.post({
       kind: 'crate.opened', weight: 1, icon: '📦', link: '/welcome/crates', dedupeKey: 'crates', sourceId: `crate:${id}`,
-      line: news('feed.crate', { title: def.title.replace(/^The /, 'the ') }), lineMany: news('feed.crate.many', { n: '{n}' }),
+      line: news('feed.crate', { title: title.replace(/^The /, 'the ') }), lineMany: news('feed.crate.many', { n: '{n}' }),
     }));
   }
-  return receipt;
 }
 
 async function noteIfDone(env: Env, raft: RaftInfo): Promise<void> {
@@ -54,6 +71,7 @@ export async function openCrate(env: Env, id: string): Promise<RewardReceipt> {
   const receipt = await unpack(env, raft, id);
   if (wasSpotlight) await mergeMine(env, raft.me, { lastSpotlightDay: env.days.today() });
   if (receipt !== NOTHING) await noteIfDone(env, raft);
+  await countCrates(env, raft);
   return receipt;
 }
 
@@ -67,7 +85,12 @@ export async function openAllCrates(env: Env): Promise<RewardReceipt> {
   }
   await mergeMine(env, raft.me, { lastSpotlightDay: env.days.today() });
   await noteIfDone(env, raft);
+  await countCrates(env, raft);
   return sum;
+}
+/** At sea it waits for ops/settle.ts, on whichever phone is back first. */
+async function countCrates(env: Env, raft: RaftInfo): Promise<void> {
+  await settleCrates(env, raft).catch((error: unknown) => { if (!isOffline(error)) throw error; });
 }
 
 // ---- planks ------------------------------------------------------------------------------------------------------
@@ -79,8 +102,14 @@ export async function latchPlanks(env: Env, facts: PlankFacts, grantItem?: (ref:
   const patch = latch(planksDoc(env, raft.me), facts);
   if (patch) {
     await env.docs.merge(COLL.planks, raft.me, patch satisfies Partial<PlanksDoc>);
-    if (patch.firstTouch) await quietly('first hello', () => env.money.grant('milestone.first-touch', 'first-touch'));
-    if (patch.charm && grantItem) await quietly('charm item', () => grantItem('meta.charm.raft-key', raft.me));
+  }
+  const laid = planksDoc(env, raft.me);
+  const mine = myDoc(env, raft.me);
+  if (laid?.firstTouch && !mine.touchPaid && await quietly('first hello', () => env.money.grant('milestone.first-touch', 'first-touch'))) {
+    await mergeMine(env, raft.me, { touchPaid: true });
+  }
+  if (laid?.charm && !mine.charmGiven && grantItem && await quietly('charm item', () => grantItem('meta.charm.raft-key', raft.me))) {
+    await mergeMine(env, raft.me, { charmGiven: true });
   }
   await celebrateBuilt(env, raft);
 }
@@ -95,9 +124,8 @@ async function celebrateBuilt(env: Env, raft: RaftInfo): Promise<void> {
     await quietly('charms feed line', () => env.news.post({ kind: 'raft.charms', weight: 1, icon: '🗝️', sourceId: 'charms', line: news('feed.charms') }));
   }
   if (!isBuilt(visiblePlanks(mine, theirs, true), true)) return;
-  if (!myDoc(env, raft.me).builtPaid) {
+  if (!myDoc(env, raft.me).builtPaid && await quietly('built reward', () => env.money.grant('milestone.raft-built', `${raft.id}:${raft.me}`))) {
     await mergeMine(env, raft.me, { builtPaid: true });
-    await quietly('built reward', () => env.money.grant('milestone.raft-built', `${raft.id}:${raft.me}`));
   }
   if (journeyDoc(env)?.raftBuiltAt) return;
   let first = false;

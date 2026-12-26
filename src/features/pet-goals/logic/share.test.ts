@@ -40,5 +40,8 @@ describe('share dial mapping', () => {
     expect(partnerSeesLine('me', null)).toContain("your partner's phone");
     expect(partnerSeesLine('sky', 'Robin')).toMatch(/^Robin sees a wordless glint/);
     expect(partnerSeesLine('full', '')).toMatch(/^Your partner sees the title/);
+    // The kit stores a shown goal as one shared document, so nothing here may promise that the rest stays home.
+    expect(partnerSeesLine('full', 'Robin')).toContain('kept on both phones');
+    expect(partnerSeesLine('full', 'Robin')).not.toMatch(/never/i);
   });
 });

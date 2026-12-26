@@ -18,6 +18,7 @@ import { bundle } from '../logic/bundles';
 import { DECK, cellsAt, emptyBoard, filledCount, unpackBoard, wouldComplete } from '../logic/deck';
 import { peekNextTray } from '../logic/pile';
 import { trayFits } from '../logic/rules';
+import { createTapGuard } from '../logic/guard';
 import { dragSnap, floatOrigin, nearestSpot, tapSnap, type Spot } from '../logic/snap';
 import type { CoreState, EmoteId } from '../logic/types';
 import { glideEffect, landingDelay, moveEffects, type MoveFx } from './anim';
@@ -29,7 +30,8 @@ import { EmptySlot, TraySlot, trayCell } from './TraySlot';
 const SLOP_PX = 8;
 const HIGH_LIFT_PX = 72;
 const GROW_MS = 90;
-const CAPTION_MS = 2200;
+/** Captions stay for as long as they take to read. */
+const captionMs = (text: string): number => Math.max(2200, 900 + text.length * 48);
 
 export interface LandedMove extends MoveFx {
   points: number;
@@ -118,6 +120,7 @@ export function Playfield({
   const [caption, setCaption] = useState<{ text: string; n: number } | null>(null);
   const held = useRef<Held | null>(null);
   const justDragged = useRef(false);
+  const [guard] = useState(createTapGuard);
 
   const board = useMemo(() => unpackBoard(core.board), [core.board]);
   const fits = useMemo(() => trayFits(core, board), [core, board]);
@@ -155,7 +158,17 @@ export function Playfield({
     setSpot(null);
   }
 
+  // What stands in the strip. When it changes right after my own placement, the new controls wait out a double tap.
+  const inStrip = selected !== null ? 'mine' : strip ? 'strip' : 'next';
+  useLayoutEffect(() => guard.changed(performance.now()), [guard, inStrip]);
+  const holdBack = (event: MouseEvent): void => {
+    if (!guard.blocks(performance.now())) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   const put = (slot: number, code: number, at: Spot): void => {
+    guard.acted(performance.now());
     setSelected(null);
     setSpot(null);
     onPlace(slot, at.col, at.row, code);
@@ -205,7 +218,8 @@ export function Playfield({
     const cell = cellAtPoint(layout, event.clientX - outer.left, event.clientY - outer.top);
     if (!cell) return;
     if (selected === null || selectedCode === null) {
-      onCell?.(cell.row * DECK.cols + cell.col);
+      // The tap that laid a bundle may have a twin: it must not leave an emote on the line it has just cleared.
+      if (!guard.blocks(performance.now())) onCell?.(cell.row * DECK.cols + cell.col);
       return;
     }
     if (spot && cellsAt(selectedCode, spot.col, spot.row).includes(cell.row * DECK.cols + cell.col)) {
@@ -353,7 +367,7 @@ export function Playfield({
   const say = useCallback((text: string) => setCaption((c) => ({ text, n: (c?.n ?? 0) + 1 })), []);
   useEffect(() => {
     if (!caption) return undefined;
-    const timer = setTimeout(() => setCaption(null), CAPTION_MS);
+    const timer = setTimeout(() => setCaption(null), captionMs(caption.text));
     return () => clearTimeout(timer);
   }, [caption]);
 
@@ -448,7 +462,14 @@ export function Playfield({
               ? <Button size="sm" className="flex-1" onClick={() => put(selected, selectedCode, spot)} data-testid="rw-place">{copy.play.place}</Button>
               : <span className="min-w-0 flex-1 truncate text-sm text-ink-2">{copy.play.pickSpot}</span>}
           </>
-        ) : strip ?? (
+        ) : strip ? (
+          <motion.span
+            key="strip" className="flex min-w-0 flex-1" onClickCapture={holdBack}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25, delay: 0.3 }}
+          >
+            {strip}
+          </motion.span>
+        ) : (
           <>
             {core.rotation && live && mine.some((s) => codes[s]) && (
               <IconButton size="sm" variant="soft" icon={RotateCw} label={copy.play.turn} onClick={() => select(mine.find((s) => codes[s])!)} />
@@ -463,9 +484,11 @@ export function Playfield({
             ) : <span className="flex-1" />}
           </>
         )}
-        <Button size="sm" variant="ghost" icon={Layers} onClick={() => setPileOpen(true)} aria-label={copy.play.pileLabel(core.pile.length)} data-testid="rw-pile">
-          <span className="nums">{selected === null && !strip ? `${copy.play.pile} · ${core.pile.length}` : core.pile.length}</span>
-        </Button>
+        <span className="flex flex-none" onClickCapture={holdBack}>
+          <Button size="sm" variant="ghost" icon={Layers} onClick={() => setPileOpen(true)} aria-label={copy.play.pileLabel(core.pile.length)} data-testid="rw-pile">
+            <span className="nums">{selected === null && !strip ? `${copy.play.pile} · ${core.pile.length}` : core.pile.length}</span>
+          </Button>
+        </span>
         {onUndo && <IconButton size="sm" variant="tone" icon={Undo2} label={undoLabel} onClick={onUndo} data-testid="rw-undo" />}
       </div>
       <div className="relative flex-none px-2.5 pb-2">
@@ -497,7 +520,7 @@ export function Playfield({
         <AnimatePresence>
           {caption && (
             <motion.p
-              key={caption.n} className="absolute rounded-pill bg-surface px-4 py-1.5 text-center text-sm font-bold shadow-pop"
+              key={caption.n} className="absolute text-balance rounded-card bg-surface px-4 py-1.5 text-center text-sm font-bold shadow-pop"
               initial={{ opacity: 0, y: calm ? 0 : -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }} data-testid="rw-caption"
             >

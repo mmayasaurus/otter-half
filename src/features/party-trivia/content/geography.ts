@@ -29,7 +29,7 @@ export default items('tge', 'geography', [
   [25, 2, 'Which of these places counts as a desert, because so little falls from its sky?', 'Antarctica', 'New Zealand', 'Borneo', 'Ireland', 'What snow does fall hardly ever melts, so it has piled up kilometres deep.'],
   [26, 2, 'The Mediterranean meets the Atlantic at the Strait of what?', 'Gibraltar', 'Magellan', 'Dover', 'Malacca', 'At its narrowest it is only about fourteen kilometres wide.'],
   [27, 2, 'A volcano that is described as dormant is what?', 'Sleeping', 'Erupting', 'Extinct', 'Under water', 'It may wake up again one day, while an extinct one is not expected to.'],
-  [28, 2, 'Which mountain has glaciers near its top although it stands close to the equator?', 'Kilimanjaro', 'Table Mountain', 'Mount Fuji', 'Mount Olympus', 'It is a giant volcano that stands alone, not part of a mountain range.'],
+  [28, 2, 'Which mountain has glaciers near its top although it stands close to the equator?', 'Kilimanjaro', 'Table Mountain', 'Mount Fuji', 'Mount Olympus', 'It is a giant volcano that stands alone, not part of a mountain range.', { slow: true }],
   [29, 3, 'Which sea has no land shore and is bounded only by ocean currents?', 'Sargasso Sea', 'Coral Sea', 'Tasman Sea', 'Weddell Sea', 'It is named after the golden seaweed that floats on it.'],
   [30, 2, 'Dry land on the sheltered side of a mountain range lies in a what?', 'Rain shadow', 'Dust bowl', 'Wind tunnel', 'Cold front', 'Clouds drop their rain climbing one side and have little left for the other.'],
   [31, 2, 'In permafrost, what stays frozen all year round?', 'The ground', 'The sea', 'A lake', 'A waterfall', 'Woolly mammoths have been found in it with their fur intact.'],

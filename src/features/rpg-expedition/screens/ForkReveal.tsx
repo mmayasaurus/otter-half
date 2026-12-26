@@ -4,7 +4,7 @@ import type { JSX } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { HeroPortrait } from '@/kits/rpg-art';
 import type { MemberId } from '@/kits/rpg-engine';
-import { SealedPairPanel, rpgHaptics, rpgSfx, useRpgUiPrefs } from '@/kits/rpg-ui';
+import { SealedPairPanel, fmt, rpgHaptics, rpgSfx, useRpgUiPrefs } from '@/kits/rpg-ui';
 import { nodeOf } from '../logic/map';
 import { nameOf } from '../logic/names';
 import { pickLine } from '../road';
@@ -68,7 +68,7 @@ export function ForkReveal({ road, announce }: { road: Road; announce(line: stri
                 )}
             </svg>
             {agreed && told && !calm && <span className="exp-pip -mt-8 text-together"><PawIcon size={20} /></span>}
-            <p className="font-display text-lg leading-tight font-semibold">{agreed ? pickLine(SETS.sync, `${exp.id}.${outcome.row}`) : say('reveal.say.split')}</p>
+            <p className="font-display text-lg leading-tight font-semibold">{agreed ? pickLine(SETS.sync, `${exp.id}.${outcome.row}`) : fmt(pickLine(SETS.split, `${exp.id}.${outcome.row}`), { winner: road.nameOf(outcome.winner), other: road.nameOf(outcome.other) })}</p>
             <p className="leading-snug font-semibold text-ink-2" data-testid="reveal-line">{line}</p>
           </div>
         )}

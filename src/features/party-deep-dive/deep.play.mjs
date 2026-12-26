@@ -158,4 +158,20 @@ export default async function ({ a, b, pair, shot, step, expect, open, log }) {
     await expect(b.getByText('This dive has drifted off.')).toBeVisible({ timeout: 20000 });
     await shot('gone', { only: 'b' });
   });
+
+  await step('text at twice the size: nothing runs off the side', async () => {
+    await open(a, '/new/5');
+    await tap(a, 'Dive in');
+    await at(a, 'answer', 0);
+    const inside = `/s/${sidOf(a)}`;
+    for (const [name, path] of [['home', '/'], ['ponder', '/ponder'], ['soundings', '/soundings'], ['card', inside]]) {
+      await open(a, path);
+      await a.waitForTimeout(700);
+      const wide = await a.evaluate(() => { document.documentElement.style.fontSize = '200%'; return document.documentElement.scrollWidth - window.innerWidth; });
+      expect(wide, name).toBeLessThanOrEqual(0);
+      await a.waitForTimeout(600);
+      await shot(`large-${name}`, { only: 'a' });
+      await a.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    }
+  });
 }

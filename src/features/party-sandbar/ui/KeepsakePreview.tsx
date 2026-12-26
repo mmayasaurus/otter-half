@@ -34,7 +34,7 @@ export function KeepsakePreview({ keepsake: k, large = false }: { keepsake: Keep
   if (text) {
     return large
       ? <p data-preview="text" className="max-h-[60vh] w-full overflow-y-auto whitespace-pre-wrap rounded-card border border-line bg-shell-soft p-5 font-display text-xl leading-snug text-ink">{text}</p>
-      : <span data-preview="text" className="flex size-full items-center bg-shell-soft px-3 font-display text-sm leading-snug text-ink"><span className="line-clamp-4">{text}</span></span>;
+      : <span data-preview="text" className="flex size-full items-center bg-shell-soft px-3 pb-1.5 pt-9 font-display text-sm leading-snug text-ink"><span className="line-clamp-3">{text}</span></span>;
   }
   return <Glyph large={large}>{glyph || kind.glyph}</Glyph>;
 }

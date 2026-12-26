@@ -12,10 +12,17 @@ export function cap(s: string, max: number): string {
   return `${chars.slice(0, max - 1).join('').trimEnd()}…`;
 }
 
-/** Trim, collapse runs of 3+ newlines to 2, enforce the length cap (spec 4.2 step 1). */
+/** Trim and collapse runs of 3+ newlines to 2. */
+const tidy = (raw: string): string => raw.replace(/\r\n?/g, '\n').trim().replace(/\n{3,}/g, '\n\n');
+
+/** How far a text is over what one message holds; 0 when it fits. The box says so instead of cutting anything off. */
+export const overBy = (raw: string): number => Math.max(0, tidy(raw).length - TEXT_MAX);
+
+/** The text as it is stored: tidied, and never longer than the cap (spec 4.2 step 1). Never ends in half an emoji. */
 export function cleanText(raw: string): string {
-  const t = raw.replace(/\r\n?/g, '\n').trim().replace(/\n{3,}/g, '\n\n');
-  return t.length > TEXT_MAX ? t.slice(0, TEXT_MAX) : t;
+  const t = tidy(raw);
+  if (t.length <= TEXT_MAX) return t;
+  return t.slice(0, TEXT_MAX).replace(/[\uD800-\uDBFF]$/, '');
 }
 
 function raw(d: ChatMessage, labels: Labels): string {

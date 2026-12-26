@@ -21,6 +21,8 @@ Spec: `docs/specs/us/us-memories.md`. Built: all of its v1 (section 11.5).
 - `outbox.ts`: photos waiting on this phone, with its I/O passed in; wired up in `hooks.tsx`. Offline it waits, at the
   day's upload limit it rests until tomorrow, a picture that will never fit fails at once. `photos.tsx` shrinks and shows.
 - `store.ts`: every write and notification. `hooks.tsx`: the one join the screens read.
+- A long beach stays quick because a card is drawn again only for its own news: `steady()` keeps unchanged keepsakes the
+  same objects, and cards read `useCtx()`, not the whole `useDriftwood()`. `App.test.tsx` counts the drawings.
 - `washed.ts`, `resurface.ts`: all the home card needs, so Home loads neither the seal kit nor the forms.
 - `copy.ts`, `art.tsx`, `driftwood.css`: words, drawings, motion.
 - `App.test.tsx` runs the real screens, kits and services over the in-memory Raft in `testing/raft.ts`.

@@ -20,6 +20,8 @@ const docs = new Map<string, Doc<Json>>();
 const views = new Map<string, Doc<Json>[]>();
 const listeners = new Set<() => void>();
 const channels = new Map<string, Set<Handler>>();
+/** Batches the server turned down: a screen test that ends with any has found a bug. */
+const refused: unknown[] = [];
 const sent: { name: string; msg: Json }[] = [];
 let clock = START;
 let ids = 0;
@@ -55,6 +57,8 @@ const visible = (d: Doc<Json> | undefined): d is Doc<Json> => d !== undefined &&
 function apply(op: BatchOp): void {
   if (!/^[A-Za-z0-9._-]{1,80}$/.test(op.id)) throw new Error(`bad document id ${op.id}`);
   const key = at(op.coll, op.id);
+  const hidden = docs.get(key);
+  if (hidden?.private && hidden.createdBy !== me.id) throw new ApiError('This document belongs to your partner');
   if (op.op === 'del') return void docs.delete(key);
   const old = docs.get(key);
   const was = op.op === 'inc' && isObject(old?.data) ? Number(old.data[op.field] ?? 0) : 0;
@@ -71,7 +75,15 @@ async function batch(ops: BatchOp[]): Promise<void> {
     const ifRev = 'opts' in op ? op.opts?.ifRev : undefined;
     if (ifRev !== undefined && (docs.get(at(op.coll, op.id))?.rev ?? 0) !== ifRev) throw new ConflictError('changed');
   }
-  ops.forEach(apply);
+  const before = new Map(docs);
+  try {
+    ops.forEach(apply);
+  } catch (error) {
+    docs.clear();
+    before.forEach((d, key) => docs.set(key, d));
+    refused.push(error);
+    throw error;
+  }
   changed();
 }
 const get = (coll: string, id: string): Doc<Json> | undefined => {
@@ -92,11 +104,24 @@ const db = {
   get, list, batch, subscribe: (_coll: string, fn: () => void) => subscribe(fn),
   load: async (): Promise<void> => undefined,
   fetch: async (coll: string) => list(coll),
-  flush: async (): Promise<void> => undefined,
+  /** Offline it waits for the connection, however long that takes. */
+  flush: (): Promise<void> => new Promise((resolve) => {
+    if (connection.online) return resolve();
+    const off = subscribe(() => {
+      if (!connection.online) return;
+      off();
+      resolve();
+    });
+  }),
   isLoading: (): boolean => false,
   set: (coll: string, id: string, data: Json, opts?: Opts) => one({ op: 'set', coll, id, data, opts }),
   merge: (coll: string, id: string, patch: Json, opts?: Opts) => one({ op: 'merge', coll, id, patch, opts } as BatchOp),
   inc: (coll: string, id: string, field: string, by: number) => one({ op: 'inc', coll, id, field, by }),
+  async update(coll: string, id: string, fn: (cur: Json | undefined) => Json | null | undefined) {
+    if (!connection.online) throw new OfflineError('offline');
+    const next = fn(get(coll, id)?.data);
+    return next === undefined ? get(coll, id) : next === null ? void apply({ op: 'del', coll, id }) : one({ op: 'set', coll, id, data: next });
+  },
   del: (coll: string, id: string): Promise<void> => batch([{ op: 'del', coll, id }]),
   async reveal(coll: string, id: string): Promise<void> {
     if (!connection.online) throw new OfflineError('offline');
@@ -116,7 +141,7 @@ const channel = (name: string) => ({
 const use = <T>(read: () => T): T => useSyncExternalStore(subscribe, read, read);
 
 export const sdk = {
-  db, channel, ConflictError, OfflineError, ApiError,
+  db, channel, connection: { get: () => connection, subscribe }, ConflictError, OfflineError, ApiError,
   LIMITS: { batchOps: 100 },
   now: () => clock,
   newId: () => `id${++ids}`,
@@ -147,7 +172,7 @@ export const sdk = {
 };
 
 export const fake = {
-  db, sent,
+  db, sent, refused,
   reset({ solo = false } = {}): void {
     docs.clear();
     clock = START;
@@ -157,6 +182,7 @@ export const fake = {
     presence = AWAY;
     session = build();
     sent.length = 0;
+    refused.length = 0;
     changed();
   },
   /** Hand the phone to the other person. */

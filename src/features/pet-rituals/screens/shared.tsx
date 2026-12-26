@@ -37,9 +37,9 @@ export function useTick(ms: number, on = true): void {
 /** Two buttons side by side; the main one last, under the thumb. */
 export function TwoButtons({ quiet, onQuiet, main, onMain, disabled }: { quiet: string; onQuiet(): void; main: string; onMain(): void; disabled?: boolean }): ReactNode {
   return (
-    <div className="flex gap-3">
-      <Button className="flex-1" size="lg" variant="ghost" disabled={disabled} onClick={onQuiet}>{quiet}</Button>
-      <Button className="flex-1" size="lg" disabled={disabled} onClick={onMain}>{main}</Button>
+    <div className="flex flex-wrap gap-x-3 gap-y-1">
+      <Button className="flex-1 basis-32" size="lg" variant="ghost" disabled={disabled} onClick={onQuiet}>{quiet}</Button>
+      <Button className="flex-1 basis-32" size="lg" disabled={disabled} onClick={onMain}>{main}</Button>
     </div>
   );
 }

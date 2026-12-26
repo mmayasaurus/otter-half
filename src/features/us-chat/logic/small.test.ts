@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EAR_MS, EAR_PROMPT_MS, SWIPE_MAX_PX, SWIPE_REPLY_PX, TYPING_SEND_MS, TYPING_TTL_MS, WINDOW_INITIAL, WINDOW_MAX, WINDOW_STEP } from '../model';
 import type { EarPin } from '../model';
-import { anyActive, cleanNote, isActive, needsPrompt, newPin } from './ear';
+import { anyActive, choiceAfter, cleanNote, isActive, needsPrompt, newPin } from './ear';
 import { completesExchange } from './exchange';
 import { classify, isDoubleTap, movedTooFar, pastThreshold, rubberBand } from './gesture';
 import { TYPING_IDLE, isTyping, shouldSendTyping, typingReducer } from './typing';
@@ -57,6 +57,16 @@ describe('ear pins', () => {
     expect(needsPrompt(pin(), T0 + EAR_MS + EAR_PROMPT_MS)).toBe(false);
     expect(needsPrompt(pin({ endedAt: T0 + EAR_MS + 1 }), T0 + EAR_MS + 2)).toBe(false);
     expect(needsPrompt(null, T0)).toBe(false);
+  });
+});
+
+describe('arrow keys in a list of choices', () => {
+  it('go round, and other keys are left alone', () => {
+    expect(choiceAfter('ArrowDown', 0, 5)).toBe(1);
+    expect(choiceAfter('ArrowRight', 4, 5)).toBe(0);
+    expect(choiceAfter('ArrowUp', 0, 5)).toBe(4);
+    expect(choiceAfter('ArrowLeft', 3, 5)).toBe(2);
+    expect(choiceAfter('Tab', 3, 5)).toBeNull();
   });
 });
 

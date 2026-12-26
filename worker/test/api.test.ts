@@ -94,6 +94,7 @@ describe('auth and pairing', () => {
       ['GET', '/api/me'], ['PATCH', '/api/me'], ['PATCH', '/api/space'], ['DELETE', '/api/space'], ['POST', '/api/invite'],
       ['POST', '/api/devices/link'], ['DELETE', '/api/devices/current'], ['GET', '/api/docs?coll=c'], ['POST', '/api/docs/batch'],
       ['GET', '/api/export'], ['PUT', `/api/blobs/${'a'.repeat(32)}`], ['DELETE', `/api/blobs/${'a'.repeat(32)}`],
+      ['PUT', '/api/push/sub'], ['DELETE', '/api/push/sub'], ['GET', '/api/push/debug'],
     ];
     for (const [method, path] of routes) {
       for (const token of [undefined, 'nonsense', `ohd_${'A'.repeat(43)}`]) {
@@ -485,6 +486,17 @@ describe('realtime', () => {
     expect(sb.frames.filter((f) => f.t === 'msg')).toEqual([]);
   });
 
+  it('who is looking at the app stays with the server', async () => {
+    const { a, b } = await pair();
+    const [sa, sb] = [await Sock.open(a.token), await Sock.open(b.token)];
+    await sa.next('presence', (m) => m.presence.online);
+    sb.send({ t: 'fg', on: true });
+    sb.send({ t: 'fg', on: false });
+    sb.send({ t: 'presence', at: '/later' });
+    expect((await sa.next('presence', (m) => m.presence.at === '/later')).presence.state).toEqual({});
+    expect([...sa.frames, ...sb.frames].filter((f) => f.t !== 'presence')).toEqual([]); // no error, and no word to the partner
+  });
+
   it('answers pings and survives nonsense', async () => {
     const { a } = await pair();
     const s = await Sock.open(a.token);
@@ -534,6 +546,17 @@ describe('images', () => {
     expect((await put(new Uint8Array(0))).status).toBe(400);
     expect((await put(png(1_500_001))).status).toBe(413);
     expect((await put(png(50), 'short')).status).toBe(400);
+  });
+});
+
+describe('push', () => {
+  it('a Worker without keys says so and keeps nothing', async () => {
+    const { b } = await pair();
+    const refusal = { status: 503, body: { error: { code: 'push-not-configured' } } };
+    expect(await call('GET', '/api/push/key')).toMatchObject(refusal);
+    expect(await call('PUT', '/api/push/sub', { token: b.token, body: {} })).toMatchObject(refusal);
+    expect((await call('DELETE', '/api/push/sub', { token: b.token })).status).toBe(204);
+    expect((await call('GET', '/api/push/debug', { token: b.token })).body).toEqual({ rows: [] });
   });
 });
 

@@ -14,7 +14,7 @@ import type { ClimbState, Seat } from '../logic/types';
 import { Cliff, Ropes, cliffText, eventLine } from '../ui/Cliff';
 import { LockBar } from '../ui/LockBar';
 import { OptionList } from '../ui/OptionList';
-import { PayoffPanel, answerText } from '../ui/PayoffPanel';
+import { PayoffPanel, wasLine } from '../ui/PayoffPanel';
 import { QuestionCard } from '../ui/QuestionCard';
 import '../ui/trivia.css';
 
@@ -39,8 +39,11 @@ function Tools({ state, people, helper, me }: { state: ClimbState; people: reado
   );
 }
 
-/** Returns the board and, separately, what belongs in the thumb zone while it is my move. */
-export function useClimbBoard(transport: ClimbTransport, people: readonly [Who, Who], bank: Bank) {
+/**
+ * Returns the board and, separately, what belongs in the thumb zone while it is my move. `status` says in one line what is
+ * going on; with `banner` the shell shows it in its own turn banner, so the board leaves it out.
+ */
+export function useClimbBoard(transport: ClimbTransport, people: readonly [Who, Who], bank: Bank, banner = false) {
   const { state, mySeat, id } = transport;
   const me = useMe();
   const play = useClimbPlay(transport, bank);
@@ -115,17 +118,17 @@ export function useClimbBoard(transport: ClimbTransport, people: readonly [Who, 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="tt-cliff-line rounded-card bg-surface-2 px-3 py-2 text-sm font-bold text-ink">{cliffText(state)}</div>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <span className="font-display text-lg font-semibold text-ink">Step {outcome || state.phase === 'over' ? Math.max(state.best, 0) : state.step} <span className="text-sm text-ink-2">of {state.cfg.steps}</span></span>
+          <span className="font-display text-lg font-semibold text-ink">Step {outcome?.ok || state.phase === 'over' ? Math.max(state.best, 1) : state.step} <span className="text-sm text-ink-2">of {state.cfg.steps}</span></span>
           <Ropes left={state.ropes} of={state.cfg.ropes} />
         </div>
-        {status ? <p role="status" data-climb-status="" className="text-base font-bold leading-snug text-ink">{status}</p> : null}
+        {status && !banner ? <p role="status" data-climb-status="" className="text-base font-bold leading-snug text-ink">{status}</p> : null}
         {play.message ? <p role="alert" className="rounded-control bg-warn-soft px-3 py-2 text-sm font-semibold text-ink">{play.message}</p> : null}
         {outcome ? (
           lastHidden ? null : (
             <>
-              <QuestionCard step={outcome.item}><OptionList step={outcome.item} reveal={{ fresh: true, picks }} /></QuestionCard>
+              <QuestionCard compact step={outcome.item}><OptionList step={outcome.item} reveal={{ fresh: true, picks }} /></QuestionCard>
               <PayoffPanel key={outcome.item.id} step={outcome.item} correct={outcome.ok}
-                {...(outcome.by === mySeat ? {} : { headline: outcome.ok ? `${other.name} had it.` : `Not this time. It was ${answerText(outcome.item).replace(/[.?!]$/, '')}.` })} />
+                {...(outcome.by === mySeat ? {} : { headline: outcome.ok ? `${other.name} had it.` : `Not this time. ${wasLine(outcome.item)}` })} />
             </>
           )
         ) : state.phase === 'over' ? null : play.hiddenForMe ? (
@@ -138,7 +141,7 @@ export function useClimbBoard(transport: ClimbTransport, people: readonly [Who, 
                 <p className="min-w-0 rounded-card rounded-bl-sm bg-tone-soft px-3 py-2 text-base font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{state.note.text}</p>
               </div>
             ) : null}
-            <QuestionCard key={state.q.id} step={state.q}>
+            <QuestionCard compact key={state.q.id} step={state.q}>
               <OptionList step={state.q} hidden={state.hidden} value={amAnswerer ? play.pick : null} eye={eyeOn}
                 {...(amAnswerer ? { onChange: play.choose, disabled: asked || play.busy } : {})} />
             </QuestionCard>
@@ -150,7 +153,7 @@ export function useClimbBoard(transport: ClimbTransport, people: readonly [Who, 
       </div>
     </div>
   );
-  return { body, footer, play };
+  return { body, footer, play, status };
 }
 
 export function ClimbResult({ state, finish, primary, secondary, short }: {
@@ -164,9 +167,9 @@ export function ClimbResult({ state, finish, primary, secondary, short }: {
   return (
     <div data-result="climb" className="flex w-full flex-col gap-4">
       <SummaryCard
-        title={state.end === 'summit' ? (short ? 'The top. Every step of it.' : 'The lighthouse. All twelve.') : `You reached step ${best} of ${cfg.steps}.`}
+        title={state.end === 'summit' ? (short ? 'The top. Every step of it.' : 'The lighthouse. All twelve.') : best ? `You reached step ${best} of ${cfg.steps}.` : 'The first step held out this time.'}
         lines={[
-          ...(answered.length ? [`${answered.length} ${answered.length === 1 ? 'question' : 'questions'} between you, ${knew} of them known.`] : []),
+          ...(answered.length ? [`${answered.length} ${answered.length === 1 ? 'question' : 'questions'} between you${knew ? `, ${knew} of them known` : ''}.`] : []),
           ...(newBest ? ['New best height.'] : []),
         ]}
         {...(finish.receipt ? { rewards: { shells: finish.receipt.shells, pearls: finish.receipt.pearls } } : {})}
@@ -174,7 +177,7 @@ export function ClimbResult({ state, finish, primary, secondary, short }: {
       >
         <Meter value={best} of={cfg.steps} label="steps cleared" stars={starsFor(cfg, best)} />
       </SummaryCard>
-      {last && !last.void ? <PayoffPanel step={last.item} correct={null} sound={false} headline={`${last.item.q}`} extra={`It was ${answerText(last.item).replace(/[.?!]$/, '')}.`} /> : null}
+      {last && !last.void ? <PayoffPanel step={last.item} correct={null} sound={false} headline={`${last.item.q}`} extra={wasLine(last.item)} /> : null}
     </div>
   );
 }

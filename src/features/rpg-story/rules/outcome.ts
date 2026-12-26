@@ -1,6 +1,6 @@
 // What a scene comes to: its chapter, the facts it starts from, the running pips, and what finishRun is told (spec 4.1, 4.3, 4.8).
 import { mergeBundles } from '@/kits/rpg-engine';
-import type { CheckBand, ChapterDef, HeroStats, SceneDef } from '@/kits/rpg-engine';
+import type { CheckBand, ChapterDef, HeroStats, PartySnapshot, SceneDef } from '@/kits/rpg-engine';
 import { conditionsOf, factKey } from '../script';
 import type { Lookup, Script } from '../script';
 import { FRAY, PAGE_V, realCast } from '../types';
@@ -165,3 +165,11 @@ export const plusOf = (stats: HeroStats | undefined, bonus: (stats: HeroStats, t
   const of = (t: keyof HeroStats['traits']): [number, number] => (stats ? [bonus(stats, t, false), bonus(stats, t, true)] : [0, 0]);
   return { brawn: of('brawn'), finesse: of('finesse'), wits: of('wits'), heart: of('heart') };
 };
+
+/** The two heroes as they stand now. A snapshot's own ids are its seats; a page names its heroes by their member. */
+export function castOf(party: Pick<PartySnapshot, 'heroes'> | undefined, bonus: Parameters<typeof plusOf>[1]): Cast | null {
+  if (party?.heroes.length !== 2) return null;
+  return party.heroes.map(({ build, stats }) => ({
+    id: build.memberId, name: build.name, calling: build.calling, origin: build.origin, temperaments: build.temperaments, traits: { ...build.traits }, plus: plusOf(stats, bonus),
+  })) as Cast;
+}

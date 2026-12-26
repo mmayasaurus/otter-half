@@ -67,11 +67,11 @@ export function DoorRow({ row }: { row: ErrandRow }): ReactNode {
 
   const figure = (pose: 'idle' | 'wave' | 'cheer'): ReactNode => <HeroFigure look={build.look} pose={pose} size={64} facing="right" />;
   return (
-    <li className="flex flex-wrap items-center gap-3 py-2" data-testid={`door-${row.mine ? 'mine' : 'theirs'}-${row.slot}`} data-state={row.s}>
+    <li className="flex items-center gap-3 py-2" data-testid={`door-${row.mine ? 'mine' : 'theirs'}-${row.slot}`} data-state={row.s}>
       {leaving ? <span className="lodge-leave flex-none" aria-hidden="true">{figure('wave')}</span>
-        : row.s === 'out' ? <span className={cx('flex-none', waved && 'lodge-hop')}><CoatPeg swing={moved}><FrayMascot mood="bouncy" size={32} decorative /></CoatPeg></span>
+        : row.s === 'out' ? <span className={cx('flex-none', waved && 'lodge-hop')}><CoatPeg swing={moved}>{party.partner && <FrayMascot mood="bouncy" size={32} decorative />}</CoatPeg></span>
           : <span className="flex-none" aria-hidden="true">{figure(row.s === 'back' ? 'cheer' : 'idle')}</span>}
-      <div className="min-w-36 flex-1 leading-snug">
+      <div className="min-w-0 flex-1 leading-snug">
         {row.s === 'free' && <p className="font-bold wrap-anywhere">{say(T.heroIn, { hero: name })}</p>}
         {row.s === 'back' && <p className="font-bold wrap-anywhere">{say(T.backWithDocket, { hero: name })}</p>}
         {row.s === 'out' && (
@@ -80,19 +80,19 @@ export function DoorRow({ row }: { row: ErrandRow }): ReactNode {
             <p className="text-sm text-ink-2">{errand ? say(T.outOn, { errand }) : say(T.outUnknown)}</p>
             <p className="text-sm text-ink-2">{backLine(row.backAt, at)}</p>
             {row.waved && (
-              <p className="mt-0.5 flex items-center gap-1.5 text-sm font-bold text-together-ink">
+              <p className="mt-0.5 flex items-center gap-1.5 text-sm font-bold text-ink">
                 <PaperFlag unfurl={waved} />{row.mine ? say(T.wavedYou, { partner: nameOf(party.partner?.memberId ?? '') }) : say(T.youWaved)}
               </p>
             )}
           </>
         )}
         {row.slot === 2 && levels.bunkroom >= 4 && <p className="text-xs font-semibold text-ink-3">{say(T.secondPeg)}</p>}
+        {row.s === 'free' && row.ownerId === meId && <Button size="sm" className="mt-2" disabled={!online} onClick={() => nav.go(`/errands/${row.slot}`)}>{say(T.sendMe)}</Button>}
+        {row.s === 'out' && !row.mine && !row.waved && (
+          <Button size="sm" className="mt-2" variant="secondary" loading={busy} disabled={!online} aria-label={say(T.waveOffHero, { hero: name })} onClick={() => void wave(row.timerId)}>{say(T.waveOff)}</Button>
+        )}
+        {row.s === 'back' && <Button size="sm" className="mt-2" variant="accent" icon={<DocketGlyph size={20} />} onClick={() => nav.go(`/docket/${row.timerId}`)}>{say(T.openDocket)}</Button>}
       </div>
-      {row.s === 'free' && row.ownerId === meId && <Button size="sm" disabled={!online} onClick={() => nav.go(`/errands/${row.slot}`)}>{say(T.sendMe)}</Button>}
-      {row.s === 'out' && !row.mine && !row.waved && (
-        <Button size="sm" variant="secondary" loading={busy} disabled={!online} aria-label={say(T.waveOffHero, { hero: name })} onClick={() => void wave(row.timerId)}>{say(T.waveOff)}</Button>
-      )}
-      {row.s === 'back' && <Button size="sm" variant="accent" icon={<DocketGlyph size={20} />} onClick={() => nav.go(`/docket/${row.timerId}`)}>{say(T.openDocket)}</Button>}
     </li>
   );
 }
@@ -102,7 +102,7 @@ function ErrandCard({ e, chosen, onPick }: { e: ErrandView; chosen: boolean; onP
   return (
     <button
       type="button" role="radio" aria-checked={chosen} onClick={onPick}
-      className={cx('flex w-full flex-col gap-1 rounded-card border-2 bg-surface px-4 py-3 text-left transition-colors', chosen ? 'border-adventure bg-adventure-soft' : 'border-line')}
+      className={cx('flex w-full flex-col gap-1 rounded-card border-2 px-4 py-3 text-left transition-colors', chosen ? 'border-adventure bg-adventure-soft' : 'border-line bg-surface')}
     >
       <span className="font-display text-base leading-tight font-semibold">{e.name}</span>
       {e.desc && <span className="text-sm leading-snug text-ink-2">{e.desc}</span>}

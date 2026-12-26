@@ -45,7 +45,18 @@ piece of coral on the **Discovery Reef**. There is no score. Spec: `docs/specs/p
 - **A live round sends no "floating" notice**, only the invitation. A launch sends none.
 - **The second pace choice reads "Pop one by one"** instead of "Pop after each question", which does not fit at 360 px.
 - **`party-play-kit` posts its own first-play feed line**, so the Raft's first round can show two lines in the feed.
+- **A zero is left out of the totals line**: "4 in sync" rather than "0 new discoveries · 4 in sync".
+- **Fresh coral also sprouts for whoever pops a round later.** The spec counts ten minutes from the reveal; a round watched
+  on this phone in the last ten minutes counts too, so the second person sees it grow as well.
+- **The rocks differ and carry a little seagrass**, so an empty reef is not a grid of the same stone.
 - **Exit goes back** to where the round was opened from (lobby, reef or Sandbar); a cold link goes to the lobby.
+
+## Known gaps
+
+- The Shell and Pearl toasts show play-kit's internal reason ("party.finish.quick"). It needs a change in
+  `party-play-kit`; asked for in `docs/requests/party-deep-dive--reward-reasons.md`.
+- Bottles have no reef area of their own and grow in Favourites, as the spec's change list says.
+- `fresh` growth from a later reveal is remembered until the app is closed, not across a restart.
 
 ## Later (not built, from the spec)
 
@@ -56,4 +67,5 @@ typed guesses, stamps on notes, a 7-question round on the lobby, bottles for Abo
 
 `node scripts/check.mjs party-know-you` runs the types, the rule and reef tests and the content lint.
 `node scripts/play.mjs party-know-you` plays a sealed round with one phone away, a second banked round, both reveals,
-the shared reef, and a live round with a question set aside.
+the shared reef, a live round with a question set aside, a round dealt around a topic the partner left out, and a stage of
+an evening (Moonpath launch) from the link to "Back to the evening".

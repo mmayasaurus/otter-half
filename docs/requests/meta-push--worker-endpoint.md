@@ -464,3 +464,42 @@ Section 3 is done: `public/push-sw.js` is a byte-for-byte copy of the kit's file
 
 Not mounted. It needs four settings on the Worker, one of them a secret, and the owner's decision to send anything through a
 push service at all. The kit works without it, and says so. For the main loop to decide.
+
+**Update, later the same day.** This is no longer true: the Worker half has since been mounted (`worker/src/push.ts`, migration
+`0003_push_subscriptions.sql`), not by me. Worker types and all 53 Worker tests pass with it. Two things follow for everybody:
+saving one of the kit files it imports restarts the shared local Worker, which `play.mjs` now waits out (`docs/api/tooling.md`),
+and `GET /api/push/key` answers 503 on a Worker without VAPID settings, which a browser prints as a console error.
+
+---
+
+## Answer (lead)
+
+Yes: push is mounted. It stays off until somebody switches it on, on their own phone.
+
+**Landed** (2026-12-26): 1.2 as migration 0003, 1.3, 1.4, `APP_ORIGIN` and `VAPID_SUBJECT`; in the SDK the `fg` frame and
+`setForeground`. Different from the patch above:
+
+- `dropPush` runs by itself instead of inside the other batches, and forgives a missing `push_subscriptions` table. Sign-out,
+  the device limit and deleting a Raft therefore also work on a database without the migration. Any other error still
+  counts: a phone whose row could not be deleted stays signed in, so that it can be tried again.
+- Without keys, `PUT /api/push/sub` answers 503 like the key route and stores nothing. `DELETE` still deletes.
+- Whatever is wrong with stored push state, `RaftRoom` starts.
+
+**Tried** on a scratch copy under `wrangler dev`, with keys made for the run and a stand-in for the push service that decrypts:
+an absent member is rung after the 2.5 s settle time; one who is looking at the app is not; the same socket with `fg` off is;
+switching off, signing out, the device limit and deleting the Raft remove the right rows, and nothing rings afterwards. Without
+keys, with and without the table, the Worker's whole test suite passes. Never tried: a real push service or a real phone.
+
+**The export of `request`** (section 2, number 2) came later, by the integration lead, together with a rule in the test harness
+(`docs/requests/meta-push--harness-push-key.md`). With it the kit asks every server for its key at start; the shared local Worker
+answers 503, which the browser prints as `console.error`. Measured afterwards on the shared dev server: the request is made, the
+harness no longer counts it, and `fg` frames bring no error. So section 2 is complete.
+
+**Left for the lead, in this order:**
+
+1. `VAPID_PUBLIC_KEY` in `wrangler.jsonc`, the migration, the deploy and the secret (`worker/README.md`, "Web push" and "Deploy");
+2. the web app after the Worker: an older Worker answers every `fg` frame with an error.
+
+**For the owners of `meta-push`, `meta-notify` and `meta-voice`:** the Worker is now built from some of your files. Saving one
+restarts the shared local Worker, and a syntax error in one makes every API request hang until it is mended (tried).
+The README of `meta-push` still says "not mounted yet".

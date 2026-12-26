@@ -84,7 +84,10 @@ export function NewList({ packing = false }: { packing?: boolean }) {
   };
   const choose = (k: ListKind): void => {
     sfx.play('tap');
-    if (k === 'packing') return nav.go(`${routes.newPacking}${window.location.search}`);
+    if (k === 'packing') {
+      const query = nav.query.toString(); // a hand-over or a template comes along
+      return nav.go(query ? `${routes.newPacking}?${query}` : routes.newPacking);
+    }
     setKind(k);
     setSource(null);
     setEmoji(null);

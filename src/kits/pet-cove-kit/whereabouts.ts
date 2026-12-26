@@ -1,10 +1,9 @@
 // What an otter is up to, and whether my partner is in the Cove right now (spec 4.16). Never a "last seen".
 import { useEffect, useMemo, useState } from 'react';
 import { now, setPresence, useDoc, usePresence, useSession } from '@/core/sdk';
-import { useToday as useDayKey } from '@/core/services';
 import { COLL, COVE, COVE_AREA } from './constants';
 import { CoveError } from './errors';
-import { useEngine, useLists, useMinute } from './hooks';
+import { useDayKey, useEngine, useLists, useMinute } from './hooks';
 import { deriveWhereabouts, inCoveNow } from './logic/whereLogic';
 import { ensureCove, memberOf, patchMember } from './store';
 import type { MemberId, Whereabouts } from './types';

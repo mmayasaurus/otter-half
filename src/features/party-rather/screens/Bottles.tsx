@@ -21,8 +21,9 @@ export function Bottles() {
   };
   return (
     <Screen title="Bottles" subtitle="Your own dilemmas" back={() => nav.back()}>
-      <Card padded="lg">
-        <p className="mb-4 leading-snug text-ink-2">Two options, equally tempting or equally awful. It turns up unsigned among the other cards, and only says it is from you once you have both answered.</p>
+      {/* Clipped, because a corked bottle drifts off past the edge of the card. */}
+      <Card padded="lg" className="overflow-hidden">
+        <p className="mb-4 leading-snug text-ink-2">Your dilemma turns up unsigned among the other cards, and only says who wrote it once you have both answered.</p>
         <BottleEditor slot={slot} />
       </Card>
       <Section title="Yours, adrift">

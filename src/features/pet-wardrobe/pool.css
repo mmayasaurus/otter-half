@@ -1,7 +1,7 @@
 /* The pool itself: bank, water, reflection, ripples and glints. Semantic tokens only. */
 .wd-scene { position: relative; height: var(--wd-h); overflow: hidden; border-radius: var(--radius-card); border: 2px solid var(--color-line);
   background: linear-gradient(var(--color-cove-soft), var(--color-surface) 58%); isolation: isolate; }
-.wd-hill { position: absolute; inset-inline: -6%; bottom: calc(38% - 2px); height: 26%; color: var(--color-surface-2); }
+.wd-hill { position: absolute; left: -6%; width: 112%; bottom: calc(38% - 2px); height: 26%; color: var(--color-surface-2); }
 .wd-water { position: absolute; inset-inline: 0; bottom: 0; height: 38%; background: linear-gradient(var(--color-primary-soft), var(--color-surface-2)); }
 .wd-rim { position: absolute; inset-inline: 0; bottom: calc(38% - 9px); height: 18px; width: 100%; fill: var(--color-surface-2); stroke: var(--color-line-strong); stroke-width: 1.4; }
 .wd-reeds { position: absolute; left: 5%; bottom: calc(38% - 3px); height: 34%; color: var(--color-primary); opacity: 0.42; }

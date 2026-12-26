@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TIP_MS, TUMBLE_S, tumbleDelay } from './JarVessel';
 import { capacityOf, paneFor } from './mosaic';
 import { A, B, fake, NOON, sdk } from './testing/fake';
 
@@ -307,6 +308,14 @@ describe('on my own', () => {
     await open('/new');
     expect(document.querySelector('textarea')).toBeNull();
   });
+});
+
+it('empties even a full jar before the tipping ends, top of the heap first', () => {
+  for (const count of [1, 2, 12, 32]) {
+    const ends = Array.from({ length: count }, (_, i) => (tumbleDelay(i, count) + TUMBLE_S) * 1000);
+    expect(ends).toEqual([...ends].sort((a, b) => a - b));
+    expect(ends[count - 1]).toBeLessThan(TIP_MS);
+  }
 });
 
 it('runs on the clock the tests think it does', () => {

@@ -168,7 +168,8 @@ export function tierFor(o: Pick<RoundOutcome, 'questions' | 'participants'>): 's
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 /** "3 new discoveries · 7 in sync": shared totals only, never a share or a side. */
 export function totalsLine(t: Pick<KyTotals, 'discoveries' | 'inSync'>, sep = ' · '): string {
-  return `${count(t.discoveries, 'new discovery', 'new discoveries')}${sep}${t.inSync} in sync`;
+  const parts = [t.discoveries > 0 && count(t.discoveries, 'new discovery', 'new discoveries'), t.inSync > 0 && `${t.inSync} in sync`].filter(Boolean);
+  return parts.length ? parts.join(sep) : 'New coral on the reef';
 }
 export const piecesLine = (n: number): string => count(n, 'piece of coral', 'pieces of coral');
 

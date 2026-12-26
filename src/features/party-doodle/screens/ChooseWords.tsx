@@ -115,11 +115,11 @@ export function ChooseWords({ offer, frame, startLabel, onStart }: {
         ) : !loading && (
           <div className="flex flex-wrap justify-center gap-1">
             {words.length > 0 && draft && (
-              <Button variant="ghost" disabled={draft.rerolled || busy} onClick={() => void reroll(false)}>
+              <Button variant="ghost" size="sm" className="min-h-11" disabled={draft.rerolled || busy} onClick={() => void reroll(false)}>
                 {draft.rerolled ? "That's the lot" : 'Three new words'}
               </Button>
             )}
-            {!stuck && <Button variant="ghost" onClick={() => setPick('own')}>Use your own word</Button>}
+            {!stuck && <Button variant="ghost" size="sm" className="min-h-11" onClick={() => setPick('own')}>Use your own word</Button>}
           </div>
         )}
         <SegmentedControl<RoundKind> label="How to give it away" value={kind} onChange={setMode}

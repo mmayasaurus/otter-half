@@ -1,6 +1,7 @@
 /* Motion and drawn details of the Voyages screens. Every class starts with pvy-. Colours that belong to a scene
    (wood, kelp, paper) are fixed because the art brings its own light; everything else uses the theme's tokens. */
-.pvy-place svg { display: block; width: 100%; height: 100%; }
+/* Only the scenery itself: whatever is laid over it keeps its own size. */
+.pvy-place > svg { display: block; width: 100%; height: 100%; }
 
 /* The banners drift a little against the page while it scrolls. */
 @supports (animation-timeline: view()) {

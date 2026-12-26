@@ -17,6 +17,21 @@ const SEATS = [
   { name: 'Moss', calling: 'whipcord', fur: 'sandbar', palette: { main: '#CDAE8C', accent: '#F8EBD3', trim: '#A8472F' } },
 ] as const;
 
+/** `?with=out,part&to=/s/hearth`: more to look at for a single screenshot. */
+async function dress(extra: string, c: ContentIndex, me: string): Promise<string | undefined> {
+  if (extra === 'part') await rpg.contribute('hearth', { shells: 20, mats: { 'spare-line': 6 } }, `dev-part-${me}`);
+  const bench = (): Promise<unknown> => rpg.contribute('workbench', { shells: 60, mats: { 'spare-line': 8, 'weathered-plank': 3 } }, `dev-bench-${me}`);
+  if (extra === 'bench') await bench();
+  if (extra === 'later') setTimeout(() => { void bench(); }, 4000);
+  if (extra === 'bunk') await rpg.setFlag('ch0', 'bunk', 3);
+  if (extra === 'out' || extra === 'back') {
+    const errand = errandsOn(c)[2]!;
+    const id = await sendErrand(rpg, { me, slot: 1, errand, timers: [], level: 1, bunkroom: 1, at: now(), ...(extra === 'back' ? { durationMs: 500 } : {}) });
+    return `/docket/${id}`;
+  }
+  return undefined;
+}
+
 function Seed(): ReactNode {
   const nav = useNav();
   const me = useMe();
@@ -45,7 +60,10 @@ function Seed(): ReactNode {
       if (!latest.current.campaign?.linesTied.includes('ch0')) await rpg.tieLine('ch0');
       await rpg.grant({ mats: MATS }, `dev-lodge-${me.id}`, { to: me.id });
       await rewards.grant({ feature: 'rpg-lodge', reason: 'dev', shells: 60, key: `rpg-lodge.dev.${me.id}` });
-      nav.go('/', { replace: true });
+      let docket: string | undefined;
+      for (const extra of (nav.query.get('with') ?? '').split(',')) docket = (await dress(extra, c, me.id)) ?? docket;
+      const to = nav.query.get('to') ?? '/';
+      nav.go(to === 'docket' ? docket ?? '/' : to, { replace: true });
     };
     seed(index).catch((err: unknown) => setNote(`Seeding stopped: ${String(err)}`));
   }, [index, status, me, nav]);

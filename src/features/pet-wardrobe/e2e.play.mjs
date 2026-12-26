@@ -38,6 +38,14 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     return s.db.list(c).map((d) => d.data);
   }, coll);
 
+  /** The screen scrolls inside itself, so a long page is looked at section by section. */
+  const down = async (page, name, sections) => {
+    for (const title of sections) {
+      await page.getByRole('heading', { name: title, exact: true }).first().evaluate((h) => h.scrollIntoView({ block: 'start' }));
+      await page.waitForTimeout(400);
+      await shot(`${name}-${title.toLowerCase().replaceAll(' ', '-')}`, { only: page === a ? 'a' : 'b' });
+    }
+  };
   /** Taps through a ceremony to its last beat. Beats also move on by themselves, so the count of taps can differ. */
   const toTheEnd = async (page) => {
     await expect(btn(page, 'Next').or(btn(page, 'Lovely')).first()).toBeVisible(slow);
@@ -110,7 +118,8 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     await expect(b.getByRole('switch')).toHaveCount(0);
     await quietly(b);
     await shot('worn-and-seen');
-    await shot('partner-page', { only: 'b', fullPage: true });
+    await shot('partner-page', { only: 'b' });
+    await down(b, 'partner-page', ['Wearing now', 'Bib']);
   });
 
   await step('a hood tucks the hat away and gives it back', async () => {
@@ -182,12 +191,12 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     const before = await doc(a);
     await a.evaluate(async () => {
       const s = await import('/src/core/sdk/index.ts');
-      await s.db.add('pet-wardrobe.looks', { v: 1, name: 'Fog Formal', worn: { head: 'crown-seagrass', neck: 'scarf-kelp-frond' } }, { private: true });
+      await s.db.add('pet-wardrobe.looks', { v: 1, name: 'Fog Formal', worn: { head: 'crown-seagrass', neck: 'string-buttons' } }, { private: true });
     });
     await press(a, /^Wear Fog Formal.*1 piece is elsewhere/, false);
     await expect(a.getByText(/^Wearing 'Fog Formal'\. The .+ is elsewhere, so that spot is bare\.$/).first()).toBeVisible(slow);
     expect((await doc(a)).worn).toEqual({ head: 'crown-seagrass' });
-    expect((await list(a, 'pet-wardrobe.looks')).find((l) => l.name === 'Fog Formal').worn).toEqual({ head: 'crown-seagrass', neck: 'scarf-kelp-frond' });
+    expect((await list(a, 'pet-wardrobe.looks')).find((l) => l.name === 'Fog Formal').worn).toEqual({ head: 'crown-seagrass', neck: 'string-buttons' });
     await press(a, 'Undo');
     await expect.poll(async () => (await doc(a)).worn).toEqual(before.worn);
     await press(a, 'More for Fog Formal');
@@ -274,7 +283,8 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     await expect(a.getByText('Tide days so far: 45')).toBeVisible(slow);
     await a.waitForTimeout(900);
     await expect.poll(() => at(a)).toBe('/f/pet-wardrobe/about');
-    await shot('about', { only: 'a', fullPage: true });
+    await shot('about', { only: 'a' });
+    await down(a, 'about', ['Growing up', 'Character', 'The two of you', 'Bib']);
     await press(a, 'Choose a keepstone');
     await quietly(a);
     await shot('keepstones', { only: 'a' });
@@ -295,7 +305,9 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     await a.locator('#wd-pieces button[aria-pressed]').nth(1).click();
     await press(a, 'Wear this');
     await expect(btn(a, 'Wear this')).toHaveCount(0);
-    for (const name of ['Coat', 'Looks', 'About', 'Dress']) await tab(a, name);
+    await tab(a, 'Coat');
+    await expect(a.getByRole('textbox', { name: 'Name' }).first()).toBeVisible(slow);
+    for (const name of ['Looks', 'About', 'Dress']) await tab(a, name);
     await expect(a.getByRole('tab', { name: /^Held, (?!bare)/ })).toBeVisible();
     await a.context().setOffline(false);
     await expect(b.getByText('Held', { exact: true })).toBeVisible(slow);
@@ -327,7 +339,8 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
       await expect(a.getByRole('heading', { level: 1 }).first()).toBeVisible(slow);
       await a.waitForTimeout(900);
       expect(await fits(), name).toEqual({ page: true, body: true, running: 0 });
-      await shot(`small-dark-${name}`, { only: 'a', fullPage: name === 'about' });
+      await shot(`small-dark-${name}`, { only: 'a' });
+      if (name === 'about') await down(a, 'small-dark-about', ['Character']);
     }
     await open(a, '/about');
     await a.getByRole('button', { name: /^Paddler/ }).first().click();

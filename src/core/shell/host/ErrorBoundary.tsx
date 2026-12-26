@@ -40,8 +40,4 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 }
 
-/** A dynamic import that failed to download (offline, or the file belongs to an older deploy). */
-export function isChunkLoadError(error: unknown): boolean {
-  const message = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-  return /dynamically imported module|Importing a module script failed|ChunkLoadError|error loading dynamically|Unable to preload CSS|Failed to fetch/i.test(message);
-}
+export { isChunkLoadError } from '@/core/registry/patient';

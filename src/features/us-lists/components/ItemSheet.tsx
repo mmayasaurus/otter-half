@@ -11,11 +11,16 @@ import { COLL, MAX_NOTE, MAX_TITLE, MAX_UNIT } from '../constants';
 import { nice } from '../content/copy';
 import { useBuys, useListsApp } from '../hooks';
 import type { ListRowData } from '../hooks';
+import { stepOf } from '../logic/amounts';
 import { isHeld } from '../logic/dibs';
 import type { ItemRow } from '../logic/itemState';
 import { SECTION_META, mergeSectionOrder } from '../logic/sections';
+import { movePatch } from '../logic/todo';
 import { itemRef } from '../refs';
 import { useName } from './bits';
+
+/** far beyond any shop, in grams or in things */
+const MOST = 99_999;
 
 export interface ItemSheetProps {
   list: ListRowData;
@@ -92,6 +97,7 @@ export function ItemSheet({ list, row, open, onClose, group, onRemove, onFlare, 
   const held = isHeld(data.dibs, now());
   const mine = held && data.dibs?.by === me.id;
   const adders = view.adders.map(name);
+  const amount = { qty: view.qty ?? 1, unit: view.unit };
 
   return (
     <Sheet
@@ -117,8 +123,8 @@ export function ItemSheet({ list, row, open, onClose, group, onRemove, onFlare, 
           <Row gap={3} align="end">
             <div className="shrink-0">
               <Stepper
-                label="How many" value={view.qty ?? 1} min={1} max={999} inline={false}
-                onChange={(v) => act.bump(row, v > (view.qty ?? 1) ? 1 : -1)}
+                label="How many" value={amount.qty} min={stepOf(amount, -1) ? 0 : amount.qty} max={MOST} inline={false}
+                onChange={(v) => act.bump(row, v > amount.qty ? 1 : -1)}
               />
             </div>
             <TextField
@@ -144,7 +150,7 @@ export function ItemSheet({ list, row, open, onClose, group, onRemove, onFlare, 
             <Row gap={3} align="end">
               <TextField
                 label="Day" type="date" value={data.due ?? ''} className="min-w-0 flex-1"
-                onChange={(due) => act.patchItem(row.id, { due: due || (data.repeat ? firstOccurrence(data.repeat, today) : null) })}
+                onChange={(due) => act.patchItem(row.id, movePatch(data, due || (data.repeat ? firstOccurrence(data.repeat, today) : null)))}
               />
               <TextField label="Time" type="time" value={data.time ?? ''} className="w-32" onChange={(time) => act.patchItem(row.id, { time: time || null })} />
             </Row>
@@ -157,6 +163,7 @@ export function ItemSheet({ list, row, open, onClose, group, onRemove, onFlare, 
                 onChange={(repeat) => act.patchItem(row.id, {
                   // A merge would mix the old rule's fields into the new one; the row's rule is replaced whole.
                   repeat: repeat ? { ...Object.fromEntries(Object.keys(data.repeat ?? {}).map((k) => [k, null])), ...repeat } : null,
+                  turn: null,
                   ...(repeat && !data.due ? { due: firstOccurrence(repeat, today) } : {}),
                 })}
               />

@@ -1,6 +1,6 @@
 // The message box and everything that can go into it (spec 3.2).
-import { useImperativeHandle, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, PointerEvent, ReactElement, Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, MouseEvent, PointerEvent, ReactElement, Ref } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowUp, Check, Ear, Image as ImageIcon, Plus, Smile, Sticker as StickerIcon, X } from 'lucide-react';
 import { haptics, useReducedMotion } from '@/core/fx';
@@ -20,7 +20,7 @@ import { earOpen, saveEdit, sendSticker, sendTap, sendWords } from '../data/send
 import { shrinkPhoto } from '../data/shrink';
 import { threadStore } from '../data/thread';
 import { canEdit, canSaveEdit } from '../logic/edit';
-import { cleanText } from '../logic/preview';
+import { cleanText, overBy } from '../logic/preview';
 import { QuickTapTray } from './QuickTapTray';
 import { ReplyBar } from './Quote';
 import { StickerSheet } from './StickerSheet';
@@ -28,6 +28,9 @@ import { StickerSheet } from './StickerSheet';
 export interface ComposerHandle { focus(): void; pickPhotos(): void }
 
 const fine = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
+/** After a send the Send button turns into Stickers under the same finger: a second quick tap means nothing. Counted from
+    the moment Stickers stands there, so a slow phone that shows it late forgives a late tap. */
+const SAME_FINGER_MS = 450;
 /** Keep the keyboard up: pressing a button must not take the focus out of the box. */
 const keepFocus = (e: PointerEvent): void => e.preventDefault();
 
@@ -67,7 +70,9 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
   const target = editing ? threadStore().get(editing.id) : undefined;
   const words = cleanText(text);
   const loaded = photos.length > 0 || share !== null;
-  const canSend = editing ? !target || canSaveEdit(target.d, text) : words.length > 0 || loaded;
+  // Only words that were put here by something else can be too long (a draft, a starter, an edit that came back).
+  const over = overBy(text);
+  const canSend = over === 0 && (editing ? !target || canSaveEdit(target.d, text) : words.length > 0 || loaded);
   const calm = !text && !loaded && !editing;
 
   const change = (value: string): void => {
@@ -75,8 +80,18 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
     onTyping(editing ? '' : value);
   };
 
+  const sentAt = useRef(-Infinity);
+  const isSend = canSend || editing !== null || over > 0 || STICKERS.length === 0;
+  useEffect(() => {
+    if (isSend) return;
+    const frame = requestAnimationFrame(() => {
+      sentAt.current = performance.now();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isSend]);
+  const sending = useRef(false);
   const submit = async (): Promise<void> => {
-    if (!canSend || reading > 0) return;
+    if (!canSend || reading > 0 || sending.current) return;
     if (editing) {
       onTyping('');
       if (!target || !canEdit(target, people().me.id, now())) {
@@ -89,14 +104,19 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
       return;
     }
     if (photos.length) {
+      // Storing them takes a moment, and the box stays full until it is done: once is enough.
+      sending.current = true;
       const taken = await outbox().add({
         files: photos.map(({ full, thumb, w, h }) => ({ full, thumb, w, h })),
         ...(words ? { text: words } : {}), ...(replyTo ? { replyTo } : {}), ...(earOpen() ? { inEar: true } : {}),
+      }).finally(() => {
+        sending.current = false;
       });
       if (!taken) {
         toast(t('photo.outboxFull'));
         return;
       }
+      sentAt.current = performance.now();
       store.clear();
       onTyping('');
       onSent();
@@ -104,12 +124,17 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
       if (share) await sendWords({ text: '', share });
       return;
     }
+    sentAt.current = performance.now();
     store.clear();
     onTyping('');
     onSent();
     await sendWords({ text: words, share, replyTo });
   };
   const send = (): void => background('sending', submit());
+  const openStickers = (e: MouseEvent): void => {
+    // `timeStamp` is when the finger came down on the screen, not when this phone got round to it; a keyboard has no finger.
+    if (e.detail === 0 || (e.detail === 1 && e.timeStamp - sentAt.current > SAME_FINGER_MS)) setStickers(true);
+  };
 
   const tap = (id: QuickTapId): void => {
     store.set({ replyTo: null });
@@ -149,7 +174,7 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="us-chat-composer flex flex-col gap-2">
       {editing ? (
         <div className="flex items-center justify-between rounded-control bg-surface-2 pl-3.5">
           <span className="text-sm font-extrabold text-ink">{t('composer.editing')}</span>
@@ -188,7 +213,7 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
           </motion.div>
         ) : null}
       </AnimatePresence>
-      <div className="flex items-end gap-1.5">
+      <div className="us-chat-write">
         <Menu
           label={t('composer.attach')} icon={Plus}
           items={[
@@ -198,10 +223,10 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
           ]}
         />
         <TextArea
-          ref={area} className="min-w-0 flex-1" label={editing ? 'Edit your message' : partner ? t('composer.placeholder', { name: partner.name }) : t('composer.placeholderSolo')} hideLabel
+          ref={area} className="us-chat-words" label={editing ? 'Edit your message' : partner ? t('composer.placeholder', { name: partner.name }) : t('composer.placeholderSolo')} hideLabel
           placeholder={partner ? t('composer.placeholder', { name: partner.name }) : t('composer.placeholderSolo')}
           value={text} onChange={change} minRows={1} maxRows={5} maxLength={TEXT_MAX} showCount={text.length >= TEXT_COUNTER_FROM}
-          hint={editing && target && !canSaveEdit(target.d, text) ? t('composer.emptyEdit') : undefined}
+          hint={over > 0 ? t('composer.tooLong', { n: over }) : editing && target && !canSaveEdit(target.d, text) ? t('composer.emptyEdit') : undefined}
           onSubmit={send} submitOnEnter={enterSends} autoCapitalize="sentences"
           onBlur={() => {
             onTyping('');
@@ -213,7 +238,7 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
             else if (replyTo) store.set({ replyTo: null });
           }}
         />
-        {canSend || editing || STICKERS.length === 0 ? (
+        {isSend ? (
           <motion.div key="send" initial={reduced ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', duration: 0.25, bounce: 0.4 }} onPointerDown={keepFocus}>
             <IconButton
               label={editing ? t('composer.saveEdit') : t('composer.send')} icon={editing ? Check : ArrowUp} variant="solid" disabled={!canSend || reading > 0}
@@ -223,7 +248,7 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
               }}
             />
           </motion.div>
-        ) : <IconButton label="Stickers" icon={Smile} onClick={() => setStickers(true)} />}
+        ) : <IconButton label="Stickers" icon={Smile} onClick={openStickers} />}
       </div>
       <input ref={files} type="file" accept="image/*" multiple hidden data-testid="photo-input" onChange={(e) => background('reading photos', stage(e))} />
       <StickerSheet open={stickers} onClose={() => setStickers(false)} onPick={stick} />

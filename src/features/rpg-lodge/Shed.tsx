@@ -24,7 +24,11 @@ function useArrivals(): { arrivals: Lodger[]; firstMug: boolean } {
   const news = lodgerNews(seen, lodgers);
   useEffect(() => {
     if (!news.length) return;
-    setArrivals((was) => [...news, ...was]);
+    // this may run again before the mark has come round: nobody arrives twice, and nothing renders for it
+    setArrivals((was) => {
+      const fresh = news.filter((l) => !was.some((w) => w.chapterId === l.chapterId));
+      return fresh.length ? [...fresh, ...was] : was;
+    });
     if (seen && Object.keys(seen.lodgers).length === 0) setFirstMug(true);
     mark({ lodgers: Object.fromEntries(news.map((l) => [l.chapterId, 1 as const])) });
   });
@@ -55,7 +59,7 @@ function OnTheDoor(): ReactNode {
   if (!unread.length) return null;
   const more = unread.length - PINNED;
   return (
-    <Section title={say(T.doorTitle)}>
+    <Section className="mt-0" title={say(T.doorTitle)}>
       <div className="flex flex-col gap-2">
         {unread.slice(0, PINNED).map((t) => {
           const name = errandById(index, payloadOf(t).errandId)?.name;
@@ -80,14 +84,16 @@ function AtTheDoor(): ReactNode {
   const { rows, party, seen } = useLodge();
   const out = rows.some((r) => r.mine && r.s === 'out');
   return (
-    <Section title={say(T.crewTitle)}>
+    <Section className="mt-0" title={say(T.crewTitle)}>
       <Card padded="sm">
         <ul className="flex flex-col divide-y divide-line">
           {!party.me && (
-            <li className="flex flex-wrap items-center gap-3 py-2">
+            <li className="flex items-center gap-3 py-2">
               <CoatPeg />
-              <p className="min-w-32 flex-1 leading-snug text-ink-2">{say(T.makeTenderBody)}</p>
-              <Button size="sm" onClick={() => go(rpgLinks.hero())}>{say(T.makeTender)}</Button>
+              <div className="min-w-0 flex-1">
+                <p className="mb-2 leading-snug text-ink-2">{say(T.makeTenderBody)}</p>
+                <Button size="sm" onClick={() => go(rpgLinks.hero())}>{say(T.makeTender)}</Button>
+              </div>
             </li>
           )}
           {rows.map((r) => <DoorRow key={`${r.ownerId}-${r.slot}`} row={r} />)}
@@ -114,10 +120,12 @@ function BunkCard(): ReactNode {
   const n = pick.options.length;
   return (
     <Card tone="together">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex -space-x-3">{pick.options.map((o) => <LodgerPortrait key={o.id} who={o} index={index} size={44} />)}</div>
-        <p className="min-w-40 flex-1 leading-snug font-semibold">{n === 1 ? say(T.bunkCardOne) : say(T.bunkCard, { count: countWord(n) })}</p>
-        <Button size="sm" onClick={() => nav.go(`/bunk/${pick.chapterId}`)}>{say(T.bunkCardGo)}</Button>
+      <div className="flex items-center gap-3">
+        <div className="flex flex-none -space-x-3">{pick.options.map((o) => <LodgerPortrait key={o.id} who={o} index={index} size={44} />)}</div>
+        <div className="min-w-0 flex-1">
+          <p className="mb-2 leading-snug font-semibold">{n === 1 ? say(T.bunkCardOne) : say(T.bunkCard, { count: countWord(n) })}</p>
+          <Button size="sm" onClick={() => nav.go(`/bunk/${pick.chapterId}`)}>{say(T.bunkCardGo)}</Button>
+        </div>
       </div>
     </Card>
   );
@@ -128,7 +136,7 @@ function StationRow({ view }: { view: StationView }): ReactNode {
   const Icon = STATION_ICON[view.id];
   return (
     <button type="button" className="flex w-full items-start gap-3 rounded-control px-2 py-3 text-left active:bg-surface-2" onClick={() => nav.go(`/s/${view.id}`)}>
-      <span className="grid size-11 flex-none place-items-center rounded-control bg-adventure-soft text-adventure-ink" aria-hidden="true"><Icon size={22} strokeWidth={2.4} /></span>
+      <span className="grid size-11 flex-none place-items-center rounded-control bg-adventure-soft text-ink" aria-hidden="true"><Icon size={22} strokeWidth={2.4} /></span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
           <span className="font-display text-base leading-tight font-semibold">{view.name}</span>
@@ -183,7 +191,7 @@ export function Shed(): ReactNode {
               <OnTheDoor />
               <AtTheDoor />
               <BunkCard />
-              <Section title={say(T.stationsTitle)}>
+              <Section className="mt-0" title={say(T.stationsTitle)}>
                 <Card padded="sm">
                   {ordered
                     ? <ul className="flex flex-col divide-y divide-line">{ordered.map((v) => <li key={v.id}><StationRow view={v} /></li>)}</ul>

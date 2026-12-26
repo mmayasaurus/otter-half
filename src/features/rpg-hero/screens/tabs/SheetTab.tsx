@@ -66,7 +66,7 @@ export function SheetTab({ w, hero, mine, pending, goTab }: TabProps): JSX.Eleme
   const base = itemOf(c, open?.baseId);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6 *:mt-0">
       <Card padded={false} className="overflow-hidden">
         <Backdrop className="flex h-40 items-end justify-center pb-1">
           <HeroFigure look={hero.look} gearArt={art} size={144} pose={mine ? 'idle' : 'wave'} title={describeLook(hero.look, { name: hero.name, gearArt: art, pose: mine ? 'idle' : 'wave' })} />

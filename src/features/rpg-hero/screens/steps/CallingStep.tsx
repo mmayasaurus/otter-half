@@ -45,15 +45,15 @@ export function CallingStep({ draft, change, partnerName, theirs, peek, react }:
               <button
                 type="button" role="radio" aria-checked={on} aria-label={`${d.name}. ${d.blurb}`} tabIndex={tabStop(on, !draft.calling, i)}
                 onClick={() => { if (!on) { change({ calling: d.id }); react('determined', true); sfx.play('pop', { volume: 0.5 }); } }}
-                className="flex w-full items-start gap-3 rounded-card p-3.5 text-left transition-[scale] active:scale-[.985]"
+                className="flex w-full items-start gap-3 rounded-card px-3.5 pt-3.5 pb-1 text-left transition-[scale] active:scale-[.985]"
               >
                 <span className="flex-none"><CallingCrest calling={d.id} size={48} /></span>
                 <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <span className="pr-6 font-display text-lg leading-tight font-semibold">{d.name}</span>
                   <span className="text-sm leading-snug">{d.blurb}</span>
-                  <span className="flex flex-wrap gap-x-4 gap-y-1.5"><Marks label="Sets" marks={d.applies} /><Marks label="Cashes" marks={d.cashes} /></span>
                 </span>
               </button>
+              <div className="flex flex-wrap gap-x-4 pr-3 pb-2 pl-18.5"><Marks label="Sets" marks={d.applies} /><Marks label="Cashes" marks={d.cashes} /></div>
               {on && <Tick className="absolute top-3 right-3" />}
               <AnimatePresence initial={false}>
                 {on && (

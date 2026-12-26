@@ -101,7 +101,26 @@ describe('the Keystone toast', () => {
     expect(raft.shells('ann')).toBe(60);
     expect(told).not.toHaveBeenCalled();
     await show(false);
+    await wait(2 * TOAST_GATHER_MS + 1);
     expect(told).toHaveBeenCalledWith(expect.stringMatching(/Beach Finds.*60 Shells/), expect.objectContaining({ icon: '🪨' }));
+  });
+  it('lets the stones of the same breath go first', async () => {
+    const shelf = wholeSet(6);
+    me.book.core.registry.defineSet(shelf);
+    await show(false);
+    await act(async () => {
+      for (let i = 0; i < 6; i++) await me.book.keepsakes.collect(shelf.id);
+      await me.book.engine.run();
+      me.book.bumpStat('word-dive.plays');
+      await me.book.engine.run();
+    });
+    await wait(TOAST_GATHER_MS + 1);
+    expect(toast()).toContain('Deep Divers');
+    await wait(TOAST_MS - 50);
+    expect(told).not.toHaveBeenCalled();
+    for (const ms of [51, TOAST_GAP_MS + 1, 2 * TOAST_GATHER_MS + 1]) await wait(ms);
+    expect(toast()).toBe('');
+    expect(told).toHaveBeenCalledTimes(1);
   });
   it('leaves a finished shelf to its own page when toasts are off', async () => {
     const shelf = wholeSet(6);
@@ -113,6 +132,7 @@ describe('the Keystone toast', () => {
       await me.book.engine.run();
     });
     expect(raft.shells('ann')).toBe(60);
+    await wait(5000);
     expect(told).not.toHaveBeenCalled();
   });
   it('shows two stones one after the other', async () => {

@@ -12,6 +12,7 @@ const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 function wake(): void {
+  held = null;
   listeners.forEach((fn) => fn());
   arm();
 }
@@ -46,7 +47,21 @@ function subscribe(fn: () => void): () => void {
   };
 }
 
+// Many components ask on every render, and looking up the zone and the date costs far more than the answer is worth:
+// it is kept for a minute at most, never past the end of the day, and worked out anew when the app comes back.
+const HOLD_MS = 60_000;
+let held: { key: DayKey; from: number; until: number } | null = null;
+
+function today(): DayKey {
+  const at = now();
+  if (!held || at < held.from || at >= held.until) {
+    const key = day.today();
+    held = { key, from: at, until: Math.min(day.endOf(key), at + HOLD_MS) };
+  }
+  return held.key;
+}
+
 /** Today's local day key; the component re-renders when the day changes. */
 export function useToday(): DayKey {
-  return useSyncExternalStore(subscribe, day.today, day.today);
+  return useSyncExternalStore(subscribe, today, today);
 }

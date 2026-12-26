@@ -25,7 +25,8 @@ export interface Opening {
   /** This phone opened the stop and walks in once the reveal is over. */
   entering: boolean;
 }
-export function useOpening(road: Road, announce: (line: string) => void): Opening {
+/** `held`: something is open on top of the map, a note that just unfolded for one. Nobody is walked away from it. */
+export function useOpening(road: Road, announce: (line: string) => void, held: boolean): Opening {
   const [busy, setBusy] = useState<string | null>(null);
   const [enterRun, setEnterRun] = useState<string | null>(null);
   const flying = useRef(false);
@@ -83,12 +84,12 @@ export function useOpening(road: Road, announce: (line: string) => void): Openin
 
   // walk in once the run is here, its fork has been watched and the pair has hopped over
   const { run, revealing } = road;
-  const ready = Boolean(enterRun && run?.id === enterRun && !revealing);
+  const ready = Boolean(enterRun && run?.id === enterRun && !revealing && !held);
   useEffect(() => {
     if (!ready || !run) return;
     const timer = setTimeout(() => { setEnterRun(null); go(rpgLinks.run(run)); }, calm ? 0 : HOP_MS);
     return () => clearTimeout(timer);
   }, [ready, run, calm]);
 
-  return { busy, open, vote, enter, followUp, entering: enterRun !== null };
+  return { busy, open, vote, enter, followUp, entering: enterRun !== null && !held };
 }

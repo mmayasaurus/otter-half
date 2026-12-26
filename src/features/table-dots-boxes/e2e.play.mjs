@@ -142,9 +142,16 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, o
     await myGo(two);
     await left(two, 9);
     await agree();
+    const steps = ['12', '11', '10', '9'];
     const seen = await two.evaluate(() => window.__left);
-    console.log(`        lines left, as they were replayed: ${seen.join(' ')}`);
-    if (seen[0] !== '9') expect(seen).toEqual(['12', '11', '10', '9']);
+    console.log(`        lines left, as they came in: ${seen.join(' ')}`);
+    // on a crowded machine the moves can arrive too late for Catch-up; then the shell says it in words instead
+    if (seen.join() !== steps.join()) await expect(caption(two)).toContainText('While you were away');
+    await two.evaluate(() => (window.__left.length = 0));
+    await button(two, 'Watch that again').click();
+    await expect.poll(async () => (await two.evaluate(() => window.__left.join())).endsWith(steps.join())).toBe(true);
+    await myGo(two);
+    await agree();
     await shot('mid-game');
   });
 
@@ -157,10 +164,18 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, o
     await edge(two, 'v:2:2').click();
     await play(two);
     await expect(two.locator('[data-banner]')).toContainText('offline');
-    await edge(two, 'v:1:3').click();
-    await expect(two.locator('[data-tb-ghost-edge]')).toHaveAttribute('data-tb-ghost-edge', 'v:2:2');
-    await left(two, 8);
+    const held = (line) => expect(two.locator('[data-tb-ghost-edge]')).toHaveAttribute('data-tb-ghost-edge', line);
+    await held('v:2:2');
     await shot('held', which(two));
+    // another line is a change of mind, never a second line
+    await edge(two, 'v:1:3').click();
+    await held('v:1:3');
+    await expect(two.locator('[data-tb-ghost-edge]')).toHaveCount(1);
+    await left(two, 8);
+    await edge(two, 'v:2:2').click();
+    await button(two, 'Play').click();
+    await expect(status(two)).toHaveText('Waiting for signal');
+    await held('v:2:2');
     await two.context().setOffline(false);
     for (const p of [a, b]) await left(p, 7);
     await agree();

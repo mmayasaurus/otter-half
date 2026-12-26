@@ -16,11 +16,11 @@ import { partySfx, PromptCard, SealedBubble, SessionShell, StageLabelsProvider, 
 import type { PartnerState } from '@/kits/party-stage-kit';
 import { DIVE_NOTES } from '../content/notes';
 import {
-  clearDraft, clearWithdrawn, closeSummary, dealSlot, drift, forgetOrphan, interludeDone, markSeen, MODULE, pickDepth, sealAnswer, settleCap,
+  clearDraft, clearToDeal, clearWithdrawn, closeSummary, dealSlot, drift, forgetOrphan, interludeDone, markSeen, MODULE, pickDepth, sealAnswer, settleCap,
   settleDeeper, skipCard, surfaceNow, takeBack, tideStay, voteDeeper,
 } from '../data';
 import { anyDeck, isSurfacingId } from '../deck';
-import { useDecks, useDive, useLive, useSlotCard } from '../hooks';
+import { useDecks, useDive, useLive, useRoomy, useSlotCard } from '../hooks';
 import type { CardView, Dive } from '../hooks';
 import { isDrifted, DEALER_WAIT_MS, isQuiet, strandedSlots } from '../logic/plan';
 import type { Cap, Entry, Plan, Slot } from '../logic/plan';
@@ -72,6 +72,8 @@ function report(what: string) {
 }
 
 const TRY_AGAIN_MS = 3000;
+/** How often a deal steps back for a reveal that should be here any moment. Then it goes ahead: a dive never gets stuck. */
+const STEP_BACKS = 3;
 
 /** Runs a compare-and-set both phones agree on while it is due. A signal that drops for a moment only delays it. */
 function useAgreed(due: boolean, what: string, run: () => Promise<void>): void {
@@ -95,6 +97,7 @@ function useAgreed(due: boolean, what: string, run: () => Promise<void>): void {
 function Table({ dive, plan, view, partner }: { dive: Dive; plan: Plan; view: View; partner: Member }) {
   const nav = useNav();
   const still = useReducedMotion();
+  const roomy = useRoomy();
   const decks = useDecks();
   const { canBank } = useModuleSessions(MODULE);
   const [prefs] = usePrefs();
@@ -148,18 +151,30 @@ function Table({ dive, plan, view, partner }: { dive: Dive; plan: Plan; view: Vi
   const latest = useRef({ decks, plan });
   latest.current = { decks, plan };
   const [again, setAgain] = useState(0);
+  const steppedBack = useRef({ slot: -1, times: 0 });
   const deckReady = decks.deep.status === 'ready' && decks.surfacing.status === 'ready' && decks.wild.status === 'ready';
   useEffect(() => {
     if (wanted === null || !deckReady) return undefined;
+    let on = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    const later = (ms: number): void => { if (on) retry = setTimeout(() => setAgain((n) => n + 1), ms); };
+    if (steppedBack.current.slot !== wanted) steppedBack.current = { slot: wanted, times: 0 };
+    const deal = async (): Promise<void> => {
+      if (steppedBack.current.times < STEP_BACKS && !await clearToDeal(sid, me)) {
+        steppedBack.current.times++;
+        later(1000);
+        return;
+      }
+      if (on) await dealSlot(latest.current.decks, latest.current.plan, wanted);
+    };
     const wait = setTimeout(() => {
-      dealSlot(latest.current.decks, latest.current.plan, wanted).catch((err: unknown) => {
+      deal().catch((err: unknown) => {
         report('could not deal a card yet')(err);
-        retry = setTimeout(() => setAgain((n) => n + 1), 2000);
+        later(2000);
       });
     }, dealer ? 0 : DEALER_WAIT_MS);
-    return () => { clearTimeout(wait); clearTimeout(retry); };
-  }, [wanted, deckReady, dealer, again]);
+    return () => { on = false; clearTimeout(wait); clearTimeout(retry); };
+  }, [wanted, deckReady, dealer, again, sid, me]);
 
   // ---- cards that may no longer be shown
   const rests = card.status === 'ready' && card.card === null && at !== undefined && !at.drifted && !busy;
@@ -362,6 +377,12 @@ function Table({ dive, plan, view, partner }: { dive: Dive; plan: Plan; view: Vi
 
   if (decks.deep.status === 'error') {
     body = <EmptyState icon="🌿" title="The deck got tangled in kelp. Try again." action={<Button onClick={decks.deep.retry}>Try again</Button>} />;
+    footer = undefined;
+  }
+
+  // Very large letters: buttons that stay put would leave no room for the card, so they follow it instead.
+  if (!roomy && footer) {
+    body = <>{body}{footer}</>;
     footer = undefined;
   }
 

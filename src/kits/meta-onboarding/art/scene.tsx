@@ -54,15 +54,27 @@ export function Lanterns({ lit, delay = 0 }: { lit: boolean; delay?: number }): 
   );
 }
 
+const FLAG_TEXT_MAX = 146;
+/** Any Raft name fits its flag: the letters get smaller first, and only then narrower. */
+export function fitFlag(text: string): { size: number; length: number; fitted: boolean } {
+  const natural = Array.from(text).reduce((sum, c) => sum + (c > '\u2e80' ? 14 : /[A-ZMWmw@&]/.test(c) ? 10 : /[iljtf .,'!|]/.test(c) ? 4.6 : 7.6), 0);
+  if (natural <= FLAG_TEXT_MAX) return { size: 13, length: natural, fitted: false };
+  return { size: Math.max(9.5, 13 * (FLAG_TEXT_MAX / natural)), length: FLAG_TEXT_MAX, fitted: true };
+}
+
 function Flag({ text, color }: { text: string; color: string }): ReactElement {
-  const width = Math.max(70, Math.min(170, text.length * 7.4 + 24));
+  const { size, length, fitted } = fitFlag(text);
+  const width = Math.max(70, length + 24);
   return (
     <motion.g initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.45, delay: 0.2 }} style={{ originX: 0 }}>
       <path d={`M182 6h${width}l-10 13 10 13H182z`} fill={color} />
-      <text x="192" y="24" fontSize="13" fontWeight="800" fill="#fffdf6" fontFamily="var(--font-body, inherit)">{text}</text>
+      <text x="192" y="24" fontSize={size} textLength={fitted ? length : undefined} lengthAdjust="spacingAndGlyphs" fontWeight="800" fill="#fffdf6" fontFamily="var(--font-body, inherit)">{text}</text>
     </motion.g>
   );
 }
+
+/** Wider than any phone, and deep enough for the raft to bob without lifting the sea off the edge. */
+const WATER = `M-360 212q22-11 45 0${'t45 0'.repeat(23)}v40H-360z`;
 
 export interface RaftSceneProps {
   otters: (SceneOtter | null)[];
@@ -115,7 +127,7 @@ export function RaftScene({ otters, lit = true, lightUp, flag, flagColor = '#c65
             )}
           </motion.div>
         ))}
-        <svg viewBox="0 0 360 230" className="absolute inset-0">
+        <svg viewBox="0 0 360 230" className="absolute inset-0 overflow-visible">
           <path d="M8 178h344a12 12 0 0 1 0 24H8a12 12 0 0 1 0-24z" fill={WOOD.light} />
           <path d="M8 200h344a9 9 0 0 1 0 14H8z" fill={WOOD.mid} />
           <path d="M40 186h54M126 194h70M232 186h66" stroke={WOOD.mid} strokeWidth="2.5" strokeLinecap="round" />
@@ -126,10 +138,9 @@ export function RaftScene({ otters, lit = true, lightUp, flag, flagColor = '#c65
               <ellipse cx="188" cy="176" rx="13" ry="9" fill={asLook(otters[1].look).fur} />
             </g>
           )}
-          <path d="M0 212q22-11 45 0t45 0 45 0 45 0 45 0 45 0 45 0 45 0v18H0z" fill="var(--oh-primary)" opacity=".9" />
+          <path d={WATER} fill="var(--oh-primary)" opacity=".9" />
         </svg>
       </motion.div>
-      <div className="absolute bottom-0 left-0 right-0 h-[14px] bg-primary opacity-90 [mask:none]" style={{ zIndex: -1 }} />
     </div>
   );
 }

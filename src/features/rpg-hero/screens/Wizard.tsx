@@ -4,6 +4,7 @@ import { useNav } from '@/core/nav';
 import { db } from '@/core/sdk';
 import { Button, confirmDialog, cx, Menu, Skeleton } from '@/core/ui';
 import type { Expression, Pose } from '@/kits/rpg-art';
+import { knownSkillsAt } from '@/kits/rpg-content';
 import { rpg, rpgMoments, useCampaign } from '@/kits/rpg-save';
 import { cleanName, RpgScreen } from '@/kits/rpg-ui';
 import { say, STEP_TITLE, WIZARD, type Line } from '../content/copy';
@@ -12,7 +13,7 @@ import { DRAFTS, firstIncomplete, isComplete, STEPS, type HeroDraft, type Step }
 import { Stage } from '../parts/Stage';
 import { usePeek } from '../peek';
 import { allowedStep, paths } from '../routes';
-import { attempt, hubPath, useWorld } from '../saveReads';
+import { attempt, hubPath, markSeen, useWorld } from '../saveReads';
 import { swearIn } from '../swearIn';
 import { useDraft } from '../useDraft';
 import { CallingStep } from './steps/CallingStep';
@@ -134,6 +135,8 @@ export function Wizard({ asked, onSigning }: { asked: string | undefined; onSign
       onSigning(false);
       return;
     }
+    // the starting skills were on every card so far: they are no news on the sheet
+    if (draft.calling) markSeen({ skills: knownSkillsAt(c, draft.calling, 1) });
     await written;
     setSigning('done');
     sfx.play('place');

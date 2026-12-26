@@ -173,7 +173,7 @@ function Charts({ p, shown, fx, pace, action }: { p: Props; shown: SeaState; fx:
   const aiming = myGo && theirs && !playing;
   const hinted = hint?.t === 'fire' && aiming ? hint.cells : NONE;
   const banner = found ? { text: TEXT.banner(found.name, found.len), low: found.at < 24 } : last?.t === 'reply' ? { text: TEXT.replyBanner(partner, last.seat === me), low: false } : null;
-  const light = myGo && view.reply === null && view.light[me] > 0;
+  const note = view.reply !== null ? TEXT.lastReplyNote : view.light[me] > 0 ? TEXT.lightLeft(view.light[me]) : undefined;
   const showNames = over && !playing && everything;
   const label = theirs ? TEXT.theirs(partner) : TEXT.mine;
   return (
@@ -210,7 +210,7 @@ function Charts({ p, shown, fx, pace, action }: { p: Props; shown: SeaState; fx:
       {showNames ? <NameRow side={side} /> : (
         <FleetStrip side={side} mine={!theirs} onTell={say}>
           {aiming && openCells(side).length > 0 && (
-            <PebbleDots all={count} left={Math.max(0, count - chosen.length)} note={light ? TEXT.lightLeft(view.light[me]) : undefined} />
+            <PebbleDots all={count} left={Math.max(0, count - chosen.length)} note={note} />
           )}
         </FleetStrip>
       )}

@@ -358,7 +358,7 @@ function Vouch({ signedIn }: { signedIn: boolean }) {
   const toast = useWordToast();
   const { partner } = useKitPeople();
   const [samples, setSamples] = useState<LexiconEntry[]>(() =>
-    ['snorfle', 'splooshing', 'yoinked'].map((word, i) => ({ word, status: 'asked', askedBy: partner?.id ?? '', askedIn: MODULE, askedAt: now() - (3 - i) * 3_600_000, asks: 1 })),
+    ['snorfle', 'splooshington', 'yoinked'].map((word, i) => ({ word, status: 'asked', askedBy: partner?.id ?? '', askedIn: MODULE, askedAt: now() - (3 - i) * 3_600_000, asks: 1 })),
   );
   const decide = async (word: string) => setSamples((all) => all.filter((e) => e.word !== word));
   useEffect(() => {

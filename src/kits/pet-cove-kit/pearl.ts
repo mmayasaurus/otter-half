@@ -2,10 +2,10 @@
 import { useMemo } from 'react';
 import { OfflineError, db, now, useSession } from '@/core/sdk';
 import { link } from '@/core/nav';
-import { activity, notify, rewards, stats, useToday as useDayKey } from '@/core/services';
+import { activity, notify, rewards, stats } from '@/core/services';
 import { COLL, COVE, KIT_ID } from './constants';
 import { PEARL, REWARD_REASON, TOAST } from './content/copy';
-import { useEngine, useLists } from './hooks';
+import { useDayKey, useEngine, useLists } from './hooks';
 import { addDays } from './logic/dates';
 import { pearlStep, pearlWithdraw } from './logic/pearlMath';
 import { notice } from './notices';

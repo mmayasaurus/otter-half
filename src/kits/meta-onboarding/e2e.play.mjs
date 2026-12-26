@@ -31,10 +31,24 @@ async function carryOn(page) {
   await page.getByRole('button', { name: 'Carry on', exact: true }).click();
 }
 
+// Turns a desktop test browser into an Android one, and that one into the installed app, by a flag of its own.
+const pretend = () => {
+  const as = localStorage.getItem('e2e.as');
+  if (!as) return;
+  const ua = 'Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
+  Object.defineProperty(navigator, 'userAgent', { get: () => ua });
+  Object.defineProperty(navigator, 'platform', { get: () => 'Linux armv8l' });
+  if (as !== 'app') return;
+  const real = window.matchMedia.bind(window);
+  window.matchMedia = (q) => (q.includes('display-mode: standalone') ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : real(q));
+};
+const become = (page, as) => page.evaluate((v) => (v ? localStorage.setItem('e2e.as', v) : localStorage.removeItem('e2e.as')), as);
+
 export default async function ({ a, b, shot, step, expect, goto, reload, allowErrors }) {
   allowErrors(/\b(400|401|404|410)\b/); // a wrong code is refused; a phone that signs out asks once more
   allowErrors(/api\/ws\?.*HTTP Authentication failed/); // the same 401, when the phone set ashore tries its socket first
   allowErrors('WebSocket is already in CLOSING or CLOSED state'); // the SDK may send once more while the session goes away
+  allowErrors(/ERR_CONNECTION_RESET|ERR_INTERNET_DISCONNECTED/); // answers lost and phones at sea, on purpose
   let code = '';
   const at = (page, want) => expect.poll(() => path(page), { timeout: 30_000 }).toBe(want);
 
@@ -91,6 +105,21 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await shot('packed');
   });
 
+  await step('on Android the code is waiting in the installed app, without copying it', async () => {
+    await b.addInitScript(pretend);
+    await become(b, 'tab');
+    await goto(b, `/join?c=${code}`);
+    await at(b, '/install');
+    await expect(b.getByText("It'll be waiting in the app when you open it.")).toBeVisible();
+    await shot('android', { only: 'b' });
+    await become(b, 'app');
+    await goto(b, '/');
+    await at(b, '/join');
+    await expect(b.getByText('Wren saved you a spot on The Kelp Knot')).toBeVisible();
+    await become(b, null);
+    await b.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('pendingCode')) localStorage.removeItem(k); });
+  });
+
   await step('the other one follows the link; a wrong code is refused kindly', async () => {
     await goto(b, '/join?c=22222222');
     await at(b, '/install');
@@ -128,11 +157,21 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await shot('back-ashore');
   });
 
-  await step('with the new code my person takes the seat and is confirmed', async () => {
-    await tap(b, 'Enter a different code');
+  await step('with the new code my person takes the seat, though the answer gets lost, and is confirmed', async () => {
+    await tap(b, 'Enter a code');
     await goto(b, `/join?c=${code}`);
+    await b.route('**/api/spaces/join', async (route) => {
+      await route.fetch(); // the server gives the seat away…
+      await route.abort('connectionreset'); // …and the phone never hears of it
+    });
     await comeAboard(expect, b, { name: 'Juno', otter: 'Clementine', coat: 'Sand' });
+    await at(b, '/join');
+    await expect(b.getByText(/No signal just now/)).toBeVisible();
+    await shot('answer-lost', { only: 'b' });
+    await b.unroute('**/api/spaces/join');
+    await tap(b, 'Try again');
     await at(b, '/welcome/aboard');
+    expect(await sdk(b, ({ session }) => session.get().space.members.map((m) => m.name))).toEqual(['Wren', 'Juno']);
     await expect(a.getByText('Is this your person?')).toBeVisible({ timeout: 30_000 });
     await tap(a, "Yes, that's Juno");
     await expect(a.getByText('Tied together')).toBeVisible();
@@ -185,6 +224,17 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     expect(before).toHaveLength(2);
     await reload(b);
     expect(await opened(b)).toEqual(before);
+  });
+
+  await step('the same crate opened by both at sea still counts, once', async () => {
+    for (const page of [a, b]) await goto(page, '/welcome/crates');
+    for (const page of [a, b]) await page.context().setOffline(true);
+    for (const page of [a, b]) await page.locator('[data-crate="heroes"]').click();
+    await a.waitForTimeout(800);
+    for (const page of [a, b]) await page.context().setOffline(false);
+    await expect.poll(async () => (await docs(a, 'journey')).find((d) => d.id === 'raft').data.bothOpened, { timeout: 40_000 }).toEqual({ plans: true, heroes: true });
+    const told = () => sdk(a, async ({ db }) => (await db.fetch('meta-notify.moments')).filter((d) => d.data?.kind === 'crate.opened').flatMap((d) => Object.keys(d.data.sources)).map((key) => key.match(/^crate[:_](\w+)/)?.[1] ?? key).sort()); // meta-notify makes the names safe as field names
+    await expect.poll(told, { timeout: 20_000 }).toEqual(['heroes', 'plans']);
   });
 
   await step('Raft key day: six words, a light check, a charm', async () => {

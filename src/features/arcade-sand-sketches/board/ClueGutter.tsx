@@ -33,7 +33,7 @@ const Header = memo(function Header({ axis, index, clue, line, layout, hiddenAxi
       )}
       style={{ ...place, fontSize: font, lineHeight: `${step}px` }}
     >
-      {(labels || hiddenAxis) && (
+      {(hiddenAxis || (labels && !marks.lineDone)) && (
         <span className={cx('absolute font-bold text-ink-3', hiddenAxis ? 'inset-0 flex items-center justify-center text-xs' : row ? 'left-0 text-[9px]' : 'top-0 text-[9px] leading-none')}>
           {label}
         </span>
@@ -43,7 +43,7 @@ const Header = memo(function Header({ axis, index, clue, line, layout, hiddenAxi
           {marks.lineDone && (
             <Check
               aria-hidden="true" size={11} strokeWidth={3.5}
-              className={cx('absolute text-good', row ? (labels ? 'left-[-9px]' : 'left-[-7px]') : 'top-[-9px]')}
+              className={cx('absolute text-good', row ? (labels ? 'left-[-1px]' : 'left-[-7px]') : labels ? 'top-[-1px]' : 'top-[-9px]')}
             />
           )}
           <span className={cx('flex', row ? 'flex-row' : 'flex-col', off && 'underline decoration-primary decoration-wavy decoration-2 underline-offset-2')}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROMPTS, T, VERDICTS, WAITING, diffWords, fill, guessWord, owns, pickLine, rowQuip } from './copy';
+import { PROMPTS, T, VERDICTS, WAITING, diffWords, fill, guessWord, owns, pickLine, resultLine, rowQuip } from './copy';
 
 describe('copy', () => {
   it('has complete decks without repeats', () => {
@@ -21,6 +21,12 @@ describe('copy', () => {
   it('counts and possesses', () => {
     expect([1, 2, 4].map(diffWords)).toEqual(['one guess', 'two guesses', '4 guesses']);
     expect([guessWord(1), guessWord(3), owns('Robin'), owns('Iris')]).toEqual(['1 guess', '3 guesses', "Robin's", "Iris'"]);
+  });
+  it('tells the feed who won, and leaves draws to their own moment', () => {
+    expect(resultLine('win', 'Robin')).toBe('won Kelp Code against Robin');
+    expect(resultLine('only-them', 'Robin')).toBe('played Kelp Code, and Robin took this one');
+    expect(resultLine('called-off-me', 'Robin')).toMatch(/^called off/);
+    expect([resultLine('in-sync', 'Robin'), resultLine('both-away', 'Robin'), resultLine('called-off-them', 'Robin')]).toEqual([null, null, null]);
   });
   it('quips at most once per guess', () => {
     expect(rowQuip(['anchored', 'anchored'], 1, 9)).toMatch(/^First try/);

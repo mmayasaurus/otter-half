@@ -190,6 +190,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await button(a, 'Mend it up').click();
     await expect(a.getByText('Needs Workbench level 2').last()).toBeVisible(long);
     await a.keyboard.press('Escape');
+    await expect(a.getByRole('dialog')).toHaveCount(0, long);
     await stores(a);
     await expect.poll(() => have(a, 'spare-line'), long).toBe(18);
     await expect.poll(() => have(a, 'tumbled-glass'), long).toBe(5);
@@ -243,10 +244,11 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
   });
 
   await step('spares become rope, and the bag says what it gained', async () => {
-    const many = Array.from({ length: 14 }, (_, i) => item(['it-sensible-vest', 'it-second-best-oar', 'it-working-whistle'][i % 3], ['poise', 'power', 'ward'][i % 3], 2 + (i % 5)));
+    const many = Array.from({ length: 12 }, (_, i) => item(['it-sensible-vest', 'it-second-best-oar', 'it-working-whistle'][i % 3], ['poise', 'power', 'ward'][i % 3], 2 + (i % 5)));
     await grant(a, { items: many }, 'gear.a.many', ids.a);
     await goto(a, BAG);
-    await expect(button(a, /^All/)).toContainText('18', long);
+    // the bailer, the heaving line, the needle and these twelve
+    await expect(a.getByRole('button', { name: /^All/ }).or(a.getByRole('radio', { name: /^All/ })).first()).toContainText('15', long);
     await shot('full-bag', { only: 'a' });
     await a.waitForTimeout(1000);
     await goto(a, `${BAG}/stores`);
@@ -264,5 +266,14 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await button(a, 'Lovely').click();
     await goto(a, `${BAG}/stores`);
     await expect.poll(() => have(a, 'spare-line'), long).toBe(6 + gives);
+  });
+
+  await step('nothing scrolls sideways on any screen', async () => {
+    for (const path of ['', '/partner', '/slot/tool', '/bench', '/bench/rc-borrowed-line', '/stores', '/tidy']) {
+      await goto(a, `${BAG}${path}`);
+      await a.waitForTimeout(700);
+      const [wide, room] = await a.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+      expect(wide, path || '/').toBeLessThanOrEqual(room);
+    }
   });
 }

@@ -13,12 +13,14 @@ one thumb, private unless you choose otherwise. Spec: `docs/specs/pet/pet-goals.
 | `screens/Ideas.tsx`, `screens/Tucked.tsx` | 120 ideas with search, areas and Low battery; resting and tucked-away goals |
 | `actions.tsx` | Tick, tiny, untick, set aside, rest, wake, tuck away: sounds, toasts and failures in one place |
 | `hooks.ts` | My goals and today's view from the kit, small settings, readiness, the lazily loaded library |
+| `pauses.ts` | The days a goal was off the tide, one small private document per pause (`pet-goals.pauses`) |
 | `ribbons.ts` | Finish-line cheers opened since the app started |
-| `logic/*` | Pure rules, all unit-tested: `today`, `schedule`, `beads`, `launch`, `share`, `gesture`, `ideas`, `tiny`, `dates` |
+| `logic/*` | Pure rules, all unit-tested: `today`, `schedule`, `beads`, `launch`, `share`, `gesture`, `ideas`, `tiny`, `dates`, `pauses`, `rhythm`, `steady` |
 | `content/*` | Areas, launch targets, copy pools, and the ideas (loaded on first use) |
 
 Goals and ticks live in `pet-cove-kit`; this module owns one member setting, `pet-goals.ui` (shelf open or not, last
-rhythm band seen per goal, the days the "belly full" moment and the big-haul hint were shown). It pays no rewards,
+rhythm band seen per goal, the days the "belly full" moment and the big-haul hint were shown), and the private collection
+`pet-goals.pauses` (`{ itemId, from, until, aside? }`, swept after 130 days). It pays no rewards,
 writes no feed line and records no stats of its own.
 
 Links other modules can use: `/`, `/?item=<goal>`, `/?returned=<goal>`, `/new?title=&icon=&tiny=&anchor=&area=&part=&launch=&kind=&idea=`,
@@ -35,7 +37,14 @@ Links other modules can use: `/`, `/?item=<goal>`, `/?returned=<goal>`, `/new?ti
 - **Sky goals:** the kit keeps the whole goal private and gives the partner one wordless glint per tick, so the editor
   says that, instead of the title-and-icon wording in 2.1.
 - **Rhythm string is drawn here**, not with the kit's component, because the spec gives open, waiting and resting days
-  their own shapes.
+  their own shapes. Days before a goal was planted carry no bead, and two small leaves mark the day it was.
+- **Rhythm and beads are worked out here** (`logic/rhythm.ts`) from the kit's pure `rhythm` and `beadsFor`, not with
+  `useRhythm`: the kit treats every day before `pausedUntil` as paused, so one "Not today" would wipe a month of rhythm.
+  Forage notes when a pause began. A pause never costs rhythm, and a dive during one counts. See
+  `docs/requests/pet-goals--pause-start.md`.
+- **A ticked row stays put for a breath** (1.5 s after the last tick) before it sinks below the open ones, and for 600 ms
+  after rows did move, taps are ignored. The quiet time after a tick is per goal, so ticking down a list is as fast as
+  you like while a double tap is still one dive.
 - **A finished "just once" goal** is tucked away on a later day and offers "Plant again" (a fresh copy): the kit
   remembers the day it was done, so clearing the archive date alone would hide it again.
 - **Leaving with the phone's back gesture** cannot be stopped to ask, so an unsaved draft is kept for the visit and
@@ -53,9 +62,11 @@ Links other modules can use: `/`, `/?item=<goal>`, `/?returned=<goal>`, `/new?ti
   are kept until the app is closed.
 - **Launch targets** appear in the editor once their module is in the build.
 - **Showing a private goal to a partner needs signal** (the kit opens the document on the server); the editor says so.
-- `testing/raft.ts` is this module's own stand-in for the SDK, used only by `days.test.tsx` and
-  `start.test.tsx`, until the kit offers its
-  own (`docs/requests/pet-goals--cove-kit-testing-entry.md`).
+- **A shown goal is one shared document in the kit**, so its tiny version, anchor, schedule and area reach the partner's
+  phone although no screen shows them. The editor and the goal page say that the whole goal is kept on both phones. The
+  fix belongs to the kit: `docs/requests/pet-goals--shown-goal-card.md`.
+- **Pauses made before this module noted their first day**, or by another module, count as a pause from today on only.
+- Elsewhere in the app, the kit's own rhythm still has the pause fault described above.
 
 ## Later (spec v1.1)
 

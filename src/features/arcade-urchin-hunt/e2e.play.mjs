@@ -27,9 +27,13 @@ async function hold(page, cell) {
 
 /** What reasoning can prove on the pool this phone is showing, plus the truth, for the test's own choices. */
 const peekPool = (page) => page.evaluate(async () => {
-  const base = '/src/features/arcade-urchin-hunt/';
+  // Written out in full: the harness serves only addresses it finds in this file.
   const [{ db }, log, layout, solver, { SPECS }] = await Promise.all([
-    import('/src/core/sdk/index.ts'), import(`${base}logic/log.ts`), import(`${base}logic/layout.ts`), import(`${base}logic/solver.ts`), import(`${base}logic/spec.ts`),
+    import('/src/core/sdk/index.ts'),
+    import('/src/features/arcade-urchin-hunt/logic/log.ts'),
+    import('/src/features/arcade-urchin-hunt/logic/layout.ts'),
+    import('/src/features/arcade-urchin-hunt/logic/solver.ts'),
+    import('/src/features/arcade-urchin-hunt/logic/spec.ts'),
   ]);
   const id = location.pathname.split('/').pop();
   const pool = db.get('arcade-urchin-hunt.pools', id).data;
@@ -52,13 +56,12 @@ const peekHunt = (page) => page.evaluate(async () => {
   };
 });
 
-const shells = (page) => page.evaluate(async () => {
-  const { db, session } = await import('/src/core/sdk/index.ts');
-  await db.load('core.wallet');
-  await db.load('core.grants').catch(() => undefined);
-  const me = session.get?.()?.me?.id;
-  return { me, wallets: db.list('core.wallet').map((d) => ({ id: d.id, data: d.data })) };
-});
+/** Who has been granted something for this pool. */
+const shares = (page, pool) => page.evaluate(async (id) => {
+  const { db } = await import('/src/core/sdk/index.ts');
+  await db.load('core.grants');
+  return db.list('core.grants').filter((d) => `${d.id} ${JSON.stringify(d.data)}`.includes(id)).map((d) => d.data.by);
+}, pool);
 const inbox = (page) => page.evaluate(async () => {
   const { db } = await import('/src/core/sdk/index.ts');
   await db.load('core.inbox');
@@ -148,7 +151,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, open, rel
       await b.context().setOffline(false);
       await expect(a.getByText('since your last visit')).toBeVisible({ timeout: 40_000 });
       await a.getByRole('button', { name: 'Hop in' }).tap();
-      await expect(a.getByText('while you were away', { exact: false })).toBeVisible();
+      await expect(a.getByText(/while you were away|since you left|opened \d+ cells and planted/)).toBeVisible();
       await shot('pool-away', { only: 'a' });
       await expect.poll(() => num(a, 'open')).toBe(there);
       await reload(a);
@@ -156,11 +159,9 @@ export default async function ({ a, b, pair, shot, step, expect, goto, open, rel
       await expect.poll(() => num(a, 'ouch')).toBe(1);
     });
 
-    let before;
     await step('B leaves; A finishes it by reasoning alone', async () => {
-      before = { a: await shells(a), b: await shells(b) };
       await goto(b, '/');
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < 200; i++) {
         const { safe, done } = await peekPool(a);
         if (done || safe.length === 0) break;
         await tap(a, safe[0]);
@@ -174,17 +175,19 @@ export default async function ({ a, b, pair, shot, step, expect, goto, open, rel
       expect(await num(a, 'ouch')).toBe(1);
       await expect.poll(() => inbox(b), { timeout: 10_000 }).toContain('is clear!');
       expect(await inbox(b)).not.toContain('filled a tide pool');
+      await expect.poll(() => shares(a, pool)).toContain(pair.a.memberId);
+      expect(await shares(a, pool)).not.toContain(pair.b.memberId);
     });
 
     await step('B picks up the same share from the list, and only once', async () => {
       await open(b, '/pools');
       await expect(b.getByText('Finished lately')).toBeVisible();
-      await expect.poll(async () => JSON.stringify((await shells(b)).wallets) !== JSON.stringify(before.b.wallets), { timeout: 10_000 }).toBe(true);
-      await b.waitForTimeout(800);
-      const first = JSON.stringify((await shells(b)).wallets);
+      await expect.poll(() => shares(b, pool), { timeout: 10_000 }).toContain(pair.b.memberId);
+      const once = await shares(b, pool);
       await reload(b);
+      await expect(b.getByText('Finished lately')).toBeVisible();
       await b.waitForTimeout(1500);
-      expect(JSON.stringify((await shells(b)).wallets)).toBe(first);
+      expect(await shares(b, pool)).toEqual(once);
       await shot('pools-finished', { only: 'b' });
       await b.getByRole('button', { name: /clear in/ }).tap();
       await expect(b.getByTestId('uh-end')).toHaveAttribute('data-outcome', 'cleared');

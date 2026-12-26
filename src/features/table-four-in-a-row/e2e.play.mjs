@@ -6,16 +6,37 @@ import { aim, button, caption, disc, discs, docsOf, headline, matchId, moves, ra
 export const timeout = 600;
 
 /** node scripts/play.mjs table-four-in-a-row --unpaired */
-async function alone({ a, shot, step, expect }) {
+async function alone(kit) {
+  const { a, shot, step, expect, allowErrors, log } = kit;
+  allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to fetch|ERR_NETWORK/);
   await step('alone: practice is there, and the partner part says what it needs', async () => {
+    await expect(a.getByRole('radio', { name: 'Surge' })).toBeVisible();
     await shot('lobby');
-    await a.getByRole('radio', { name: 'Surge' }).click();
-    await button(a, 'Start').click();
-    await expect(status(a)).toContainText('Your go');
-    await aim(a, 3).click();
-    await expect(discs(a)).toHaveCount(2);
-    await shot('practice');
   });
+  for (const level of ['Ripple', 'Swell', 'Surge']) {
+    await step(`alone, in flight mode: ${level} answers three drops`, async () => {
+      if (await button(a, 'Start fresh').isVisible()) {
+        await button(a, 'Start fresh').click();
+        await a.getByRole('dialog').getByRole('button', { name: 'Start fresh' }).click();
+      }
+      await a.getByRole('radio', { name: level }).click();
+      await button(a, 'Start').click();
+      await moves(kit).myGo(a);
+      await a.context().setOffline(true);
+      for (const col of [3, 2, 5]) {
+        const before = await discs(a).count(); // 1 at the start if the Tide began
+        const t = Date.now();
+        await aim(a, col).click();
+        await expect(discs(a)).toHaveCount(before + 2);
+        log(`${level}: both discs down after ${Date.now() - t} ms`);
+        await moves(kit).myGo(a);
+      }
+      await shot(level.toLowerCase());
+      await a.context().setOffline(false);
+      await a.getByRole('button', { name: 'Back' }).first().click();
+      await expect(button(a, 'Carry on')).toBeVisible();
+    });
+  }
 }
 
 export default async function (kit) {
@@ -146,7 +167,11 @@ async function together(kit) {
     let who = two;
     let n = 1;
     for (const col of [1, 0, 1, 0, 1]) {
+      const other = who === one ? two : one;
+      const landed = other.locator('[data-testid="rack"] [data-disc]').nth(n).waitFor({ state: 'attached' }).then(() => Date.now(), () => NaN);
+      const tapped = Date.now();
       await drop(who, col, (n += 1));
+      log(`disc ${n} reached the other phone after ${(await landed) - tapped} ms, the wait for the go included`);
       who = who === one ? two : one;
     }
     await two.locator('button[data-tb-cell="0"]').click();
@@ -165,27 +190,37 @@ async function together(kit) {
       expect(await wins(p).evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-tb-mark-cell'))).sort((x, y) => x - y))).toEqual([6, 7, 8, 9]);
       await expect(p.locator('[data-win-stroke="1"]')).toHaveCount(1);
     }
-    await shot('win-line', { settle: 0 });
     for (const p of [a, b]) await expect(headline(p)).toBeVisible();
     await expect(headline(b)).toHaveText(await headline(a).innerText());
     for (const p of [a, b]) await expect(p.locator('[data-feats]')).toContainText('Swift four: done in 4 drops');
     await a.waitForTimeout(1500);
     await shot('result');
+    await button(one, 'Look at the board').click();
+    await expect(headline(one)).toHaveCount(0);
+    await one.waitForTimeout(600);
+    await shot('win-line', only(one));
   });
 
   await step('one record, the same shells for both, once', async () => {
     const results = async (p, who) => (await docsOf(p, who.token, 'table-core-kit.results')).filter((d) => d.id === id);
     await expect.poll(async () => (await results(a, pair.a)).length).toBe(1);
     const [record] = await results(a, pair.a);
-    log(JSON.stringify(record.data));
-    const wallets = async () => JSON.stringify((await docsOf(a, pair.a.token, 'core.wallet')).map((d) => d.data));
-    log(await wallets());
-    const before = await wallets();
-    await reload(two);
-    await expect(wins(two)).toHaveCount(4);
-    await expect(two.locator('[data-win-stroke="1"]')).toHaveCount(1);
-    await expect(headline(two)).toBeVisible();
-    expect(await wallets()).toBe(before);
+    expect(record.data).toMatchObject({ mode: 'partner', outcome: { kind: 'win', reason: 'line' }, feats: ['quick-win'] });
+    // Shells per partner for this game, from the ledger; the wallet itself is one for both
+    const ledger = `core.ledger.${new Date(record.data.finishedAt).toISOString().slice(0, 7)}`;
+    const shells = async () => {
+      const lines = (await docsOf(a, pair.a.token, ledger)).map((d) => d.data).filter((l) => l.feature === 'table-four-in-a-row');
+      return record.data.seats.map((who) => lines.filter((l) => l.by === who).reduce((sum, l) => sum + l.shells, 0));
+    };
+    await expect.poll(shells).toEqual([14, 14]); // 4 for the match and 10 for the first stamp, each
+    for (const p of [one, two]) {
+      await reload(p);
+      await expect(wins(p)).toHaveCount(4);
+      await expect(p.locator('[data-win-stroke="1"]')).toHaveCount(1);
+      await expect(headline(p)).toBeVisible();
+    }
+    expect(await shells()).toEqual([14, 14]);
+    expect(await results(a, pair.a)).toHaveLength(1);
   });
 
   await step('the rematch: whoever lost drops first', async () => {
@@ -230,7 +265,7 @@ async function together(kit) {
     await myGo(a);
     allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to fetch|ERR_NETWORK/);
     await a.context().setOffline(true);
-    const before = await discs(a).count(); // the Tide may have started
+    const before = await discs(a).count(); // 1 if the Tide started
     await aim(a, 3).click();
     await expect(discs(a)).toHaveCount(before + 2);
     await myGo(a);

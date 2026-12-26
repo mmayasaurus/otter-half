@@ -50,6 +50,8 @@ of a pool (and extend `toneOf` in `logic/arc.ts` when a pack grows past its numb
 - `node scripts/play.mjs party-rather`: the main scenario (`e2e.play.mjs`).
 - `node scripts/play.mjs party-rather --keep --file src/features/party-rather/dev/apart.play.mjs`: phones that are never
   online together, the bank, totals counted once, offline play, both Moonpath modes, a topic fenced after the deal.
+- `node scripts/play.mjs party-rather --keep --file src/features/party-rather/dev/bottle.play.mjs`: a bottle from cork to
+  signature, a set nobody answered, "Keep going" with queued reveals, a three-card Moonpath stage.
 - `node scripts/play.mjs party-rather --keep --w 360 --theme dark --file src/features/party-rather/dev/alone.play.mjs`:
   before the partner has joined, on the narrowest phone, with the real three-second clock.
 

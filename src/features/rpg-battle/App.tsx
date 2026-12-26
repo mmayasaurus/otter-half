@@ -3,7 +3,7 @@ import { useNav } from '@/core/nav';
 import { Screen } from '@/core/ui';
 import { RpgGate, useExpedition, useRun } from '@/kits/rpg-save';
 import { RpgNotice, RpgScreen, RpgUiProvider } from '@/kits/rpg-ui';
-import { Fight } from './Fight';
+import { Fight, isBattle } from './Fight';
 import { BackToHub } from './parts/BackToHub';
 import { say, T } from './strings';
 import './battle.css';
@@ -15,7 +15,7 @@ function Door(): JSX.Element {
   const nav = useNav();
   const open = useExpedition()?.openRunId ?? '';
   const run = useRun(open);
-  const fight = run && run.status === 'open' && ['untangle', 'knotty', 'snarl'].includes(run.kind) ? run.id : null;
+  const fight = run && run.status === 'open' && isBattle(run.kind) ? run.id : null;
   useEffect(() => { if (fight) nav.go(`/r/${encodeURIComponent(fight)}`, { replace: true }); }, [fight, nav]);
   if (fight) return <RpgScreen title={say(T.titleUntangle)}><RpgNotice kind="loading" /></RpgScreen>;
   return <RpgScreen title={say(T.titleUntangle)}><BackToHub /></RpgScreen>;

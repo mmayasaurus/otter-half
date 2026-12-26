@@ -45,7 +45,7 @@ function PileRow({ row }: { row: CostRow }): ReactNode {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-bold">
           <span>{itemLabel(row.id)}</span>
-          <span className="nums flex items-center gap-1 text-ink-2">{count}{row.left === 0 && <span className="flex items-center gap-0.5 text-good-ink"><Check size={16} strokeWidth={3.2} aria-hidden="true" />{say(T.covered)}</span>}</span>
+          <span className="nums flex items-center gap-1 text-ink-2">{count}{row.left === 0 && <span className="flex items-center gap-0.5 text-ink"><Check size={16} strokeWidth={3.2} aria-hidden="true" />{say(T.covered)}</span>}</span>
         </div>
         <ProgressBar size="sm" value={row.have} max={row.need} label={itemLabel(row.id)} showValue={false} />
       </div>

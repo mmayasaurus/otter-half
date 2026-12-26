@@ -41,15 +41,15 @@ export const WEEK_OPENINGS: Record<SeaState | 'mixed', string[]> = {
 
 /** {word} and {n}. */
 export const WORD_REPEAT_LINES = [
-  "'{word}' came up {n} times.",
-  "You reached for '{word}' {n} times.",
-  "The word of the week, by a whisker: '{word}', {n} times.",
+  "‘{word}’ came up {n} times.",
+  "You reached for ‘{word}’ {n} times.",
+  "The word of the week, by a whisker: ‘{word}’, {n} times.",
 ];
 /** {a} and {b}. */
 export const WORD_PAIR_LINES = [
-  "Words you reached for: '{a}' and '{b}'.",
-  "Two words from the week: '{a}' and '{b}'.",
-  "'{a}' and '{b}' both got a mention.",
+  "Words you reached for: ‘{a}’ and ‘{b}’.",
+  "Two words from the week: ‘{a}’ and ‘{b}’.",
+  "‘{a}’ and ‘{b}’ both got a mention.",
 ];
 /** {Label} starts the sentence, {label} sits inside it. */
 export const COMPANION_LINES = [

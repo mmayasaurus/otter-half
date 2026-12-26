@@ -124,7 +124,7 @@ export function Plan(p: PlanProps): JSX.Element {
             </div>
           )}
           {p.versions.length > 0 && <SpliceCard versions={p.versions} partnerName={partnerName} cost={p.cost} chosen={slot?.use === 'splice' ? slot.splice : undefined} withFray={p.fray !== null} reaching={p.reach} onPick={(v) => v.option && pick(v.option)} />}
-          <Tray options={options} c={c} chosen={slot} hot={p.hot} basicName={p.basicName} partnerHero={names[other] ?? partnerName} partnerDown={Boolean(d.at.state.units.find((u) => u.uid === other)?.frazzled)} onPick={pick} />
+          <Tray options={options} c={c} chosen={slot} hot={p.hot} basicName={p.basicName} partnerHero={names[other] ?? partnerName} partnerDown={Boolean(d.at.state.units.find((u) => u.uid === other)?.frazzled)} onPick={pick} onHold={(o) => { d.pick(o); p.onDetails(); }} />
         </>
       )}
 

@@ -1,11 +1,21 @@
 // The only code that reads the location (spec 4.1).
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useNav } from '@/core/nav';
 import { LINK_KEYS, buildTableLink, parseTableRoute } from './route';
 import type { TableLink } from './types';
 
-/** The kit's screens under this one in the history: tells a match opened from the lobby from a cold deep link. */
-let under: TableLink['kind'][] = [];
+/**
+ * Which of the kit's screens lies directly under this one, noted on the history entry itself. An entry that anything
+ * else opened (an inbox item, a toast, the hub, a cold link) carries no note, whatever was open here before.
+ */
+const UNDER = 'tableUnder';
+type Entry = Record<string, unknown> | null;
+
+const entry = (): Entry => window.history.state as Entry;
+const below = (): TableLink['kind'] | undefined => entry()?.[UNDER] as TableLink['kind'] | undefined;
+const note = (kind: TableLink['kind'] | undefined): void => {
+  if (kind) window.history.replaceState({ ...entry(), [UNDER]: kind }, '', window.location.href);
+};
 
 export interface TableRoute {
   link: TableLink;
@@ -18,14 +28,9 @@ export function useTableRoute(): TableRoute {
   const { featureId, full, path, query } = nav;
   const link = useMemo(() => parseTableRoute(featureId ? path : '/', query.toString()), [featureId, path, query]);
 
-  useEffect(() => {
-    if (link.kind === 'lobby') under = [];
-  }, [link.kind]);
-
   const go = useCallback(
     (next: Partial<TableLink>, o?: { replace?: boolean }) => {
-      if (o?.replace && link.kind !== 'lobby' && buildTableLink(next) === '/' && under.at(-1) === 'lobby') {
-        under.pop();
+      if (o?.replace && link.kind !== 'lobby' && buildTableLink(next) === '/' && below() === 'lobby') {
         nav.back(); // the lobby is right below: step down to it instead of stacking a second one
         return;
       }
@@ -36,8 +41,9 @@ export function useTableRoute(): TableRoute {
         const all = [...own, ...(to.includes('?') ? [to.slice(to.indexOf('?') + 1)] : [])].join('&');
         to = all ? `${full}?${all}` : full;
       }
-      if (!o?.replace) under.push(link.kind);
+      const under = o?.replace ? below() : link.kind; // a replaced entry keeps what is under it
       nav.go(to, o);
+      note(under);
     },
     [nav, featureId, full, query, link.kind],
   );
@@ -45,8 +51,7 @@ export function useTableRoute(): TableRoute {
   const back = useCallback(() => {
     if (link.kind === 'lobby') {
       nav.back();
-    } else if (under.length > 0) {
-      under.pop();
+    } else if (below()) {
       nav.back();
     } else {
       go({ kind: 'lobby' }, { replace: true });

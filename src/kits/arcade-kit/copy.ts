@@ -74,7 +74,8 @@ export const copy = {
     fresh: 'Send a fresh one',
   },
   daily: {
-    card: (game: string, variant: string, about: string) => `Today's dip: ${game}, ${variant}, ${about}.`,
+    when: (about: string) => `Today's dip, ${about}`,
+    card: (game: string, variant: string) => `${game}, ${variant}`,
     title: "Today's dip",
     tag: "Today's dip",
     dipIn: 'Dip in',

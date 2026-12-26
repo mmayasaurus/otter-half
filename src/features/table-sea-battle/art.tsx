@@ -66,8 +66,8 @@ export function BoatShape({ len, at, dir, owner, sunk, selected, outline, settli
   if (outline) {
     return (
       <path
-        transform={place} d={hull(len)} fill={outline === 'free' ? theme.mark : 'none'} fillOpacity={0.12} stroke={outline === 'free' ? theme.mark : theme.alert}
-        strokeWidth={5} strokeDasharray={outline === 'free' ? '16 11' : '4 12'} strokeLinecap="round" data-landing={outline}
+        transform={place} d={hull(len)} fill={outline === 'free' ? theme.mark : theme.ground} fillOpacity={outline === 'free' ? 0.12 : 0.6} stroke={outline === 'free' ? theme.mark : theme.alert}
+        strokeWidth={outline === 'free' ? 5 : 8} strokeDasharray={outline === 'free' ? '16 11' : '3 15'} strokeLinecap="round" data-landing={outline}
       />
     );
   }

@@ -22,20 +22,22 @@ export function todoGroupOf(due: LocalDay | null | undefined, today: LocalDay): 
   return due <= addDays(today, 7) ? 'soon' : 'later';
 }
 
+/** By due day, then time (timed before untimed), then position. */
+export function byDue(a: ItemRow, b: ItemRow): number {
+  const da = a.data.due ?? '';
+  const db = b.data.due ?? '';
+  if (da !== db) return da < db ? -1 : 1;
+  const ta = a.data.time ?? '99:99';
+  const tb = b.data.time ?? '99:99';
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  return byPos(a, b);
+}
+
 /** Open to-dos by group: by due day, then time (timed before untimed), then position. */
 export function groupTodos(rows: readonly ItemRow[], today: LocalDay): Record<TodoGroup, ItemRow[]> {
   const out: Record<TodoGroup, ItemRow[]> = { now: [], soon: [], whenever: [], later: [] };
   for (const r of rows) if (isOpen(r)) out[todoGroupOf(r.data.due, today)].push(r);
-  const cmp = (a: ItemRow, b: ItemRow): number => {
-    const da = a.data.due ?? '';
-    const db = b.data.due ?? '';
-    if (da !== db) return da < db ? -1 : 1;
-    const ta = a.data.time ?? '99:99';
-    const tb = b.data.time ?? '99:99';
-    if (ta !== tb) return ta < tb ? -1 : 1;
-    return byPos(a, b);
-  };
-  for (const g of Object.keys(out) as TodoGroup[]) out[g].sort(cmp);
+  for (const g of Object.keys(out) as TodoGroup[]) out[g].sort(byDue);
   return out;
 }
 
@@ -67,6 +69,15 @@ export function dueLabel(due: LocalDay, today: LocalDay): { text: string; past: 
 export const doneId = (itemId: string, cycle: string): string => `d.${itemId}.${cycle}`;
 const laterOf = (a: LocalDay, b: LocalDay): LocalDay => (a > b ? a : b);
 
+/**
+ * Give a to-do another day. A repeating one remembers which turn it still is: "bins, Thursday" done on Wednesday is
+ * Thursday's turn, and the next one is a week later, not the day after.
+ */
+export function movePatch(item: Pick<ItemDoc, 'due' | 'repeat' | 'turn'>, due: LocalDay | null): { due: LocalDay | null; turn: LocalDay | null } {
+  const turn = item.repeat && due ? item.turn ?? item.due ?? null : null;
+  return { due, turn: turn === due ? null : turn };
+}
+
 export interface CompletePlan {
   ops: BatchOp[];
   doneId: string;
@@ -88,18 +99,20 @@ export function planComplete(
 ): CompletePlan {
   const rule = item.repeat ?? null;
   const prevDue = item.due ?? null;
-  const cycle = rule ? cycleKey(rule, prevDue ?? today) : 'once';
+  const moved = rule ? item.turn ?? null : null;
+  const turn = moved ?? prevDue ?? today;
+  const cycle = rule ? cycleKey(rule, turn) : 'once';
   const id = doneId(itemId, cycle);
-  const nextDue = rule ? nextOccurrence(rule, laterOf(prevDue ?? today, today), today) : null;
+  const nextDue = rule ? nextOccurrence(rule, laterOf(turn, today), today) : null;
   const before = opts.existing?.(id);
   const by: Record<string, Json> = {};
   if (before?.undoneAt != null) for (const m of Object.keys(before.by ?? {})) by[m] = null;
   by[me] = now;
   const done: Json = {
-    kind: 'done', listId: item.listId, itemId, title: item.title, day: today, cycle, prevDue, nextDue, by, undoneAt: null,
+    kind: 'done', listId: item.listId, itemId, title: item.title, day: today, cycle, prevDue, nextDue, turn: moved, by, undoneAt: null,
   };
   const itemPatch: Json = rule && nextDue
-    ? { due: nextDue, lastDoneAt: now, lastDoneBy: me, dibs: null, flare: null }
+    ? { due: nextDue, turn: null, lastDoneAt: now, lastDoneBy: me, dibs: null, flare: null }
     : rule
       ? { done: true, doneAt: now, doneBy: me, lastDoneAt: now, lastDoneBy: me, dibs: null, flare: null }
       : { done: true, doneAt: now, doneBy: me, flare: null };
@@ -122,9 +135,9 @@ export function planUndoComplete(doneDocId: string, done: DoneDoc, item: ItemDoc
   if (!item.repeat) {
     ops.push({ op: 'merge', coll: COLL.items, id: done.itemId, patch: { done: false, doneAt: null, doneBy: null } });
   } else if (done.nextDue == null) {
-    if (item.done) ops.push({ op: 'merge', coll: COLL.items, id: done.itemId, patch: { done: false, doneAt: null, doneBy: null, due: done.prevDue } });
+    if (item.done) ops.push({ op: 'merge', coll: COLL.items, id: done.itemId, patch: { done: false, doneAt: null, doneBy: null, due: done.prevDue, turn: done.turn ?? null } });
   } else if (item.due === done.nextDue) {
-    ops.push({ op: 'merge', coll: COLL.items, id: done.itemId, patch: { due: done.prevDue } });
+    ops.push({ op: 'merge', coll: COLL.items, id: done.itemId, patch: { due: done.prevDue, turn: done.turn ?? null } });
   }
   return ops;
 }
@@ -160,5 +173,5 @@ export function doneBlock(history: readonly { id: string; data: unknown; pending
 export function todayStrip(rows: readonly ItemRow[], me: MemberId, today: LocalDay): ItemRow[] {
   return rows
     .filter((r) => isOpen(r) && !!r.data.due && r.data.due <= today && (r.data.who == null || r.data.who === me || r.data.who === 'both'))
-    .sort((a, b) => (a.data.due! < b.data.due! ? -1 : a.data.due! > b.data.due! ? 1 : (a.data.time ?? '99') < (b.data.time ?? '99') ? -1 : byPos(a, b)));
+    .sort(byDue);
 }

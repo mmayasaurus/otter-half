@@ -51,7 +51,7 @@ export function HoldingYourSpot({
         <p className="text-ink-2">
           {awayReason === 'round-void' ? copy.holding.voided(name) : awayReason === 'left' ? copy.holding.left(name) : copy.holding.silent}
         </p>
-        {finished && awayReason !== 'round-void' && <p className="text-sm text-ink-2">{copy.holding.done(name)}</p>}
+        {finished && awayReason !== 'round-void' && <p className="text-balance text-sm text-ink-2">{copy.holding.done(name)}</p>}
         {choose && (
           <div className="mt-1 flex w-full flex-col gap-2">
             <Button

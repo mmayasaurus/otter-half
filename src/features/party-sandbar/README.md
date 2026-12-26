@@ -29,6 +29,8 @@ every change.
 
 ## Deviations from the spec, and why
 
+- **The quiet bubble** holds a sparkle, not the bubbles of spec 4.1.3: those are Rather Otter's glyph, and it would look
+  as if the round were named after all.
 - **Barnacle's line** sits under the scene, not inside it: at 360 px a speech bubble covers the otters.
 - **The welcome waits for the settings to arrive from the server** (2.5 s at most), not just for the local copy. On a new
   phone the local copy starts empty, and a returning member would be welcomed again.

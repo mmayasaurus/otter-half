@@ -16,6 +16,15 @@ export function useFresh(ids: readonly string[]): ReadonlySet<string> {
   const known = useRef<ReadonlySet<string> | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const key = ids.join('|');
+  // One timer per arrival: the next one must not stop the clock of the one before it.
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const running = timers.current;
+    return () => {
+      for (const timer of running) clearTimeout(timer);
+      running.clear();
+    };
+  }, []);
   useEffect(() => {
     const now = new Set(key ? key.split('|') : []);
     const before = known.current;
@@ -23,8 +32,11 @@ export function useFresh(ids: readonly string[]): ReadonlySet<string> {
     const added = before ? [...now].filter((id) => !before.has(id)) : [];
     if (added.length === 0) return;
     setFresh((old) => new Set([...old, ...added]));
-    const timer = setTimeout(() => setFresh((old) => new Set([...old].filter((id) => !added.includes(id)))), 2500);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      timers.current.delete(timer);
+      setFresh((old) => new Set([...old].filter((id) => !added.includes(id))));
+    }, 2500);
+    timers.current.add(timer);
   }, [key]);
   return fresh;
 }

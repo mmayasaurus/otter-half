@@ -60,6 +60,21 @@ export function replaceNeedsConfirm(saved: Pick<AttemptRun, 'level' | 'state'> |
   return saved.state.status === 'playing' && saved.state.movesMade >= KEEP_ASK_MOVES;
 }
 
+/**
+ * What taking a returned board would throw away. The board that went out is the one coming back, so replacing it is
+ * no loss, unless it has been sailed on since: then those `moves` go. Any other `board` counts once it was begun in earnest.
+ */
+export function takeBackLoses(saved: AttemptRun | null | undefined, rid: string, sent: string | undefined): 'moves' | 'board' | null {
+  if (!saved || saved.level === undefined || saved.state.status !== 'playing') return null;
+  if (saved.rescueId === rid) return serializeState(saved.state) === sent ? null : 'moves';
+  return saved.state.movesMade >= KEEP_ASK_MOVES ? 'board' : null;
+}
+
+/** A new dip over a begun, unfinished one asks first, by the same rule as the levels. */
+export function newDipAsks(kept: Pick<AttemptRun, 'state'> | null | undefined): boolean {
+  return !!kept && kept.state.status === 'playing' && kept.state.movesLeft > 0 && kept.state.movesMade >= KEEP_ASK_MOVES;
+}
+
 export function tideAttemptKey(ctx: TideContext): string {
   if (ctx.kind === 'daily') return `tide.d-${ctx.raftDay}`;
   if (ctx.kind === 'challenge') return `tide.c-${ctx.challengeId}`;

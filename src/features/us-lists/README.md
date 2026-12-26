@@ -24,7 +24,21 @@ everywhere and the 30-day drawer; digests; the `add-items` handoff; the home car
 
 Links: `/list/:id`, `/item/:id`, `/done/:id`, `/run/:id`, and `/list/groceries` for the seeded grocery list.
 
+## Rules that are easy to break
+
+- **Amounts** (`logic/amounts.ts`). `500 g` and `1 kg` make `1.5 kg`; `2` and `1 bag` stay `2 + 1 bag`. `adj` counts base
+  units (g, ml, oz, things), and belongs to the first amount.
+- **A run is what was ticked since it set off**, swept or not. Use `useRunRows` for its numbers, never the visible rows.
+- **Ending a run** is a compare-and-set, and only the phone that ended it pays.
+- **A repeating to-do moved by hand** keeps `turn`, the day it stands in for. Change its day through `movePatch`.
+- **Sharing** reveals everything that hangs on a list (`hiddenParts`), the list last. A document left private makes the
+  server refuse the partner's whole batch.
+- `testing/fake.ts` refuses the same writes as the server, and `App.test.tsx` fails on any refusal.
+
 ## Deviations, and why
+
+The corrections to the spec's own rules are in `docs/requests/us-lists--spec-corrections.md`.
+
 
 - **Item route.** `/list/:id/item/:itemId` opens the sheet and then leaves `/list/:id` in the address bar. An open sheet
   already owns a history entry for the back gesture; a route of its own on top meant pressing back twice.
@@ -38,6 +52,7 @@ Links: `/list/:id`, `/item/:id`, `/done/:id`, `/run/:id`, and `/list/groceries` 
 
 ## Known gaps
 
+- When both phones end the same run with no signal, each pays itself: there is nobody to ask first.
 - Safari has no scroll anchoring, so `components/keepPlace.ts` does it by hand. It has not been tried on a real iPhone.
 - Text at 200% (one tile per row in shop mode), the screen wake lock and dragging rows by touch are not covered by the
   scenario.

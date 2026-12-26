@@ -91,7 +91,8 @@ function Slot({ slot, family, game }: { slot: BottleSlot; family: Family; game: 
   return (
     <Screen title={slot.label} subtitle={game} headerExtra={<OfflineChip />}>
       <SparkRow deckId={slot.deckId} family={family} />
-      <div className="mt-4"><Card><BottleEditor slot={slot} onSaved={() => { sfx.play('splash', { volume: 0.7 }); haptics.light(); }} /></Card></div>
+      {/* clipped: a corked bottle drifts out of the side of the card, not of the screen */}
+      <div className="mt-4"><Card className="overflow-x-clip"><BottleEditor slot={slot} onSaved={() => { sfx.play('splash', { volume: 0.7 }); haptics.light(); }} /></Card></div>
       <Section className="mt-6" title={STASH.mineHeading} data-section="mine" data-waiting={waiting}
         description={mine.length > 0 ? STASH.tally(waiting, mine.length - waiting) : undefined}>
         <Bottles slot={slot} mine={mine} onEdit={setEditing} />

@@ -52,11 +52,12 @@ export function Lobby({ voyage }: { voyage: Voyage }) {
         <div className="flex flex-col gap-3">
           {!online && voyage.loading === false && <OfflineChip />}
           <ChartStrip voyage={voyage} />
+          <BoardsWaiting voyage={voyage} forMe />
         </div>
       )}
       extras={(
         <div className="flex flex-col gap-5">
-          <BoardsWaiting voyage={voyage} />
+          <BoardsWaiting voyage={voyage} forMe={false} />
           <Card padded={false}><ListRow leading="🧭" title="The voyage so far" subtitle="Stars, islands and settings" onClick={() => setLog(true)} chevron /></Card>
           <VoyageLog open={log} onClose={() => setLog(false)} voyage={voyage} />
         </div>

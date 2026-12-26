@@ -1,9 +1,9 @@
 // The rhythm of one item: a gentle score and a string of beads (spec 4.11). Maths in logic/due.ts.
 import { useMemo } from 'react';
 import { useSession } from '@/core/sdk';
-import { day, useToday as useDayKey } from '@/core/services';
+import { day } from '@/core/services';
 import { COLL, COVE } from './constants';
-import { useEngine, useLists } from './hooks';
+import { useDayKey, useEngine, useLists } from './hooks';
 import { addDays, monthsBetween } from './logic/dates';
 import { beadsFor, restDaySet, rhythm, rhythmLabel } from './logic/due';
 import { careOf, crewOrNull, items, memberOf } from './store';

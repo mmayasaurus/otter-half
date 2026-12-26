@@ -1,8 +1,9 @@
 // Grocery sections (spec 4.5): thirteen fixed sections, a bundled term map, Raft-wide overrides from remembered
 // drags, and a per-list order. The section of an item is resolved once, at add time, and stored on the item.
 import { normalizeName } from '@/kits/us-plan-kit';
-import { SECTION_TERMS } from '../content/sections.data';
+import { DECIDING_WORDS, LEADING_WORDS, SECTION_TERMS } from '../content/sections.data';
 import type { SectionId } from '../types';
+import { normOf } from './names';
 
 export const SECTION_ORDER: SectionId[] = [
   'produce', 'bakery', 'dairy', 'protein', 'chilled', 'frozen', 'pantry', 'baking', 'snacks', 'drinks',
@@ -45,6 +46,11 @@ export function buildSectionIndex(terms: Record<SectionId, string[]>): { map: Ma
   return { map, vocab };
 }
 
+const byNorm = (words: Readonly<Record<string, SectionId>>): ReadonlyMap<string, SectionId> =>
+  new Map(Object.entries(words).map(([w, s]) => [normalizeName(w), s]));
+const DECIDING = byNorm(DECIDING_WORDS);
+const LEADING = byNorm(LEADING_WORDS);
+
 let cached: { map: Map<string, SectionId>; vocab: VocabEntry[] } | null = null;
 /** The bundled index, built once on first use. */
 export function sectionIndex(): { map: Map<string, SectionId>; vocab: VocabEntry[] } {
@@ -53,26 +59,30 @@ export function sectionIndex(): { map: Map<string, SectionId>; vocab: VocabEntry
 }
 
 /**
- * Which section a grocery title belongs to: an override for the exact name, then the bundled map by exact
- * name, by the longest word suffix ("cherry tomatoes" → "tomatoes"), by any single word scanning from the
- * last, and finally 'other'.
+ * Which section a grocery title belongs to: an override for the exact name, then the bundled map by exact name, a
+ * first word that settles it ("frozen mango"), the longest word suffix ("cherry tomatoes" → "tomatoes"), a last word
+ * that settles it ("cherry pie"), any single word scanning from the last, and finally 'other'.
  */
 export function sectionFor(
   title: string,
   overrides: ReadonlyMap<string, SectionId> | Readonly<Record<string, SectionId>> = {},
   map: ReadonlyMap<string, SectionId> = sectionIndex().map,
 ): SectionId {
-  const n = normalizeName(title);
+  const n = normOf(title);
   if (!n) return 'other';
   const override = overrides instanceof Map ? overrides.get(n) : (overrides as Record<string, SectionId>)[n];
   if (isSectionId(override)) return override;
   const exact = map.get(n);
   if (exact) return exact;
   const words = n.split(' ');
+  const leading = words.length > 1 ? LEADING.get(words[0]) : undefined;
+  if (leading) return leading;
   for (let k = words.length - 1; k >= 1; k--) {
     const hit = map.get(words.slice(words.length - k).join(' '));
     if (hit) return hit;
   }
+  const deciding = DECIDING.get(words[words.length - 1]);
+  if (deciding) return deciding;
   for (let i = words.length - 1; i >= 0; i--) {
     const hit = map.get(words[i]) ?? map.get(normalizeName(words[i]));
     if (hit) return hit;

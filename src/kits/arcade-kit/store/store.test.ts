@@ -361,6 +361,21 @@ describe('the Pearl of a duel', () => {
     expect(pearls(w)).toBe(1);
   });
 
+  it('is known the moment the shells can be opened, before anything has been paid', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { first: first(777) });
+    void w.b.submitRun(run(400, { context: { kind: 'challenge', challengeId: id } }));
+    for (let i = 0; i < 3000 && w.a.readChallenge(id)!.status === 'open'; i++) await w.pass(5);
+    expect(w.a.readChallenge(id)).toMatchObject({ status: 'revealed', payout: { shellsEach: 5, pearls: 1, xp: 6 } });
+    // The phone that settled it goes away for good before it could pay: the other one pays exactly what was shown.
+    w.b.phone.setOnline(false);
+    await w.pass(20_000);
+    w.a.kit.sweepSoon(0);
+    await w.pass(20_000);
+    expect(w.a.readChallenge(id)!.payout).toEqual({ shellsEach: 5, pearls: 1, xp: 6 });
+    expect(pearls(w)).toBe(1);
+  });
+
   it('goes to the first duel of the day only', async () => {
     const w = await twoPhones(NOON);
     const payouts = [];

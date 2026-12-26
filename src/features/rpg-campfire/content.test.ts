@@ -6,7 +6,7 @@ import { COMBOS } from './content/combos';
 import { EMBERS } from './content/embers';
 import { BANKED, FALLBACK_CAMP, FRAY_BANTER, WHISTLES } from './content/lines';
 import { SPARKS } from './content/sparks';
-import { ACTION_COPY, STRINGS } from './strings';
+import { ACTION_COPY, quote, STRINGS } from './strings';
 import type { Form } from './types';
 
 const FORMS: Form[] = ['open', 'guess', 'either-or', 'co-written', 'appreciation', 'remember-when', 'dream', 'naming', 'dare'];
@@ -81,4 +81,9 @@ it('every string of the interface is kind and fills in', () => {
     expect(name.length).toBeLessThanOrEqual(18);
     expect([...lintText(name, 'button'), ...lintText(line, 'desc')]).toEqual([]);
   }
+});
+
+it('never cuts what somebody wrote', () => {
+  const long = 'that shelf, obviously, and the way it is nearly level now, x'.padEnd(80, 'y');
+  expect(quote('kettle.guess.mine', { partner: 'Birch', other: long })).toContain(long);
 });

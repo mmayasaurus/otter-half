@@ -38,6 +38,8 @@ export interface Session {
   partner: Member | null;
   /** I have a Raft key (session.setRecoveryKey). Undefined when the server has not said. */
   recoveryKey?: boolean;
+  /** While signed out: I ended it on this device ('me': signOut, deleteSpace), or the server no longer knew the device. */
+  endedBy?: 'me' | 'server';
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

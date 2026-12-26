@@ -9,9 +9,10 @@ import { BeachScene, Figure } from '../art/scene';
 import { AddStep, OpenStep, PreviewArt, ShareStep } from '../art/install';
 import { groupCode, joinUrl } from '../codes';
 import { PRESETS } from '../content/otters';
+import { PREFS } from '../docs';
 import { codeFromSearch } from '../gate';
 import { useBusy, useRaft } from '../hooks';
-import { savePendingCode } from '../ops/pairing';
+import { readPendingCode, savePendingCode } from '../ops/pairing';
 import { markTiming } from '../ops/store';
 import { platformFamily } from '../platform';
 import { useEnv, type CodeTicket } from '../ports';
@@ -109,11 +110,16 @@ function usePeek(code: string | undefined): Look {
   return look;
 }
 
-function CodeCard({ code, washed, android }: { code: string; washed: 'unknown' | 'expired' | 'full' | null; android: boolean }): ReactElement {
+/** `shares`: the installed app reads what this tab stores, so the code is waiting there without anybody copying it. */
+function CodeCard({ code, washed, shares }: { code: string; washed: 'unknown' | 'expired' | 'full' | null; shares: boolean }): ReactElement {
   const env = useEnv();
+  useEffect(() => {
+    if (!shares) return;
+    if (!washed) savePendingCode(env, code);
+    else if (readPendingCode(env) === code) env.prefs.set(PREFS.pendingCode, null);
+  }, [env, code, washed, shares]);
   if (washed) return <Card tone="warn"><p>{t(`join.${washed}`)}</p></Card>;
   const copy = async () => {
-    if (android) savePendingCode(env, code);
     toast(t((await env.device.copy(code)) ? 'invite.copied' : 'invite.copy.failed'), { key: 'copy' });
   };
   return (
@@ -123,7 +129,7 @@ function CodeCard({ code, washed, android }: { code: string; washed: 'unknown' |
         <p className={`whitespace-nowrap font-extrabold tracking-[0.08em] text-ink ${code.length > 6 ? 'text-[1.55rem]' : 'text-[2rem]'}`}>{groupCode(code)}</p>
         <Button className="shrink-0 whitespace-nowrap" size="sm" variant="secondary" icon={Copy} onClick={() => void copy()}>{t('invite.btn.copy')}</Button>
       </div>
-      <p className="mt-2 text-[0.95rem] text-ink-2">{t(android ? 'install.code.kept' : 'install.code.help')}</p>
+      <p className="mt-2 text-[0.95rem] text-ink-2">{t(shares ? 'install.code.kept' : 'install.code.help')}</p>
     </Card>
   );
 }
@@ -189,7 +195,7 @@ export function InstallCoach(): ReactElement {
             <motion.div className="flex justify-center" initial={{ y: 10 }} animate={{ y: 0 }}>
               {look.state === 'looking' ? <div className="h-[132px] w-[132px] animate-pulse rounded-pill bg-surface-2" /> : <Figure look={peek?.inviter.otter ?? PRESETS[2].look} pose="wave" mood="excited" size={132} />}
             </motion.div>
-            <h1 className="mt-2 text-[1.7rem] leading-tight text-ink">
+            <h1 className="mt-2 text-[1.7rem] leading-tight text-ink [overflow-wrap:anywhere]">
               {peek ? t('install.invited', { name: peek.inviter.name, raft: peek.raftName }) : t('install.invited.plain')}
             </h1>
           </div>
@@ -212,7 +218,7 @@ export function InstallCoach(): ReactElement {
             </div>
           </>
         )}
-        {code && <CodeCard code={code} washed={look.state === 'washed' && look.reason !== 'offline' && look.reason !== 'slow-down' ? look.reason : null} android={family === 'android'} />}
+        {code && <CodeCard code={code} washed={look.state === 'washed' && look.reason !== 'offline' && look.reason !== 'slow-down' ? look.reason : null} shares={family === 'android' && !inApp} />}
         {inApp && (
           <Card tone="accent">
             <p className="font-bold text-ink">{t(family === 'ios' ? 'install.inapp.ios' : 'install.inapp.android')}</p>

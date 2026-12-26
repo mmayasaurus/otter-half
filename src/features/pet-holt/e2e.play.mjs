@@ -19,9 +19,15 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
   const placement = async (page, id) => (await list(page, 'pet-holt.placements')).find((d) => d.id === id);
   const things = (page) => page.evaluate(async () => {
     const { db } = await import('/src/core/sdk/index.ts');
-    const { getOwned, getItem } = await import('/src/kits/pet-goods-kit/index.ts');
-    const crates = db.list('pet-holt.builds').filter((d) => d.data.kind === 'crate');
-    return { crates: crates.map((c) => ({ id: c.id, ...c.data })), owned: getOwned({ owner: 'any' }).map((o) => ({ id: o.id, itemId: o.itemId, owner: o.owner, inUse: o.inUse ?? null, zone: getItem(o.itemId)?.decor?.zone, w: getItem(o.itemId)?.decor?.w, h: getItem(o.itemId)?.decor?.h })) };
+    const { getItem } = await import('/src/kits/pet-goods-kit/index.ts');
+    const { pieceDef } = await import('/src/features/pet-holt/logic/pieces.ts');
+    await Promise.all(['pet-holt.builds', 'pet-goods-kit.owned'].map((coll) => db.load(coll)));
+    const crates = db.list('pet-holt.builds').filter((d) => d.data.kind === 'crate').map((d) => ({ id: d.id, ...d.data }));
+    const owned = db.list('pet-goods-kit.owned').filter((d) => d.data.itemId && !d.data.hold).map((d) => {
+      const def = pieceDef(getItem(d.data.itemId));
+      return { id: d.id, itemId: d.data.itemId, owner: d.data.owner, inUse: d.data.inUse ?? null, zone: def?.zone, w: def?.w, h: def?.h };
+    });
+    return { crates, owned };
   });
   const cellOf = async (page, key) => (await room(page, key).boundingBox()).width / (key === 'commons' ? 12 : 6);
   /** press a tile or a piece and carry it so that it would snap to column x (and row y) */
@@ -57,17 +63,17 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
   });
 
   await step('my crate gives three new things, once', async () => {
-    const before = (await things(a)).owned.filter((o) => o.owner === pair.a.id || o.owner === 'raft').map((o) => o.itemId);
+    const before = (await things(a)).owned.filter((o) => o.owner === pair.a.memberId || o.owner === 'raft').map((o) => o.itemId);
     await a.locator('[data-crate="mine"]').click();
     await expect(a.getByRole('dialog')).toContainText('For the nook', slow);
     await a.waitForTimeout(500);
     await shot('crate-open', { only: 'a' });
     const now = await things(a);
-    const crate = now.crates.find((c) => c.id === `crate-${pair.a.id}`);
+    const crate = now.crates.find((c) => c.id === `crate-${pair.a.memberId}`);
     expect(crate.items).toHaveLength(3);
     for (const id of crate.items) expect(before).not.toContain(id);
     await expect.poll(async () => (await things(a)).crates.find((c) => c.id === crate.id).granted, slow).toBe(true);
-    mine = (await things(a)).owned.filter((o) => o.owner === pair.a.id && crate.items.includes(o.itemId));
+    mine = (await things(a)).owned.filter((o) => o.owner === pair.a.memberId && crate.items.includes(o.itemId));
     expect(mine).toHaveLength(3);
     await button(a, 'Find them a spot').click();
     await expect(a.getByTestId('drawer')).toBeVisible(slow);
@@ -159,7 +165,8 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     const before = await placement(a, prize.id);
     const on = (page) => room(page, 'commons').locator(`[data-piece="${prize.id}"]`);
     const x = before.x > 5 ? before.x - 2 : before.x + 2;
-    await carry(a, on(a), 'commons', prize, x);
+    await carry(a, on(a), 'commons', prize, x, before.y ?? 0);
+    await expect(a.getByTestId('fits')).toBeVisible(slow);
     await expect(on(b)).toHaveAttribute('data-held', '', slow);
     await shot('partner-hold');
     await on(b).click();
@@ -181,7 +188,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await expect(a.getByTestId('drawer')).toHaveCount(0, slow);
     await expect(flags(a)).toHaveCount(0);
     const month = new Date().toISOString().slice(0, 7);
-    const lines = async () => (await list(b, `core.activity.${month}`)).filter((e) => e.feature === 'pet-holt' && / the commons$/.test(e.text));
+    const lines = async () => (await list(b, `core.activity.${month}`)).filter((e) => e.feature === 'pet-holt' && e.id.includes(pair.a.memberId) && / the commons$/.test(e.text));
     await expect.poll(lines, slow).toHaveLength(1);
   });
 
@@ -190,7 +197,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await expect(flags(b)).toHaveCount(2, slow);
     await expect(flags(a)).toHaveCount(0);
     await shot('paw-flags');
-    await goto(b, `${base}/room/commons`);
+    await button(b, 'Commons').click(); // the same visit: a cold start would be a new one
     await expect(flags(b)).toHaveCount(2, slow);
     await room(b, 'commons').locator(`[data-piece="${shared[1].id}"]`).click();
     await says(b, /put this here/);

@@ -139,6 +139,8 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     }, [STALKS, id]);
     const before = Number(await a.getByTestId('canopy-mat').getAttribute('data-width'));
     await button(a, 'Tick Water before anything').click(slow);
+    // The big news keeps its line: the everyday one of the tick gives way to it.
+    await expect(a.getByRole('status').filter({ hasText: /reached the canopy|broke the surface|made it to the light/ })).toBeVisible(slow);
     await expect(button(a, 'Water before anything, in the canopy, open details')).toBeVisible(slow);
     await shot('canopy', { only: 'a', settle: 500 });
     expect(Number(await a.getByTestId('canopy-mat').getAttribute('data-width'))).toBeGreaterThan(before);

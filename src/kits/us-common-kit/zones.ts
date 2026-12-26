@@ -1,4 +1,5 @@
 // Time zones, clocks and quiet hours — pure helpers over Intl (spec 4.9, 4.11). No platform imports.
+import { deviceZone } from '@/core/zone';
 import { diff } from './days';
 import type { LocalDay, PlaceInfo, SkyPhase, ZoneClock } from './types';
 
@@ -8,13 +9,7 @@ const WEEKDAYS: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 /** The device's IANA zone ('UTC' when the runtime cannot say). */
-export function deviceZone(): string {
-  try {
-    return new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}
+export { deviceZone };
 
 export function isValidZone(tz: unknown): tz is string {
   if (typeof tz !== 'string' || !tz) return false;

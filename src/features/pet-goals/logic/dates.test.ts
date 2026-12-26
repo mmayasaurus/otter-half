@@ -68,6 +68,8 @@ describe('formatting and validation', () => {
   it('formats long and short', () => {
     expect(formatLong('2027-01-14')).toBe('Thursday 14 January');
     expect(formatShort('2027-01-14')).toBe('14 Jan');
+    expect(formatShort('2027-01-14', '2027-12-26')).toBe('14 Jan');
+    expect(formatShort('2027-12-01', '2026-12-26')).toBe('1 Dec 2027');
     expect(formatShort('2026-02-02')).toBe('2 Feb');
   });
 

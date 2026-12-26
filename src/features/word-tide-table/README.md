@@ -65,3 +65,4 @@ warmer/colder feedback for Stones, yearly sharding of `.days` and `.daily`, a sh
 
 `node scripts/check.mjs word-tide-table` and `node scripts/play.mjs word-tide-table` (also with `--unpaired`,
 `--reduced-motion`, `--theme dark --w 360`). Past days cannot be waited for, so the scenario seeds them.
+A run that crosses 04:00 UTC (the Raft's rollover) fails half-way, because the day changes under it.

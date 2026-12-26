@@ -1,9 +1,9 @@
 // The playfield's animation queue. The rules state is already final when an effect starts: effects only paint over it,
 // so nothing here can block a move. With calm effects everything becomes a short fade.
-import { drawPlankCell, type BoardLayout } from '@/kits/arcade-board-kit';
+import type { BoardLayout } from '@/kits/arcade-board-kit';
 import { bundle } from '../logic/bundles';
 import { DECK, type Board } from '../logic/deck';
-import { cellXY, drawBundle, drawSection, toneAt } from './draw';
+import { cellXY, drawBundle, drawSection, drawWood, toneAt } from './draw';
 
 export interface Effect {
   start: number;
@@ -76,7 +76,7 @@ export interface MoveFx {
 
 function drawPlain(ctx: CanvasRenderingContext2D, layout: BoardLayout, index: number, value: number, alpha = 1): void {
   const { x, y } = cellXY(layout, index);
-  drawPlankCell(ctx, x, y, layout.cell, toneAt(value), { alpha });
+  drawWood(ctx, x, y, layout.cell, toneAt(value), { alpha });
 }
 
 /** How long before the thunk: the partner's bundle needs a moment to fall. */
@@ -128,7 +128,7 @@ export function moveEffects(move: MoveFx, now: number, calm: boolean): Effect[] 
         ctx.save();
         ctx.translate(x + layout.cell / 2, y + layout.cell);
         ctx.scale(2 - squash, squash);
-        drawPlankCell(ctx, -layout.cell / 2, -layout.cell, layout.cell, toneAt(tone));
+        drawWood(ctx, -layout.cell / 2, -layout.cell, layout.cell, toneAt(tone));
         ctx.restore();
       }
     },
@@ -151,7 +151,7 @@ export function moveEffects(move: MoveFx, now: number, calm: boolean): Effect[] 
           const lift = Math.min(1, p * 4) * 4;
           const slide = easeOut(clamp01((p - 0.2) / 0.8)) * layout.cell * 1.7;
           if (p >= 1) continue;
-          drawPlankCell(ctx, sideways ? x + slide : x, sideways ? y - lift : y - lift - slide, layout.cell, toneAt(valueAt(i)), {
+          drawWood(ctx, sideways ? x + slide : x, sideways ? y - lift : y - lift - slide, layout.cell, toneAt(valueAt(i)), {
             alpha: 1 - clamp01((p - 0.35) / 0.65),
           });
         }

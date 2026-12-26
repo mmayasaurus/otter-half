@@ -29,17 +29,16 @@ export function GiftScreen({ id }: { id: string }) {
   const [opening, setOpening] = useState(false);
   // It was here a moment ago: my partner took it back, and my half-solved sand goes with it.
   const had = useRef(false);
-  if (gift) had.current = true;
-  const gone = !gift && !loading;
+  if (gift || work.doc) had.current = true;
+  const gone = !gift && !loading && !work.loading;
   useEffect(() => { if (gone) dropWork(people.me.id, `g-${id}`); }, [gone, people.me.id, id]);
   /** Playing, once unwrapped; stays on the solving screen after the work itself is put away. */
   const [playing, setPlaying] = useState<{ work: WorkDoc | undefined } | null>(null);
 
   if (gone) {
-    const taken = had.current || !!work.doc;
     return (
       <Screen title="A sand sketch">
-        <EmptyState icon="🎁" title={taken ? COPY.giftGone(people.partnerName) : 'This sketch isn\'t here any more'} action={<Button onClick={() => nav.go('/', { replace: true })}>Back to the shore</Button>} />
+        <EmptyState icon="🎁" title={had.current ? COPY.giftGone(people.partnerName) : 'This sketch isn\'t here any more'} action={<Button onClick={() => nav.go('/', { replace: true })}>Back to the shore</Button>} />
       </Screen>
     );
   }

@@ -10,9 +10,9 @@ import { Barnacle } from './Barnacle';
 import { useMotion, whoOf } from './common';
 
 const BUBBLES = [
-  { left: '37%', top: '13%', size: 1.5, delay: 0 }, { left: '49%', top: '27%', size: 1.05, delay: -1.3 },
-  { left: '56%', top: '7%', size: 1.3, delay: -2.2 }, { left: '43%', top: '44%', size: 0.85, delay: -0.7 },
-  { left: '64%', top: '30%', size: 0.95, delay: -1.8 },
+  { left: '48%', top: '9%', size: 1.5, delay: 0 }, { left: '53%', top: '33%', size: 1.05, delay: -1.3 },
+  { left: '61%', top: '15%', size: 1.3, delay: -2.2 }, { left: '43%', top: '44%', size: 0.85, delay: -0.7 },
+  { left: '68%', top: '36%', size: 0.95, delay: -1.8 },
 ] as const;
 
 export function SandbarScene({ me, partner, place, waiting, setting }: {

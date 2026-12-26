@@ -132,7 +132,9 @@ describe('tierFor and lines', () => {
   });
   it('speaks in totals', () => {
     expect(totalsLine({ discoveries: 3, inSync: 7 })).toBe('3 new discoveries · 7 in sync');
-    expect(totalsLine({ discoveries: 1, inSync: 0 }, ', ')).toBe('1 new discovery, 0 in sync');
+    expect(totalsLine({ discoveries: 1, inSync: 0 }, ', ')).toBe('1 new discovery');
+    expect(totalsLine({ discoveries: 0, inSync: 4 })).toBe('4 in sync');
+    expect(totalsLine({ discoveries: 0, inSync: 0 })).toBe('New coral on the reef'); // answers without a guess
     expect(checkCopy(totalsLine({ discoveries: 3, inSync: 7 }))).toEqual([]);
   });
   it('clamps a launch', () => { expect([0, 3, 9].map(clampLength)).toEqual([2, 3, 7]); });

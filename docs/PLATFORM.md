@@ -143,7 +143,7 @@ Optional hub metadata — fill in what applies, the hub derives defaults for the
 'care' | 'calm' | 'adventure'`), `models` (any of `'coop' | 'versus' | 'async-turns' | 'realtime' |
 'shared-state' | 'same-room'`), `minutes: [shortest, longest]`, `soloPlay` (`'full' | 'stand-in' | 'prepare'`),
 `offlineSolo`, `tags`, `description` (≤ 280 chars), `contentTier: 'spicy'` (visible only while both partners
-have the spicier tier on), `featurable: false` (utilities), `quickActions` (≤ 3 `{ id, label, icon, link }`),
+have the spicier tier on), `featurable: false` (utilities), `showsConnection: true` (says itself when offline), `quickActions` (≤ 3 `{ id, label, icon, link }`),
 `todayItem` (a tiny React hook returning `{ id, label, icon, state, link, order } | null` for the home screen)
 and `settings: () => import('./Settings')`. Where a spec describes a different manifest shape (`manifest.ts`,
 `pillar`, an icon object, `index.tsx`), this section wins: one `feature.ts`, emoji icon, `load`.
@@ -340,6 +340,9 @@ tokens; opening any app URL with `#devtoken=<token>` in a dev build signs that p
   `POST /api/invite`, `POST /api/devices/link`, `POST /api/devices/claim`, `GET /api/docs?coll=&since=`,
   `POST /api/docs/batch`, `PUT|GET|DELETE /api/blobs/:id`, `GET /api/export`, `DELETE /api/space`,
   `GET /api/time`, `GET /api/health`, `GET /api/ws?token=` (WebSocket upgrade), dev-only `POST /api/dev/pair`.
+- The one exception to "no per-feature code" is web push (`/api/push/*`, `worker/src/push.ts`): it imports the pure parts of
+  `meta-push`, `meta-notify` and `meta-voice`, because the server must decide whether a sleeping phone may ring, by the same
+  rules as the app; so a syntax error saved in one of those files stops the shared local Worker for everyone.
 - The browser calls `${import.meta.env.VITE_API_URL ?? ''}/api/…` (empty in dev → Vite proxy; the deployed Worker
   URL in production, with CORS limited to the app's origins).
 

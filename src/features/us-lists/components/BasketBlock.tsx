@@ -48,13 +48,15 @@ function Block({ icon, title, count, children, action }: { icon: string; title: 
 }
 
 export function BasketBlock({ groceries, rows, onUntick, onMore, onRemove, onClear }: {
-  groceries: boolean; rows: readonly Row[]; onUntick(row: Row): void; onMore(row: Row): void; onRemove(row: Row): void; onClear(): void;
+  groceries: boolean; rows: readonly Row[]; onUntick(row: Row): void; onMore(row: Row): void; onRemove(row: Row): void;
+  /** left out while a run is on: what is in the basket then is the run */
+  onClear?(): void;
 }) {
   if (rows.length === 0) return null;
   return (
     <Block
       icon={groceries ? '🧺' : '☑️'} title={groceries ? 'In the basket' : 'Done'} count={rows.length}
-      action={<Button variant="ghost" size="sm" onClick={onClear}>{groceries ? 'Clear basket' : 'Clear done'}</Button>}
+      action={onClear && <Button variant="ghost" size="sm" onClick={onClear}>{groceries ? 'Clear basket' : 'Clear done'}</Button>}
     >
       {rows.map((r) => <ItemRow key={r.id} row={r} checked onToggle={() => onUntick(r)} onMore={() => onMore(r)} onRemove={() => onRemove(r)} />)}
     </Block>

@@ -3,10 +3,11 @@
 //   node --test scripts/test/*.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { ROOT, rmrf, run, uniqueTag } from '../lib/util.mjs';
-import { openSite, scenarioTexts, siteEntries, siteScreens } from '../lib/site.mjs';
+import { openSite, scenarioTexts, serve, siteEntries, siteScreens } from '../lib/site.mjs';
 
 const TMP = path.join(ROOT, '.tmp', 'tooling', `site-${uniqueTag()}`);
 const LOGIC = 'src/features/meta-harness-demo/logic.ts';
@@ -56,6 +57,45 @@ test('a build is used again while the module is unchanged and built anew when it
   const third = await openSite(options);
   third.close();
   assert.equal(third.reused, undefined, 'a changed file means a new build');
+});
+
+test('while the Worker restarts, reads and write batches wait for it; everything else is sent once', async () => {
+  const seen = [];
+  const failing = new Map(); // path -> how many plain-text 503s are still to come
+  const worker = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    seen.push(`${req.method} ${req.url} ${body}`);
+    const left = failing.get(req.url) ?? 0;
+    if (left > 0) {
+      failing.set(req.url, left - 1);
+      res.writeHead(503, { 'content-type': 'text/plain' }).end('Your worker restarted mid-request.');
+      return;
+    }
+    const real = req.url === '/api/push/key'; // the Worker's own refusal is an answer, not a restart
+    res.writeHead(real ? 503 : 200, { 'content-type': 'application/json' }).end(JSON.stringify({ body }));
+  });
+  await new Promise((r) => worker.listen(0, '127.0.0.1', r));
+  const own = await serve(TMP, {}, `http://127.0.0.1:${worker.address().port}`);
+  const url = own.url;
+  const ask = async (method, p, body) => {
+    const res = await fetch(url + p, { method, body });
+    return { status: res.status, text: await res.text(), sent: seen.filter((s) => s.startsWith(`${method} ${p} `)).length };
+  };
+  try {
+    for (const p of ['/api/docs/query', '/api/docs/batch', '/api/me', '/api/spaces/join']) failing.set(p, 2);
+    assert.deepEqual(await ask('POST', '/api/docs/query', 'q1'), { status: 200, text: '{"body":"q1"}', sent: 3 });
+    assert.deepEqual(await ask('POST', '/api/docs/batch', 'b1'), { status: 200, text: '{"body":"b1"}', sent: 3 });
+    assert.deepEqual(await ask('GET', '/api/me'), { status: 200, text: '{"body":""}', sent: 3 });
+    const join = await ask('POST', '/api/spaces/join', 'j1');
+    assert.deepEqual([join.status, join.sent], [503, 1], 'joining twice would not be the same');
+    const key = await ask('GET', '/api/push/key');
+    assert.deepEqual([key.status, key.sent], [503, 1]);
+  } finally {
+    own.close();
+    worker.closeAllConnections();
+    worker.close();
+  }
 });
 
 test('scenarioTexts: follows relative imports once, also in a circle', () => {

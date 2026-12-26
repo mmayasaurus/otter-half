@@ -1,15 +1,112 @@
 // Two phones, one evening: an echo left and breathed along with later, a private Lantern Hour, and a raft that
 // completes whenever the other one arrives. `fast=1` (development builds only) shortens the waits.
+// With --unpaired one phone walks every screen before a partner has joined, at the usual text size and at twice that.
 export const route = '/f/pet-rituals?fast=1';
 export const timeout = 420; // seconds
 
 const HOME = '/f/pet-rituals?fast=1';
 const slow = { timeout: 30_000 };
 
-export default async function play({ a, b, shot, step, expect, goto, reload }) {
+export default async function play({ a, b, pair, baseUrl, shot, step, expect, goto, reload, allowErrors }) {
+  /** Everything the server would hand this phone: what B can read is what counts, not what B is shown. */
+  const readable = async (who) => {
+    const res = await fetch(`${baseUrl}/api/export`, { headers: { Authorization: `Bearer ${pair[who].token}` } });
+    expect(res.status).toBe(200);
+    return (await res.json()).docs;
+  };
+  const about = (docs, prefix, text = '') => docs.filter((d) => d.coll.startsWith(prefix) && JSON.stringify(d).includes(text));
   const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
   const press = (page, name) => button(page, name).first().click(slow);
+  async function alone() {
+    /** Nothing may stick out sideways; with large text the page only grows downwards. */
+    const fits = async (name) => {
+      const wide = await a.evaluate(() => [...document.querySelectorAll('body, main, [role="dialog"]')].map((el) => el.scrollWidth - el.clientWidth));
+      expect(Math.max(...wide), `${name} fits the width`).toBeLessThanOrEqual(1);
+      await a.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+      await a.waitForTimeout(300);
+      const cut = await a.evaluate(() => [...document.querySelectorAll('body, main, [role="dialog"]')].map((el) => el.scrollWidth - el.clientWidth));
+      await shot(`${name}-large`);
+      await a.evaluate(() => { document.documentElement.style.fontSize = ''; });
+      expect(Math.max(...cut), `${name} fits the width in large text`).toBeLessThanOrEqual(1);
+    };
+    await step('home, with nobody else on the raft', async () => {
+      await expect(a.locator('[data-ritual]')).toHaveCount(3, slow);
+      await shot('alone-home');
+      await fits('alone-home');
+      await press(a, 'Tandem settings');
+      await expect(a.getByRole('dialog')).toBeVisible(slow);
+      await shot('alone-settings');
+      await fits('alone-settings');
+    });
+    await step('an echo is kept for later', async () => {
+      await goto(a, '/f/pet-rituals/breath?fast=1');
+      await expect(a.getByText(/once they join the Raft/)).toBeVisible(slow);
+      await fits('alone-breath');
+      await goto(a, '/f/pet-rituals/breath/record?fast=1');
+      await a.getByRole('radio', { name: 'Tap' }).click(slow);
+      await fits('alone-intro');
+      await press(a, 'Begin');
+      for (let i = 0; i < 4; i++) {
+        await a.locator('[data-pad]').click(slow);
+        await a.waitForTimeout(i % 2 ? 3300 : 2700);
+      }
+      await shot('alone-recording');
+      await fits('alone-recording');
+      await press(a, 'Finish and keep');
+      await expect(a.locator('[data-review]')).toBeVisible(slow);
+      await fits('alone-review');
+      await press(a, 'Keep the echo');
+      await expect(a.getByText('Your echoes')).toBeVisible(slow);
+      await shot('alone-kept');
+      await button(a, /^Your echo: /).click(slow);
+      await a.getByText('Breathe with it').click(slow);
+      await expect(button(a, 'Begin')).toBeVisible(slow);
+      await fits('alone-echo');
+      await press(a, 'Begin');
+      await view(a, 'echo-view', 'breathe');
+      await fits('alone-following');
+    });
+    await step('breathing alone', async () => {
+      await goto(a, '/f/pet-rituals/breath/solo');
+      await press(a, 'Begin');
+      await expect(button(a, 'Pause')).toBeVisible(slow);
+      await expect(a.getByText(/dozes beside you/)).toHaveCount(0);
+      await shot('alone-solo');
+      await fits('alone-solo');
+    });
+    await step('a Lantern Hour and a lullaby', async () => {
+      await goto(a, '/f/pet-rituals/lantern?fast=1');
+      await expect(a.getByRole('dialog')).toBeVisible(slow);
+      await fits('alone-setup');
+      await a.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click(slow);
+      await press(a, 'Light the lantern');
+      await view(a, 'lantern', 'lit');
+      await a.locator('[data-row="tomorrow-line"] > button').click(slow);
+      await a.getByLabel('For tomorrow-you').fill('Ring the plumber');
+      await press(a, 'Park it');
+      await expect(a.getByText('Parked for tomorrow: Ring the plumber')).toBeVisible(slow);
+      await a.locator('[data-parked]').scrollIntoViewIfNeeded();
+      await fits('alone-lantern');
+      await press(a, 'Lullaby Count');
+      await expect(a.locator('.rt-lullaby')).toBeVisible(slow);
+      await a.waitForTimeout(1500);
+      await shot('alone-lullaby');
+      await fits('alone-lullaby');
+    });
+    await step('a raft of one', async () => {
+      await goto(a, '/f/pet-rituals/raft?fast=1');
+      await view(a, 'raft', 'open');
+      await fits('alone-raft');
+      await press(a, 'Use a tap instead');
+      await button(a, 'Hold paws').click(slow);
+      await view(a, 'raft', 'mine');
+      await shot('alone-wrapped');
+      await expect(a.getByText(/left a paw out|for the two of you/)).toHaveCount(0);
+    });
+  }
   const view = (page, name, value) => expect(page.locator(`[data-${name}]`)).toHaveAttribute(`data-${name}`, value, slow);
+
+  if (!b) return alone();
 
   await step('Tandem opens on both phones', async () => {
     for (const page of [a, b]) await expect(page.locator('[data-ritual="Tide Breath"]')).toBeVisible(slow);
@@ -42,6 +139,12 @@ export default async function play({ a, b, shot, step, expect, goto, reload }) {
     await press(a, /^Leave it for /);
     await expect(a.getByText('Your echoes')).toBeVisible(slow);
     await shot('echo-left', { only: 'a' });
+    const echoes = async () => (await readable('b')).filter((d) => d.coll === 'pet-rituals.echoes');
+    await expect.poll(async () => (await echoes()).length, slow).toBe(1);
+    const [{ data: { beats } }] = await echoes();
+    expect(beats.length % 2).toBe(0);
+    for (let i = 0; i < beats.length; i += 2) expect(beats[i] + beats[i + 1]).toBeGreaterThanOrEqual(6000);
+    await expect.poll(async () => about(await readable('b'), 'core.inbox', 'left you a breath echo').length, slow).toBe(1);
   });
 
   await step('B finds it later and breathes along', async () => {
@@ -108,6 +211,11 @@ export default async function play({ a, b, shot, step, expect, goto, reload }) {
     await goto(b, HOME);
     await expect(b.locator('[data-ritual="Lantern Hour"]')).toBeVisible(slow);
     await expect(b.getByText(/plumber|Lit\.|Lanterns out/)).toHaveCount(0);
+    // The line did reach the server, as A's own; B's phone could not read it, nor the hour, if it tried.
+    await expect.poll(async () => about(await readable('a'), 'pet-cove-kit.items', 'Ring the plumber').length, slow).toBe(1);
+    await expect.poll(async () => about(await readable('a'), 'pet-cove-kit.care', 'winddown').length, slow).toBe(1);
+    const theirs = JSON.stringify(await readable('b'));
+    for (const secret of ['plumber', 'winddown', 'Lantern Hour', 'lightAt', 'litAt']) expect(theirs).not.toContain(secret);
   });
 
   const hold = async (page) => {
@@ -140,6 +248,8 @@ export default async function play({ a, b, shot, step, expect, goto, reload }) {
     await shot('raft-arrival', { settle: 0 });
     for (const page of [a, b]) await view(page, 'moment', 'still');
     await shot('raft-rafted');
+    const pearls = async () => about(await readable('a'), 'core.grants', 'pet-cove-kit:raft:').reduce((n, d) => n + (d.data.pearls ?? 0), 0);
+    await expect.poll(pearls, slow).toBe(1);
   });
 
   await step('it is still so after a reload, and Goodnight leads home', async () => {
@@ -150,5 +260,28 @@ export default async function play({ a, b, shot, step, expect, goto, reload }) {
     await expect(a.getByText('Lanterns out. Sleep well.')).toBeVisible(slow);
     await expect(b.getByText(/plumber/)).toHaveCount(0);
     await shot('home-after');
+  });
+
+  await step('offline, by tapping: an echo is kept on this phone and sails when the signal is back', async () => {
+    allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to fetch|ERR_NETWORK/);
+    await goto(b, '/f/pet-rituals/breath/record?fast=1');
+    await b.getByRole('radio', { name: 'Tap' }).click(slow);
+    await b.context().setOffline(true);
+    await press(b, 'Begin');
+    // Begin has turned into "Finish here" under the thumb: it waits for a first breath.
+    await expect(button(b, 'Finish here')).toBeDisabled(slow);
+    for (let i = 0; i < 4; i++) {
+      await b.locator('[data-pad]').click();
+      await b.waitForTimeout(i % 2 ? 3300 : 2700);
+    }
+    await press(b, 'Finish and keep');
+    await press(b, /^Leave it for /);
+    await expect(b.getByText('Your echoes')).toBeVisible(slow);
+    await expect(b.locator('[data-pending]')).toBeVisible(slow);
+    await shot('offline-kept', { only: 'b' });
+    expect((await readable('a')).filter((d) => d.coll === 'pet-rituals.echoes')).toHaveLength(1);
+    await b.context().setOffline(false);
+    await expect.poll(async () => (await readable('a')).filter((d) => d.coll === 'pet-rituals.echoes').length, { timeout: 60_000 }).toBe(2);
+    await expect(b.locator('[data-pending]')).toHaveCount(0, slow);
   });
 }

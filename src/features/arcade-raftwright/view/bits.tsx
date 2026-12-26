@@ -1,8 +1,9 @@
 // Pieces both boards share: the settings block, the info pills and the offline hint.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useConnection } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
+import { useNav } from '@/core/nav';
 import { Button, Switch, cx } from '@/core/ui';
 import { copy } from '../content';
 
@@ -30,6 +31,38 @@ export function Pill({ tone = 'plain', children, testId }: { tone?: 'plain' | 'l
       {children}
     </span>
   );
+}
+
+/** How long to wait for a closing sheet to give its place in the history back. */
+const SHEET_GONE_MS = 600;
+
+/**
+ * Back to wherever this screen was opened from; after a cold deep link, to the lobby. An open sheet (the pause sheet's
+ * "Leave") has a history entry of its own and must be closed first: `close` does that.
+ */
+export function useLeave(close?: () => void): () => void {
+  const nav = useNav();
+  return useCallback(() => {
+    close?.();
+    const until = performance.now() + SHEET_GONE_MS;
+    const step = (): void => {
+      const { ohOverlay } = (window.history.state ?? {}) as { ohOverlay?: number };
+      if (ohOverlay && performance.now() < until) setTimeout(step, 16);
+      else nav.back();
+    };
+    step();
+  }, [nav, close]);
+}
+
+/** False for a moment after mounting, so the end of a double tap does not press a button that has only just arrived. */
+export function useArrived(afterMs: number): boolean {
+  const [arrived, setArrived] = useState(afterMs <= 0);
+  useEffect(() => {
+    if (afterMs <= 0) return undefined;
+    const timer = setTimeout(() => setArrived(true), afterMs);
+    return () => clearTimeout(timer);
+  }, [afterMs]);
+  return arrived;
 }
 
 /** True only after a few seconds without a connection: opening the app always starts with a short gap. */

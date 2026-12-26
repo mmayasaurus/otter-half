@@ -40,6 +40,19 @@ Reads and changes items, materials and heroes only through `@/kits/rpg-save`. It
 - **Unknown items** use the compact card, because the full card would have to name a slot nobody knows.
 - **One line of Bosun Thistle a day**, picked by the local day, as the spec's formula says.
 
+- **With only parcels waiting**, the empty-bag message and the filters stay away until something has been unwrapped.
+
+## Known gaps
+
+- At 200 percent text the two comparison columns stay side by side (spec 9 wants them stacked). They belong to
+  `ItemCard` in `rpg-ui`; nothing is cut off, but long names break inside words.
+- The 60 frames a second with 80 items has not been measured on a real phone. Cells are memoised and use
+  `content-visibility`; there is no windowing.
+- Not covered by an automated test: the extra line at Workbench 5 as it is really paid, and the helper line during a
+  battle.
+
+No requests to other modules were needed.
+
 ## Later (not built, by the spec's own split)
 
 Two-key crafts: +4, +5 and Storied recipes, with their shared tray and reveal (spec 3.10 and 4.12). Packing presets.

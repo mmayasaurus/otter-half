@@ -27,7 +27,7 @@ export function Plank({ together }: { together: boolean }) {
           {both ? fill(COPY.together, { name: partner.name }) : pickFor(PLANK_LINES, today)}
         </p>
       </div>
-      <svg viewBox="0 0 360 44" className="relative z-10 block h-auto w-full" aria-hidden="true">
+      <svg viewBox="0 0 360 47" className="relative z-10 block h-auto w-full" aria-hidden="true">
         <path d="M6 15C44 7 96 12 150 9c62-4 124-3 196 4 7 5 8 15 3 23-52 6-108 2-170 5-58 3-116 4-168-3-8-6-9-16-5-23Z" className="fill-shell-soft stroke-shell" strokeWidth="2" strokeLinejoin="round" />
         <g className="stroke-shell" fill="none" strokeWidth="1.5" strokeLinecap="round" opacity="0.6">
           <path d="M22 20c40-5 66 1 88-1M150 17c52-5 76 2 112-2M282 19c22-2 36 0 54 1M18 32c52 4 70-2 116 1M168 34c44 0 72-5 104-2" />

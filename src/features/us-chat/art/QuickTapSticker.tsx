@@ -97,6 +97,7 @@ function Kiss({ a, still }: SceneProps): ReactElement {
             <ellipse cx="104" cy="46" rx="3" ry="5.500" transform={`rotate(${dx! * dy! * 45} 104 46)`} className="fill-accent-soft stroke-accent" strokeWidth="1.500" />
           </Part>
         ))}
+        <Sea still={still} y={104} />
       </Props>
     </>
   );
@@ -110,8 +111,10 @@ function OnMyWay({ a, still }: SceneProps): ReactElement {
         <div className="absolute left-[30px] top-[14px]"><OtterAvatar look={a?.otter} size={72} mood="excited" animated={false} /></div>
         <Props>
           <Part svg still={still} frames={{ rotate: [0, 26, -6, 26, -6, 0] }} rest={{ rotate: 0 }} transition={{ duration: 1.8 }} style={{ transformOrigin: '94px 70px' }}>
-            <path d="M88 48L104 98" className="stroke-shell-ink" strokeWidth="4.500" />
-            <path d="M102 92l5 15" className="stroke-shell-ink" strokeWidth="9" />
+            <path d="M88 46L104 98" className="stroke-bg" strokeWidth="9" />
+            <path d="M102 91l5 15" className="stroke-bg" strokeWidth="14" />
+            <path d="M88 46L104 98" className="stroke-shell" strokeWidth="4.500" />
+            <path d="M102 91l5 15" className="stroke-shell" strokeWidth="9" />
           </Part>
           <path d="M22 90h82M28 99h70" className="stroke-shell" strokeWidth="10" />
           <path d="M22 90h82M28 99h70" className="stroke-shell-ink" strokeWidth="1.500" strokeDasharray="14 9" />
@@ -142,7 +145,7 @@ function HomeSafe({ a, still }: SceneProps): ReactElement {
           <circle cx="112" cy="52" r="22" className="fill-shell-soft" />
           <circle cx="112" cy="52" r="13" className="fill-shell" opacity="0.500" />
         </Part>
-        <path d="M112 24v10M103 38h18l3 28h-24z" className="stroke-shell-ink" strokeWidth="3.500" />
+        <path d="M112 24v10M103 38h18l3 28h-24z" className="stroke-shell" strokeWidth="3.500" />
         <Part svg still={still} frames={{ opacity: [0.15, 0.15, 1] }} rest={{ opacity: 1 }}>
           <path d="M112 44q6 8 0 14q-6-6 0-14z" className="fill-accent" />
         </Part>
@@ -167,6 +170,7 @@ function Thinking({ a, b, still }: SceneProps): ReactElement {
       <Part still={still} className="absolute right-0 top-0 grid size-[62px] place-items-center rounded-[26px] border-[2.5px] border-line-strong bg-surface" frames={{ scale: [0, 0, 1.08, 1, 1.08, 1], opacity: [0, 0, 1, 1, 1, 1] }} rest={{ scale: 1, opacity: 1 }} transition={{ duration: 1.8, times: [0, 0.35, 0.55, 0.65, 0.82, 1] }} style={{ transformOrigin: '10% 90%' }}>
         <OtterAvatar look={b?.otter} size={48} mood="happy" animated={false} />
       </Part>
+      <Props><Sea still={still} y={112} /></Props>
     </>
   );
 }

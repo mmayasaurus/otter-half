@@ -126,7 +126,10 @@ export function LodgeProvider({ campaign, children }: { campaign: Campaign; chil
 
   // who moved in is in the flags, so a first visit does not have to wait for the packs
   const settled = useMemo(() => tied.filter((id) => flags[id]?.bunk !== undefined).map((chapterId) => ({ chapterId })), [tied, flags]);
-  const { seen, mark } = useSeen(syncing ? null : { levels, timers, lodgers: settled }, at);
+  const [caughtUp, setCaughtUp] = useState(!syncing);
+  if (!caughtUp && !syncing) setCaughtUp(true);
+  const present = useMemo(() => (!caughtUp ? null : { levels, timers, lodgers: settled }), [caughtUp, levels, timers, settled]);
+  const { seen, mark } = useSeen(present, at);
   const unread = useMemo(() => (seen ? unreadDockets(timers, seen.dockets, at) : []), [timers, seen, at]);
   const rows = useMemo(
     () => errandRows({ heroes: heroes.map((h) => h.memberId), meId: me.id, timers, bunkroom: levels.bunkroom, at }),

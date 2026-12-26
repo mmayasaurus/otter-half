@@ -26,6 +26,9 @@ those documents say so; `Settler` then hands it to the match, which keeps it sea
   nothing names the winner or tells that a partner is done. A called-off duel keeps the kit's wording. The kit tells only
   the partner of the phone that wrote the ending. That phone can be the first finisher's own, because `Settler` also runs
   in the lobby; `Chores` on the other phone then sends them the item.
+- **The activity feed** hears of a duel once both have watched the reveal. The kit posts the winner as soon as the first has,
+  and that post sits on the other one's Home, so `game.ts` turns it off and `tellFeed` in `store.ts` posts the result and
+  the highlights. A draw is one post when in sync and none when both words got away.
 - **Settings** show only the keyboard layout of the word games' shared section: calm mode and trace confirmation mean
   nothing here. The rules sheet, which includes the legend, opens once on the first board.
 - **Reveal** rows arrive 70 ms apart, not 350 ms: the reveal card brings the verdict in shortly after the curtain and has no

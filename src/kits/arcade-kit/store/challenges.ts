@@ -7,8 +7,8 @@ import { feed, push } from '../copy';
 import { ArcadeError, ChallengeError } from '../errors';
 import type { BestDoc } from '../logic/bests';
 import {
-  CHALLENGE_LIFETIME_MS, NO_ENTRIES, attemptsLeft, blindEntries, challengeView, chaseEntries, cleanNote, hasRoomFor,
-  mayCall, mayWithdraw, nextChallengeActions, roleOf,
+  CHALLENGE_LIFETIME_MS, CHALLENGE_XP, NO_ENTRIES, attemptsLeft, blindEntries, challengeView, chaseEntries, cleanNote, duelPayout,
+  hasRoomFor, mayCall, mayWithdraw, nextChallengeActions, roleOf,
 } from '../logic/challenge';
 import type { ChallengeDoc, ChallengeEntries, ChallengeHeader, ChaseEntryDoc, Payout } from '../logic/challenge';
 import { challengeLink } from '../logic/links';
@@ -20,7 +20,7 @@ import type { ChallengeEntry, ChallengeInput, ChallengeView, GhostBlob, MemberId
 import { usableGhost, writeChallengeGhostOp } from './ghosts';
 import { C, background, guarded, id, incOps, json, loadLocal, readData, readDoc, updateIf, who, whoOrNull } from './io';
 import { sealNews, tellNews } from './quiet';
-import { CHALLENGE_SHELLS, grantCouple, grantMine } from './rewards';
+import { grantCouple, grantMine } from './rewards';
 import { putVoid, readPair } from './sealed';
 import { localRules, sweepNow, sweepSoon } from './signal';
 
@@ -226,13 +226,25 @@ export async function settleChallenges(): Promise<void> {
       else if (action.type === 'drift') await guarded(() => drift(header.id, action.reason));
       else {
         const incs = outcomeIncs({ gameId: header.data.gameId, kind: 'versus', winner: action.winner }, day.weekKey(now()));
-        const result = await guarded(() => db.batch([
+        const payDay = day.today();
+        const taken = readData<PearlClaim>(C.outcomes, `pearl-${payDay}`);
+        const reveal = (pearl?: boolean): Promise<'ok' | 'taken' | 'offline'> => guarded(() => db.batch([
           {
             op: 'merge', coll: C.challenges, id: id(header.id), opts: { ifRev: doc.rev },
-            patch: { status: 'revealed', winner: action.winner, closedAt: now(), payDay: day.today(), scores: action.scores },
+            patch: {
+              status: 'revealed', winner: action.winner, closedAt: now(), payDay, scores: action.scores,
+              ...(pearl === undefined ? {} : { pearl }),
+            },
           },
+          ...(pearl ? [{
+            op: 'set' as const, coll: C.outcomes, id: `pearl-${payDay}`, data: { challengeId: header.id, at: now() }, opts: { ifRev: 0 },
+          }] : []),
           ...incOps(incs),
         ]));
+        // The Pearl of the day goes in with the reveal, so an opened shell always knows whether it holds one. When another
+        // duel has just taken it (or the header has moved on), the reveal goes in alone and afterReveal() finds out.
+        let result = await reveal(!taken || taken.challengeId === header.id);
+        if (result === 'taken') result = await reveal();
         if (result === 'ok') background('challenge reveal', () => afterReveal(header.id, true));
       }
     }
@@ -286,7 +298,7 @@ async function afterReveal(challengeId: string, settledHere: boolean): Promise<v
     });
     // Claimed earlier and already paid: the other phone paid it for this very duel and closed before it could say so.
     const pearls = couple.pearls || (claim === 'ours' ? 1 : 0);
-    const payout: Payout = { shellsEach: CHALLENGE_SHELLS, pearls, xp: couple.xp || 6 };
+    const payout: Payout = { ...duelPayout(pearls > 0), pearls, xp: couple.xp || CHALLENGE_XP };
     if (!readHeader(challengeId)?.data.payout) await db.merge(C.challenges, challengeId, { payout: { ...payout } });
   } finally {
     paying.delete(challengeId);

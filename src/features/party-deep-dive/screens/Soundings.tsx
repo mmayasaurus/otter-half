@@ -60,7 +60,7 @@ export function Soundings() {
           {list.length === 0 ? <EmptyState compact icon="🫧" title="Nothing under this one yet." /> : null}
           <ul className="flex flex-col gap-3">
             {page.map((e, i) => (
-              <li key={e.key} className="dd-lazy">
+              <li key={e.key} className="dd-lazy -mx-2 -mb-2 px-2 pb-2">
                 {page[i - 1]?.sessionId !== e.sessionId ? <h2 className="mb-2 mt-1 text-lg">{formatDay(e.at, now())}</h2> : null}
                 <Row e={e} text={texts.get(e.cardId)} ready={ready} hearted={hearted(e.cardId)}
                   onHeart={(on) => void (isSurfacingId(e.cardId) ? closers : deck).heart(e.cardId, on)} />

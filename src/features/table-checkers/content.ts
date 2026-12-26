@@ -17,6 +17,8 @@ export const STATUS = {
   startOver: 'Start over',
   crown: 'Gets a crown',
   mustJump: 'A jump is a must',
+  /** Word for word what core says when it plays a compulsory move from this phone. */
+  playedForYou: 'Only one move there, so the table played it for you.',
   takes: (n: number): string => (n === 1 ? 'Takes 1 piece' : `Takes ${n} pieces`),
   levelIn: (n: number): string => (n === 1 ? 'Level in 1 quiet move each' : `Level in ${n} quiet moves each`),
   mine: (tone: Tone): string => `You're ${tone}`,

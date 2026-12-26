@@ -15,7 +15,10 @@ export const WIDGETS_SETTING = 'shell.widgets';
 const cache = new Map<string, LazyExoticComponent<ComponentType<any>>>();
 function widgetOf(feature: Feature): LazyExoticComponent<ComponentType<any>> {
   let comp = cache.get(feature.id);
-  if (!comp) cache.set(feature.id, (comp = lazy(feature.widget!)));
+  if (!comp) {
+    comp = lazy(() => feature.widget!().catch((error: unknown) => (cache.delete(feature.id), Promise.reject(error)))); // fetched again next time
+    cache.set(feature.id, comp);
+  }
   return comp;
 }
 

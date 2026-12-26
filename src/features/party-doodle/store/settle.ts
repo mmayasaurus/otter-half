@@ -92,12 +92,15 @@ export function settlePending(me: MemberId): Promise<void> {
 
 // ---- my reward for a round ------------------------------------------------------------------------------------------
 
+/** Results opened on this phone since it started: the lobby need not wait for the document to say so. */
+export const seenHere = new Set<string>();
 const finishing = new Map<string, Promise<FinishResult | undefined>>();
 /** One after the other, so that the daily limit sees every earlier one. */
 let line: Promise<unknown> = Promise.resolve();
 
 /** Pays and counts a settled round for me, the first time I see it. Safe to call again. */
 export function finishForMe(row: GalleryRow, me: MemberId): Promise<FinishResult | undefined> {
+  seenHere.add(row.id);
   const going = finishing.get(row.id);
   if (going) return going;
   const job = line.then(() => finishNow(row, me)).catch((e: unknown) => {

@@ -19,6 +19,22 @@ export const diffWords = (n: number): string => (n === 1 ? 'one guess' : n === 2
 /** "Sam's", and "Iris'" for names that end in s. */
 export const owns = (name: string): string => (/s$/i.test(name) ? `${name}'` : `${name}'s`);
 
+/** The one feed line about how a duel ended, as a predicate about me. A draw has its own moment, or none. */
+export function resultLine(kind: VerdictKind, partner: string): string | null {
+  switch (kind) {
+    case 'win':
+    case 'only-me':
+      return `won Kelp Code against ${partner}`;
+    case 'loss':
+    case 'only-them':
+      return `played Kelp Code, and ${partner} took this one`;
+    case 'called-off-me':
+      return `called off a Kelp Code duel with ${partner}`;
+    default:
+      return null;
+  }
+}
+
 export const VERDICTS: Record<VerdictKind, readonly string[]> = {
   'in-sync': [
     'In sync. {guesses} each. Paws held.',

@@ -13,6 +13,7 @@ describe('resolveGate', () => {
     expect(to({ removed: true, path: '/hub/play' })).toBe('/welcome/adrift');
     expect(to({ removed: true, hasSession: false, standalone: false })).toBe('/welcome/adrift');
     expect(to({ removed: true, path: '/welcome/adrift' })).toBe('allow');
+    for (const gate of [{}, { hasSession: false }, { hasSession: false, standalone: false }]) expect(to({ ...gate, removed: true, path: '/aboard' })).toBe('allow');
   });
   it('2. keeps the install coach for browser tabs', () => {
     expect(to({ path: '/install' })).toBe('/');

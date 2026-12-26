@@ -177,6 +177,7 @@ export default async function ({ a, b, shot, step, expect, reload, open, pair })
     await expect(choices(b, 0)).toHaveCount(2);
     const options = await choices(a, 0).allTextContents();
     expect(await choices(b, 0).allTextContents()).toEqual(options);
+    await expect(a.locator('[data-partner-state]')).toHaveAttribute('data-partner-state', 'thinking');
     await answer(a, 0, 0);
     await expect(a.getByText("Sealed. Popping when you're both in.")).toBeVisible();
     await shot('together-waiting');

@@ -9,6 +9,7 @@ import { barnacle } from '@/kits/party-play-kit';
 import { HostLine, PartnerOtter, SealedBubble } from '@/kits/party-stage-kit';
 import { CLIMB, DAILY_N, MAX_CLIMBS } from '../config';
 import { useBank } from '../hooks/useBank';
+import { useCarried } from '../hooks/useCarried';
 import { useTallies } from '../hooks/useFinish';
 import { usePartnerNearby } from '../hooks/useLiveLink';
 import { useStart } from '../hooks/useStart';
@@ -65,9 +66,13 @@ function Stack({ rows }: { rows: StackRow[] }) {
 function DailyCard({ trivia, busy, onOpen }: { trivia: Trivia; busy: boolean; onOpen: () => void }) {
   const me = useMe();
   const partner = usePartner();
-  const { buckets, daily, dailyProgress } = trivia;
+  const { daily } = trivia;
+  // Played without a connection and not handed over yet.
+  const kept = useCarried().all.find((c) => c.day === trivia.today);
+  const buckets = kept ? { ...trivia.buckets, daily: kept.answers.length === DAILY_N ? 'mine-done' as const : 'started' as const } : trivia.buckets;
+  const dailyProgress = kept ? Math.max(kept.answers.length, trivia.dailyProgress) : trivia.dailyProgress;
   const summary = daily?.summary?.kind === 'daily' ? daily.summary : null;
-  const mineKnown = trivia.dailyKnown;
+  const mineKnown = kept?.known ?? trivia.dailyKnown;
   const line = buckets.daily === 'both-done' ? (summary ? `Between you, you knew ${summary.known} of ${DAILY_N}.` : 'You have both played. The pearls are ready to count.')
     : buckets.daily === 'mine-done'
       ? `Yours are in: you knew ${mineKnown} of ${DAILY_N}. ${partner ? 'The "between you" line lands when you\'ve both played.' : 'Your partner gets the same six once you are linked.'}`
@@ -102,6 +107,7 @@ export function Lobby() {
   const bank = useBank();
   const { starting, openDaily, startLeg, startClimb, startLive } = useStart(trivia, bank);
   const tallies = useTallies();
+  const keptHere = useCarried().all.length > 0;
   const nearby = usePartnerNearby(['party-sandbar']);
   const { data: solo } = useDoc<SoloStats>(COLL.solo, me.id);
   const [sheet, setSheet] = useState<'leg' | 'live' | 'categories' | 'how' | 'comfort' | null>(null);
@@ -164,7 +170,7 @@ export function Lobby() {
             )}
           </Mode>
           <Mode name="climb" title="Climb" line="One team, twelve steps, three ropes." art={<RopeGlyph className="h-8 w-8 text-tone" />}
-            extra={tallies.climbs ? `Your best: step ${tallies.climbBest}${starWords}` : undefined}>
+            extra={tallies.climbBest ? `Your best: step ${tallies.climbBest}${starWords}` : undefined}>
             <div className="flex flex-col gap-2">
               {trivia.climbs.map((m) => (
                 <Button key={m.id} block variant="secondary" onClick={() => nav.go(`/climb/m/${m.id}`)}>{`Carry on, step ${m.data.state.step}`}</Button>
@@ -184,7 +190,7 @@ export function Lobby() {
           <Button variant="ghost" block onClick={() => nav.go('/history')}>Past tides</Button>
         </section>
         <p className={cx('nums text-center text-sm font-semibold text-ink-2', loading && 'opacity-0')} data-met="">Questions met: {bank.met.seen} of {bank.met.total}</p>
-        {pendingWrites > 0 && !online ? <p role="status" className="text-center text-sm text-ink-2">Saved on this phone, will sync.</p> : null}
+        {(pendingWrites > 0 || keptHere) && !online ? <p role="status" className="text-center text-sm text-ink-2">Saved on this phone, will sync.</p> : null}
       </div>
       <DuelSheet open={sheet === 'leg' || sheet === 'live'} live={sheet === 'live'} onClose={close} busy={starting === 'leg' || starting === 'live'}
         onLive={(pace) => void startLive(pace).then(close)} onLeg={() => void startLeg().then(close)} />

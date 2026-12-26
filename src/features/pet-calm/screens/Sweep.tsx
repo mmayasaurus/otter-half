@@ -14,6 +14,7 @@ import { COUNT_AFTER } from '../logic/care';
 import { CYCLES, hintIndex, initSweep, nextLane, sweepReduce, sweepSummary, trayPrompt } from '../logic/sweep';
 import { RESUME, useRunClock, useRunner, useSweepPrefs } from '../store';
 import { FavouriteBanner } from '../ui/FavouriteBanner';
+import { OwnOtter } from '../ui/OwnOtter';
 import { PebbleTray } from '../ui/PebbleTray';
 import { useTapGuard } from '../ui/tap';
 import { TrayRow } from '../ui/TrayRow';
@@ -122,7 +123,9 @@ export function Sweep() {
       <Screen title="Sense Sweep" scroll={false}>
         <div className="flex h-full flex-col gap-3">
           <FavouriteBanner query={query} />
-          <StepCard title={SWEEP_COPY.introTitle} body={SWEEP_COPY.introBody} seconds={15} autoAdvance otterPose="breathe" onNext={() => step('begin')} onSkip={() => step('begin')} />
+          <StepCard title={SWEEP_COPY.introTitle} body={SWEEP_COPY.introBody} seconds={15} autoAdvance otterPose="breathe" onNext={() => step('begin')} onSkip={() => step('begin')}>
+            <OwnOtter pose="breathe" />
+          </StepCard>
         </div>
       </Screen>
     );
@@ -160,12 +163,12 @@ export function Sweep() {
         <TrayRow trays={state.trays} active={outro ? null : active} />
         <div className="my-auto flex w-full flex-col items-center gap-3 py-1">
           {/* Behind the card, looking over its edge. Two names for one twitch, so that every pebble plays it again. */}
-          <div className={outro ? undefined : `-mb-[56px] ${tray.got === 0 ? '' : tray.got % 2 === 1 ? 'pcl-twitch-a' : 'pcl-twitch-b'}`}>
+          <div className={outro ? undefined : `-mb-[67px] ${tray.got === 0 ? '' : tray.got % 2 === 1 ? 'pcl-twitch-a' : 'pcl-twitch-b'}`}>
             <Otter
               memberId={me.id}
               pose={empty ? 'float' : outro ? 'cheer' : 'peek'}
               face={outro ? 'content' : 'curious'}
-              size={outro ? 150 : 140}
+              size={168}
               label={empty ? 'Your otter, floating' : outro ? 'Your otter, pleased with the room' : 'Your otter, looking around with you'}
             />
           </div>

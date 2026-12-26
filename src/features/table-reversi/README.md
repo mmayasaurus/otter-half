@@ -31,6 +31,11 @@ practice against the Tide, both through `TableGameScreen`. Spec: `docs/specs/tab
 - Golden game R10 also earns `last-pebble`: by the spec's own definition the winner was behind before the final move.
 - Rules page 1 shows its row on a small 4 × 3 beach, because the board kit has no single-row grid. Page 4 is the final position of R10.
 
+## Known gaps
+
+- After a match too short to earn a reward (a wipe-out, mostly), the result card names the loser as the next starter, but
+  core flips a coin. Asked for in `docs/requests/table-reversi--rematch-starter.md`. Whoever starts is dark either way.
+
 ## Later
 
 Small board and Open centre (add the presets), Head Start (add `def.headStarts`), Us vs the Tide and one phone (when core and shell

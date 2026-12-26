@@ -251,7 +251,7 @@ export const KNACKS = {
   waitingLine: L('Both sealed. It opens when you are back in range.'),
   settling: L('Both sealed. Untying the ribbon.'),
   tierName: L('Knack {n}', 'n'),
-  split: L('A split, talked through. {hero} holds Sway for next time.', 'hero'),
+  split: L('Two picks, one Knack. {hero} holds Sway for next time.', 'hero'),
 } as const;
 
 /** How a Knack was settled. `hero` is whoever holds Sway afterwards. */

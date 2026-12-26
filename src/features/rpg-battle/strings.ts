@@ -129,7 +129,7 @@ export const DISABLED = {
 
 export const T = {
   // frame
-  titleUntangle: L('An untangling'), titleKnotty: L('A knotty one'), round: L('Round {n}', 'n'), roundsOf: L('Rounds {n} to {m}', 'n', 'm'),
+  titleUntangle: L('An untangling'), titleKnotty: L('A knotty one'), round: L('Round {n}', 'n'),
   live: L('Live'), relay: L('Relay'), echo: L('With Fray'),
   liveHint: L('Both of you are here. One round at a time.'), relayHint: L('Plan up to three rounds ahead. The other half opens all of it.'),
   echoHint: L('Fray holds the other end, so every round opens at once.'),
@@ -146,7 +146,7 @@ export const T = {
   whileAwayOne: L('Round {n} is played. Here is the latest.', 'n'), aheadAgain: L('Plan ahead instead'), bothOpen: L('Both shells were already open.'),
 
   // intro
-  meet: L('First time meeting'), allKnown: L('Old acquaintances, all of it.'), showCards: L('Show the cards'), hideCards: L('Hide the cards'),
+  meet: L('First time meeting'), allKnown: L('Old acquaintances, all of it.'), showCards: L('Show the cards'),
   becomes: L('Settles into: {thing}.', 'thing'), tier: L('Tier {n}', 'n'), times: L('x{n}', 'n'), here: L('The day itself'),
   phases: L('{n|One temper|# tempers}. Winds up every {m} rounds.', 'n', 'm'), firstKnots: L('First Knots: {list}.', 'list'),
   ready: L('Ready the line'), withFray: L('Play on with Fray'), ahead: L('Plan ahead for {partner}', 'partner'),
@@ -159,7 +159,7 @@ export const T = {
   foePlansFor: L('Plans to use {move} on {target} for {n} to {m}.', 'move', 'target', 'n', 'm'), foeMark: L('{mark} for {n|# round|# rounds}.', 'mark', 'n'),
   foeSettled: L('{foe}, settled.', 'foe'), foeAway: L('{foe}, wandered off.', 'foe'), looking: L('{partner} is looking here', 'partner'),
   about: L('About {foe}', 'foe'), reachFor: L('Reach for this one'), nextRounds: L('What it plans'), habits: L('Its habits'), marksOn: L('Marks'),
-  noMarks: L('No marks on it yet.'), forAmount: L('{n} to {m}', 'n', 'm'), noFocus: L('Takes a breath'), focusOf: L('Focus {n}', 'n'),
+  noMarks: L('No marks on it yet.'), forAmount: L('{n} to {m}', 'n', 'm'), focusOf: L('Focus {n}', 'n'),
   reversedSoon: L('Round {n} runs Slow first', 'n'), reversedNow: L('Slow goes first this round'),
 
   // plan
@@ -174,8 +174,10 @@ export const T = {
   signalMore: L('Today carries {n} Signals.', 'n'), done: L('Done'), moves: L('Your moves'), rounds: L('Rounds'),
   free: L('free'), guardNote: L('halves hits, +1 Focus'), rallyNote: L('1 Focus, stands {hero} up', 'hero'), rallyIdle: L('Nobody is sitting down'),
   biscuit: L('Have a biscuit'), biscuitBody: L('{hero} is sitting this round out. A Rally brings a paw and a third of the Poise back.', 'hero'),
-  aimAt: L('Aimed at {foe}', 'foe'), chooseTarget: L('Who is it for?'), details: L('About this move'), couldCash: L('{partner} can cash {mark} with {skill}.', 'partner', 'mark', 'skill'),
+   chooseTarget: L('Who is it for?'), details: L('About this move'), couldCash: L('{partner} can cash {mark} with {skill}.', 'partner', 'mark', 'skill'),
   useThis: L('Use this move'),
+
+  setsWord: L('sets'), cashesWord: L('cashes'), cashesNow: L('cash-in'),
 
   // preview
   loosens: L('Loosens {foe} by {n} to {m}.', 'foe', 'n', 'm'), loosensOne: L('Loosens {foe} by {n}.', 'foe', 'n'), loosensAll: L('Loosens everything by {n} to {m}.', 'n', 'm'),
@@ -183,7 +185,7 @@ export const T = {
   cashes: L('Cashes {mark}.', 'mark'), cashesPip: L('Cashes {mark}, +1 Tether.', 'mark'), halfBonus: L('Half bonus: same Calling.'),
   steadies: L('Steadies {hero} by {n}.', 'hero', 'n'), covers: L('{hero} gets cover worth {n}.', 'hero', 'n'), unties: L('Undoes {n|a Knot|# Knots}.', 'n'),
   guards: L('Halves what lands on you, +1 Focus.'), rallies: L('{hero} gets up again.', 'hero'), helps: L('A quiet sort of help.'),
-  perhaps: L('About: {line}', 'line'), mayFrazzle: L('That could Frazzle you. Guard halves it.'), focusLeft: L('Focus after: {n}', 'n'),
+  perhaps: L('About: {line}', 'line'), mayFrazzle: L('That could Frazzle you. Guard halves it.'),
 
   // order
   order: L('Who goes when'), slotSplice: L('Splice'), sealedToken: L('{partner}, sealed', 'partner'), unknownToken: L('{partner} can go anywhere', 'partner'),
@@ -195,7 +197,7 @@ export const T = {
   spliceReady: L('A Splice is ready'), youOpen: L('you open, {partner} finishes', 'partner'), youFinish: L('{partner} opens, you finish', 'partner'),
   spliceCost: L('Both moves and {n} Tether', 'n'), fraySplice: L('Fray can finish a Splice, not start one.'), orElse: L('If it does not come off'),
   newSplice: L('New Splice'), journal: L('Written in the Splice journal'), spliceXp: L('+{n} XP for you both', 'n'),
-  twoOpeners: L('Two openers. Very polite. Nobody finished.'), twoFinishers: L('Two finishers. Everybody was ready for the end.'),
+  sameHalf: L('Both of you held out the same half. Very polite. Nobody finished.'),
   loneHalf: L('Half a Splice, and nobody on the other half. No Tether spent.'),
 
   // knots
@@ -207,7 +209,7 @@ export const T = {
 
   // sealed
   yourPlan: L('Your plan'), addTwo: L('Add two more rounds'), addTwoTogether: L('{partner} stepped out. Your plan stands.', 'partner'),
-  leaveAssist: L('Leave a Banked Assist'), change: L('Change my plan'), opening: L('Opening both shells'), waitTogether: L('Your plan is in the shell already.'),
+  leaveAssist: L('Leave a Banked Assist'), opening: L('Opening both shells'), waitTogether: L('Your plan is in the shell already.'),
 
   // assist
   assistTitle: L('Leave {partner} a move?', 'partner'), assistBody: L('{partner} can call on it whenever Fray has your end.', 'partner'), assistNo: L('Not this time'),
@@ -216,21 +218,21 @@ export const T = {
 
   // reveal and playback
   bothPlans: L('Both plans'), planRow: L('Round {n}', 'n'), insteadOf: L('{was}, then {now} instead', 'was', 'now'), byOrder: L("By {hero's} Standing Order {n}", 'hero', 'n'),
-  byStance: L("By {hero's} stance", 'hero'), frayPlayed: L("Fray took {hero's} end", 'hero'), watch: L('Watch it happen'),
+  byStance: L("By {hero's} stance", 'hero'), watch: L('Watch it happen'),
   speed: L('Speed'), skip: L('Skip'), onward: L('Onward'), nextUp: L('Next round'), cashIn: L('Cash-in!'), cashInBy: L('Cash-in! Set up by {hero}', 'hero'),
   logEmpty: L('Nothing has happened yet. Give it a tug.'), logTitle: L('What happened'), asOrders: L("As {hero's} orders say: {rule}", 'hero', 'rule'),
-  spliceDone: L('{splice}!', 'splice'), assistDone: L('{hero} left a paw for this', 'hero'),
+   assistDone: L('{hero} left a paw for this', 'hero'),
 
-  yourOrder: L('Your order'), noStatus: L('Nothing going on. Fit as a fiddle.'), statusFor: L('{status}: {n|one more round|# more rounds}', 'status', 'n'), poiseOf: L('Poise {n} of {m}', 'n', 'm'),
-  coverOf: L('Cover {n}', 'n'), equipped: L('Moves'), lines: L('The rounds'), heroLabel: L('{hero}, Poise {n} of {m}, Focus {k}.', 'hero', 'n', 'm', 'k'),
-  heroDown: L('{hero}, sitting down with a biscuit.', 'hero'), more2: L('The whole story'), helpTitle: L('How it works'), skyTitle: L('The day itself'),
+  noStatus: L('Nothing going on. Fit as a fiddle.'), statusFor: L('{status}: {n|one more round|# more rounds}', 'status', 'n'),
+  coverOf: L('Cover {n}', 'n'), equipped: L('Moves'), heroLabel: L('{hero}, Poise {n} of {m}, Focus {k}.', 'hero', 'n', 'm', 'k'),
+  heroDown: L('{hero}, sitting down with a biscuit.', 'hero'), skyTitle: L('The day itself'),
   reversedWhy: L('Every so often the order turns round: Slow moves first, Swift moves last.'), late: L('It was over before this turn came.'),
-  fogLog: L('Quiet so far.'), moreRounds: L('Up to three rounds'), stay: L('Stay'), sayFray: L('Fray'), inviteTo: L('This knot'),
+  inviteTo: L('This knot'),
   // lessons
   gotIt: L('Got it'), noLessons: L('No cards collected yet. One turns up when it is useful.'),
 
   // outcome
-  settledTitle: L('All settled'), settledOne: L('The {foe} settles down.', 'foe'), awayOne: L('The other one wandered off. It looked cheerful about it.'),
+  settledTitle: L('All settled'), settledOne: L('{foe}, settled at last.', 'foe'), awayOne: L('The other one wandered off. It looked cheerful about it.'),
   allAway: L('It wandered off in the end. It looked cheerful about it.'),
   tieUp: L('To the tie-up'), tucking: L('Tucking the finds away.'), tuckingOffline: L('Tucking the finds away. This finishes by itself when you are back in range.'),
   finishAgain: L('The finds are safe. The receipt slipped.'), tryAgain: L('Try again'), foundTitle: L('What the two of you found'),

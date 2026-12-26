@@ -26,7 +26,7 @@ export function Evening({ runId }: { runId: string }) {
   const night = all.nights.find((n) => n.runId === runId);
   const pair = all.pair(runId);
   const seat: Seat = party.seat ?? 'a';
-  const partnerName = partner?.name ?? t('fray');
+  const partnerName = partner?.name ?? t('someday');
   /** Tucked away from this very screen: the way back stays until I leave. */
   const [tucked, setTucked] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -6,11 +6,13 @@ import { Button, cx } from '@/core/ui';
 import { FrayMascot } from '@/kits/rpg-art-world';
 import { rollInt, rollKey } from '@/kits/rpg-engine';
 import { rpgSfx, SceneFrame, useRpgUiPrefs } from '@/kits/rpg-ui';
-import { Badge, gainText } from './Actions';
+import { Badge } from './Actions';
+import { gainText } from './gain-text';
 import { COMBOS } from './content/combos';
 import { fraySnores } from './deal';
+import { isNewCombo } from './shelf-view';
 import { ACTION_COPY, t } from './strings';
-import type { CampResult, NightDoc, Seat } from './types';
+import type { CampResult, Seat } from './types';
 import type { Hero, NightView } from './useNight';
 
 const SPARKS = 10;
@@ -18,10 +20,6 @@ const LAND = 0.42;
 
 export const comboLine = (seed: string, runId: string, comboId: string): string =>
   COMBOS[comboId]?.lines[rollInt(seed, rollKey('camp', runId, 0, `combo.${comboId}`, 'pick'), 2)] ?? '';
-/** No earlier night on this Raft turned into this. */
-export const isNewCombo = (nights: readonly NightDoc[], night: NightDoc): boolean =>
-  !nights.some((n) => n.runId !== night.runId && n.camp?.comboId === night.camp?.comboId && n.openedAt < night.openedAt);
-
 function Combine({ camp, fresh, calm, instant, onSkip }: { camp: CampResult; fresh: boolean; calm: boolean; instant: boolean; onSkip(): void }) {
   const still = calm || instant;
   return (

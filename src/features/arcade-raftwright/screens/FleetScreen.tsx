@@ -2,14 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { useMembers } from '@/core/sdk';
-import { useMySetting } from '@/core/services';
-import { useNav } from '@/core/nav';
 import { Card, EmptyState, Screen, Skeleton, toast } from '@/core/ui';
 import { useCalmEffects } from '@/kits/arcade-board-kit';
 import { copy } from '../content';
-import { checkMilestones, useFleet } from '../data/store';
+import { checkMilestones, useFleet, useRemembered } from '../data/store';
 import { SECTIONS_PER_RAFT, fleetView, raftName } from '../logic/fleet';
 import { RaftArt } from '../view/art';
+import { useLeave } from '../view/bits';
 
 /** Rafts drawn at first; the rest follow on request, so a big fleet opens as fast as a small one. */
 const PAGE = 40;
@@ -36,25 +35,25 @@ function Raft({ k, sections, arriving, calm }: { k: number; sections: number; ar
 }
 
 export function FleetScreen() {
-  const nav = useNav();
+  const back = useLeave();
   const calm = useCalmEffects();
   const members = useMembers();
   const { total, loading } = useFleet();
   const [pages, setPages] = useState(1);
   const { sections, rafts, onNext } = fleetView(total.sections);
-  const known = !loading || total.sections !== undefined;
+  const { value: seen, known: seenKnown, remember } = useRemembered('fleetSeen', 0);
+  // Which rafts are new is decided once, so the first picture waits for what I have already seen.
+  const known = (!loading || total.sections !== undefined) && (sections === 0 || seenKnown);
 
   // The newest raft sails in once, the first time the fleet is looked at after it was finished.
-  const [seen, setSeen] = useMySetting<number>('arcade-raftwright.fleetSeen', 0);
   const before = useRef<number | null>(null);
   if (known && before.current === null) before.current = seen;
   const arrived = before.current ?? 0;
   useEffect(() => {
-    if (known && rafts > seen) setSeen(rafts);
-  }, [known, rafts, seen, setSeen]);
+    if (known && rafts > seen) void remember(rafts);
+  }, [known, rafts, seen, remember]);
   useEffect(() => checkMilestones((n) => toast(copy.fleet.milestoneToast(n), { icon: '🛶', tone: 'good', key: 'rw-fleet' })), []);
 
-  const back = (): void => nav.go('/', { replace: true });
   if (!known) return <Screen title={copy.fleet.title} back={back} tone="play"><div className="grid grid-cols-2 gap-3 pt-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} variant="card" height={150} />)}</div></Screen>;
   if (sections === 0) {
     return (

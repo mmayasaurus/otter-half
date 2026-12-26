@@ -1,10 +1,10 @@
 // Warmth: the gentle day, the meter's numbers, and spending (spec 4.2).
 import { useMemo } from 'react';
 import { db, now, useSession } from '@/core/sdk';
-import { day, useToday as useDayKey } from '@/core/services';
+import { day } from '@/core/services';
 import { COLL, COVE } from './constants';
 import { CoveError } from './errors';
-import { useEngine, useLists, useMinute } from './hooks';
+import { useDayKey, useEngine, useLists, useMinute } from './hooks';
 import { monthOf } from './logic/dates';
 import { clampWarmth } from './logic/warmthMath';
 import { crew, crewOrNull, ensureCove, entriesOn, memberOf, mineOf, patchMine } from './store';

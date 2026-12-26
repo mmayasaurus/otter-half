@@ -4,23 +4,24 @@ import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { Gift, MessageCircleQuestion, StickyNote } from 'lucide-react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
-import { Badge, Button, TextArea, TextField, toast } from '@/core/ui';
+import { Badge, Button, TextArea, TextField, confirmDialog, toast } from '@/core/ui';
 import { BasketArt, GiftArt } from '../art/things';
 import { useBasket } from '../basket';
 import { GIFTS, giftById } from '../content/gifts';
 import { NOTE_PLACEHOLDERS, questionById } from '../content/questions';
 import { LIMIT } from '../docs';
-import { useBusy, useRaft } from '../hooks';
-import { offeredQuestions } from '../logic/basket';
+import { useBasketDocs, useBusy, useJourneyDoc, useRaft } from '../hooks';
+import { lateDrafts, offeredQuestions } from '../logic/basket';
+import { pairStateOf } from '../logic/pairing';
 import { clipTo, hash } from '../logic/text';
-import { isOffline, saveDraft, untuck } from '../ops/basket';
+import { handOver, isOffline, saveDraft, untuck } from '../ops/basket';
 import { useEnv } from '../ports';
 import { t } from '../strings';
 import type { BasketKind, ItemState } from '../types';
 import { Frame } from './parts';
 
 /** Saves a little after the last key, and at once when the field goes away. */
-function useDraftSaver(kind: BasketKind): (value: unknown, now?: boolean) => void {
+export function useDraftSaver(kind: BasketKind): (value: unknown, now?: boolean) => void {
   const env = useEnv();
   const [box] = useState<{ timer?: ReturnType<typeof setTimeout>; value?: unknown; dirty: boolean }>(() => ({ dirty: false }));
   const flush = () => {
@@ -39,8 +40,10 @@ function useDraftSaver(kind: BasketKind): (value: unknown, now?: boolean) => voi
   };
 }
 
-function Compartment({ icon, title, state, opened, view, edit, kind, value, canTuck }: {
+function Compartment({ icon, title, state, opened, view, edit, kind, value, canTuck, canGive }: {
   icon: ReactNode; title: string; state?: ItemState; opened: boolean; view: ReactNode; edit: ReactNode; kind: BasketKind; value: unknown; canTuck: boolean;
+  /** Kept back when my person came aboard, and still welcome over there. */
+  canGive: boolean;
 }): ReactElement {
   const env = useEnv();
   const { tuck } = useBasket();
@@ -66,6 +69,17 @@ function Compartment({ icon, title, state, opened, view, edit, kind, value, canT
       sfx.play('place');
     } else say('basket.opened');
   });
+  const onGive = () => guarded(async () => {
+    if ((await handOver(env, kind)) === 0) return;
+    sfx.play('place');
+    haptics.light();
+    say('confirm.late.done');
+  });
+  const onDrop = () => guarded(async () => {
+    if (!(await confirmDialog({ title: t('basket.drop.title'), body: t('basket.drop.body'), confirmLabel: t('basket.btn.drop'), cancelLabel: t('invite.new.btn.no') }))) return;
+    await saveDraft(env, kind, null);
+    say('basket.dropped');
+  });
   const onOut = () => guarded(async () => say((await untuck(env, kind)) ? 'basket.untucked' : 'basket.opened'));
 
   return (
@@ -75,6 +89,12 @@ function Compartment({ icon, title, state, opened, view, edit, kind, value, canT
         {tucked && <motion.span initial={reduced ? { opacity: 0 } : { scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><Badge tone="good">{t('basket.tucked')}</Badge></motion.span>}
       </div>
       <div className="mt-3">{opened || (tucked && !changing) ? view : edit}</div>
+      {opened && state === 'draft' && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {canGive && <Button size="sm" variant="secondary" loading={busy} onClick={() => void onGive()}>{t('basket.btn.give')}</Button>}
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void onDrop()}>{t('basket.btn.drop')}</Button>
+        </div>
+      )}
       {!opened && (
         <div className="mt-3 flex flex-wrap gap-2">
           {!tucked && <Button size="sm" variant="secondary" disabled={!canTuck} loading={busy} onClick={() => void onTuck()}>{t('basket.btn.tuck')}</Button>}
@@ -109,6 +129,11 @@ export function BasketPack(): ReactElement {
   const seed = hash(raft?.id ?? '');
   const question = questionById(questionId);
   const chosenGift = giftById(basket.gift?.giftId);
+  const { journey } = useJourneyDoc();
+  const { firstq } = useBasketDocs(raft?.me);
+  const paired = pairStateOf(raft) === 'paired';
+  const late = paired ? lateDrafts(basket, { answered: firstq.some((d) => d.memberId === raft?.me), chosenId: journey?.firstQuestionId }) : [];
+  const kept = opened && [basket.note, basket.gift, basket.answer].some((item) => item?.state === 'draft');
 
   return (
     <Frame title={t('basket.title')} back={() => env.nav.go('/welcome/invite')}>
@@ -116,13 +141,13 @@ export function BasketPack(): ReactElement {
         <div className="flex items-center gap-4">
           <BasketArt open={basket.tuckedCount > 0} size={104} />
           <div>
-            <p className="text-ink-2">{t(basket.openedAt !== undefined ? 'basket.opened' : opened ? 'basket.aboard' : 'basket.lead')}</p>
+            <p className="text-ink-2">{t(kept ? 'basket.kept' : basket.openedAt !== undefined ? 'basket.opened' : opened ? 'basket.aboard' : 'basket.lead')}</p>
             {!opened && <p className="mt-1 font-bold text-ink" aria-live="polite">{t('invite.basket.count', { n: basket.tuckedCount })}</p>}
           </div>
         </div>
         {(!opened || basket.answer) && (
           <Compartment
-            kind="answer" icon={<MessageCircleQuestion size={20} aria-hidden="true" />} title={t('basket.answer')} state={basket.answer?.state} opened={opened}
+            canGive={late.includes('answer')} kind="answer" icon={<MessageCircleQuestion size={20} aria-hidden="true" />} title={t('basket.answer')} state={basket.answer?.state} opened={opened}
             value={{ questionId, text: answer }} canTuck={Boolean(question) && answer.trim() !== ''}
             view={<Words head={questionById(basket.answer?.questionId)?.text}>{basket.answer?.text}</Words>}
             edit={question ? (
@@ -143,7 +168,7 @@ export function BasketPack(): ReactElement {
         )}
         {(!opened || basket.note) && (
           <Compartment
-            kind="note" icon={<StickyNote size={20} aria-hidden="true" />} title={t('basket.note')} state={basket.note?.state} opened={opened} value={note} canTuck={note.trim() !== ''}
+            canGive={late.includes('note')} kind="note" icon={<StickyNote size={20} aria-hidden="true" />} title={t('basket.note')} state={basket.note?.state} opened={opened} value={note} canTuck={note.trim() !== ''}
             view={<Words>{basket.note?.text}</Words>}
             edit={(
               <TextArea
@@ -155,7 +180,7 @@ export function BasketPack(): ReactElement {
         )}
         {(!opened || basket.gift) && (
           <Compartment
-            kind="gift" icon={<Gift size={20} aria-hidden="true" />} title={t('basket.gift')} state={basket.gift?.state} opened={opened} value={{ giftId: gift, tag }} canTuck={Boolean(giftById(gift))}
+            canGive={late.includes('gift')} kind="gift" icon={<Gift size={20} aria-hidden="true" />} title={t('basket.gift')} state={basket.gift?.state} opened={opened} value={{ giftId: gift, tag }} canTuck={Boolean(giftById(gift))}
             view={chosenGift && (
               <div className="flex items-center gap-4"><GiftArt id={chosenGift.id} size={64} /><div><p className="font-bold text-ink">{chosenGift.name}</p>{basket.gift?.tag && <p className="text-ink-2">{basket.gift.tag}</p>}</div></div>
             )}

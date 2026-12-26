@@ -47,7 +47,8 @@ export function Drawer({ room, tab, chip, onTab, onChip, onPick, onGrab, onHint,
   const shown = useMemo(() => stacks(all.filter((p) => inChip(chip, p.def.zone))), [all, chip]);
   const full = roomIsFull(den.state, room);
   const chips: ZoneChip[] = ['all', 'floor', 'wall', 'hang', 'rug', 'shelf', ...(room === 'commons' ? ['water' as const] : [])];
-  const [large] = useState(() => parseFloat(getComputedStyle(document.documentElement).fontSize) >= 24);
+  // one row of tiles for large text and for short phones, where the room needs the space more
+  const [single] = useState(() => parseFloat(getComputedStyle(document.documentElement).fontSize) >= 24 || window.innerHeight < 700);
 
   return (
     <>
@@ -63,7 +64,7 @@ export function Drawer({ room, tab, chip, onTab, onChip, onPick, onGrab, onHint,
       {shown.length === 0 ? (
         <p className="px-6 py-7 text-center text-sm text-ink-2">{all.length === 0 ? S.emptyTab[tab] : S.emptyChip}</p>
       ) : (
-        <div className="holt-strip grid auto-cols-[4.6rem] grid-flow-col gap-2 overflow-x-auto px-3 pb-2" style={{ gridTemplateRows: `repeat(${large || shown.length <= 4 ? 1 : 2}, auto)` }} data-testid="drawer-tiles">
+        <div className="holt-strip grid auto-cols-[4.6rem] grid-flow-col gap-2 overflow-x-auto px-3 pb-2" style={{ gridTemplateRows: `repeat(${single || shown.length <= 4 ? 1 : 2}, auto)` }} data-testid="drawer-tiles">
           {shown.map(({ piece, count }) => {
             const here = hasZone(ROOMS[room], piece.def.zone);
             const theirs = tab === 'chest' && piece.item.owner !== 'raft';

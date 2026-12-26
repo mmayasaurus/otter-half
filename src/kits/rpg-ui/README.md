@@ -108,7 +108,7 @@ Preferences of this phone: `rpg-ui.quickReveals`, `rpg-ui.typewriter` (and `rpg-
 - A pressable `HeroCard` reads its live Poise, Focus and "held by Fray" as part of the button's name.
 - After a shortened name `fmt` drops the full stop, so a sentence never ends in four dots.
 - `RpgScreen` gives a title up to two lines, and a smaller size from 17 characters, so the Step chip cuts nothing off at 360 px. With
-  very large text the chip shows only its picture and number; its label keeps the words.
+  very large text the title takes a line of its own under the buttons.
 - The gallery uses its own small samples (`gallery/samples.ts`) rather than the engine's `fixtures`, so that it can show edge cases (a very long name, an
   empty hero, a gift note).
 

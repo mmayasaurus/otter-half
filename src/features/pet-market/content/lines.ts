@@ -44,15 +44,16 @@ export const DAILY_LINES: Record<KeeperId, DailyLine[]> = {
   ]),
 };
 
+/** Names can be plural (mittens, cuffs), so no line says that an {item} "is" or "has" something. */
 export const REACTIONS: Reaction[] = [
   { keeper: 'quill', when: 'fresh', text: "A fresh table! I've been itching to show you these. The others can stay; I'm not a monster." },
   { keeper: 'quill', when: 'fresh', text: 'Behold! I had these under my shell the entire time. It was getting very glamorous in there.' },
-  { keeper: 'quill', when: 'bought', text: "Oh, it's you. I mean the {item}. The {item} is you." },
-  { keeper: 'quill', when: 'bought', text: 'The {item} has found its otter. I am not crying, I live in salt water.' },
+  { keeper: 'quill', when: 'bought', text: "Oh, that is so you. The {item}, I mean. I knew it the moment you walked up." },
+  { keeper: 'quill', when: 'bought', text: 'A home for the {item} at last. I am not crying, I live in salt water.' },
   { keeper: 'quill', when: 'wrapped', text: 'Wrapped and ribboned. I only kept one tiny bit of ribbon, for my shell.' },
   { keeper: 'marigold', when: 'fresh', text: 'Fresh table. Same care, new things, slightly straighter this time.' },
   { keeper: 'marigold', when: 'fresh', text: 'There, a second look at the good cupboard. Mind the cloth, I ironed it with a warm rock.' },
   { keeper: 'marigold', when: 'bought', text: 'The {item} will be happy with you. I can always tell.' },
-  { keeper: 'marigold', when: 'bought', text: 'Give the {item} a spot with a bit of glow and it will settle right in.' },
+  { keeper: 'marigold', when: 'bought', text: 'Give the {item} a spot with a bit of glow. Everything settles in quicker near a lamp.' },
   { keeper: 'marigold', when: 'wrapped', text: 'Off it goes to {partnerName}. I tucked the corners in twice.' },
 ];

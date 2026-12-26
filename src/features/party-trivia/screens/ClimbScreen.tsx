@@ -38,7 +38,7 @@ function Playing({ id, match, state, mySeat, seats, lobby }: {
   const trivia = useTriviaSessions();
   const [how, setHow] = useState(false);
   const [again, setAgain] = useState(false);
-  const { body, footer, play } = useClimbBoard({ id, state, mySeat, act }, people, bank);
+  const { body, footer, play, status } = useClimbBoard({ id, state, mySeat, act }, people, bank, true);
   const finished = match.status === 'finished';
   const plan = useMemo(() => (finished ? planClimb(id, seats, state, false) : null), [finished, id, seats, state]);
   const finish = useFinish(plan);
@@ -63,9 +63,9 @@ function Playing({ id, match, state, mySeat, seats, lobby }: {
     <>
       <MatchShell game={climbGame} match={match} title="Climb" subtitle={`Step ${state.step} of ${state.cfg.steps}`}
         onLobby={lobby} onBack={lobby} showRematch={false} effects={false}
-        banner={(standard) => (finished ? {
-          tone: 'good', title: state.end === 'summit' ? 'The top, together' : 'Climb over', detail: `Highest step: ${state.best}`,
-        } : standard)}
+        banner={(standard) => (showing ? {
+          tone: 'good', title: state.end === 'summit' ? 'The top, together' : 'Climb over', detail: state.best ? `Highest step: ${state.best}` : 'The cliff will still be there.',
+        } : { tone: finished ? 'neutral' : standard.tone, title: status || standard.title })}
         menu={(close) => <ListRow leading="📖" title="How it works" onClick={() => { close(); setHow(true); }} />}
         resign={{ label: 'Call it here', title: 'Call this climb here?', body: `It ends at step ${state.best} for both of you, and that height counts.` }}
         footer={footer}

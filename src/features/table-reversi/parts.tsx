@@ -1,6 +1,6 @@
 // The small things around the pebbles: the strip above the beach, the rings of a preview, the note about a skipped turn.
-import type { ReactElement } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, type ReactElement } from 'react';
+import { AnimatePresence, motion, useAnimate } from 'motion/react';
 import { useReducedMotion } from '@/core/fx';
 import { Stone, cellCenter, useBoardLook, type Geometry, type Tone } from '@/kits/table-board-kit';
 
@@ -21,17 +21,25 @@ export function TurnRings({ g, cells }: { g: Geometry; cells: readonly number[] 
 function BalanceBar({ dark, light, spots, wave }: { dark: number; light: number; spots: number; wave: number }): ReactElement {
   const { style } = useBoardLook();
   const reduced = useReducedMotion();
+  const [bar, animate] = useAnimate<HTMLDivElement>();
+  useEffect(() => {
+    if (wave > 0 && !reduced) void animate(bar.current, { scaleY: [1, 2, 1] }, { duration: 1.1, ease: 'easeInOut' });
+  }, [wave, reduced, animate, bar]);
   const share = (n: number): string => `${(100 * n) / spots}%`;
   return (
     <div className="flex shrink-0 items-center gap-1.5 text-ink-2" aria-hidden="true" data-balance={`${dark}-${light}`}>
       <svg width={10} height={10} viewBox="0 0 10 10"><circle cx={5} cy={5} r={3.6} fill="none" stroke="currentColor" strokeWidth={1.8} /></svg>
-      <motion.div
-        key={wave} initial={false} animate={wave > 0 && !reduced ? { scaleY: [1, 2, 1] } : { scaleY: 1 }} transition={{ duration: 1.1, ease: 'easeInOut' }}
-        className="relative h-2 w-24 overflow-hidden rounded-pill bg-surface-2 outline outline-1 outline-line-strong"
-      >
-        <span className="absolute inset-y-0 left-0 transition-[width] duration-500 ease-out" style={{ width: share(dark), backgroundColor: style.dark.body }} />
-        <span className="absolute inset-y-0 right-0 transition-[width] duration-500 ease-out" style={{ width: share(light), backgroundColor: style.light.body }} />
-      </motion.div>
+      <div ref={bar} className="relative h-2 w-24 overflow-hidden rounded-pill bg-surface-2 outline outline-1 outline-line-strong">
+        {/* the edges keep each share apart from the empty part of the bar, in both app themes */}
+        <span
+          className="absolute inset-y-0 left-0 border-r transition-[width] duration-500 ease-out"
+          style={{ width: share(dark), backgroundColor: style.dark.body, borderColor: style.dark.edge, borderRightWidth: dark > 0 ? 1.5 : 0 }}
+        />
+        <span
+          className="absolute inset-y-0 right-0 border-l transition-[width] duration-500 ease-out"
+          style={{ width: share(light), backgroundColor: style.light.body, borderColor: style.light.edge, borderLeftWidth: light > 0 ? 1.5 : 0 }}
+        />
+      </div>
       <svg width={10} height={10} viewBox="0 0 10 10"><circle cx={5} cy={5} r={2.6} fill="currentColor" /></svg>
     </div>
   );

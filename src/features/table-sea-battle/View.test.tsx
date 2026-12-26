@@ -190,6 +190,13 @@ describe('aiming', () => {
     expect(said('propose')).toEqual([throwAt(1, 2)]);
   });
 
+  it('says that this is the last reply for as long as it lasts', () => {
+    const fleet = 'p000g0w1c1s';
+    const codes = ['f000102', 'f030809', 'f0a0g0h', 'f0i0o0p', 'f0w0x1r'];
+    show(match(codes.flatMap((c, i) => (i < 4 ? [c, c] : [c])), { fleets: [fleet, fleet] }), 1);
+    expect(host.querySelector('[data-pebbles]')!.textContent).toContain('One last reply');
+  });
+
   it('only asks whose go it is when it is not mine', () => {
     show(match([throwAt(5, 12, 13)]));
     tap(20);
@@ -243,6 +250,28 @@ describe('watching', () => {
     show(applied.state, 0);
     await rest(650);
     expect(host.querySelector('[data-waters]')!.getAttribute('data-waters')).toBe('theirs');
+  });
+
+  it.each([1, 'off'] as const)('never loses sight of my own fleet while it drops anchor (speed %s)', async (speed) => {
+    const start = unplaced();
+    const mine = decode('p000g0w1c1s');
+    show(start, 0, { hint: mine });
+    const fleet = boats();
+    const { state, events } = game.apply(start, mine, 0);
+    let done = 0;
+    const seen = new Set<string>();
+    const look = (): void => void seen.add(JSON.stringify(boats()));
+    show(start, 0, { hint: mine, playing: events as SeaEvent[], onPlayed: () => (done += 1), interactive: false, comfort: { ...DEFAULT_COMFORT, speed } });
+    for (let i = 0; i < 100 && !done; i++) {
+      look();
+      await rest(15);
+    }
+    look();
+    show(state, 0);
+    look();
+    expect(done).toBe(1);
+    expect([...seen]).toEqual([JSON.stringify(fleet)]);
+    expect(host.querySelector('[data-face]')!.getAttribute('data-face')).toBe('waiting');
   });
 
   it('shows everything at once at speed off', async () => {

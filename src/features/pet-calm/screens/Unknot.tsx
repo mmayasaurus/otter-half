@@ -15,6 +15,7 @@ import { RESUME, useRunner, useUnknotPrefs } from '../store';
 import type { UnknotStops, UnknotStyle } from '../types';
 import { FavouriteBanner } from '../ui/FavouriteBanner';
 import { MoreMenu, useHandOffs } from '../ui/HandOffRows';
+import { OwnOtter } from '../ui/OwnOtter';
 import { Pool } from '../ui/Pool';
 
 export function Unknot() {
@@ -43,6 +44,7 @@ export function Unknot() {
             resumeKey={RESUME.unknot}
             countAfterSec={COUNT_AFTER.unknot}
             onDone={(d) => runner.finish({ tool: 'unknot', ref, summary: d, extra: { stopsDone: stopsDone(d.stepsDone) } }, { variant })}
+            renderExtra={(step) => <OwnOtter pose={step.otterPose} />}
             onExit={() => undefined} // asks the kit for its "Finish here"; onDone does the rest
           />
         </div>

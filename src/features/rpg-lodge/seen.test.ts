@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TimerDoc } from '@/kits/rpg-save';
 import { DAY_MS } from './model';
-import { firstSeen, levelNews, lodgerNews, tidySeen } from './seen';
+import { firstSeen, levelNews, lodgerNews, tidySeen, withPatch } from './seen';
 import type { LodgeSeen } from './seen';
 
 const timer = (id: string, status: TimerDoc['status']): TimerDoc =>
@@ -24,6 +24,10 @@ describe('what I have been shown', () => {
     expect(levelNews(undefined, { workbench: 4 })).toEqual([]);
     expect(levelNews({ ...seen, v: 2 }, { workbench: 4 })).toEqual([]);
     expect(lodgerNews({ ...seen, v: 2 }, [{ chapterId: 'ch1' }])).toEqual([]);
+  });
+  it('adds to what is there', () => {
+    expect(withPatch(seen, { levels: { hearth: 3 }, dockets: { x: 4 }, sentOne: true }))
+      .toEqual({ v: 1, levels: { workbench: 2, hearth: 3 }, dockets: { x: 4 }, lodgers: { ch0: 1 }, sentOne: true });
   });
   it('drops old docket entries, but only once there are many', () => {
     const at = 100 * DAY_MS;

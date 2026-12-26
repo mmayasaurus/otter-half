@@ -15,7 +15,7 @@ import { FRAY_TODAY, S, pickVariant, say } from './strings';
 export const NO_STATS: HeroStats = { maxPoise: 0, power: 0, ward: 0, traits: { brawn: 0, finesse: 0, wits: 0, heart: 0 } };
 
 function HeroRow({ build, level, me, onPress }: { build: HeroBuild; level: number; me?: boolean; onPress(): void }) {
-  const label = say(me ? 'hero.you' : 'hero.other', { name: build.name, calling: CALLING_LABEL[build.calling], level });
+  const label = say(me ? 'hero.you' : 'hero.other', { name: build.name, calling: CALLING_LABEL[build.calling], n: level });
   return (
     <button type="button" aria-label={label} onClick={onPress} className="block w-full rounded-card text-left transition-transform active:scale-[0.98]">
       <span aria-hidden="true" className="block" inert><HeroCard compact build={build} stats={NO_STATS} level={level} me={me} /></span>

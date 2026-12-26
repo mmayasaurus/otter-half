@@ -11,7 +11,7 @@ import { OurRulesSheet } from '../OurRulesSheet';
 import { ResultCard } from '../ResultCard';
 import { RulesSheet } from '../RulesSheet';
 import { TurnBar } from '../TurnBar';
-import { STATUS, fill } from '../copy';
+import { STATUS, fill, savedBy } from '../copy';
 import { fakeSession, seat, TIDE_SEAT } from '../dev/fake';
 import { StakeChip } from '../small/chips';
 import { Curtain } from '../small/Curtain';
@@ -114,7 +114,7 @@ export default function Gallery(): ReactElement {
           <FairShakeCard fair={mine.fair} />
         </Section>
         <Section title="How to play"><Card><RulesSheet pages={pebbles.rulesPages} honourLine tideLine onOurRules={nothing} /></Card></Section>
-        <Section title="Our Rules"><Card><OurRulesSheet specs={pebbles.ruleSpecs} presets={pebbles.presets} value={ours} onChange={setOurs} name="Sofa rules" /></Card></Section>
+        <Section title="Our Rules"><Card><OurRulesSheet specs={pebbles.ruleSpecs} presets={pebbles.presets} value={ours} onChange={setOurs} name="Sofa rules" savedLine={savedBy('Robin', 'yesterday')} /></Card></Section>
         <Section title="Rules for this game"><Card><OurRulesSheet specs={pebbles.ruleSpecs} presets={pebbles.presets} value={RULES} onChange={nothing} mode="view" /></Card></Section>
         <Section title="Comfort"><Card><ComfortSheet {...pebbles.comfort} cards /></Card></Section>
         <Section title="Move log"><Card><MoveLog session={logged} describe={logged.describe} /></Card></Section>

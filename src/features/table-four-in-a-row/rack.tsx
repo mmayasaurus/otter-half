@@ -8,16 +8,37 @@ import './rack.css';
 /** Holes are a little smaller than the discs, so the wood always covers a disc's rim. */
 const HOLE = 40;
 // Weathered wood out of the app's own colours, so it follows Day and Night Cove by itself.
-const WOOD = 'color-mix(in oklab, var(--color-surface-2) 76%, var(--color-play))';
-const WOOD_DEEP = 'color-mix(in oklab, var(--color-surface-2) 52%, var(--color-play))';
-const GRAIN = 'color-mix(in oklab, var(--color-ink) 62%, var(--color-play))';
+const TAN = 'color-mix(in oklab, var(--color-play), var(--color-shell))';
+const WOOD = `color-mix(in oklab, var(--color-play-soft) 76%, ${TAN})`;
+const WOOD_DEEP = `color-mix(in oklab, var(--color-play-soft) 56%, ${TAN})`;
+const GRAIN = `color-mix(in oklab, var(--color-ink) 60%, ${TAN})`;
 
 export const ms = (n: number): CSSProperties => ({ ['--four-ms' as string]: `${n}ms` });
+
+/** Token kind of the Tide's discs. */
+export const TIDE = 'tide';
+
+/** A disc; the Tide's carries a small wave in the middle. */
+function SeaDisc({ side, tide }: { side: Seat; tide?: boolean }): ReactElement {
+  const { style } = useBoardLook();
+  const ink = side === 0 ? style.dark : style.light;
+  return (
+    <>
+      <Disc side={side} />
+      {tide && (
+        <g data-tide-disc="">
+          <circle r={17} fill={ink.body} />
+          <path d="M-13 -4q6.5 -8 13 0t13 0M-13 6q6.5 -8 13 0t13 0" fill="none" stroke={ink.edge} strokeWidth={4.5} strokeLinecap="round" />
+        </g>
+      )}
+    </>
+  );
+}
 
 /** One disc of the rack, found by tests through `data-disc="<col>.<row>"`. Stable, so that untouched discs never redraw. */
 export const renderDisc = (t: Token): ReactElement => (
   <g data-disc={t.id} data-side={t.side}>
-    <Disc side={t.side === 1 ? 1 : 0} />
+    <SeaDisc side={t.side === 1 ? 1 : 0} tide={t.kind === TIDE} />
   </g>
 );
 
@@ -112,12 +133,12 @@ export function RackFeet(): ReactElement {
 }
 
 /** Discs taken back by an undo: they rise one spot and are gone. */
-export function LiftedDiscs({ cols, rows, discs }: { cols: number; rows: number; discs: readonly { cell: number; side: Seat }[] }): ReactElement {
+export function LiftedDiscs({ cols, rows, discs, tideSeat }: { cols: number; rows: number; tideSeat?: Seat; discs: readonly { cell: number; side: Seat }[] }): ReactElement {
   return (
     <svg viewBox={`0 0 ${cols * 100} ${rows * 100}`} aria-hidden="true" className="pointer-events-none absolute inset-0 block size-full">
       {discs.map(({ cell, side }) => (
         <g key={cell} transform={`translate(${Math.floor(cell / rows) * 100 + 50} ${(rows - 1 - (cell % rows)) * 100 + 50})`}>
-          <g className="four-lift"><Disc side={side} /></g>
+          <g className="four-lift"><SeaDisc side={side} tide={side === tideSeat} /></g>
         </g>
       ))}
     </svg>
@@ -127,8 +148,8 @@ export function LiftedDiscs({ cols, rows, discs }: { cols: number; rows: number;
 export type AimMood = 'mine' | 'hover' | 'ghost';
 
 /** The disc above the rack: mine while I aim, theirs while it hovers, or a dashed one while my partner considers. */
-export function AimDisc({ cols, col, from, side, mood, still, hoverMs }: {
-  cols: number; col: number; from: number; side: Seat; mood: AimMood; still: boolean; hoverMs: number;
+export function AimDisc({ cols, col, from, side, tide, mood, still, hoverMs }: {
+  cols: number; col: number; from: number; side: Seat; tide: boolean; mood: AimMood; still: boolean; hoverMs: number;
 }): ReactElement {
   const { style } = useBoardLook();
   const ink = side === 0 ? style.dark : style.light;
@@ -140,7 +161,7 @@ export function AimDisc({ cols, col, from, side, mood, still, hoverMs }: {
     >
       <div className={cx('w-[80%]', !still && (mood === 'mine' ? 'four-bob' : mood === 'hover' && 'four-hover'))} style={ms(hoverMs)}>
         <svg key={still ? 'still' : col} viewBox="-50 -50 100 100" className={cx('block w-full overflow-visible', !still && from !== col && (from < col ? 'four-tilt-r' : 'four-tilt-l'))}>
-          <g opacity={mood === 'ghost' ? 0.45 : 1}><Disc side={side} /></g>
+          <g opacity={mood === 'ghost' ? 0.45 : 1}><SeaDisc side={side} tide={tide} /></g>
           {mood === 'ghost' && <circle r={46} fill="none" stroke={ink.body} strokeWidth={4} strokeDasharray="10 8" strokeLinecap="round" />}
         </svg>
       </div>

@@ -22,6 +22,8 @@ export interface PhoneOptions {
   keyAvailable?: boolean;
   path?: string;
   canPrompt?: boolean;
+  /** false: the browser refuses to copy. */
+  canCopy?: boolean;
   installedNow?: boolean;
 }
 export interface Phone {
@@ -294,9 +296,9 @@ export function makePhone(server: FakeServer, options: PhoneOptions = {}): Phone
         if (r && session && !r.feed.some((f) => f.sourceId === p.sourceId)) r.feed.push({ kind: p.kind, line: p.line, by: session.member, sourceId: p.sourceId, weight: p.weight });
         server.touch();
       },
-      bump: (stat) => {
+      bump: (stat, by = 1) => {
         const r = row();
-        if (r) r.stats[stat] = (r.stats[stat] ?? 0) + 1;
+        if (r) r.stats[stat] = (r.stats[stat] ?? 0) + by;
       },
     },
     days: {
@@ -363,7 +365,11 @@ export function makePhone(server: FakeServer, options: PhoneOptions = {}): Phone
         if (how === 'shared') shared.push(d);
         return how;
       },
-      copy: async (text) => { clipboard.text = text; return true; },
+      copy: async (text) => {
+        if (options.canCopy === false) return false;
+        clipboard.text = text;
+        return true;
+      },
       paste: async () => clipboard.text,
       persistStorage: () => {},
       now: () => server.now,

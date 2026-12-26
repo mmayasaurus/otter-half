@@ -27,7 +27,7 @@ import { flyToBasket } from '../components/toBasket';
 import { useKeepPlace } from '../components/keepPlace';
 import { SETTING, SETTLE_MS, TWIN_FRESH_MS } from '../constants';
 import { COPY, EMPTY, GREAT_MINDS, count, nice, pick } from '../content/copy';
-import { useHistory, useList, useListItems, useListsApp, useRun, useTemplates } from '../hooks';
+import { useHistory, useList, useListItems, useListsApp, useRun, useRunRows, useTemplates } from '../hooks';
 import type { ListRowData } from '../hooks';
 import { holderOf, isHeld } from '../logic/dibs';
 import { basketRows, isOpen } from '../logic/itemState';
@@ -76,6 +76,7 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
   const nav = useNav();
   const { rows, loading } = useListItems(list.id);
   const { active, landed, all: runs } = useRun(list);
+  const runRows = useRunRows(list.id, active);
   const { kind } = list.data;
   const paired = partner !== null && !list.isPrivate;
   const [style] = useMySetting<'basket' | 'in-place'>(SETTING.checkStyle, 'basket');
@@ -197,7 +198,7 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
     }
   }, [history, partner, me.id]);
 
-  const progress = active ? runProgress(rows, active.data) : null;
+  const progress = active ? runProgress(runRows, active.data) : null;
   const quarter = progress ? progressQuarter(progress) : 0;
   useEffect(() => {
     if (quarter > 0) say(quarter === 4 ? 'Everything is in the basket.' : `The run is ${quarter * 25}% there.`);
@@ -293,8 +294,10 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
     setAllIn(false);
     setFresh(new Map(here.filter((o) => o.feedback === 'new' || o.feedback === 'returned').map((o, i) => [o.id, i])));
     const known = here.find((o) => o.feedback === 'already');
-    for (const o of here) if (o.feedback === 'already' || o.feedback === 'bumped') pulse(content.current?.querySelector(`[data-anchor="${CSS.escape(o.id)}"]`));
+    const noted = here.find((o) => o.feedback === 'noted');
+    for (const o of here) if (o.feedback === 'already' || o.feedback === 'bumped' || o.feedback === 'noted') pulse(content.current?.querySelector(`[data-anchor="${CSS.escape(o.id)}"]`));
     if (known) toast(here.length === 1 ? `${nice(known.title)} is already on the list` : COPY.alreadyOn, { key: 'us-lists.already' });
+    if (noted) toast(`Note added to ${nice(noted.title)}`, { icon: '📝', key: 'us-lists.noted' });
     for (const e of elsewhere) toast(`Added to ${e.list.data.title}`, { icon: e.list.data.emoji, action: { label: 'Open', onClick: () => nav.go(routes.list(e.list.id)) } });
   };
 
@@ -316,7 +319,7 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
     if (!paired || checkedOf(row)) return null;
     const holder = holderOf(row.data.dibs, now());
     if (holder && holder !== me.id) return null;
-    return <Chip size="sm" selected={holder === me.id} onClick={() => void dibs(row)}>{holder ? 'Yours' : label}</Chip>;
+    return <Chip size="sm" className="before:inset-y-[-0.6rem]!" selected={holder === me.id} onClick={() => void dibs(row)}>{holder ? 'Yours' : label}</Chip>;
   };
   const metaOf = (row: Row): ReactNode => {
     if (kind === 'packing') return row.data.col === 'both' ? dibsChip(row, 'I’ll bring it') : null;
@@ -386,9 +389,9 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
 
   const shortcuts = groceries ? (
     <>
-      {anyOpen && <Chip icon="🛶" onClick={headOut}>{active ? 'Join the run' : 'Heading out'}</Chip>}
+      {anyOpen && <Chip icon="🛶" onClick={headOut}>{!active ? 'Heading out' : active.data.by === me.id ? 'Back to the run' : 'Join the run'}</Chip>}
       <span className="flex-1" />
-      {inPlace && ticked.length > 0 && <Chip onClick={clear}>Clear ticked</Chip>}
+      {inPlace && !active && ticked.length > 0 && <Chip onClick={clear}>Clear ticked</Chip>}
       <Chip icon="⭐" onClick={() => nav.go(routes.staples(list.id))}>Staples</Chip>
     </>
   ) : inPlace && kind === 'checklist' && ticked.length > 0 ? <Chip onClick={clear}>Clear ticked</Chip> : undefined;
@@ -430,7 +433,7 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
       <div ref={content} data-list={list.id}>
         <p aria-live="polite" className="sr-only">{said}</p>
         <OfflineLine />
-        {active && <RunCard run={active} rows={rows} shared={paired} quiet={quietCall} onJoin={() => nav.go(routes.run(list.id))} />}
+        {active && <RunCard run={active} rows={runRows} shared={paired} quiet={quietCall} onJoin={() => nav.go(routes.run(list.id))} />}
         {!active && landed && <LandedCard list={list} run={landed} rows={rows} />}
         {packed && (
           <PackedCard
@@ -453,7 +456,7 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
         )}
         {kind === 'todo' ? <DoneTodos list={list} /> : (
           <BasketBlock
-            groceries={groceries} rows={basket} onUntick={toggle} onMore={(r) => setSheet({ id: r.id, open: true })} onRemove={remove} onClear={clear}
+            groceries={groceries} rows={basket} onUntick={toggle} onMore={(r) => setSheet({ id: r.id, open: true })} onRemove={remove} onClear={active ? undefined : clear}
           />
         )}
       </div>

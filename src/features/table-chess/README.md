@@ -44,6 +44,8 @@ node scripts/play.mjs table-chess --theme dark --w 360 --h 640
 - **Postcards** survive a change of move: the shell keeps the text now, so the limit in 3.5 of the spec is gone.
 - **Reason line.** It appears when the shell says the match has ended, not as soon as the result is known, so it cannot give away a mate
   that is still being played back.
+- **A captured piece under a ghost** is drawn faintly, so that a proposed capture can be read at a glance.
+- **After a mate** the tray says "Checkmate" instead of "Check".
 
 ## Known gaps
 

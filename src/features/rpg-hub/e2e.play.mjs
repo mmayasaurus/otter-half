@@ -17,6 +17,12 @@ export default async function ({ a, b, step, shot, expect, open, goto, reload, a
     await id(page, `walk-${name}`).click();
     await expect(id(page, 'walk-said')).toHaveText(`done ${name}`);
   };
+  /** Playing earns levels along the way: closes such a card if one is up. */
+  const levelSeen = async (page) => {
+    await page.waitForTimeout(1500);
+    if (await ceremony(page).isVisible()) await ceremony(page).getByRole('button', { name: 'Lovely' }).click();
+    await expect(ceremony(page)).toHaveCount(0);
+  };
   const close = async (page, title, name) => {
     await expect(ceremony(page).getByRole('heading')).toHaveText(title);
     await ceremony(page).getByRole('button', { name }).click();
@@ -68,6 +74,7 @@ export default async function ({ a, b, step, shot, expect, open, goto, reload, a
       await expect(button(page, 'Fray, holding the spare end')).toHaveCount(0);
       expect(await noSideways(page)).toBe(true);
     }
+    for (const page of both) await expect(id(page, 'hub-recap')).toHaveCount(0); // the cards have told it
     await shot('home-together');
   });
 
@@ -102,17 +109,29 @@ export default async function ({ a, b, step, shot, expect, open, goto, reload, a
     for (const page of both) await expect(page.getByText('Right now the Kettle asks at: Deep Coals.')).toBeVisible();
     await b.getByRole('radio', { name: 'Sparks' }).click();
     await expect(a.getByText('Right now the Kettle asks at: Sparks.')).toBeVisible();
-    await setting(a, /Gentler untanglings/).click();
-    await expect(b.getByText('On for the pair right now.')).toHaveCount(0);
     await setting(b, 'Harbor news').click();
     await reload(b);
     await expect(setting(b, 'Harbor news')).not.toBeChecked();
     for (const page of both) await open(page, '/');
   });
 
-  await step('one leg for two: a walk on one phone moves the card on the other', async () => {
+  await step('sworn in through the real rpg-story, once for the pair', async () => {
+    await Promise.all(both.map((page) => go(page).click()));
+    for (const page of both) await expect(page).toHaveURL(/\/f\/rpg-story\/r\/[\w-]+/);
+    expect(new URL(a.url()).pathname).toBe(new URL(b.url()).pathname);
+    await open(b, '/');
+    await expect(go(b)).not.toHaveAccessibleName(/Get sworn in properly/);
+    await shot('swearing-in');
     await open(a, '/dev/walk');
-    await walk(a, 'set-out');
+    await expect(id(a, 'walk-settings')).toHaveText('gentler, sealed table');
+    await walk(a, 'sworn');
+    await expect(go(b)).toHaveAccessibleName(/^Set out: /);
+  });
+
+  await step('one leg for two: setting out opens the real rpg-expedition and moves the card on the other phone', async () => {
+    await open(a, '/');
+    await go(a).click();
+    await expect(a).toHaveURL(/\/f\/rpg-expedition\/e\/[\w-]+/);
     await expect(b.getByText('Leg 1 of 1 · stop 1 of 5')).toBeVisible();
     await expect(button(b, /^Chapter 0, .+ Open the trail\./)).toBeVisible();
     await expect(go(b)).toHaveAccessibleName(/Free while you are both here/);
@@ -120,15 +139,27 @@ export default async function ({ a, b, step, shot, expect, open, goto, reload, a
   });
 
   await step('with nobody else around, up to the moment that is kept for two', async () => {
+    await open(a, '/dev/walk');
+    // side by side first: those stops are free, and a fork wants two picks
+    await open(b, '/dev/walk');
+    for (let n = 0; n < 3; n++) {
+      const [ahead] = await Promise.all([id(a, 'walk-next').innerText(), expect(id(b, 'walk-here')).toHaveText('both here')]);
+      await walk(a, 'open');
+      if (ahead.includes(' ')) await walk(b, 'open');
+      await expect(id(a, 'walk-next')).toHaveText('run open');
+      await walk(a, 'finish');
+      await expect(id(a, 'walk-next')).not.toHaveText('run open');
+    }
     await goto(b, '/'); // the app's home: the partner is around, only not in the Adventure
-    for (let n = 0; n < 5; n++) {
-      if (/snarl/.test(await id(a, 'walk-next').innerText())) break;
+    await expect(id(a, 'walk-here')).toHaveText('on my own', { timeout: 60_000 }); // twenty seconds of grace
+    if (!/snarl/.test(await id(a, 'walk-next').innerText())) {
       await walk(a, 'open');
       await walk(a, 'finish');
     }
     await expect(id(a, 'walk-next')).toContainText('snarl');
     await walk(a, 'open');
     await button(a, 'To the hub').click();
+    await levelSeen(a);
     await expect(id(a, 'hub-for-two')).toContainText(/for two/i);
     await expect(id(a, 'hub-for-two')).toContainText('Invitation');
     await expect(go(a)).toHaveAccessibleName(/is saved for two\. Meanwhile:/);
@@ -138,6 +169,7 @@ export default async function ({ a, b, step, shot, expect, open, goto, reload, a
 
   await step('news of the other end: the Yarn so far, read once', async () => {
     await open(b, '/');
+    await levelSeen(b);
     const slip = id(b, 'hub-recap');
     await expect(slip).toBeVisible();
     await expect(slip).toContainText('Best roll: a flourish on Wits, 14 on the dice.');
@@ -158,6 +190,7 @@ export default async function ({ a, b, step, shot, expect, open, goto, reload, a
     await open(a, '/dev/walk');
     await walk(a, 'finish');
     await expect(go(b)).toHaveAccessibleName(/Pebble Harbor/);
+    await levelSeen(b);
     await shot('tie-up');
     await walk(a, 'tie');
     await expect(id(b, 'hub-map')).toHaveAttribute('data-open', 'true');
@@ -185,6 +218,18 @@ export default async function ({ a, b, step, shot, expect, open, goto, reload, a
     await open(b, '/');
   });
 
+  await step('the only ask is withdrawn, and keys that both hold count', async () => {
+    for (const page of both) await button(page, 'Adventure settings').click();
+    await setting(a, /Gentler untanglings/).click();
+    await expect(b.getByText('On for the pair right now.')).toHaveCount(0);
+    for (const page of both) await setting(page, /Open table/).click();
+    await open(b, '/dev/walk');
+    await expect(id(b, 'walk-settings')).toHaveText('standard, open table');
+    await open(b, '/');
+    await a.goBack();
+    await expect(go(a)).toBeVisible();
+  });
+
   await step('offline: the hub opens from the cache and says what has to wait', async () => {
     await a.context().setOffline(true);
     await button(a, 'Adventure settings').click();
@@ -192,7 +237,8 @@ export default async function ({ a, b, step, shot, expect, open, goto, reload, a
     await expect(setting(a, /Gentler untanglings/)).toBeDisabled();
     await a.goBack();
     await go(a).click();
-    await expect(go(a)).toBeVisible();
+    await expect(a.getByText('The lines need a connection for this one.', { exact: false }).first()).toBeVisible();
+    await expect(go(a)).toBeEnabled();
     await shot('offline');
     await a.context().setOffline(false);
   });

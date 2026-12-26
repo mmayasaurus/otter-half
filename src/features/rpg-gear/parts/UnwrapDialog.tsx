@@ -1,6 +1,5 @@
 // Opening what waits in the tray, one parcel after another. Things count as opened the moment the string comes off.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
 import { Button, Dialog } from '@/core/ui';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import type { ItemInstance } from '@/kits/rpg-engine';
@@ -57,6 +56,8 @@ export function Unwrapped({ view, worn, note, spoken, peek }: { view: ItemView; 
           {...(worn ? { compareTo: worn.item, compareBase: worn.base, ...(worn.trait ? { compareTrait: worn.trait } : {}) } : {})}
         />
       </div>
+      {/* side by side the card has room for the trait's name only */}
+      {worn && view.trait && <p className="px-1 text-sm leading-snug"><strong>{view.trait.name}.</strong> {view.trait.desc}</p>}
       {!worn && view.known && <p className="px-1 text-sm font-semibold text-ink-2">{COPY.nothingWorn}</p>}
     </div>
   );
@@ -125,7 +126,7 @@ export function UnwrapDialog({ first, onClose }: { first: Entry | null; onClose(
   const tag = entry.k === 'gift' ? say(entry.item.note ? COPY.giftWithNote : COPY.giftPlain, { giver: name }) : say(pick(FOUND_TAGS, entry.item.uid), { finder: name });
   const more = rest.length;
   const onward = more
-    ? <Button variant={wearing ? 'primary' : 'secondary'} iconRight={ArrowRight} disabled={busy !== null} onClick={next}>{say(COPY.nextParcel, { n: more })}</Button>
+    ? <Button variant={wearing ? 'primary' : 'secondary'} disabled={busy !== null} onClick={next}>{say(COPY.nextParcel, { n: more })}</Button>
     : <Button variant="secondary" disabled={busy !== null} onClick={onClose}>{COPY.intoBag}</Button>;
   return (
     <Dialog

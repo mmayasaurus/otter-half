@@ -8,9 +8,9 @@ import { Menu, toast } from '@/core/ui';
 import { FrayMascot } from '@/kits/rpg-art-world';
 import { loadingLine, pickBanter } from '@/kits/rpg-content';
 import { hash32 } from '@/kits/rpg-engine';
-import type { ContentIndex, EncounterDef, Id, RegionDef, SkillDef, SnarlDef } from '@/kits/rpg-engine';
+import type { ContentIndex, EncounterDef, Id, ItemBaseDef, NodeKind, RegionDef, SkillDef, SnarlDef } from '@/kits/rpg-engine';
 import {
-  FRAY_ID, RpgError, rpg, rpgErrorLine, rpgLinks, rpgMoments, useAssists, useBattleDriver, useCampaign, useCodex, useItems, useOrders, useReceipt, useRpgSettings,
+  FRAY_ID, RpgError, rpg, rpgErrorLine, rpgLinks, rpgMoments, useAssists, useBattleDriver, useCampaign, useCodex, useEquipped, useItems, useOrders, useReceipt, useRpgSettings,
   useTogetherGate, useYarn, type BattleDriver, type RunBattle, type RunDoc,
 } from '@/kits/rpg-save';
 import { namesFromContent, RpgNotice, RpgScreen, rpgHaptics, TogetherCard } from '@/kits/rpg-ui';
@@ -31,7 +31,7 @@ import { newSpliceKey, sumTallies, tangleLeft } from './logic/finish';
 import { hintFor } from './logic/hints';
 import { unitLabels } from './logic/labels';
 import { notableOf } from './logic/notable';
-import { castOf, openingLine } from './logic/packExtras';
+import { castOf, openingLine, settleTales } from './logic/packExtras';
 import { phaseOf } from './logic/phase';
 import { toPayload } from './logic/plan';
 import { linksOf, planRows } from './logic/reveal';
@@ -63,6 +63,12 @@ import { HINTS, NOTABLE, pickLine, REGROUPS, say, SEALED, T, type Line } from '.
 const Settled = lazy(() => import('./phases/Settled'));
 const Regroup = lazy(() => import('./phases/Regroup'));
 
+/** Any other kind of stop has its screens somewhere else. */
+export const isBattle = (kind: NodeKind): boolean => kind === 'untangle' || kind === 'knotty' || kind === 'snarl';
+
+/** After "the": a Snarl brings an article of its own, and a number says nothing here. */
+const bare = (name: string): string => name.replace(/^The /, '').replace(/ \d+$/, '');
+
 const GONE_AFTER_MS = 1200;
 const SEEN_RUNS = 20;
 const NEARLY_PCT = 35;
@@ -87,7 +93,7 @@ export function Fight({ runId }: { runId: string }): JSX.Element {
   const driver = useBattleDriver(runId);
   const world = useWorld(driver.run);
   const { run } = driver;
-  const missing = useMissing(run !== undefined, world.campaignReady);
+  const missing = useMissing(run !== undefined, world.campaignReady) || (run !== undefined && !isBattle(run.kind));
   const { c, content } = world;
   const early = phaseOf({
     status: driver.status, missing, contentReady: c !== null && content.status === 'ready', hasBattle: run?.battle !== undefined, round: 1, toPlay: false, revealDone: true, introDone: true, sealed: false,
@@ -117,6 +123,11 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
   const { basics: basicOf, about } = useCore();
   const basics = useMemo(() => Object.fromEntries((['a', 'b'] as const).map((s) => [s, basicOf[callingOf(battle.state, s) ?? 'breakwater'] ?? 'Tug'])), [basicOf, battle.state]);
   const looks = useMemo(() => ({ a: heroes.a.look, b: heroes.b.look }), [heroes]);
+  const [wornA, wornB] = [useEquipped(heroes.a.memberId), useEquipped(heroes.b.memberId)];
+  const gear = useMemo(() => {
+    const art = (worn: typeof wornA): Id[] => Object.values(worn).flatMap((i) => c.get<ItemBaseDef>('item', i.baseId)?.art ?? []);
+    return { a: art(wornA), b: art(wornB) };
+  }, [wornA, wornB, c]);
   const settings = useRpgSettings();
   const { campaign } = useCampaign();
 
@@ -162,7 +173,7 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
     const waits = tempo === 'relay' && realPartner && !party.partnerHere;
     try {
       sfx.play('slide');
-      if (realPartner) await signals.write(round, d.draft);
+      if (realPartner) await signals.write(round, d.draft).catch(() => undefined);
       await plan.lock(toPayload(d.draft));
       rpgHaptics.seal();
       // both within a moment of each other: the two shells click together
@@ -245,7 +256,7 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
     const n = notableOf(x.events, x.start, c, said);
     const pick = (set: readonly [Line, Line]): Line => pickLine(set, hash32(`${seedKey}|${x.from}`));
     const caption = !n ? '' : n.k === 'splice' ? say(pick(NOTABLE.splice), { splice: spliceWord('open', x.events.find((e) => e.t === 'splice')?.opener === 'b' ? 'b' : 'a') })
-      : n.k === 'cash' ? say(pick(NOTABLE.cash), { a: names[n.from] ?? '', b: names[n.to] ?? '' }) : n.k === 'same' ? say(pick(NOTABLE.same), { foe: names[n.foe] ?? '' })
+      : n.k === 'cash' ? say(pick(NOTABLE.cash), { a: names[n.from] ?? '', b: names[n.to] ?? '' }) : n.k === 'same' ? say(pick(NOTABLE.same), { foe: bare(names[n.foe] ?? '') })
         : n.k === 'signal' ? say(NOTABLE.signal[n.which === 'cover' ? 0 : 1]) : say(pick(NOTABLE[n.k]));
     return {
       mine: rowsOfReveal(rows[me], me, c, words, { fray: heldInX === me, linked }), theirs: rowsOfReveal(rows[them], them, c, words, { fray: heldInX === them, linked }), links: links.length, caption,
@@ -267,8 +278,10 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
   const yarn = useYarn();
 
   // ----- around it -----
-  const codex = useCodex('looseEnd');
-  const isNew = useCallback((id: Id) => c.has('looseEnd', id) && !codex[id], [codex, c]);
+  const met = useCodex('looseEnd');
+  // the codex has no page for Snarls: the Yarn remembers whether this one was tried before
+  const tried = yarn.some((y) => y.data?.defId === run.defId && y.data?.runId !== run.id);
+  const isNew = useCallback((id: Id) => (c.has('snarl', id) ? !tried : c.has('looseEnd', id) && !met[id]), [met, tried, c]);
   const rows = useMemo(() => castOf(state, c), [state, c]);
   const encounter = c.get<EncounterDef>('encounter', run.defId);
   const region = c.get<RegionDef>('region', regionId);
@@ -367,8 +380,8 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
   const uiNames = useMemo(() => namesFromContent(c), [c]);
   const settled = phase === 'outcome' && state.outcome === 'settled';
   const sum = sumTallies(fights.tallies);
-  const openRound = phase === 'outcome' ? state.round : x ? show.round : round;
-  const tempoWord = say(phase === 'outcome' ? T.titleUntangle : x ? { live: T.live, relay: T.relay, echo: T.echo }[x.tempo] : { live: T.live, relay: T.relay, echo: T.echo }[tempo]);
+  const openRound = x ? show.round : round;
+  const tempoWord = say(x ? { live: T.live, relay: T.relay, echo: T.echo }[x.tempo] : { live: T.live, relay: T.relay, echo: T.echo }[tempo]);
   const log = x ?? null;
   const frayFor = echo && !x ? { heroName: names[them] ?? partnerName, ...view.echo } : null;
   const canFray = driver.canFray && !echo && realPartner;
@@ -379,7 +392,7 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
 
   return (
     <RpgScreen
-      title={snarlName ?? say(run.kind === 'knotty' ? T.titleKnotty : T.titleUntangle)} subtitle={`${say(T.round, { n: openRound })} · ${tempoWord}`} regionId={regionId} scroll={false} padded={false} onBack={leave}
+      title={snarlName ?? say(run.kind === 'knotty' ? T.titleKnotty : T.titleUntangle)} subtitle={phase === 'outcome' ? say(T.round, { n: Math.max(1, state.round - 1) }) : `${say(T.round, { n: openRound })} · ${tempoWord}`} regionId={regionId} scroll={false} padded={false} onBack={leave}
       party={partyView} names={uiNames} footer={phase === 'opening' || (settled && receipt) ? undefined : <div ref={setSlotEl} className="rpgb-footer" />}
       actions={(
         <Menu
@@ -393,18 +406,6 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
     >
       <FooterSlot value={slotEl}>
         <div className="rpgb-fight" data-phase={phase} data-testid="fight">
-          {!(phase === 'outcome' && !settled) && (
-            <>
-              <Stage
-                state={showing} c={c} regionId={regionId} names={names} me={me} heroes={{ a: { ...(looks.a && { look: looks.a }), gear: [] }, b: { ...(looks.b && { look: looks.b }), gear: [] } }} held={held}
-                intents={calmIntents} aim={planning ? view.aim : null} preview={planning ? view.bars : {}} look={lookAt} beat={x ? show.beat : null} entering={phase === 'intro'} cheering={settled || (player.done && x?.end.outcome === 'settled')} waving={false}
-                labels={labels} onFoe={onFoe} onHero={(seat) => setSheet({ k: 'hero', seat })} onSky={() => setSheet({ k: 'sky' })}
-                overlay={spliceBeat && <SplicePlate key={spliceBeat.key} name={spliceWord('open', spliceBeat.opener === 'b' ? 'b' : 'a')} isNew={firstPlate !== null} />}
-              />
-              {!settled && showing.knots.length > 0 && <KnotRow state={showing} me={me} partnerName={partnerName} c={c} caption={x ? '' : view.caption} reached={planning ? view.reached : []} onPress={() => setSheet({ k: 'knots' })} />}
-              {!settled && <PairStrip state={showing} c={c} me={me} names={names} looks={looks} spend={planning ? view.spend : 0} pulse={show.beat?.tether ?? null} labels={labels} onHero={(seat) => setSheet({ k: 'hero', seat })} />}
-            </>
-          )}
           <div className="rpgb-area" key={phase === 'opening' ? 'sealed' : phase}>
             {phase === 'intro' && (
               <>
@@ -451,8 +452,8 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
               <Suspense fallback={<RpgNotice kind="loading" />}>
                 {settled ? (
                   <Settled
-                    c={c} looks={{ ...(looks.a && { a: looks.a }), ...(looks.b && { b: looks.b }) }} names={names} instant={wasDone} joint={receipt?.joint ?? battle.real.length > 1} status={finished.status} offline={!online} onRetry={finished.retry} onDone={depart}
-                    tales={[...new Map(foesOf(state).filter((u) => u.settled).map((u) => [u.defId, u])).values()].map((u) => ({ id: u.defId, line: c.line(`settle-${u.defId}`) ?? say(T.settledOne, { foe: names[u.uid] ?? '' }) }))}
+                    c={c} gear={gear} looks={{ ...(looks.a && { a: looks.a }), ...(looks.b && { b: looks.b }) }} names={names} instant={wasDone} joint={receipt?.joint ?? battle.real.length > 1} status={finished.status} offline={!online} onRetry={finished.retry} onDone={depart}
+                    tales={settleTales(state, c)}
                     wandered={!foesOf(state).some((u) => u.away) ? 'none' : foesOf(state).every((u) => u.away) ? 'all' : 'some'}
                     banter={temps && c.has('banter', 'banter-settled') ? pickBanter(c, 'banter-settled', temps.a, temps.b, seedKey, 'settled') : []}
                     {...(snarl?.settled && { snarlId: snarl.defId })} {...(receipt && { receipt })} {...(finished.reward && { reward: finished.reward })} item={(uid) => items.find((i) => i.uid === uid)}
@@ -475,6 +476,19 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
               </Suspense>
             )}
           </div>
+          {/* after the choices for a keyboard and a screen reader, above them on the screen */}
+          {!(phase === 'outcome' && !settled) && (
+            <div className="rpgb-top">
+              <Stage
+                state={showing} c={c} regionId={regionId} names={names} me={me} heroes={{ a: { ...(looks.a && { look: looks.a }), gear: gear.a }, b: { ...(looks.b && { look: looks.b }), gear: gear.b } }} held={held}
+                intents={calmIntents} aim={planning ? view.aim : null} preview={planning ? view.bars : {}} look={lookAt} beat={x ? show.beat : null} entering={phase === 'intro'} cheering={settled || (player.done && x?.end.outcome === 'settled')} waving={false}
+                labels={labels} onFoe={onFoe} onHero={(seat) => setSheet({ k: 'hero', seat })} onSky={() => setSheet({ k: 'sky' })}
+                overlay={spliceBeat && <SplicePlate key={spliceBeat.key} name={spliceWord('open', spliceBeat.opener === 'b' ? 'b' : 'a')} isNew={firstPlate !== null} />}
+              />
+              {!settled && showing.knots.length > 0 && <KnotRow state={showing} me={me} partnerName={partnerName} c={c} caption={!x ? view.caption : showing.knots.every((k) => k.untied) ? say(T.knotsOff) : ''} reached={planning ? view.reached : []} onPress={() => setSheet({ k: 'knots' })} />}
+              {!settled && <PairStrip state={showing} c={c} me={me} names={names} looks={looks} spend={planning ? view.spend : 0} pulse={show.beat?.tether ?? null} labels={labels} onHero={(seat) => setSheet({ k: 'hero', seat })} />}
+            </div>
+          )}
         </div>
       </FooterSlot>
 
@@ -485,7 +499,7 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
       />
       <HeroSheet unit={heroSheet} name={heroSheet ? (names[heroSheet.uid] ?? '') : ''} c={c} onClose={close} {...(sheet?.k === 'hero' && looks[sheet.seat] && { look: looks[sheet.seat]! })} />
       <MoveSheet
-        open={sheet?.k === 'move'} onClose={close} option={d.option} title={d.slot ? slotName(d.slot) : ''} c={c} targets={d.slot?.targets ?? []} names={names} partnerName={partnerName} cashers={view.cashers} onAim={d.aimAt}
+        open={sheet?.k === 'move'} onClose={close} option={d.option} title={d.slot ? slotName(d.slot) : ''} c={c} targets={d.slot?.targets ?? []} names={names} partnerName={names[them] ?? partnerName} cashers={view.cashers} onAim={d.aimAt}
         {...(d.slot && about[d.slot.use] && { about: about[d.slot.use]! })}
       />
       <KnotSheet open={sheet?.k === 'knots'} onClose={close} state={showing} help={view.help} me={me} names={names} c={c} />
@@ -494,7 +508,7 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
         open={sheet?.k === 'log'} onClose={close} events={log?.events ?? battle.lastEvents} start={log?.start ?? state} end={log?.end ?? state} c={c} names={names} orders={{ [me]: myOrders, [them]: theirOrders }}
       />
       <CastSheet open={sheet?.k === 'cast'} onClose={close} rows={rows} c={c} isNew={isNew} />
-      <HelpSheet open={sheet?.k === 'help'} onClose={close} lessons={lessons.read} />
+      <HelpSheet open={sheet?.k === 'help'} onClose={close} lessons={lessons.read} hint={say({ live: T.liveHint, relay: T.relayHint, echo: T.echoHint }[tempo])} />
       <SkySheet open={sheet?.k === 'sky'} onClose={close} facts={facts} />
       <AssistSheet
         key={sheet?.k === 'assist' ? 'open' : 'shut'} open={sheet?.k === 'assist'} partnerName={partnerName} skillIds={heroOf(state, me)?.skillIds ?? []} c={c} onLeave={(id) => bank(id, leaving)}

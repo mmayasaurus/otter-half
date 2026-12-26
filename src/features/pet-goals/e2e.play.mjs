@@ -173,6 +173,7 @@ export default async function play({ a, b, open, goto, reload, ready, shot, step
     await menu(a, 'Sketch the Quillwort lighthouse', 'Open');
     await btn(a, 'Edit goal').click();
     await a.getByRole('radio', { name: /Shown/ }).click();
+    await expect(a.getByText(/sees the title and icon, and a mark when you finish/)).toBeVisible(slow);
     await a.waitForTimeout(400);
     await shot('sharing', { only: 'a', fullPage: true });
     await btn(a, 'Save').click();
@@ -250,6 +251,61 @@ export default async function play({ a, b, open, goto, reload, ready, shot, step
     await shot('tucked', { only: 'a' });
     await btn(a, 'Bring back Tidy one pocket').click();
     await expect(a.getByText("Nothing tucked away. Everything's out in the kelp.")).toBeVisible(slow);
+  });
+
+  await step('a double tap is one dive, and the next goal keeps its place', async () => {
+    const chores = ['Fold one shirt', 'Fold two socks', 'Fold three towels'];
+    for (const t of [...chores, 'Wipe the table']) {
+      await open(a, `/new?title=${encodeURIComponent(t)}&part=afternoon`);
+      await btn(a, 'Save').click(slow);
+      await expect(row(a, t, 'not done')).toBeVisible(slow);
+    }
+    await a.evaluate(() => {
+      window.pgTaps = [];
+      window.addEventListener('click', (e) => window.pgTaps.push(e.timeStamp), true);
+    });
+    // On a crowded machine the second tap can come so late that it is a tap of its own. Only a real double tap counts,
+    // so its gap is measured in the page; a slow one is put away and the next goal gets its turn.
+    let gap = Infinity;
+    for (const t of chores) {
+      await row(a, t, 'not done').scrollIntoViewIfNeeded();
+      const box = await row(a, t, 'not done').boundingBox();
+      const [x, y] = [box.x + 90, box.y + box.height / 2];
+      await a.evaluate(() => { window.pgTaps.length = 0; });
+      await a.touchscreen.tap(x, y);
+      await a.waitForTimeout(120);
+      await a.touchscreen.tap(x, y);
+      await expect(row(a, t, 'done')).toBeVisible(slow);
+      await a.waitForTimeout(2600); // the finished row has sunk by now
+      gap = await a.evaluate(() => (window.pgTaps.length === 2 ? window.pgTaps[1] - window.pgTaps[0] : Infinity));
+      log(`the two taps on "${t}" were ${Math.round(gap)} ms apart`);
+      if (gap > 550) {
+        await a.keyboard.press('Escape');
+        await a.waitForTimeout(700);
+        continue;
+      }
+      const next = chores[chores.indexOf(t) + 1] ?? 'Wipe the table';
+      await expect(row(a, next, 'not done')).toBeVisible();
+      await expect(a.getByRole('menuitem')).toHaveCount(0);
+      const waiting = await row(a, next).boundingBox();
+      const finished = await row(a, t).boundingBox();
+      expect(waiting.y < finished.y).toBe(true);
+      break;
+    }
+    expect(gap).toBeLessThan(550);
+  });
+
+  await step('the keyboard ticks too, and a goal opened by a link leads back to Today', async () => {
+    await row(a, 'Wipe the table', 'not done').focus();
+    await a.keyboard.press('Enter');
+    await expect(row(a, 'Wipe the table', 'done')).toBeVisible(slow);
+    await menu(a, 'Wipe the table', 'Open');
+    await expect(heading(a, 'Wipe the table')).toBeVisible(slow);
+    const goal = (await path(a)).replace('/f/pet-goals', '');
+    await open(a, goal);
+    await btn(a, 'Back').click(slow);
+    await expect(heading(a, 'Forage')).toBeVisible(slow);
+    await expect.poll(() => path(a), slow).toMatch(/^\/f\/pet-goals\/?$/);
   });
 
   await step('without signal a goal is planted and ticked, once, and arrives later', async () => {

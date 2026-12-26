@@ -3,7 +3,7 @@ import { generateExpedition } from '@/kits/rpg-engine';
 import type { ChapterDef, ExpeditionMap, MapNode } from '@/kits/rpg-engine';
 import { testContent } from '@/kits/rpg-save/testing';
 import { loadIndex, manifest } from '@/kits/rpg-content';
-import { assertDrawable, chartHeight, markerNode, readingOrder, revealedTo, ropePath, ropesOf, rowsOf, trailhead, visible } from './map';
+import { assertDrawable, chartHeight, laneLabels, markerNode, readingOrder, revealedTo, ropePath, ropesOf, rowsOf, trailhead, visible } from './map';
 
 const node = (id: string, row: number, lane: 0 | 1 | 2, kind: MapNode['kind'], next: string[]): MapNode => ({ id, row, lane, kind, next });
 const five: ExpeditionMap = { genV: 1, start: ['r0'], finale: 'r4', nodes: [
@@ -83,5 +83,16 @@ describe('the marker', () => {
   });
   it('reads upward from here, then what was passed', () => {
     expect(readingOrder(five, 2).map((n) => n.id)).toEqual(['r2', 'r3', 'r4', 'r0', 'r1a', 'r1b']);
+  });
+});
+
+describe('laneLabels', () => {
+  const node = (id: string, lane: 0 | 1 | 2, tags?: string[]): MapNode => ({ id, row: 0, lane, kind: 'scene', next: [], ...(tags ? { tags } : {}) });
+  const map = (nodes: MapNode[]): ExpeditionMap => ({ genV: 1, nodes, start: [nodes[0]!.id], finale: nodes[0]!.id });
+  it('takes the region\'s word for a lane and leaves other tags alone', () => {
+    expect(laneLabels(map([node('a', 0, ['together', 'then:scene:x', 'low-road']), node('b', 1, ['together']), node('c', 2, ['dune'])]))).toEqual(['low road', undefined, 'dune']);
+  });
+  it('is empty for a region without lane names', () => {
+    expect(laneLabels(map([node('a', 1, ['together']), node('b', 2)]))).toEqual([]);
   });
 });

@@ -19,7 +19,11 @@ export const docsOf = (page, token, coll) => page.evaluate(async ([t, c]) => {
 }, [token, coll]);
 
 export function moves({ a, b, expect }) {
-  const myGo = (p) => expect(status(p)).toContainText('Your go');
+  /** The bar already says so while the other side's disc is still falling; the aim row opens when it has landed. */
+  const myGo = async (p) => {
+    await expect(status(p)).toContainText('Your go');
+    await expect(p.getByRole('group', { name: 'Pick a column' })).toBeVisible();
+  };
   /** Drops a disc, however this phone wants it confirmed. */
   const tapIn = async (p, col) => {
     await myGo(p);

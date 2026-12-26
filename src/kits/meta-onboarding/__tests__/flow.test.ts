@@ -7,7 +7,8 @@ import { joinFailure } from '../live/errors';
 import { isOnTrial, raftOf, toRaftInfo, trialMark } from '../live/raft';
 import { keyCheck } from '../logic/keycheck';
 import { askMe } from '../logic/pairing';
-import { flowOf, runJoin, runLaunch } from '../ops/flow';
+import { canResume, flowOf, runJoin, runLaunch } from '../ops/flow';
+import { readPendingCode } from '../ops/pairing';
 import { makePhone, type Phone } from '../testing/phone';
 import { FakeServer } from '../testing/server';
 
@@ -68,6 +69,37 @@ describe('the two big moments', () => {
     expect(await join(a.raft()?.code?.code ?? '')).toBe(true);
     expect(b.location().path).toBe('/welcome/aboard');
     expect(a.raft()?.members).toHaveLength(2);
+  });
+  const kept = () => b.env.prefs.get<WelcomeDraft | null>(PREFS.draft, null);
+  it('a lost answer keeps the attempt, and running it again gives the same seat', async () => {
+    await launch();
+    const code = a.raft()?.code?.code ?? '';
+    b.loseNextJoinAnswer();
+    expect(await join(code)).toBe(false);
+    expect(a.raft()?.members).toHaveLength(2); // the seat is taken, and nobody here knows
+    expect(kept()).toMatchObject({ step: 'join', joining: { code }, problem: { reason: 'offline', code } });
+    expect(await b.env.identity.peekCode(code)).toEqual({ ok: false, reason: 'full' });
+    const draft = kept();
+    expect(canResume(b.env, draft, code)).toBe(true);
+    expect(canResume(b.env, draft, 'K7M4QX')).toBe(false);
+    expect(await run(runJoin(b.env, draft as WelcomeDraft))).toBe(true);
+    expect(a.raft()?.members.map((m) => m.name)).toEqual(['Ada', 'Bo']);
+    expect(b.env.prefs.get(PREFS.attempt, null)).toBeNull();
+  });
+  it('a plain no ends the attempt', async () => {
+    expect(await join('K7M4QX')).toBe(false);
+    expect(canResume(b.env, kept(), 'K7M4QX')).toBe(false);
+    expect(b.env.prefs.get(PREFS.attempt, null)).toBeNull();
+  });
+  it('an app closed in the middle of joining finds its way back to the code', async () => {
+    await launch();
+    const code = a.raft()?.code?.code ?? '';
+    const joining = join(code);
+    expect(kept()).toMatchObject({ step: 'join', joining: { code } });
+    expect(readPendingCode(b.env)).toBe(code);
+    expect(canResume(b.env, kept(), code)).toBe(true);
+    expect(await joining).toBe(true);
+    expect(readPendingCode(b.env)).toBeUndefined();
   });
   it('a failed join goes back to the code with the reason, name and otter intact', async () => {
     expect(await join('K7M4QX')).toBe(false);

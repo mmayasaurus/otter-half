@@ -3,15 +3,22 @@ import { Component, Suspense, lazy } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { useShellBlocks } from './shell';
 import type { ShellRouteMatch, ShellSlot } from './shell';
+import { patient } from './patient';
 
 type Loader = () => Promise<{ default: ComponentType<any> }>;
 
 const lazyCache = new Map<Loader, ComponentType<any>>();
 
-function lazyOf(load: Loader): ComponentType<any> {
+/** One lazy component per loader. A failed one is forgotten, so that the next mount fetches it again. */
+function lazyOf(load: Loader, fetch: Loader = load): ComponentType<any> {
   let Comp = lazyCache.get(load);
   if (!Comp) {
-    Comp = lazy(load);
+    Comp = lazy(() =>
+      fetch().catch((error: unknown) => {
+        lazyCache.delete(load);
+        throw error;
+      }),
+    );
     lazyCache.set(load, Comp);
   }
   return Comp;
@@ -40,7 +47,7 @@ export function ShellBlocks({ slot, props }: { slot: ShellSlot; props?: Record<s
   return (
     <>
       {blocks.map((block) => {
-        const Block = lazyOf(block.load);
+        const Block = lazyOf(block.load, patient(block.load)); // nothing shows while it waits for a signal
         return (
           <Isolate key={block.key} label={`block ${block.key} in ${slot}`}>
             <Suspense fallback={null}>

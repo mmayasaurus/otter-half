@@ -2,7 +2,7 @@
 // The real screens, kits and services over two phones in memory: whole games, handed back and forth.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANN, BEN, raft } from './testing/raft';
 import type { DuelRoom, StepItem } from './logic/types';
 
@@ -74,6 +74,17 @@ const right = (step: StepItem): number => step.num?.value ?? step.a;
 const wrong = (step: StepItem): number => (step.num ? 1 : (step.a + 1) % 4);
 const shells = (): number => raft.rows('party-play-kit.finishes').length;
 
+// The test DOM fires frames back to back, and act() waits until nothing is queued: a draining ring would hold every
+// step for its whole window. Frames at a calmer pace let the test go on while the clock runs.
+beforeAll(() => {
+  const frame = (fn: FrameRequestCallback): number => setTimeout(() => fn(performance.now()), 60) as unknown as number;
+  vi.stubGlobal('requestAnimationFrame', frame);
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  window.requestAnimationFrame = frame;
+  window.cancelAnimationFrame = (id) => clearTimeout(id);
+  // React asks for this wherever it schedules, not only inside act().
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+});
 beforeEach(() => { sessionStorage.clear(); localStorage.clear(); raft.reset(); });
 afterEach(close);
 
@@ -165,6 +176,45 @@ describe('played apart (acceptance 14)', () => {
     await sees('Duels between you: you 1 · Ann 0 · level 0');
     await open(BEN, '/history');
     await sees('You nearer on the tide-breaker');
+  });
+});
+
+describe('the daily without a connection', () => {
+  it('plays on this phone, survives a reload and is handed over once', async () => {
+    const answer = async (n: number, from = 0): Promise<void> => {
+      for (let i = from; i < from + n; i++) {
+        await until(() => options().length === 4);
+        await act(async () => options()[0]!.click());
+        await tap('Lock in');
+        await until(() => el('[data-payoff]'));
+        await tap(i === 5 ? 'Done' : 'Next');
+      }
+    };
+    raft.net(false);
+    await open(ANN);
+    await tap("Play today's six");
+    const route = path();
+    await answer(3);
+    expect(raft.rows('party-play-kit.sessions')).toHaveLength(0);
+    await open(ANN);
+    await tap('Carry on (3 of 6)');
+    await answer(3, 3);
+    await sees('Your six are safe on this phone.');
+    const knew = /You knew \d of 6/.exec(text())![0];
+    await open(ANN);
+    await sees('Yours are in: you knew');
+    await sees('Saved on this phone, will sync.');
+    // Back in range: the same six, now shared, and nothing left behind.
+    await open(ANN, route);
+    raft.net(true);
+    await until(() => el('[data-view=waiting]'));
+    await sees(knew);
+    expect(raft.rows('party-play-kit.sessions')).toHaveLength(1);
+    expect(localStorage.getItem('party-trivia.carried.raft-one.aaa')).toBeNull();
+    // Ben gets the very same questions, and the pair result opens.
+    await open(BEN, route);
+    await play(6, right);
+    await sees('Between you, you knew 6 of 6.');
   });
 });
 

@@ -32,3 +32,20 @@ describe('strings', () => {
     expect(labelOf('resume.fray', 'k', { title: 'the Snarl' })).toBe('The Snarl, with Fray');
   });
 });
+
+it('every say() hands over what its line asks for', () => {
+  const sources = import.meta.glob<string>(['./*.{ts,tsx}', '!./*.test.ts', '!./strings.ts'], { query: '?raw', import: 'default', eager: true });
+  const problems: string[] = [];
+  let calls = 0;
+  for (const [file, src] of Object.entries(sources)) {
+    for (const [, key, vars] of src.matchAll(/say\('([a-z.-]+)'(?:, \{([^}]*)\})?/g)) {
+      calls++;
+      const line = (S as Record<string, string>)[key!] ?? '';
+      if (!line) problems.push(`${file}: ${key} is not a string`);
+      const given = [...(vars ?? '').matchAll(/(?:^|,)\s*(\w+)\s*(?=[:,]|$)/g)].map((m) => m[1]);
+      for (const [, name] of line.matchAll(/\{(\w+)/g)) if (!given.includes(name)) problems.push(`${file}: ${key} without ${name}`);
+    }
+  }
+  expect(calls).toBeGreaterThan(35);
+  expect(problems).toEqual([]);
+});

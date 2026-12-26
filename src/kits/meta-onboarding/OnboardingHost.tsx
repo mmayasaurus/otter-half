@@ -4,13 +4,14 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { X } from 'lucide-react';
 import { IconButton } from '@/core/ui';
 import { ConceptLine, useConceptIntro } from './concepts';
-import { PREFS } from './docs';
-import { useCrew, useEnvPref, useJourneyDoc, useMine, usePlanksDocs } from './hooks';
+import { COLL, PREFS, type CrateOpenDoc } from './docs';
+import { useBasketDocs, useCrew, useEnvPref, useJourneyDoc, useMine, usePlanksDocs } from './hooks';
 import { askMe } from './logic/pairing';
 import type { PlankFacts } from './logic/planks';
 import { latchPlanks } from './ops/journey';
 import { ensureJourney, finishJoin, retryConfirm } from './ops/pairing';
 import { continueRestart } from './ops/restart';
+import { settle } from './ops/settle';
 import { quietly } from './ops/store';
 import { useEnv } from './ports';
 import { ConfirmSheet } from './screens/ConfirmSheet';
@@ -31,7 +32,9 @@ function useDuties(): void {
   const key = env.hooks.useRaftKey();
   const touches = env.hooks.useTouchesSent();
   const { mine, loading } = useMine();
-  const { loading: reading } = useJourneyDoc();
+  const { journey, loading: reading } = useJourneyDoc();
+  const crates = env.docs.use<CrateOpenDoc>(COLL.crates);
+  const basket = useBasketDocs(crew?.raft.firstAboard);
   const planks = usePlanksDocs(crew?.raft);
   const [resumed, setResumed] = useState(0);
   useEffect(() => {
@@ -69,6 +72,11 @@ function useDuties(): void {
     if (!ready) return;
     void quietly('planks', () => latchPlanks(env, facts, grantItem));
   }, [ready, stamp, resumed, env, grantItem]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const settled = ready && !crates.loading && !basket.loading;
+  useEffect(() => {
+    if (settled && online) void settle(env, grantItem);
+  }, [settled, online, members, crates.docs, basket.docs, journey, mine, planks.mine, resumed, env, grantItem]);
 
   const [persisted, setPersisted] = useEnvPref<boolean>(PREFS.persisted, false);
   useEffect(() => {

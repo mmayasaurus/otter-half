@@ -12,6 +12,8 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
   const entries = (page) => page.locator('[data-entry]').evaluateAll((els) => els.map((el) => el.getAttribute('data-entry')));
   const at = (page) => page.evaluate(() => window.location.pathname + window.location.search);
   const seconds = (page, n) => page.waitForTimeout(n * 1000);
+  /** New buttons stay deaf for a moment, so that a double tap decides only one thing. */
+  const settled = (page) => page.waitForTimeout(500);
 
   // Everything the two pages send, for the privacy checks at the end.
   const sent = { a: [], b: [] };
@@ -128,12 +130,17 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
     await press(a, 'Swap');
     await expect(a.getByRole('heading', { name: 'Four things you can feel inside your body' })).toBeVisible();
     await expect(a.locator('[data-pebble]')).toHaveCount(1); // the pebble stays
-    await press(a, 'Skip');
+    await a.getByRole('button', { name: 'Skip', exact: true }).dblclick();
+    await expect(a.getByRole('heading', { name: 'Three sounds you can hear' })).toBeVisible(slow); // one tray, not two
+    await expect(a.locator('p[aria-live="polite"]')).toHaveText('Three sounds you can hear');
+    await settled(a);
     await press(a, 'Back one tray');
     await expect(a.getByRole('heading', { name: 'Four things you can feel inside your body' })).toBeVisible();
+    await settled(a);
     await press(a, 'Skip');
     for (let i = 0; i < 3; i++) await press(a, 'Found one');
     await expect(a.getByRole('heading', { name: 'Two things you can smell' })).toBeVisible(slow);
+    await settled(a);
     await press(a, 'Skip');
     await press(a, 'Found one');
     await expect(heading(a, 'Five trays, one room')).toBeVisible(slow);
@@ -169,6 +176,112 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
     // Only a picture to look at: the check is the text above. The app's Home is drawn by another module and can be
     // too slow to capture on a crowded machine, so a missed picture is written down and does not stop the run.
     await shot('partner-home', { only: 'b' }).catch((err) => log(`no picture of Home: ${String(err.message).split('\n')[0]}`));
+  });
+
+  await step('three sessions, then one Back leaves', async () => {
+    const heard = sent.a.length;
+    const where = () => a.evaluate(() => ({ entries: window.history.length, depth: window.history.state?.ohDepth ?? 0 }));
+    const start = await where();
+    for (let i = 0; i < 3; i++) {
+      await a.locator('[data-entry="sense-sweep"] button').click();
+      await expect(a.getByRole('heading', { name: 'Five things you can see' })).toBeVisible(slow);
+      await press(a, 'Finish here');
+      await expect(a.locator('[data-done="early"]')).toBeVisible(slow);
+      await settled(a);
+      await press(a, 'Done');
+      await expect(heading(a, 'Still Water')).toBeVisible(slow);
+      expect((await where()).depth).toBe(start.depth);
+    }
+    expect((await where()).entries).toBeLessThanOrEqual(start.entries + 1);
+    // From the shelf at the end of the list: whoever comes back finds it open.
+    await press(a, 'In the Lee');
+    await a.locator('[data-lee-shelf]').getByRole('button', { name: /Sense Sweep/ }).click();
+    await expect(heading(a, 'Three slow ones first')).toBeVisible(slow);
+    await settled(a);
+    await press(a, 'Skip');
+    await expect(a.getByRole('heading', { name: 'Five things you can see' })).toBeVisible(slow);
+    await press(a, 'Finish here');
+    await expect(a.locator('[data-done="early"]')).toBeVisible(slow);
+    await settled(a);
+    await press(a, 'Back to the Lee');
+    await expect(a.locator('[data-lee-shelf]')).toBeVisible(slow);
+    expect((await where()).depth).toBe(start.depth);
+    // All of this without a reload: my partner's phone was told "in the Cove" and not one address.
+    const places = sent.a.slice(heard).filter((t) => t.includes('"t":"presence"')).map((t) => JSON.parse(t).at);
+    expect(places.filter((p) => p !== 'cove')).toEqual([]);
+    await press(a, 'Back');
+    await expect.poll(() => at(a), slow).not.toContain('/f/pet-calm');
+  });
+
+  await step('large text: every control is on the screen and can be pressed', async () => {
+    const usualSize = a.viewportSize();
+    await a.setViewportSize({ width: 360, height: 740 });
+    await b.setViewportSize({ width: 430, height: 932 });
+    const both = (fn) => Promise.all([a, b].map(fn));
+    const grow = (percent) => both((page) => page.evaluate((v) => { document.documentElement.style.fontSize = `${v}%`; }, percent));
+    /** What is cut off, covered or off the screen, by name. */
+    const faults = (page, names) =>
+      page.evaluate((wanted) => {
+        const out = [];
+        if (document.documentElement.scrollWidth > window.innerWidth) out.push('the page scrolls sideways');
+        for (const name of wanted) {
+          const el = [...document.querySelectorAll('button')].find((e) => [e.textContent?.trim(), e.getAttribute('aria-label')].includes(name) && e.offsetParent !== null);
+          if (!el) { out.push(`${name}: missing`); continue; }
+          el.scrollIntoView({ block: 'nearest' });
+          const box = el.getBoundingClientRect();
+          if (box.left < -1 || box.right > window.innerWidth + 1 || box.top < -1 || box.bottom > window.innerHeight + 1) out.push(`${name}: off the screen`);
+          for (const dx of [0.1, 0.5, 0.9]) {
+            if (!el.contains(document.elementFromPoint(box.left + box.width * dx, box.top + box.height / 2))) out.push(`${name}: covered at ${dx}`);
+          }
+          const text = document.createRange();
+          text.selectNodeContents(el);
+          const words = text.getBoundingClientRect();
+          if (words.left < box.left - 1 || words.right > box.right + 1) out.push(`${name}: runs out of its button`);
+          for (const part of el.querySelectorAll('span')) if (getComputedStyle(part).overflowX !== 'visible' && part.scrollWidth > part.clientWidth + 1) out.push(`${name}: cut off`);
+        }
+        return [...new Set(out)];
+      }, names);
+    const clean = async (names) => {
+      const found = await both((page) => faults(page, names));
+      expect(found).toEqual([[], []]);
+    };
+    await both((page) => open(page, '/sweep'));
+    await both((page) => expect(page.getByRole('heading', { name: 'Five things you can see' })).toBeVisible(slow));
+    await both(settled);
+    await both((page) => press(page, 'Skip'));
+    await both((page) => press(page, 'Found one'));
+    for (const percent of [130, 150, 200]) {
+      await grow(percent);
+      await clean(['Swap', 'Found one', 'Back one tray', 'Skip', 'Finish here']);
+      await both((page) => page.locator('[data-sweep] h2').scrollIntoViewIfNeeded());
+      await shot(`text-${percent}-sweep`);
+      const apart = await both((page) => page.evaluate(() => {
+        // Scrolled all the way down, the last pebble hollow stands clear of the footer.
+        const body = document.querySelector('.oh-screen__body');
+        body.scrollTop = body.scrollHeight;
+        return document.querySelector('.oh-screen__footer').getBoundingClientRect().top - document.querySelector('[data-pebble]').getBoundingClientRect().bottom;
+      }));
+      for (const gap of apart) expect(gap).toBeGreaterThan(0);
+    }
+    await both((page) => open(page, '/unknot'));
+    await both((page) => expect(page.getByRole('button', { name: 'Begin', exact: true })).toBeVisible(slow));
+    for (const percent of [150, 200]) {
+      await grow(percent);
+      await clean(['Four stops, about 2 minutes', 'Seven stops, about 3 minutes', 'Squeeze and let go', 'No squeezing, just notice', 'Begin']);
+      await shot(`text-${percent}-unknot`);
+    }
+    await both((page) => open(page, '/'));
+    await both((page) => expect(heading(page, 'Still Water')).toBeVisible(slow));
+    await grow(200);
+    await clean(['Settings', 'In the Lee', 'Sleep']);
+    await both((page) => page.evaluate(() => document.querySelector('.oh-screen__body').scrollTo(0, 0)));
+    await shot('text-200-menu');
+    await both((page) => open(page, '/done?tool=breath&ref=lullaby-count&seconds=76'));
+    await both((page) => expect(page.locator('[data-done]')).toBeVisible(slow));
+    await grow(200);
+    await clean(['Once more', 'Done']);
+    await shot('text-200-done');
+    await both((page) => page.setViewportSize(usualSize));
   });
 
   await step('A lets the tide take it; the words are nowhere afterwards', async () => {
@@ -300,6 +413,7 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
     await seconds(a, 34);
     await celebrates(a, () => press(a, 'Finish here'));
     await expect(a.locator('[data-done="counted"]')).toBeVisible(slow);
+    await settled(a);
     await expect(a.getByText('Just you can see this.')).toHaveCount(0);
     await expect(a.getByText('One more small thing?')).toHaveCount(0);
     // The strip that says "offline" lifts the footer; the toast must not end up on top of the buttons.
@@ -328,6 +442,15 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
   await step('nothing of this module is ever written to the shared space', async () => {
     const all = [...sent.a, ...sent.b].join('\n');
     expect(all).not.toMatch(/"coll":"pet-calm\./);
+    // Where a phone says it is: the module at most, never a tool, a pattern or the Lee.
+    // (On a cold start the SDK may name the address once, before this module has loaded: that is counted, not hidden.
+    // docs/requests/pet-calm--presence-before-areas.md)
+    const said = [...sent.a, ...sent.b].filter((t) => t.startsWith('{') && t.includes('"t":"presence"')).map((t) => JSON.parse(t));
+    const early = said.filter((p) => String(p.at).startsWith('/f/pet-calm'));
+    log(`places told to the partner: ${[...new Set(said.map((p) => String(p.at)))].join(', ')}; ${early.length} of ${said.length} too early`);
+    expect(said.some((p) => p.at === 'cove')).toBe(true);
+    // The module's own word, sent with `state`, is never finer than this.
+    for (const p of said) expect(Object.keys(p.state ?? {}).filter((k) => k !== 'cove')).toEqual([]);
     log(`${logged(sent.a).length} care entries from A, ${logged(sent.b).length} from B`);
   });
 }

@@ -1,9 +1,8 @@
 // Tide days, tides together and the "we" totals (spec 4.3). Nothing here says what a partner did today.
 import { useMemo } from 'react';
 import { useSession } from '@/core/sdk';
-import { useToday as useDayKey } from '@/core/services';
 import { COLL } from './constants';
-import { useEngine, useLists } from './hooks';
+import { useDayKey, useEngine, useLists } from './hooks';
 import { marks, nights, pearlDoc } from './store';
 import type { CoveTotals, DayMark, LocalDay, MemberId, TidesView } from './types';
 

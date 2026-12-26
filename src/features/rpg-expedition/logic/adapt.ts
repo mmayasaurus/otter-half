@@ -143,3 +143,13 @@ export function nextLeg(c: { chapterId: Id; expeditionId: string | null; expedit
   const index = c.expeditionsDone[ch.id] ?? 0;
   return index < ch.legs ? { chapterId: ch.id, index, total: ch.legs, kind: ch.legKinds[index] ?? 'story' } : null;
 }
+
+const NAMED = ['item', 'npc', 'material', 'looseEnd', 'snarl', 'skill', 'scene'] as const;
+/** Whatever the pack calls an id. undefined for one nobody named. */
+export function labelOf(index: ContentIndex | null, id: Id): string | undefined {
+  for (const kind of NAMED) {
+    const def = index?.get<{ name?: string; title?: string }>(kind, id);
+    if (def) return def.name ?? def.title;
+  }
+  return undefined;
+}

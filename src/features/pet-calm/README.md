@@ -40,6 +40,21 @@ Deep links, `from`, `item` and Lee mode follow section 3.0 of the spec.
   tick has one pitch.
 - A session whose goal is already done today is logged again under its plain name **and at my calm default**, not at the
   goal's level: a goal my partner can see says nothing about an ordinary session.
+- **The way back.** A link opened from a list in this module carries `via=here`, and Done then goes *back* in the history
+  instead of opening the list again, so any number of sessions leave one Back between me and the way out. After a pattern
+  from `/breath`, Done therefore returns to the pattern list; spec 4.3 says "to the menu". With `from`, Done replaces its own
+  entry with the module that sent me.
+- **Double taps.** Buttons that change the screen or the tray ignore taps for 400 ms after a change (`ui/tap.ts`).
+  "Found one" does not: fast is fine there. Scripts have to wait too (`settled` in `e2e.play.mjs`).
+- The five trays always stand in one row; spec 9 lets them wrap to two lines. At very large text their names go, not the row.
+- **Large text** (`ui/calm.css`, container queries in rem): the sweep's footer stacks with the main button on top, "Finish
+  here" moves from the header to the end of the page, headers keep 44 px buttons and drop their second line.
+- A sweep in which nothing was found ends on a neutral line, without the success buzz.
+- The kit's step cards draw a plain otter. `ui/OwnOtter.tsx` puts my own in the slot they offer and `calm.css` hides the
+  plain one, until `docs/requests/pet-calm--step-otter-member.md` is answered. If the kit's markup changes, the worst case
+  is two otters.
+- `App.tsx` registers the area "cove" for its own routes, as the Cove kit does for all of `pet-`, because on a cold start
+  either of the two may load first.
 - On Unknot the otter draws in and melts by a CSS rule that follows the words of the kit's timer (`ui/calm.css`),
   because `StepDeck` has no hook for it. If the kit changes its markup, the otter simply holds its pose.
 - On Listen the otter bobs at its own pace, not with the level bars: the kit does not export the level.
@@ -48,8 +63,11 @@ Deep links, `from`, `item` and Lee mode follow section 3.0 of the spec.
 
 ## Known gaps
 
-- **The care toast with no signal** is lifted by a rule in `ui/calm.css`, because the kit's toast does not know about the
-  app's offline strip (`docs/requests/pet-calm--care-toast-offline.md`). When the kit does, the rule can go.
+- **On a cold start** (a reload or a notification straight into a tool) the SDK may send the exact address to my partner's
+  phone, before any presence area is known. No screen shows it, but it leaves the phone
+  (`docs/requests/pet-calm--presence-before-areas.md`). The play script counts how often. Moving about inside the app never does it.
+- **Two long options** in a `SegmentedControl` are cut before they stack; `.pcl-two` stacks them earlier
+  (`docs/requests/pet-calm--segmented-two-long.md`).
 - **Forage** has launch rows for all eight tools of v1. The three `pause-*` rows of
   `docs/requests/pet-calm--launch-rows.md` are still open and only matter for stage 2.
 - **"Breathe with {partner}"** lands on Tandem's breath menu; its live duet is that module's later stage.

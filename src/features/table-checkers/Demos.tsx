@@ -1,5 +1,5 @@
 // The little boards of the rules pages. The words and positions are data in content.ts.
-import { useEffect, useMemo, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { Board, useBoardAnimator, type Mark } from '@/kits/table-board-kit';
 import { useComfort } from '@/kits/table-core-kit';
@@ -33,6 +33,7 @@ function DemoBoard({ demo }: { demo: Demo }): ReactElement {
   const anim = useBoardAnimator(comfort.speed);
   const tokens = useMemo(() => tokensOf(stateOf(demo).cells), [demo]);
   const marks = useMemo(() => marksOf(demo), [demo]);
+  const [showing, setShowing] = useState(false); // the move is being shown: the plan drawn over the board steps aside
   const loops = demo.loop !== undefined && comfort.speed !== 'off' && !reduced;
 
   useEffect(() => {
@@ -43,10 +44,12 @@ function DemoBoard({ demo }: { demo: Demo }): ReactElement {
     let turn = 0;
     const rest = (): void => {
       anim.release();
+      setShowing(false);
       timer = setTimeout(show, LOOK_MS);
     };
     const show = (): void => {
       const { path } = decode(moves[turn++ % moves.length]!);
+      setShowing(true);
       void anim.run(routeSteps(path, true), { paw: null }).then(() => {
         if (live) timer = setTimeout(rest, HOLD_MS);
       });
@@ -56,14 +59,15 @@ function DemoBoard({ demo }: { demo: Demo }): ReactElement {
       live = false;
       clearTimeout(timer);
       anim.release();
+      setShowing(false);
     };
   }, [anim, demo, loops]);
 
   return (
     <div className="w-full max-w-[200px]">
       <Board
-        geometry={GRID} piece="checker" tokens={tokens} marks={marks} anim={anim} label={demo.label}
-        strokes={demo.route ? [{ cells: demo.route.map(cellOf), side: 0 }] : undefined}
+        geometry={GRID} piece="checker" tokens={tokens} marks={showing ? undefined : marks} anim={anim} label={demo.label}
+        strokes={demo.route && !showing ? [{ cells: demo.route.map(cellOf), side: 0 }] : undefined}
       />
     </div>
   );

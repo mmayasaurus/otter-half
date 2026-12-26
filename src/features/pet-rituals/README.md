@@ -13,7 +13,7 @@ half hour before sleep) and **Raft Up** (hold paws so nobody drifts). Spec: `doc
 | `data/` | `echoes` (the only synced collection), `prefs` (device only), `care`, `line` |
 | `components/` | `EchoSwell`, `ThumbPad`, `LanternGarland`, `LanternRow`, `DozingStrip`, `NightStage`, `RaftScene` |
 | `screens/` | one file per route, plus the settings and setup sheets |
-| `e2e.play.mjs` | two phones: echo, ripple, Lantern Hour with a reload, a raft that completes later |
+| `e2e.play.mjs` | two phones: echo, ripple, Lantern Hour with a reload, what the server would hand the other phone, a raft that completes later, an echo kept offline. With `--unpaired`: every screen alone, also at 200% text |
 
 ## Data
 
@@ -37,10 +37,22 @@ minute lasts a second.
 - Carried lines are put away the day after they are ticked, not at the next visit: Today keeps its done row and "Undo".
 - `Raft` places two otters itself for `open` and `theirs`, and draws the kelp around the sleeper: the otter kit's kelp
   pose keeps both paws in.
+- Lantern Hour, Lullaby Count and Raft Up are night screens in both themes (`<Screen night>`). The calm kit's water is mixed
+  for the app's theme only, so `rituals.css` repeats its night mixes for the lullaby
+  (`docs/requests/pet-rituals--calm-night-screen.md`).
+- Letting a recording go on purpose returns to the start without a remark; "more of a sigh" is only for one that ended
+  too short. Leaving with the phone's own back button still logs what was breathed.
+- "Finish here" stays disabled until the first breath, and Begin, Pause and Resume of an echo ignore a second tap within
+  half a second: all of them share one spot on the screen.
+- The breath menu's cards show an otter each; the spec has them as text only.
 - When a soundscape is playing, the "out" state of Lantern Hour keeps its bar, so it can be stopped there.
+
+## Known gaps
+
+- Sound, vibration, the wake lock and the dimmed night light have not been tried on a real phone.
+- Waiting out the real 30 and 90 minutes of a lantern is covered by unit tests and by the `fast=1` clock, not by hand.
 
 ## Later
 
 Live duet with thumb input and the in-step glow; paw squeeze; a reminder for Lantern Hour (needs a scheduled notice, see
 `docs/requests/pet-rituals--scheduled-self-notice.md`); pinning a favourite echo; a two-person Unknot; other lantern lengths.
-A night look for single screens is asked for in `docs/requests/pet-rituals--ui-night-tone.md`.

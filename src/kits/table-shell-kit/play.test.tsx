@@ -9,13 +9,14 @@ const env = vi.hoisted(() => ({
   comfort: { confirm: 'auto', speed: 1, leftHanded: false, ghost: 'on' } as Record<string, unknown>, hints: false, session: null as unknown, solo: null as unknown,
   matches: [] as unknown[], results: [] as unknown[], partner: { id: 'm-robin', name: 'Robin', color: '#d9704f', joinedAt: 2 } as unknown, url: '', settings: [] as unknown[],
   created: [] as unknown[], create: null as unknown, opts: [] as unknown[], look: null as unknown,
+  today: '2027-03-04', ours: {} as object, tell: new Set<() => void>(),
 }));
 
 vi.mock('@/core/fx', async (original) => ({
   ...(await original<object>()), sfx: { play: vi.fn(), tone: vi.fn() }, haptics: { tap: vi.fn(), light: vi.fn(), medium: vi.fn(), success: vi.fn(), heavy: vi.fn() }, useReducedMotion: () => false,
   celebrate: vi.fn(),
 }));
-vi.mock('@/core/services', () => ({ useMySetting: (key: string, fallback: unknown) => [fallback, (v: unknown) => { env.settings.push([key, v]); return Promise.resolve(); }] }));
+vi.mock('@/core/services', () => ({ day: { today: () => env.today }, useMySetting: (key: string, fallback: unknown) => [fallback, (v: unknown) => { env.settings.push([key, v]); return Promise.resolve(); }] }));
 vi.mock('@/core/sdk', async (original) => {
   const session = () => ({ status: 'ready', me: { id: 'm-sam', name: 'Sam', color: '#2f8f83', joinedAt: 1 }, partner: env.partner, members: [], online: true });
   return { ...(await original<object>()), useSession: session, usePartner: () => env.partner, useMe: () => session().me, usePresence: () => ({}) };
@@ -35,18 +36,27 @@ vi.mock('@/core/nav', async () => {
       const { url } = env;
       return useMemo(() => ({
         featureId: 'table-x', path: '/', full: '/f/table-x', query: new URLSearchParams(url), open: vi.fn(), back: vi.fn(),
-        go: (to: string) => { env.url = to.split('?')[1] ?? ''; for (const f of listeners) f(); },
+        go: (to: string) => { env.url = to.split('?')[1] ?? ''; window.history.replaceState({ ohDepth: 1 }, ''); for (const f of listeners) f(); },
       }), [url]);
     },
   };
 });
 vi.mock('@/kits/table-core-kit', async (original) => {
   const real = await original<typeof import('@/kits/table-core-kit')>();
+  const { useEffect, useReducer } = await import('react');
   return {
     ...real,
-    useComfort: () => [env.comfort, vi.fn()], useLearnerHints: () => env.hints, useSeries: () => null,
+    // shared by every place that reads it, as the stored document is
+    useComfort: () => {
+      const [, bump] = useReducer((n: number) => n + 1, 0);
+      useEffect(() => {
+        env.tell.add(bump);
+        return () => void env.tell.delete(bump);
+      }, []);
+      return [env.comfort, (patch: object) => { env.comfort = { ...env.comfort, ...patch }; env.tell.forEach((f) => f()); }];
+    }, useLearnerHints: () => env.hints, useSeries: () => null,
     useResults: () => env.results, useTableMatches: () => ({ matches: env.matches, loading: false }),
-    useOurRules: (_g: string, specs: never) => ({ rules: real.defaultRules(specs), saved: false, save: vi.fn() }),
+    useOurRules: (_g: string, specs: never) => ({ rules: real.defaultRules(specs), saved: false, save: vi.fn(), ...env.ours }),
     useTableSession: (_game: unknown, _id: string, opts: unknown) => { env.opts.push(opts); return env.session; },
     useSoloSession: () => env.solo,
     createTableMatch: (_game: unknown, o: unknown) => { env.created.push(o); return env.create; },
@@ -56,9 +66,12 @@ vi.mock('@/kits/table-core-kit', async (original) => {
 import { celebrate, sfx } from '@/core/fx';
 import { UiRoot } from '@/core/ui';
 import { TableError, catalogEntry } from '@/kits/table-core-kit';
+import { duo } from './bench/duo';
+import type { Duo, DuoEvent, DuoMove } from './bench/duo';
 import { pebbles } from './bench/pebbles';
 import type { Pile, Take, Took } from './bench/pebbles';
 import { shells } from './bench/shells';
+import { STAKE_IDEAS } from './copy';
 import { TIDE_SEAT, fakeSession, seat } from './dev/fake';
 import type { Fake } from './dev/fake';
 import { TableGameScreen } from './TableGameScreen';
@@ -109,13 +122,19 @@ async function press(name: string | RegExp): Promise<void> {
   act(() => el.click());
   await settle();
 }
+/** Closes a sheet and lets its step in the history go, so the next test starts without one. */
+async function escape(): Promise<void> {
+  act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await settle(1000);
+}
 const took = (n: number, by: 0 | 1, count: number, from: number) => ({ n, seat: by, by: by === 0 ? 'm-sam' : 'm-robin', move: { take: count }, events: [{ t: 'take' as const, seat: by, count, from }], at: 0 });
 
 beforeEach(() => {
+  window.history.replaceState(null, '');
   vi.useFakeTimers();
   vi.clearAllMocks();
   answers = true;
-  Object.assign(env, { hints: false, matches: [], results: [], partner: { id: 'm-robin', name: 'Robin', color: '#d9704f', joinedAt: 2 }, settings: [], created: [], create: Promise.resolve({ matchId: 'new-1' }), opts: [], solo: solo() });
+  Object.assign(env, { hints: false, ours: {}, today: '2027-03-04', matches: [], results: [], partner: { id: 'm-robin', name: 'Robin', color: '#d9704f', joinedAt: 2 }, settings: [], created: [], create: Promise.resolve({ matchId: 'new-1' }), opts: [], solo: solo() });
   env.comfort = { confirm: 'auto', speed: 1, leftHanded: false, ghost: 'on' };
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -218,6 +237,105 @@ describe('proposing', () => {
     expect(props.proposed).toBeNull();
     expect(props.interactive).toBe(true);
   });
+});
+
+describe('a move lined up on a position that goes away', () => {
+  const mine = (over: Partial<TableSession<any, any, any>> = {}): Fake => fakeSession(pebbles.game, pile(12), { commitNo: 1, ...over });
+  const theirs = (over: Partial<TableSession<any, any, any>> = {}): Fake => fakeSession(pebbles.game, pile(14, 1), { commitNo: 1, ...over });
+
+  it('goes when I grant the take-back, and I am told what happened', async () => {
+    const s = mine({ asking: { kind: 'takeback', mine: false } });
+    await open(s);
+    act(() => props.propose({ take: 1 }));
+    expect(text('[data-status]')).toBe('Happy with that?');
+    await press('Sure');
+    expect(s.calls).toContain('answerTakeback true');
+    const after = theirs();
+    await become(after);
+    expect(shown()).toBe('14');
+    expect(props.proposed).toBeNull();
+    expect(after.calls).toContain('ghost null');
+    expect(text('[data-status]')).toBe("Robin's go. We'll let you know when it's yours.");
+    expect(find('Undo')).toBeUndefined();
+    expect(text('[data-caption]')).toContain('Robin has that one back.');
+    expect(text('[data-log]')).toContain('Robin has that one back.');
+    // and nothing of it comes back with my next go
+    await become(fakeSession(pebbles.game, pile(11), {
+      commitNo: 2, catchUp: { key: 'run-3', seat: 1, by: 'm-robin', events: took(2, 1, 3, 14).events, lines: ['Robin takes 3 pebbles.'], live: true, truncated: false } as never,
+    }));
+    await settle(300);
+    expect(shown()).toBe('11');
+    expect(text('[data-status]')).toBe('Your go');
+    expect(find('Play')).toBeUndefined();
+  });
+
+  it('goes when they take back a move by themselves', async () => {
+    await open(mine());
+    act(() => props.propose({ take: 1 }));
+    await become(theirs({ notice: { key: 'n1', kind: 'retracted', text: 'Robin took that one back.' } }));
+    expect(props.proposed).toBeNull();
+    expect(text('[data-caption]')).toContain('Robin took that one back.');
+    expect(text('[data-status]')).toContain("Robin's go");
+  });
+
+  it('stays when I say "Play on"', async () => {
+    await open(mine({ asking: { kind: 'takeback', mine: false } }));
+    act(() => props.propose({ take: 1 }));
+    await press('Play on');
+    await become(mine());
+    expect(props.proposed).toEqual({ take: 1 });
+    expect(text('[data-caption]')).not.toContain('has that one back');
+  });
+
+  it('the asker hears it too', async () => {
+    await open(fakeSession(pebbles.game, pile(12, 1), { commitNo: 1, asking: { kind: 'takeback', mine: true } }));
+    await become(fakeSession(pebbles.game, pile(14), { commitNo: 1 }));
+    expect(text('[data-caption]')).toContain('Robin gave it back. Go again.');
+  });
+});
+
+describe('both set up at once', () => {
+  const seats = [seat(0, { isMe: false }), seat(1, { isMe: true })] as never;
+  const table = (first: Duo['first'], over: Partial<TableSession<Duo, DuoMove, DuoEvent>> = {}): Fake<Duo, DuoMove, DuoEvent> =>
+    fakeSession(duo.game, { first, extra: [null, null] }, { me: 1, seats, ...over });
+
+  it('knows that both are in when the other one got there in the same second', async () => {
+    let landed: (r: PlayResult<any>) => void = () => {};
+    const play = vi.fn(() => new Promise<PlayResult<any>>((resolve) => { landed = resolve; }));
+    const d: AnyTableDef = duo;
+    await open(table([null, null], { play }), d);
+    await press('Pick 1');
+    await press('Pick 3');
+    await press('Lock them in');
+    expect(play).toHaveBeenCalledTimes(1);
+    landed({ ok: true, commitNo: 2 } as PlayResult<any>);
+    await become(table([[2, 4], [1, 3]], { play, commitNo: 2, justPlayed: { key: 'j1', by: 'me', events: [{ t: 'set', seat: 1, picks: [1, 3] }] } as never }), d);
+    await settle(1000);
+    expect(text('[data-status]')).toBe("Sam's go. We'll let you know when it's yours.");
+  });
+
+  it('their half taken back leaves my half-built turn alone', async () => {
+    await open(table([[2, 4], null], { commitNo: 1, toMove: 'both' }), duo);
+    await press('Pick 1');
+    await press('Pick 3');
+    expect(text('[data-status]')).toBe('Happy with that?');
+    await become(table([null, null], { commitNo: 1, notice: { key: 'n2', kind: 'retracted', text: 'Sam took that one back.' } }), duo);
+    expect(text('[data-status]')).toBe('Happy with that?');
+  });
+});
+
+it('comfort reaches the match under the sheet at once', async () => {
+  await open(fakeSession(pebbles.game, pile(14), { partnerHere: true }));
+  expect(props.policyFor({ take: 1 })).toBe('instant-undo');
+  await press('Game menu');
+  await press('Comfort');
+  await settle(500);
+  const choose = (name: string): void => act(() => [...document.querySelectorAll<HTMLElement>('[role="dialog"] [role="radio"]')].find((x) => x.textContent === name)!.click());
+  choose('Always');
+  choose('2×');
+  expect(props.policyFor({ take: 1 })).toBe('preview');
+  expect(props.comfort).toMatchObject({ confirm: 'always', speed: 2 });
+  await escape();
 });
 
 describe('Catch-up', () => {
@@ -362,6 +480,32 @@ describe('robustness and privacy', () => {
     expect(host.innerHTML).toContain(secret);
   });
 
+  it('a match between two people starts no worker; the first question for the Tide does', async () => {
+    const choose = vi.fn(() => Promise.resolve({ take: 1 }));
+    const connect = vi.fn(() => ({ choose, dispose: vi.fn() }));
+    const d = { ...def, bot: { ...pebbles.bot!, connect } } as unknown as AnyTableDef;
+    await open(fakeSession(pebbles.game, pile(14)), d);
+    expect(connect).not.toHaveBeenCalled();
+    const { bot } = env.opts.at(-1) as { bot(...a: unknown[]): Promise<unknown> };
+    let answer: unknown;
+    act(() => void bot(pile(14), 1, 'swell', 's').then((m) => { answer = m; }));
+    await settle();
+    expect(connect).toHaveBeenCalled();
+    expect(answer).toEqual({ take: 1 });
+    expect(choose).toHaveBeenCalledTimes(1);
+  });
+
+  it('the stake is a label in the row and a whole sentence in the menu', async () => {
+    await open(fakeSession(pebbles.game, pile(14), { stake: 'Whoever takes it picks the film tonight' }));
+    expect(text('[data-chips]')).toContain('Whoever takes it');
+    expect(host.querySelector('[data-chips] button')).toBeNull();
+    await press('Game menu');
+    await press('Rules and stake');
+    await settle(500);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Whoever takes it picks the film tonight');
+    await escape();
+  });
+
   it('hands the feats to the session, always', async () => {
     await open(fakeSession(pebbles.game, pile(14)));
     expect(env.opts.length).toBeGreaterThan(0);
@@ -391,6 +535,17 @@ describe('the end', () => {
     await settle(700);
     expect(host.querySelector('[data-result]')).not.toBeNull();
     expect(celebrate).toHaveBeenCalledWith('confetti');
+  });
+
+  it('I am on the left of the score sheet too, whichever seat is mine', async () => {
+    const seats = [seat(0, { isMe: false }), seat(1, { isMe: true })] as never;
+    await open(over({ me: 1, seats, scores: [8, 6], stake: 'Loser cooks!' }));
+    await settle(700);
+    const cells = (row: string) => [...host.querySelectorAll(`[data-result] ${row} > *`)].map((x) => x.textContent);
+    expect(cells('thead tr')).toEqual(['', 'Robin', 'Sam']);
+    expect(cells('tbody tr')).toEqual(['Pebbles taken', '6', '8']);
+    expect(cells('tfoot tr')).toEqual(['Total', '6', '8']);
+    expect(text('[data-result]')).toContain('On the table: Loser cooks!Robin');
   });
 
   it('Rematch goes to the new match', async () => {
@@ -481,6 +636,28 @@ describe('lobby and new match', () => {
     await press('Set the table');
     expect(document.querySelector('[role="alert"]')?.textContent).toBe('Six games are open already.');
     expect(env.url).toBe('');
+  });
+
+  it('a stake can be borrowed: the same idea all day, another one on request', async () => {
+    await open(null, def, 'new=1');
+    await press('Add a friendly stake');
+    const idea = (): string => find(/^Use this idea/)!.getAttribute('aria-label')!.replace('Use this idea: ', '');
+    const first = idea();
+    expect(STAKE_IDEAS).toContain(first);
+    await press('Another idea');
+    expect(idea()).not.toBe(first);
+    expect(STAKE_IDEAS.indexOf(idea())).toBe((STAKE_IDEAS.indexOf(first) + 1) % STAKE_IDEAS.length);
+    const second = idea();
+    await press(/^Use this idea/);
+    await press('Set the table');
+    expect(env.created).toEqual([expect.objectContaining({ stake: second })]);
+  });
+
+  it('Our Rules says who saved them', async () => {
+    env.ours = { saved: true, name: 'Sofa rules', updatedBy: 'm-robin', updatedAt: Date.now() - 1000 };
+    await open(null, def, '');
+    await press(/^Our Rules/);
+    expect(text('[data-saved-by]')).toBe('Robin saved these just now.');
   });
 
   it('with six games open only practice can start', async () => {

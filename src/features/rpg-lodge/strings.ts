@@ -1,9 +1,13 @@
 // Every sentence of the screens. Each line names its keys, so one test can read the whole table.
-import { fmt } from '@/kits/rpg-ui';
+import { cleanName, fmt } from '@/kits/rpg-ui';
 
 export interface Line { t: string; keys: readonly string[] }
 const L = (t: string, ...keys: string[]): Line => ({ t, keys });
-export const say = (line: Line, v: Record<string, string | number> = {}): string => fmt(line.t, v, { maxLen: 40 });
+const NAME_MAX = 40;
+/** Values that are words of ours or of content, and may be as long as they are. Everything else is a name. */
+const WORDS = new Set(['items', 'gives', 'time']);
+export const say = (line: Line, v: Record<string, string | number> = {}): string =>
+  fmt(line.t, Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' && !WORDS.has(k) ? cleanName(x, NAME_MAX) : x])), { maxLen: 300 });
 
 export const T = {
   title: L('The Ropewalk'),

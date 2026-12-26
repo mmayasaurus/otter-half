@@ -213,6 +213,11 @@ test('neighbourNoise: failures of other modules do not count, failures of this o
   assert.equal(neighbourNoise(failed('http://127.0.0.1:5173/api/docs'), 'us-lists'), null);
   assert.equal(neighbourNoise(error('boom', 'http://127.0.0.1:5173/src/features/us-chat/App.tsx'), 'us-lists'), null);
 
+  const refused = (status, url) => ({ ...failed(`http://127.0.0.1:5173${url}`), text: `Failed to load resource: the server responded with a status of ${status} (Service Unavailable)` });
+  assert.equal(neighbourNoise(refused(503, '/api/push/key'), 'us-lists'), '', 'a server without push keys is no problem of the run');
+  assert.equal(neighbourNoise(refused(500, '/api/push/key'), 'us-lists'), null);
+  assert.equal(neighbourNoise(refused(503, '/api/push/sub'), 'us-lists'), null);
+
   const block = error('[shell] block meta-hub:hub-runtime in app.overlay failed TypeError: x');
   assert.equal(neighbourNoise(block, 'us-lists'), 'block meta-hub:hub-runtime');
   assert.equal(neighbourNoise(block, 'meta-hub'), null, 'the kit that owns the block must hear about it');

@@ -52,6 +52,22 @@ export default async function play({ a, b, open, reload, shot, step, expect }) {
     await expect(row(a, 'lemons')).toContainText('×2');
   });
 
+  await step('half a kilo and a kilo, and a note on something already there', async () => {
+    await add(a, '500 g flour');
+    await expect(row(b, 'flour')).toContainText('500 g', slow);
+    await add(b, '1 kg flour // the strong one');
+    for (const page of [a, b]) {
+      await expect(row(page, 'flour')).toContainText('1.5 kg', slow);
+      await expect(row(page, 'flour')).toContainText('the strong one');
+    }
+    await button(a, 'More about Flour').click();
+    await a.getByRole('button', { name: 'More How many' }).click();
+    await expect(row(b, 'flour')).toContainText('2 kg', slow);
+    await shot('amounts', { only: 'a' });
+    await a.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(row(b, 'flour')).toHaveCount(0, slow);
+  });
+
   await step('a tick settles into the basket and comes back where it was', async () => {
     await box(a, 'oat milk').click();
     await expect(box(a, 'oat milk')).toHaveAttribute('aria-checked', 'true');
@@ -104,6 +120,9 @@ export default async function play({ a, b, open, reload, shot, step, expect }) {
     await shot('run-going', { settle: false });
     await a.locator('[data-tile="lemons"]').click();
     await expect(b.getByText('3 of 5', { exact: true })).toBeVisible(slow);
+    // What is in the basket now is the run: nobody empties it from the sofa.
+    await expect(button(b, /In the basket · 3/)).toBeVisible(slow);
+    await expect(b.getByRole('button', { name: 'Clear basket' })).toHaveCount(0);
   });
 
   await step('landed: the card, what is left, and a thank-you', async () => {
@@ -159,13 +178,25 @@ export default async function play({ a, b, open, reload, shot, step, expect }) {
     await expect(row(b, 'call the landlord').getByRole('img', { name: /has this one/ })).toBeVisible(slow);
     await expect(row(b, 'call the landlord').getByRole('button', { name: 'I’ve got this' })).toHaveCount(0);
     await add(b, 'overripe bananas into bread fri');
+    // A small chip with room for a thumb around it.
+    const chip = row(b, 'overripe bananas into bread').getByRole('button', { name: 'I’ve got this' });
+    await expect(chip).toBeVisible(slow);
+    const reachable = await chip.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      let [top, bottom] = [r.top, r.bottom];
+      while (document.elementFromPoint(x, top - 1)?.closest('button') === el) top -= 1;
+      while (document.elementFromPoint(x, bottom + 1)?.closest('button') === el) bottom += 1;
+      return bottom - top;
+    });
+    expect(reachable).toBeGreaterThanOrEqual(43);
     // Both reach for the same one at once: the first claim holds, and the other phone is told who has it.
     await add(a, 'water the ferns');
     await expect(row(b, 'water the ferns')).toBeVisible(slow);
     const reach = (page) => row(page, 'water the ferns').getByRole('button', { name: 'I’ve got this' }).click({ timeout: 4000 }).catch(() => undefined);
     await Promise.all([reach(a), reach(b)]);
     const mine = (page) => row(page, 'water the ferns').getByRole('button', { name: 'Yours' }).count();
-    for (const page of [a, b]) await expect(row(page, 'water the ferns').getByRole('img', { name: /ha(s|ve) this one/ })).toBeVisible(slow);
+    for (const page of [a, b]) await expect(row(page, 'water the ferns').getByRole('img', { name: /ha(s|ve) this one/ })).toHaveCount(1, slow);
     await expect.poll(async () => (await mine(a)) + (await mine(b)), slow).toBe(1);
     await shot('dibs');
     for (const page of [a, b]) expect(await page.locator('body').innerText()).not.toMatch(/overdue/i);
@@ -190,6 +221,42 @@ export default async function play({ a, b, open, reload, shot, step, expect }) {
     const card = b.locator('[data-card]').filter({ hasText: 'Surprise plans' });
     await expect(card).toContainText('2 open', slow);
     await shot('shared-now');
+  });
+
+  await step('shared only with a signal, and then whole: B finishes what A once undid', async () => {
+    await open(a, '/new');
+    await a.getByRole('radio', { name: /To-dos/ }).click();
+    await a.getByLabel('Name').fill('Party');
+    await a.getByRole('radio', { name: 'Just me' }).click();
+    await button(a, 'Create').click();
+    await add(a, 'order cake');
+    await box(a, 'order cake').click();
+    await box(a, 'order cake').click();
+    await expect(box(a, 'order cake')).toHaveAttribute('aria-checked', 'false');
+    await button(a, 'List options').click();
+    await a.getByRole('menuitem', { name: 'List settings' }).click();
+    const share = async () => {
+      await a.getByRole('button', { name: /^Share with/ }).click();
+      await a.getByRole('alertdialog').or(a.getByRole('dialog')).getByRole('button', { name: 'Share it' }).click();
+    };
+    await open(b, '/');
+    await a.context().setOffline(true);
+    await a.waitForTimeout(1500);
+    await share();
+    await expect(a.getByText('Sharing needs a connection.', { exact: false })).toBeVisible(slow);
+    await a.context().setOffline(false);
+    await a.waitForTimeout(6000);
+    const card = b.locator('[data-card]').filter({ hasText: 'Party' });
+    await expect(card).toHaveCount(0); // it did not go out on its own
+    await expect(a.getByText('🔒 Just you')).toBeVisible();
+    await share();
+    await expect(card).toContainText('1 open', slow);
+    await card.click();
+    await box(b, 'order cake').click();
+    await expect(button(b, /Done · last 14 days · 1/)).toBeVisible(slow);
+    await reload(b);
+    await expect(button(b, /Done · last 14 days · 1/)).toBeVisible(slow);
+    await expect(row(b, 'order cake')).toHaveCount(0);
   });
 
   await step('a trip: three panes, a claim, packed, and next time starts from it', async () => {

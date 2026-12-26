@@ -190,14 +190,14 @@ function Along({ echo, beats, share, alive, onAgain }: { echo: Echo; beats: numb
   const scene = finished ? BREATH_SCENES.done : state === 'paused' ? BREATH_SCENES.paused : own ? BREATH_SCENES.own : BREATH_SCENES.along;
 
   return (
-    <Screen title={titleOf(echo, me.id, their)} scroll={false} back
+    <Screen title={titleOf(echo, me.id, their)} back
       footer={finished
         ? (
           <div className="flex flex-col gap-2">
             {!own && <RippleButton echo={echo} alive={alive} onSent={() => setRipple(true)} />}
-            <div className="flex gap-3">
-              <Button className="flex-1" size="lg" variant="ghost" onClick={onAgain}>{BREATH_COPY.once}</Button>
-              <Button className="flex-1" size="lg" onClick={done}>{BREATH_COPY.done}</Button>
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              <Button className="flex-1 basis-32" size="lg" variant="ghost" onClick={onAgain}>{BREATH_COPY.once}</Button>
+              <Button className="flex-1 basis-32" size="lg" onClick={done}>{BREATH_COPY.done}</Button>
             </div>
           </div>
         )
@@ -212,8 +212,8 @@ function Along({ echo, beats, share, alive, onAgain }: { echo: Echo; beats: numb
             <Button block variant="ghost" onClick={session.stop}>{BREATH_COPY.finish}</Button>
           </div>
         )}>
-      <div className="flex min-h-0 flex-1 flex-col gap-3" data-echo-view={finished ? 'done' : state === 'paused' ? 'paused' : turn.view} data-phase-index={turn.index}>
-        <EchoSwell className="min-h-0 flex-1" sample={sample} onFrame={onFrame} label={fill(scene, { my, their })} bar={{ label: BREATH_COPY.left(Math.round(turn.minutesLeft)) }}
+      <div className="flex min-h-full flex-col gap-3" data-echo-view={finished ? 'done' : state === 'paused' ? 'paused' : turn.view} data-phase-index={turn.index}>
+        <EchoSwell className="flex-1" sample={sample} onFrame={onFrame} label={fill(scene, { my, their })} bar={{ label: BREATH_COPY.left(Math.round(turn.minutesLeft)) }}
           left={{ memberId: me.id, face: finished ? 'content' : 'calm', pose: state === 'paused' ? 'sleep-kelp' : 'breathe' }}
           right={{ memberId: echo.by, echo: true, face: finished || turn.tender ? 'tender' : 'calm' }} flourish={ripple ? 'ripple' : finished ? 'done' : undefined} />
         <div className="flex min-h-28 shrink-0 flex-col items-center justify-center text-center">

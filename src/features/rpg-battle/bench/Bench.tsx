@@ -16,6 +16,7 @@ const LOOKS: Partial<Record<CallingId, HeroBuild['look']>> = {
   breakwater: { kin: 'otter', fur: 'driftwood-gray', face: 'otter-soft', ears: 'otter-round', tail: 'otter-rudder', palette: { main: '#777C8E', accent: '#E3E3E6', trim: '#D98A2B' } },
   whipcord: { kin: 'otter', fur: 'river-brown', face: 'otter-soft', ears: 'otter-round', tail: 'otter-rudder', palette: { main: '#8A5A3B', accent: '#F1DFC4', trim: '#2F7F86' } },
 };
+const isFight = (kind: NodeKind): boolean => kind === 'untangle' || kind === 'knotty' || kind === 'snarl';
 const trouble = (err: unknown): void => { toast(err instanceof RpgError ? err.reason : String(err), { tone: 'warn' }); };
 
 function HeroMaker(): JSX.Element {
@@ -23,10 +24,11 @@ function HeroMaker(): JSX.Element {
   const [name, setName] = useState('');
   const make = (calling: CallingId): void => {
     if (!index) return;
-    const temps = index.all('temperament').map((t) => t.id);
+    const idsOf = (kind: string): Id[] => (index.all(kind) as { id: Id }[]).map((x) => x.id);
+    const temps = idsOf('temperament');
     const at = calling === 'breakwater' ? 0 : 2;
     rpg.createHero({
-      name, calling, origin: index.all('origin')[at]!.id, temperaments: [temps[at]!, temps[at + 1]!], look: LOOKS[calling]!, traits: { brawn: 1, finesse: 1, wits: 1, heart: 1 },
+      name, calling, origin: idsOf('origin')[at]!, temperaments: [temps[at]!, temps[at + 1]!], look: LOOKS[calling]!, traits: { brawn: 1, finesse: 1, wits: 1, heart: 1 },
       skillIds: defaultLoadout(index, calling, 1), knownSkillIds: knownSkillsAt(index, calling, 1),
     }).catch(trouble);
   };
@@ -54,6 +56,13 @@ function Launcher(): JSX.Element {
     const id = expedition?.id ?? await rpg.startExpedition({ chapterId: 'ch0', index: 0, kind: 'short' });
     await rpg.patchExpedition(id, () => ({ tether: 3 }));
   };
+  /** A fight opens here; any other stop is walked past, because its screens belong to somebody else. */
+  const walk = async (nodeId: Id, fight: boolean): Promise<void> => {
+    const r = await rpg.openNode(expedition!.id, nodeId);
+    if (!('runId' in r)) return;
+    if (fight) go(r.runId);
+    else await rpg.finishRun(r.runId, { result: 'done', bundle: {} });
+  };
   return (
     <Stack gap={4}>
       <Card><p data-testid="party">{[party.me, party.partner].map((h) => h?.name ?? 'Fray').join(' and ')}</p></Card>
@@ -61,7 +70,7 @@ function Launcher(): JSX.Element {
       <Section title="A fight">
         <Stack gap={2}>
           {FIGHTS.map((f) => (
-            <Button key={f.label} variant="secondary" onClick={() => { rpg.openRun({ kind: f.kind, defId: f.defId, origin: { free: true }, returnTo, key: `bench.${f.label}.${key}`, ...(f.together && { together: true }) }).then(go, trouble); }}>{f.label}</Button>
+            <Button key={f.label} variant="secondary" onClick={() => { rpg.openRun({ kind: f.kind, defId: f.defId, origin: { free: true }, returnTo, key: `bench.${f.defId}.${f.together ? 'two.' : ''}${key}`, ...(f.together && { together: true }) }).then(go, trouble); }}>{f.label}</Button>
           ))}
         </Stack>
       </Section>
@@ -69,7 +78,7 @@ function Launcher(): JSX.Element {
         <Stack gap={2}>
           <Button variant="secondary" onClick={() => { pip().catch(trouble); }}>{expedition ? `Third pip (${expedition.tether})` : 'Set out with a third pip'}</Button>
           {reach.openRunId ? <Button onClick={() => go(reach.openRunId!)}>Go to the open one</Button> : reach.nodes.map((n, i) => (
-            <Button key={n.id} variant="secondary" onClick={() => { rpg.openNode(expedition!.id, n.id).then((r) => { if ('runId' in r) nav.open('rpg-battle', `/r/${r.runId}`); }, trouble); }}>{`Way ${i + 1}: ${n.kind}`}</Button>
+            <Button key={n.id} variant="secondary" onClick={() => { walk(n.id, isFight(n.kind)).catch(trouble); }}>{`${isFight(n.kind) ? 'Fight' : 'Pass'} ${i + 1}: ${n.kind}`}</Button>
           ))}
         </Stack>
       </Section>

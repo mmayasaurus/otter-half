@@ -1,12 +1,13 @@
 // node scripts/play.mjs arcade-seaglass-voyage --file src/features/arcade-seaglass-voyage/e2e.more.play.mjs
 // What the main scenario leaves out: clearing without a connection, taking a lent board back early, passing a level,
-// starting over a saved board, the Open Sea, and a Tide 15 challenge.
+// starting over a saved board, the Open Sea, a Tide 15 challenge and the free dip after it, and a board that came back late.
 import { clearLevel, docsOf, peek } from './e2e.play.mjs';
 
 export const timeout = 600;
 export const allowErrors = [/ERR_INTERNET_DISCONNECTED/, /WebSocket/, /Failed to load resource/];
 
 const ID = 'arcade-seaglass-voyage';
+const path = (page) => new URL(page.url()).pathname.replace(`/f/${ID}`, '') || '/';
 
 export default async function more({ a, b, pair, shot, step, expect, open }) {
   const inbox = async (page, who, part) => (await docsOf(page, pair[who].token, 'core.inbox'))
@@ -88,9 +89,8 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
     await open(a, '/map');
     await expect(a.getByTestId('sgv-node-121')).toHaveAttribute('data-state', 'next', { timeout: 20_000 });
     await expect(a.getByTestId('sgv-node-121')).toBeInViewport();
-    const later = a.getByRole('button', { name: 'Onward' });
-    if (await later.isVisible()) await later.click();
-    await a.waitForTimeout(1200);
+    await a.getByRole('button', { name: 'Onward' }).click({ timeout: 15_000 });
+    await expect(a.getByTestId('sgv-chapter-card')).toBeHidden();
     await Promise.all([open(b, '/level/121'), a.getByTestId('sgv-node-121').click()]);
     const goals = (page) => page.getByTestId('sgv-intro').getByTestId('sg-objectives').innerText();
     for (const page of [a, b]) await expect(page.getByTestId('sgv-intro')).toBeVisible({ timeout: 60_000 });
@@ -117,7 +117,7 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
     const [challenge] = await docsOf(b, pair.b.token, 'arcade-kit.challenges');
     await open(b, `/?challenge=${challenge.id}`);
     await expect(b.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
-    await expect(b.getByText('Fifteen moves, same board for you both')).toBeVisible();
+    await expect(b.getByText('Same board for you both')).toBeVisible();
     await b.evaluate(() => window.__sgv.nudge());
     const before = await peek(b);
     await b.getByTestId('ak-pause').click();
@@ -130,7 +130,95 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
     await b.evaluate(() => window.__sgv.autoplay());
     await expect(b.getByTestId('ak-results')).toBeVisible({ timeout: 20_000 });
     await shot('challenge-results', { only: 'b', settle: 1500 });
+    // The finished challenge says so, under one header, and a free board opens from there at an address of its own.
     await open(b, `/?challenge=${challenge.id}`);
+    await expect(b.getByTestId('ak-notice')).toBeVisible({ timeout: 20_000 });
     await expect(b.getByTestId('sgv-tide')).toBeHidden();
+    await expect(b.getByRole('button', { name: 'Back', exact: true })).toHaveCount(1);
+    await shot('challenge-done', { only: 'b' });
+    await b.getByRole('button', { name: 'Dip again, just for fun' }).click();
+    await expect(b.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
+    expect(path(b)).toBe('/tide');
+    expect(await peek(b)).toMatchObject({ movesLeft: 15, score: 0 });
+  });
+
+  await step('a free dip is kept without a warning, and a new one asks before replacing it', async () => {
+    for (let i = 0; i < 4; i++) await b.evaluate(() => window.__sgv.nudge());
+    const kept = await peek(b);
+    expect(kept.movesLeft).toBe(11);
+    await b.waitForTimeout(10_000);                       // past the shell's "too short to ask about"
+    await b.getByTestId('ak-pause').click();
+    await b.getByText('Leave', { exact: true }).click();
+    await expect(b.getByTestId('ak-lobby')).toBeVisible();
+    await open(b, '/tide');
+    await expect(b.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
+    expect(await peek(b)).toEqual(kept);
+
+    const [challenge] = await docsOf(b, pair.b.token, 'arcade-kit.challenges');
+    const again = async () => {
+      await open(b, `/?challenge=${challenge.id}`);
+      await b.getByRole('button', { name: 'Dip again, just for fun' }).click({ timeout: 20_000 });
+      await expect(b.getByText('A new board replaces the Tide 15 you left with 11 moves to go.')).toBeVisible();
+    };
+    await again();
+    await shot('tide-replace', { only: 'b' });
+    await b.getByRole('button', { name: 'Back to that one' }).click();
+    await expect(b.getByTestId('sgv-tide')).toBeVisible();
+    expect(await peek(b)).toEqual(kept);
+    await again();
+    await b.getByRole('button', { name: 'New board' }).click();
+    await expect(b.getByTestId('sgv-tide')).toBeVisible();
+    expect(await peek(b)).toMatchObject({ movesLeft: 15, score: 0 });
+  });
+
+  await step('a board that came back never overwrites newer moves without asking, and the goals wait for the glass', async () => {
+    // Level 3 is open for both by now; whatever A had saved is replaced.
+    await open(a, '/level/3');
+    await a.getByRole('button', { name: 'Dip in' }).click();
+    const sure = a.getByRole('button', { name: 'Start this one' });
+    await expect(sure.or(a.getByTestId('sg-board'))).toBeVisible();
+    if (await sure.isVisible()) await sure.click();
+    await expect(a.getByTestId('sg-board')).toBeVisible();
+    const seen = await a.evaluate(async () => {
+      const hud = () => document.querySelector('[data-testid="sgv-stars"]').getAttribute('aria-label');
+      const before = hud();
+      const during = new Set();
+      let over = false;
+      const move = window.__sgv.nudge().then(() => { over = true; });
+      while (!over) { during.add(hud()); await new Promise((next) => { setTimeout(next, 16); }); }
+      await move;
+      await new Promise((next) => { setTimeout(next, 200); });
+      return { before, during: [...during], after: hud() };
+    });
+    expect(seen.after).not.toBe(seen.before);
+    expect(seen.during.filter((line) => line !== seen.before && line !== seen.after)).toEqual([]);
+    expect(seen.during[0]).toBe(seen.before);
+
+    await a.getByTestId('ak-pause').click();
+    await a.getByText('Ask for a paw…').click();
+    await a.getByRole('button', { name: 'Send the board' }).click();
+    await expect(a.getByTestId('sgv-moored')).toBeVisible();
+    await open(b);
+    await b.getByTestId('sgv-boards').getByText(/needs a paw · Level 3/).click({ timeout: 20_000 });
+    await expect(b.getByTestId('sgv-helper')).toBeVisible();
+    await b.evaluate(() => window.__sgv.nudge());
+    await b.getByRole('button', { name: 'Send back now' }).click();
+    await b.getByTestId('sgv-send-back').getByRole('button', { name: 'Send it back' }).click();
+    await expect(a.getByRole('button', { name: 'Watch what they did' })).toBeVisible({ timeout: 20_000 });
+    await shot('returned-intro', { only: 'a' });
+    await a.getByRole('button', { name: /^Resume/ }).click();
+    await expect(a.getByTestId('sg-board')).toBeVisible();
+    await a.evaluate(() => window.__sgv.nudge());
+    const newer = await peek(a);
+    await open(a);
+    await a.getByTestId('sgv-boards').getByText(/took the wheel on your Level 3 board/).click({ timeout: 20_000 });
+    await a.getByRole('button', { name: 'Skip' }).click();
+    await a.getByRole('button', { name: 'Take it from here' }).click();
+    await expect(a.getByText(/You have sailed on with this Level 3 board/)).toBeVisible();
+    await shot('take-back-asks', { only: 'a' });
+    await a.getByRole('button', { name: 'Not yet' }).click();
+    await open(a, '/level/3?play=1');
+    await expect(a.getByTestId('sg-board')).toBeVisible({ timeout: 20_000 });
+    expect(await peek(a)).toEqual(newer);
   });
 }

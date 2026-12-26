@@ -113,10 +113,10 @@ function Reveal({ giftId, open, onClose, onUse }: GiftRevealProps): ReactNode {
             {items.length === 0 && !gift.note && <p className="text-ink-2">{S.reveal.gone}</p>}
             <ul className="m-0 flex w-full list-none flex-wrap justify-center gap-3 p-0">
               {items.map((o, i) => (
-                <li key={o.id} className={cx('flex w-28 flex-col items-center gap-1.5', appear)} style={{ animationDelay: `${i * 120}ms` }}>
+                <li key={o.id} className={cx('flex flex-col items-center gap-1.5', items.length > 2 ? 'w-28' : 'w-36', appear)} style={{ animationDelay: `${i * 120}ms` }}>
                   <Plate className="w-full py-3"><ItemArt itemId={o.itemId} size={80} animate decorative {...(o.variant ? { variant: o.variant } : {})} {...(o.meta ? { meta: o.meta } : {})} /></Plate>
                   <span className="text-sm leading-tight font-bold [overflow-wrap:anywhere]">{itemName(o.itemId, o.variant, o.meta)}</span>
-                  {onUse && o.owner === gift.to && <Button size="sm" variant="secondary" onClick={() => onUse(o)}>{useLabel(o)}</Button>}
+                  {onUse && o.owner === gift.to && <Button className="w-full !px-1 whitespace-nowrap" size="sm" variant="secondary" onClick={() => onUse(o)}>{useLabel(o)}</Button>}
                 </li>
               ))}
             </ul>

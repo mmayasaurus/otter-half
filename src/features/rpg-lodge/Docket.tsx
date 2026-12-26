@@ -3,9 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
+import { now } from '@/core/sdk';
 import { Button, EmptyState, toast } from '@/core/ui';
-import { REGION_PALETTES } from '@/kits/rpg-art-world';
+import { HeroFigure } from '@/kits/rpg-art';
+import { REGION_PALETTES, RegionBackdrop } from '@/kits/rpg-art-world';
 import { resolveTimed } from '@/kits/rpg-engine';
+import type { HeroLook } from '@/kits/rpg-engine';
 import { RpgError, rpgErrorLine } from '@/kits/rpg-save';
 import type { Refusal } from '@/kits/rpg-save';
 import { RewardSummary, RpgNotice, SceneFrame } from '@/kits/rpg-ui';
@@ -13,17 +16,29 @@ import { errandById } from './adapters';
 import { DocketGlyph } from './bits';
 import { foundNothing } from './deeds';
 import { useLodge } from './lodge';
-import { docketFor, isBack, payloadOf } from './model';
+import { backAt, docketFor, isBack, payloadOf } from './model';
 import { T, say } from './strings';
 
 const GONE_MS = 1500;
+const SOON_MS = 5000;
+
+/** The quay, and whoever just came back along it. */
+function Quay({ look }: { look: HeroLook | undefined }): ReactNode {
+  return (
+    <>
+      <RegionBackdrop regionId="pebble-harbor" variant="scene" decorative className="absolute inset-0 size-full" />
+      {look && <span className="absolute inset-x-0 bottom-1 flex justify-center"><HeroFigure look={look} pose="cheer" size={128} /></span>}
+    </>
+  );
+}
 
 export function Docket({ id }: { id: string }): ReactNode {
   const nav = useNav();
-  const { timers, index, core, campaign, nameOf, online, at, claim, mark, seen } = useLodge();
+  const { timers, index, core, campaign, hero: buildOf, nameOf, online, at, claim, mark, seen } = useLodge();
   const timer = timers.find((t) => t.id === id);
   const claimed = timer?.status === 'claimed';
   const done = timer ? isBack(timer, at) : undefined;
+  const far = timer !== undefined && !done && backAt(timer) - now() > SOON_MS;
   const [refused, setRefused] = useState<Refusal | null>(null);
   const { go: goIn } = nav;
   const leave = useCallback(() => goIn('/', { replace: true }), [goIn]);
@@ -34,7 +49,8 @@ export function Docket({ id }: { id: string }): ReactNode {
     const wait = setTimeout(leave, GONE_MS);
     return () => clearTimeout(wait);
   }, [timer, leave]);
-  useEffect(() => { if (done === false) leave(); }, [done, leave]);
+  // still out on the road; one that is just coming round the corner may be waited for
+  useEffect(() => { if (far) leave(); }, [far, leave]);
 
   const asked = useRef(false);
   const open = useCallback(async (): Promise<void> => {
@@ -69,6 +85,7 @@ export function Docket({ id }: { id: string }): ReactNode {
   const errand = errandById(index, payloadOf(timer).errandId);
   const paper = docketFor(id, Boolean(timer.sendOff), errand, campaign.seed, { note: say(T.docketNote), sendOff: say(T.docketWave) });
   const hero = nameOf(timer.ownerId);
+  const owner = buildOf(timer.ownerId);
   const pin = (): void => {
     if (seen && !(id in seen.dockets)) mark({ dockets: { [id]: at } });
     leave();
@@ -77,7 +94,7 @@ export function Docket({ id }: { id: string }): ReactNode {
     <div className="flex flex-col gap-4 pb-6">
       {errand && <h2 className="font-display text-xl leading-tight font-semibold">{errand.name}</h2>}
       <SceneFrame
-        regionId="pebble-harbor" tint={REGION_PALETTES['pebble-harbor']!.a} voice="form" formTitle={say(T.docketTitle, { n: paper.number })} textKey={id}
+        regionId="pebble-harbor" tint={REGION_PALETTES['pebble-harbor']!.a} voice="form" backdrop={<Quay look={owner?.look} />} formTitle={say(T.docketTitle, { n: paper.number })} textKey={id}
         text={[paper.note, paper.sendOff, say(T.signed, { hero })].filter(Boolean).join(' ')}
       >
         {timer.sendOff && <p className="self-end rounded-pill bg-together-soft px-3 py-1 text-sm font-bold">{say(T.waved, { name: nameOf(timer.sendOff.by) })}</p>}

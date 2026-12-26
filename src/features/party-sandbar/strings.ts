@@ -33,7 +33,8 @@ export const STACK = {
   one: 'One bubble is waiting for you.',
   many: (countWord: string) => `${countWord} bubbles are waiting for you.`,
   quietTitle: 'Something for you',
-  quietGlyph: '🫧',
+  /** No game's own glyph: Rather Otter's is the bubbles, so those would name it. */
+  quietGlyph: '✨',
   reveal: (n: number) => plural(n, '1 ready to pop', `${n} ready to pop`),
   answer: (n: number) => plural(n, '1 to answer', `${n} to answer`),
   turn: (n: number) => plural(n, 'your move', `${n} moves`),

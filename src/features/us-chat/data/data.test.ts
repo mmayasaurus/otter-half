@@ -9,7 +9,7 @@ vi.mock('@/kits/us-common-kit', () => kit);
 const stored = new Map<string, unknown>();
 vi.mock('idb-keyval', () => ({ get: async (k: string) => stored.get(k), set: async (k: string, v: unknown) => void stored.set(k, v) }));
 
-import { ANN, BEN, T0, flushWork, kit, notify, sdk, services, world } from './fakeSdk';
+import { ANN, BEN, T0, flushWork, inbox, kit, notify, sdk, services, world } from './fakeSdk';
 import type { ChatMessage, Msg } from '../model';
 
 const DEC = 'us-chat.messages.2026-12';
@@ -126,6 +126,17 @@ describe('sending', () => {
     await send('three');
     expect(notify.partner).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Ann left you a message', body: 'three' }));
   });
+  it('with Seen off, starts counting again once they have put the last notice away', async () => {
+    world.put('us-chat.cursors', 'ben', { shareSeen: false, preview: true }, 'ben');
+    await send('one');
+    await send('two');
+    expect(inbox.of('ben')).toMatchObject([{ title: 'Ann left you 2 messages' }]);
+    await notify.clear('us-chat:new:ben'); // Ben read the thread
+    await send('three');
+    expect(inbox.of('ben')).toMatchObject([{ title: 'Ann left you a message', body: 'three' }]);
+    await send('four');
+    expect(inbox.of('ben')).toMatchObject([{ title: 'Ann left you 2 messages', body: 'four' }]);
+  });
   it('stays quiet while they are in the thread, and hides the words when they asked for that', async () => {
     x.env.setLive({ online: true, partnerInThread: true });
     await send('you can see this');
@@ -187,6 +198,68 @@ describe('unsending', () => {
     await x.send.unsend(msg);
     await flushWork();
     expect(notify.clear).toHaveBeenCalledWith('us-chat:new:ben');
+  });
+  it('never rings: what they have read or put away is not announced again, with Seen off too', async () => {
+    world.put('us-chat.cursors', 'ben', { shareSeen: false, preview: true }, 'ben');
+    await send('first');
+    const slip = await send('a slip');
+    const third = await send('third');
+    expect(inbox.of('ben')).toMatchObject([{ title: 'Ann left you 3 messages' }]);
+    inbox.read('ben');
+    notify.partner.mockClear();
+    await x.send.unsend(third);
+    await flushWork();
+    expect(notify.partner).not.toHaveBeenCalled();
+    expect(inbox.of('ben')).toEqual([]); // it was read, and held the words
+    await x.send.unsend(slip);
+    await flushWork();
+    expect(notify.partner).not.toHaveBeenCalled();
+    expect(inbox.of('ben')).toEqual([]);
+  });
+  it('brings an unread notice up to date, without the words that went', async () => {
+    await send('still here');
+    await x.send.unsend(await send('a slip'));
+    await flushWork();
+    expect(inbox.of('ben')).toEqual([{ to: 'ben', key: 'us-chat:new:ben', title: 'Ann left you a message', body: 'still here' }]);
+  });
+  describe('a reply never keeps unsent words, whichever came first', () => {
+    const quote = (id: string) => ({ m: '2026-12', id, by: 'ben', kind: 'text' as const, snippet: 'the surprise is a kayak' });
+    const goes = (id: string): void => world.put(DEC, id, { v: 1, at: T0 - 5000, kind: 'text', unsentAt: T0 }, 'ben');
+    const words = (): string => JSON.stringify(world.all(DEC));
+    it('unsent while the answer was being written', async () => {
+      from('ben', T0 - 5000, { text: 'the surprise is a kayak' }, 'k1');
+      await flushWork();
+      const replyTo = x.send.replyRef(x.thread.threadStore().get('k1')!);
+      expect(replyTo.snippet).toBe('the surprise is a kayak');
+      goes('k1');
+      const answer = (await x.send.sendWords({ text: 'what was it', replyTo }))!;
+      await x.send.sendSticker('cuddle', replyTo);
+      await x.send.sendTap('hug', replyTo);
+      expect(words()).not.toContain('kayak');
+      expect(world.data(DEC, answer.id)?.replyTo).toMatchObject({ id: 'k1', by: 'ben' });
+    });
+    it('unsent while the answer waited in the photo outbox', async () => {
+      from('ben', T0 - 5000, { text: 'the surprise is a kayak' }, 'k1');
+      world.online = false;
+      x.env.setLive({ online: false, partnerInThread: false });
+      await x.outbox.outbox().add({ files: [{ full: new Blob(['f']), thumb: new Blob(['t']), w: 4, h: 3 }], replyTo: quote('k1') });
+      goes('k1');
+      x.env.setLive({ online: true, partnerInThread: false });
+      x.outbox.outbox().pump();
+      await vi.waitFor(() => expect(world.all(DEC)).toHaveLength(2));
+      expect(words()).not.toContain('kayak');
+    });
+    it('the answer was written under water and surfaced after the unsend', async () => {
+      goes('k1');
+      from('ann', T0 - 1000, { text: 'ha', replyTo: quote('k1') }, 'k2');
+      from('ann', T0 - 900, { text: 'still quoted', replyTo: quote('elsewhere') }, 'k3');
+      await flushWork();
+      x.send.scrubQuotes();
+      x.send.scrubQuotes();
+      await flushWork();
+      expect(world.data(DEC, 'k2')).toEqual({ v: 1, at: T0 - 1000, kind: 'text', text: 'ha', replyTo: { m: '2026-12', id: 'k1', by: 'ben', kind: 'text' } });
+      expect(world.data(DEC, 'k3')?.replyTo).toMatchObject({ snippet: 'the surprise is a kayak' });
+    });
   });
 });
 

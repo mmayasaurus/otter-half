@@ -1,8 +1,8 @@
 // Setting the table (spec 4.4). Everything is chosen already; the thumb only has to press the button.
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Handshake } from 'lucide-react';
 import { useSession } from '@/core/sdk';
-import { useMySetting } from '@/core/services';
+import { day, useMySetting } from '@/core/services';
 import { Badge, Button, PartnerGate, SegmentedControl, TextField, cx } from '@/core/ui';
 import { headToHead, ruleChips, useOurRules, useResults, useTableMatches } from '@/kits/table-core-kit';
 import type { NewMatchOptions, TableMode } from '@/kits/table-core-kit';
@@ -16,6 +16,7 @@ import { HeadStartOffer } from './small/HeadStartOffer';
 import { SheetOrInline } from './small/SheetOrInline';
 import { SeriesChip } from './small/chips';
 import type { AnyTableDef, TableLink } from './types';
+import './shell.css';
 
 export interface NewMatchSheetProps {
   def: AnyTableDef;
@@ -69,7 +70,9 @@ function Setup({ def, onCreate, open, onClose, initial, busy, error, tideOut }: 
   const [startOpen, setStartOpen] = useState(false);
   const [stakeOpen, setStakeOpen] = useState(Boolean(initial?.stake));
   const [facts, setFacts] = useState(false);
-  const [idea] = useState(() => STAKE_IDEAS[hash(`${id}${Math.floor(Date.now() / 3_600_000)}`) % STAKE_IDEAS.length]!);
+  // the same first idea all day on both phones, another one tomorrow and at the next game
+  const [step, setStep] = useState(() => hash(`${id}${day.today()}`));
+  const idea = STAKE_IDEAS[step % STAKE_IDEAS.length]!;
 
   const { mode } = draft;
   const other = partner?.name ?? 'your partner';
@@ -158,12 +161,26 @@ function Setup({ def, onCreate, open, onClose, initial, busy, error, tideOut }: 
       )}
 
       {(mode === 'partner' || mode === 'tabletop') && (stakeOpen ? (
-        <TextField
-          label="Friendly stake" optional maxLength={STAKE_MAX} showCount value={draft.stake} onChange={(stake) => set({ stake })} placeholder={idea}
-          hint={stakeMentionsCurrency(draft.stake) ? STAKE_HELP_CURRENCY : STAKE_HELP}
-        />
+        <div className="flex flex-col gap-1">
+          <TextField
+            label="Friendly stake" optional maxLength={STAKE_MAX} showCount value={draft.stake} onChange={(stake) => set({ stake })}
+            hint={stakeMentionsCurrency(draft.stake) ? STAKE_HELP_CURRENCY : STAKE_HELP}
+          />
+          <div className="flex flex-wrap items-center gap-x-5">
+            <button
+              type="button" key={idea} onClick={() => set({ stake: idea })} aria-label={`Use this idea: ${idea}`} aria-pressed={draft.stake === idea}
+              className="group flex min-h-11 max-w-full items-center"
+            >
+              <span className="ts-fade flex items-center gap-1.5 rounded-control bg-accent-soft px-3 py-1.5 text-left text-sm leading-snug font-semibold text-ink transition-transform group-active:scale-[0.97]">
+                {draft.stake === idea ? <Check size={15} strokeWidth={3} className="shrink-0 text-accent" aria-hidden="true" /> : <Handshake size={15} className="shrink-0 text-accent" aria-hidden="true" />}
+                {idea}
+              </span>
+            </button>
+            <Button variant="ghost" size="sm" className="-ml-3 px-3" onClick={() => setStep((n) => n + 1)}>Another idea</Button>
+          </div>
+        </div>
       ) : (
-        <Button variant="ghost" className="self-start" onClick={() => setStakeOpen(true)}>Add a friendly stake</Button>
+        <Button variant="ghost" className="-ml-3 self-start px-3" onClick={() => setStakeOpen(true)}>Add a friendly stake</Button>
       ))}
 
       {initial?.seriesId && (

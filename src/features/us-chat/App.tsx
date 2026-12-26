@@ -84,6 +84,13 @@ export default function App(): ReactElement | null {
 
   const target = useRef(goodMessage);
   if (screen === 'thread') target.current = goodMessage;
+  // Once the message is on the screen its address has done its job: the entry becomes the thread itself, so the first
+  // Back leaves Chat (or returns to Search) instead of opening the thread a second time.
+  const onMessage = useRef(false);
+  onMessage.current = goodMessage !== null;
+  const shownTarget = useCallback(() => {
+    if (onMessage.current) go('/', { replace: true });
+  }, [go]);
   const [pick, setPick] = useState(false);
   const picked = useCallback(() => setPick(false), []);
   const nameOf = (msg: Msg): string => (msg.by === me.id ? me.name : partner?.name ?? 'your partner');
@@ -95,7 +102,7 @@ export default function App(): ReactElement | null {
         {base === 'thread' ? (
           <Thread
             me={me} partner={partner} space={space} online={online} here={here} apart={profile.apartMode && partner !== null}
-            target={target.current} active={screen === 'thread'} draftReady={draftReady} pickPhotos={pick} onPicked={picked} onPhoto={toPhoto}
+            target={target.current} onTarget={shownTarget} active={screen === 'thread'} draftReady={draftReady} pickPhotos={pick} onPicked={picked} onPhoto={toPhoto}
           />
         ) : null}
         {base === 'photos' ? (

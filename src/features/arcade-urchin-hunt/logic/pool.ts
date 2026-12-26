@@ -113,6 +113,7 @@ export function poolStatus(s: PoolState, ouchLimit: number): PoolStatus {
 
 /** Urchins not yet accounted for: total − kelp − ouches, never below 0. */
 export function unmarked(s: PoolState): number {
+  if (safeCellsLeft(s) === 0) return 0; // clear: the last kelp plants itself
   let total = 0;
   for (let i = 0; i < s.layout.length; i++) total += s.layout[i]!;
   return Math.max(0, total - countOnes(s.kelp) - ouchCount(s));

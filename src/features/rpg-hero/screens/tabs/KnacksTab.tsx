@@ -10,7 +10,7 @@ import { SealedPairPanel, sealStateOf } from '@/kits/rpg-ui';
 import { KNACK_OUTCOME, KNACKS, say } from '../../content/copy';
 import { knackOf } from '../../core';
 import type { KnackLevel } from '../../growth';
-import { knackState, offerFor, type Settled } from '../../pair';
+import { knackState, offerFor, settleKnack, type Settled } from '../../pair';
 import { onRadioKeys, tabStop, Tick } from '../../parts/Tiles';
 import { attempt, useIndex } from '../../saveReads';
 import { goWithMine, knackTag, openKnack } from '../../settle';
@@ -78,13 +78,15 @@ function Tier({ level, ...p }: TabProps & { level: KnackLevel }): JSX.Element {
   useEffect(() => {
     if (!settleNow || working.current || !camp || !pickA || !pickB) return;
     working.current = true;
+    // known before anything is written, so the line under the card never changes its story
+    if (camp.seats.b) setSettledHow(settleKnack({ a: pickA, b: pickB, seatA: camp.seats.a, seatB: camp.seats.b, sway: camp.swayHeldBy, seed: camp.seed, tier }).how);
     openKnack({ rpg, moments: rpgMoments, index: c }, camp, level, { a: pickA, b: pickB })
-      .then((r) => { if (r !== 'elsewhere') setSettledHow(r.how); })
+      .then((r) => { if (r === 'elsewhere') setSettledHow(undefined); })
       .catch((err: unknown) => { if (!(err instanceof RpgError && err.reason === 'offline')) console.warn('[rpg-hero] the envelopes wait', err); })
       .finally(() => { working.current = false; });
     // the campaign document is a new object after every write; the picks say when there is something to do
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c, level, pickA, pickB, settleNow]);
+  }, [c, level, pickA, pickB, settleNow, tier]);
 
   const how = howOf(myPick, theirPick, settledHow);
   const told = useRef(shown);
@@ -112,6 +114,8 @@ function Tier({ level, ...p }: TabProps & { level: KnackLevel }): JSX.Element {
   const outcome = (): string | undefined => {
     if (chosen && alone && !pair.bothLocked) return pair.status === 'mine-sealed' ? say(KNACKS.iPicked, { partner: partnerName }) : say(KNACKS.theyPicked, { hero: theirHero.name });
     if (!how) return undefined;
+    // who holds Sway now belongs to the latest split only
+    if (how === 'split' && filled.length !== tier) return undefined;
     if (how === 'split') return say(KNACKS.split, { hero: swayName ?? theirHero.name });
     return say(KNACK_OUTCOME[how][hash32(`${camp.seed}|${level}`) % 4]!, { hero: swayName ?? theirHero.name });
   };
@@ -196,7 +200,7 @@ export function KnacksTab(p: TabProps): JSX.Element {
   const { camp, me, partner, partnerName, myHero, theirHero } = p.w;
   const sway = camp?.swayHeldBy;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 *:mt-0">
       {sway && theirHero && (sway === me.id || sway === partner?.id) && (
         <div className="flex items-center gap-3 rounded-card bg-pearl-soft px-3.5 py-2.5" data-testid="sway">
           <HeroPortrait look={(sway === me.id ? myHero : theirHero)?.look ?? theirHero.look} size={36} />

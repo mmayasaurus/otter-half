@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Waves } from 'lucide-react';
 import { useNav } from '@/core/nav';
 import { Button, Card, ListRow, Menu, Screen, Section, confirmDialog, toast } from '@/core/ui';
-import { OtterAvatar } from '@/kits/pet-otter-kit';
+import { Otter, OtterAvatar } from '@/kits/pet-otter-kit';
 import { BREATH_COPY } from '../content/breath';
 import { LANTERN_COPY } from '../content/lantern';
 import { deleteEcho, useEchoes } from '../data/echoes';
@@ -48,8 +48,13 @@ export function BreathMenu(): ReactNode {
           </Section>
         )}
         <Card tone="cove" padded="lg">
-          <h2 className="font-display text-xl text-ink">{BREATH_COPY.leaveTitle}</h2>
-          <p className="mt-1 text-ink-2">{partner ? BREATH_COPY.leaveBody(their) : BREATH_COPY.leaveAlone}</p>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <div className="min-w-0 flex-1 basis-40">
+              <h2 className="font-display text-xl text-ink">{BREATH_COPY.leaveTitle}</h2>
+              <p className="mt-1 text-ink-2">{partner ? BREATH_COPY.leaveBody(their) : BREATH_COPY.leaveAlone}</p>
+            </div>
+            <Otter memberId={me.id} pose="float" face="calm" size={96} label="" />
+          </div>
           <Button className="mt-4" block size="lg" icon={Waves} onClick={() => nav.go(`/breath/record${carried}`)}>{BREATH_COPY.record}</Button>
         </Card>
         {mine.length > 0 && (
@@ -75,8 +80,13 @@ export function BreathMenu(): ReactNode {
           </Section>
         )}
         <Card onClick={() => nav.go(`/breath/solo${carried}`)} className="w-full text-left">
-          <span className="block font-display text-xl text-ink">{BREATH_COPY.soloTitle}</span>
-          <span className="block text-ink-2">{partner ? BREATH_COPY.soloBody : BREATH_COPY.soloBodyAlone}</span>
+          <span className="flex flex-wrap items-center gap-x-3">
+            <span className="min-w-0 flex-1 basis-40">
+              <span className="block font-display text-xl text-ink">{BREATH_COPY.soloTitle}</span>
+              <span className="block text-ink-2">{partner ? BREATH_COPY.soloBody : BREATH_COPY.soloBodyAlone}</span>
+            </span>
+            <Otter memberId={partner?.id ?? me.id} pose={partner ? 'sleep-kelp' : 'float'} face="sleepy" size={72} label="" />
+          </span>
         </Card>
         <PendingNote />
       </div>

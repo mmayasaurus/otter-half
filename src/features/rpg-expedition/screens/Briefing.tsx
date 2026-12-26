@@ -34,7 +34,7 @@ export function Briefing({ road, onSetOff }: { road: Road; onSetOff(): void }): 
   const started = exp.path.length > 0 || exp.status !== 'active';
   const far = exp.buffs.map((b) => index?.get<ConditionDef>('condition', b)).filter((c): c is ConditionDef => c?.kind === 'far-line');
   const conditions = [...(ch?.condition ? [ch.condition] : []), ...far];
-  const meal = exp.buffs.map((b) => index?.get<ConditionDef>('condition', b)).find((c) => c?.kind === 'meal');
+  const meal = exp.buffs.map((b) => index?.get<ConditionDef>('condition', b)).find((c) => c && /^(meal-|warm-supper)/.test(c.id));
   const readable = started ? null : revealedTo({ ...exp, at: null }, { chartLevel: road.chartLevel, buffs: exp.buffs, conditionReveal: road.conditionReveal, seenTo: 0 });
   const endLine: Line = finale?.kind === 'snarl' ? 'brief.end.snarl' : finale?.kind === 'tieup' ? 'brief.end.tieup' : finale?.kind === 'scene' ? 'brief.end.scene' : 'brief.end';
   const snarl = finale?.kind === 'snarl' ? snarlAt(index, finale.defId)?.name ?? ch?.snarlName ?? '' : '';

@@ -4,7 +4,7 @@ import { useReducedMotion } from '@/core/fx';
 import { Board, ChessPiece, squareGrid, useBoardAnimator } from '@/kits/table-board-kit';
 import type { BoardAnim, Mark, MarkKind, Token } from '@/kits/table-board-kit';
 import { useComfort } from '@/kits/table-core-kit';
-import { lyingAt, type Kind } from './pieces';
+import { pieceArt, type Kind } from './pieces';
 
 const SMALL = squareGrid(4, 8, { checkered: true });
 const TONES: ['light', 'dark'] = ['light', 'dark'];
@@ -24,7 +24,7 @@ function Demo({ label, pieces, marked = [], loop, lying }: { label: string; piec
   const reduced = useReducedMotion();
   const anim = useBoardAnimator(comfort.speed);
   const tokens = useMemo(() => men(pieces), [pieces]);
-  const renderToken = useMemo(() => (lying === undefined ? undefined : lyingAt(lying, TONES, false)), [lying]);
+  const renderToken = useMemo(() => (lying === undefined ? undefined : pieceArt(TONES, { cell: lying, falling: false })), [lying]);
   const moves = loop !== undefined && comfort.speed !== 'off' && !reduced;
   const steps = useRef(loop);
 

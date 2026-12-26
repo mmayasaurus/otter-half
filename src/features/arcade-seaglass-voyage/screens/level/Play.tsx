@@ -6,7 +6,7 @@ import { ListRow, Switch, confirmDialog } from '@/core/ui';
 import { ArcadeShell, Hud, newSeed, useComfort, useShellOtter } from '@/kits/arcade-kit';
 import { useCalmEffects } from '@/kits/arcade-board-kit';
 import { CurrentMarker, MovesPill, ObjectiveBar, SwapBoard, type BoardBeat, type LevelDef, type Step } from '@/kits/arcade-seaglass-kit';
-import { HOW_TO } from '../../content/copy';
+import { HOW_TO, copy } from '../../content/copy';
 import { BoardSaver, recordClear, useVoyageSettings, voyageId, type ClearSummary, type Voyage } from '../../data/store';
 import { COMFORT_HINT_MS, GAME_ID, KEEP_ASK_MOVES, RULES_VERSION } from '../../logic/constants';
 import { applyAttemptMove, newAttempt, remainingText, type AttemptRun } from '../../logic/attempt';
@@ -57,7 +57,7 @@ export function Play({ n, level, voyage, initial, onCleared, onChart, onMoored }
     }
   }, [saver, clock, n, level]);
   const board = useBoard<AttemptRun>(initial, applyAttemptMove, counted);
-  const { run, busy } = board;
+  const { run, hud, busy } = board;
   const { state } = run;
 
   useEffect(() => () => saver.flush(), [saver]);
@@ -102,10 +102,11 @@ export function Play({ n, level, voyage, initial, onCleared, onChart, onMoored }
     <>
       <ArcadeShell
         gameId={GAME_ID} saved paused={paused} onPausedChange={setPaused} onQuit={onChart} howTo={HOW_TO}
-        hud={<Hud score={state.score} objective={`Level ${n}`} />}
+        hud={<Hud score={hud.score} objective={`Level ${n}`} />}
         settings={(
           <div className="-mx-4 -my-2 flex flex-col">
             <div className="px-4 py-1"><Switch label="Idle hint" description="A gentle nudge when you have been looking for a while." leading={<Lightbulb size={20} />} value={hint} onChange={setHint} /></div>
+            <p className="px-4 pb-2 text-sm text-ink-2">{copy.comfortVoyage}</p>
             <ListRow leading={<LifeBuoy size={20} />} title="Ask for a paw…" subtitle="Three free moves, or pass the level along" clamp={false} onClick={() => { setPaused(false); setAsking(true); }} />
             <ListRow leading={<RotateCcw size={20} />} title="Start over" subtitle="A new board for the same level" onClick={() => void startOver()} />
             <ListRow leading={<Sailboat size={20} />} title="Back to the chart" subtitle="Your board will keep." onClick={onChart} />
@@ -113,12 +114,12 @@ export function Play({ n, level, voyage, initial, onCleared, onChart, onMoored }
         )}
       >
         <div className="mx-auto flex h-full w-full max-w-md flex-col gap-2 px-3 pb-3 pt-1" data-testid="sgv-play">
-          <StarMeter level={level} score={state.score} cleared={state.status === 'won'} calm={calm} />
+          <StarMeter level={level} score={hud.score} cleared={hud.status === 'won'} calm={calm} />
           <div className="flex flex-wrap items-center gap-2">
-            <ObjectiveBar state={state} compact />
-            <span className="ml-auto"><MovesPill movesLeft={state.movesLeft} label={movesLeftText(state.movesLeft)} /></span>
+            <ObjectiveBar state={hud} compact />
+            <span className="ml-auto shrink-0 whitespace-nowrap"><MovesPill movesLeft={hud.movesLeft} label={movesLeftText(hud.movesLeft)} /></span>
           </div>
-          {current && <div className="flex"><CurrentMarker spec={current} movesUntil={state.currentIn} /></div>}
+          {current && <div className="flex"><CurrentMarker spec={current} movesUntil={hud.currentIn} /></div>}
           <div className="flex min-h-0 flex-1 items-center justify-center">
             <BoardFit>
               <SwapBoard

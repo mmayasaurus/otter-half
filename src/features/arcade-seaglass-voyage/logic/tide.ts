@@ -4,6 +4,15 @@ import { RULES_VERSION, TIDE_MOVES, type Comfort } from './constants';
 import { applyAttemptMove, type AttemptRun, type AttemptStep } from './attempt';
 import type { TideContext } from './types';
 
+/** Which board the address asks for: today's dip, a challenge, or a free one. */
+export function tideLink(search: string): TideContext {
+  const q = new URLSearchParams(search);
+  const challengeId = q.get('challenge')?.trim();
+  if (challengeId) return { kind: 'challenge', challengeId };
+  const raftDay = q.get('daily')?.trim();
+  return raftDay ? { kind: 'daily', raftDay } : { kind: 'free' };
+}
+
 export function newTideRun(seed: number, comfort: Comfort, context: TideContext, runId?: string): AttemptRun {
   const level = freePlayLevel(seed, TIDE_MOVES);          // comfort never changes the board or the move count
   const run: AttemptRun = {

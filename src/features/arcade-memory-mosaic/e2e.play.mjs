@@ -56,20 +56,25 @@ async function place(page, p) {
   await settle(page);
 }
 
+/** Waits until a piece lies still: a busy machine draws few frames, so the pieces may tumble out slowly. */
+async function rest(page, p) {
+  let now = await spot(page, 'pieceCenter', p);
+  for (let k = 0; k < 20; k++) {
+    await page.waitForTimeout(250);
+    const next = await spot(page, 'pieceCenter', p);
+    const still = Math.hypot(next.x - now.x, next.y - now.y) < 0.5;
+    now = next;
+    if (still) break;
+  }
+  return now;
+}
+
 /** Drags with the finger where it must be for the piece itself to sit at `to` (the lift keeps it above the finger). */
 async function dragOnto(page, p, to) {
   let finger = to;
   for (let i = 0; i < 8; i++) {
     await page.mouse.move(finger.x, finger.y, { steps: 6 });
-    // A busy machine draws few frames: wait until the lift has settled before measuring.
-    let now = await spot(page, 'pieceCenter', p);
-    for (let k = 0; k < 20; k++) {
-      await page.waitForTimeout(200);
-      const next = await spot(page, 'pieceCenter', p);
-      const still = Math.hypot(next.x - now.x, next.y - now.y) < 0.5;
-      now = next;
-      if (still) break;
-    }
+    const now = await rest(page, p);
     if (Math.hypot(to.x - now.x, to.y - now.y) < 3) return;
     finger = { x: finger.x + to.x - now.x, y: finger.y + to.y - now.y };
   }
@@ -81,13 +86,13 @@ async function start(page, scene, count) {
   await page.getByRole('radio', { name: `${count} pieces`, exact: true }).tap();
 }
 
-/** What the server keeps in the platform's monthly collections: the only proof that something happened exactly once. */
+/** What the server keeps in the platform's collections: the only proof that something happened exactly once. */
 async function kept(page, token, name) {
-  const month = new Date().toISOString().slice(0, 7);
+  const coll = name === 'inbox' ? 'core.inbox' : `core.${name}.${new Date().toISOString().slice(0, 7)}`;
   return page.evaluate(async ([coll, t]) => {
     const res = await fetch(`/api/docs?coll=${coll}&since=0`, { headers: { Authorization: `Bearer ${t}` } });
     return (await res.json()).docs.filter((d) => d.data?.feature === 'arcade-memory-mosaic');
-  }, [`core.${name}.${month}`, token]);
+  }, [coll, token]);
 }
 
 const home = (page) => page.goto(new URL('/f/arcade-memory-mosaic', page.url()).href);
@@ -122,9 +127,14 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     const row = b.getByTestId('mosaic-row');
     await expect(row).toBeVisible();
     await shot('row-arrives');
+    // A's own board is open by now, and must not have taken B's notice away. B opening the mosaic does.
+    const news = async () => (await kept(b, pair.b.token, 'inbox')).filter((d) => /tipped out a new mosaic/.test(d.data.title)).map((d) => d.data.to);
+    await a.waitForTimeout(1000);
+    await expect.poll(news).toEqual([pair.b.memberId]);
     await row.getByRole('button').first().tap();
     await ready(b);
     await expect(a.getByTestId('partner-here')).toBeVisible();
+    await expect.poll(news).toEqual([]);
     await a.waitForTimeout(700);
     await shot('table');
   });
@@ -237,7 +247,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     expect(feed[0].data.by ?? feed[0].createdBy).toBe(pair.b.memberId);
     const ledger = await kept(a, pair.a.token, 'ledger');
     expect(ledger.reduce((sum, d) => sum + (d.data.pearls ?? 0), 0)).toBe(1);
-    expect(ledger.filter((d) => d.data.reason === 'mosaic-finished')).toHaveLength(0);
+    expect(ledger.filter((d) => d.data.reason === 'Finished a mosaic')).toHaveLength(0);
   });
 
   await step('it hangs in the gallery with the tally', async () => {
@@ -290,12 +300,20 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await b.waitForTimeout(1500);
     await expect(b.getByTestId('gallery-tally')).toBeVisible();
     await expect(b.getByTestId('mosaic-headline')).toHaveCount(0);
+    // The author is elsewhere when it is settled, and still sees the finish first when opening it from the gallery.
+    await a.goto(new URL('/f/arcade-memory-mosaic/gallery', a.url()).href);
+    await expect(a.getByTestId('gallery-card')).toHaveCount(1);
     await b.context().setOffline(false);
+    await expect(a.getByTestId('gallery-card')).toHaveCount(2, { timeout: 60_000 });
+    await a.getByTestId('gallery-card').first().tap();
     await expect(a.getByTestId('mosaic-headline')).toBeVisible({ timeout: 60_000 });
+    await expect(a.getByTestId('mosaic-note')).toContainText('Same time tomorrow?');
     await a.waitForTimeout(1500);
     await shot('author-sees-the-finish');
-    await a.goto(new URL('/f/arcade-memory-mosaic/gallery', a.url()).href);
-    await expect(a.getByTestId('gallery-card')).toHaveCount(2);
+    await a.getByRole('button', { name: 'Hang it in the gallery' }).tap();
+    await expect(a.getByTestId('gallery-tally')).toBeVisible();
+    await a.waitForTimeout(1000);
+    await expect(a.getByTestId('mosaic-headline')).toHaveCount(0);
     // Seen offline, paid once back: the solver and the author each get their own Shells.
     await expect.poll(async () => (await kept(a, pair.a.token, 'ledger')).filter((d) => /gift/i.test(d.data.reason)).map((d) => d.data.by).sort())
       .toEqual([pair.a.memberId, pair.b.memberId].sort());
@@ -316,6 +334,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await a.getByTestId('mosaic-cut').tap();
     await ready(a);
     expect(await a.evaluate((k) => window[k].groups(), HOOK)).toBe(24);
+    await rest(a, 0);
     await a.waitForTimeout(1200);
     await shot('photo-board');
   });

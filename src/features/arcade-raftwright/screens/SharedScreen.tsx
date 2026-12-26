@@ -1,5 +1,5 @@
 // The Shared Deck: one board, two bundles each, a placement at a time. Every write is compare-and-set.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { celebrate, haptics, sfx } from '@/core/fx';
 import { now, useMe, usePartner, usePresence } from '@/core/sdk';
@@ -12,19 +12,21 @@ import { useCalmEffects } from '@/kits/arcade-board-kit';
 import { COMFORT_HEADER, catchUpLine, copy, line } from '../content';
 import {
   GAME_ID, checkMilestones, launchSharedDeck, placeOnShared, saveMarks, settleLaunches, startSharedDeck, undoOnShared,
-  useMarks, useSharedDeck, type SharedView, type WriteResult,
+  useMarks, useRemembered, useSharedDeck, type SharedView, type WriteResult,
 } from '../data/store';
 import { bundle, turnCode } from '../logic/bundles';
 import { cellsAt, unpackBoard } from '../logic/deck';
 import { liveMarks, tapMark } from '../logic/marks';
 import { RULES_VERSION } from '../logic/rules';
-import { canUndoShared, mergeComfort, seatOf, traySplit, unsettledLaunches, whyNot } from '../logic/shared';
-import { otherSeat, type EmoteId, type Seat, type SharedDeckDoc } from '../logic/types';
-import { HOW_TO_STEPS, HeroStrip } from '../view/art';
+import {
+  canUndoShared, isUnseenMove, launchedDeck, mergeComfort, missedLaunch, seatOf, traySplit, unsettledLaunches, whyNot,
+} from '../logic/shared';
+import { otherSeat, type EmoteId, type LaunchedDeck, type Seat, type SharedDeckDoc } from '../logic/types';
+import { HOW_TO_STEPS, HeroStrip, LaunchedDeckPicture } from '../view/art';
 import { EmoteBar } from '../view/EmoteBar';
 import { EndBanner } from '../view/EndBanner';
 import { Playfield, type LandedMove, type PlayfieldHandle } from '../view/Playfield';
-import { Pill, PlaySettings, useOffline } from '../view/bits';
+import { Pill, PlaySettings, useArrived, useLeave, useOffline } from '../view/bits';
 import { DeckSkeleton } from './PlayScreen';
 
 /**
@@ -50,21 +52,26 @@ function tell(result: WriteResult): boolean {
 }
 
 export function SharedScreen() {
-  const nav = useNav();
+  const leave = useLeave();
   const me = useMe();
   const partner = usePartner();
   const view = useSharedDeck();
+  const launchSeen = useRemembered('launchSeen', 0);
   useLaunchShare(view.deck);
   if (!me || (view.loading && !view.deck)) return <DeckSkeleton />;
-  const leave = (): void => nav.go('/', { replace: true });
   if (!partner) {
     return <Screen title={copy.shared.title} back={leave} tone="play"><div className="pt-6"><PartnerGate /></div></Screen>;
   }
   const { deck } = view;
-  if (!deck || deck.core.status === 'finished') return <Harbour view={view} me={me} partner={partner} onLeave={leave} />;
+  if (!deck || deck.core.status === 'finished') return <Harbour view={view} me={me} partner={partner} launchSeen={launchSeen} onLeave={leave} />;
   const seat = seatOf(deck, me.id);
+  if (missedLaunch(deck, launchSeen.value)) {
+    // The next deck was begun before I had seen this one launched: its summary comes first, once.
+    if (!launchSeen.known) return <DeckSkeleton />;
+    return <Missed launch={deck.prev!} me={me} partner={partner} onLeave={leave} onSeen={() => void launchSeen.remember(deck.prev!.deckNo)} />;
+  }
   if (deck.rulesVersion !== RULES_VERSION || seat === null) return <OtherRules view={view} deck={deck} onLeave={leave} />;
-  return <Building key={deck.deckNo} view={view} deck={deck} seat={seat} me={me} partner={partner} onLeave={leave} />;
+  return <Building key={deck.deckNo} view={view} deck={deck} seat={seat} me={me} partner={partner} />;
 }
 
 // ---------------------------------------------------------------- no deck, or the last one launched
@@ -78,32 +85,71 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Summary({ deck, me, partner }: { deck: SharedDeckDoc; me: Member; partner: Member }) {
-  const seat: Seat = seatOf(deck, me.id) ?? 0;
+/** A launch is a party on both phones: each one celebrates it the first time it shows the summary. */
+function useLaunchParty(first: boolean): void {
+  const calm = useCalmEffects();
+  const done = useRef(false);
+  useEffect(() => {
+    if (!first || done.current) return;
+    done.current = true;
+    sfx.play('success');
+    haptics.success();
+    if (!calm) celebrate('stars');
+  }, [first, calm]);
+}
+
+function Summary({ launch, title, me, partner }: { launch: LaunchedDeck; title: string; me: Member; partner: Member }) {
+  const { facts, score } = launch;
+  if (!facts) return null;
+  const seat: Seat = facts.seats[1] === me.id ? 1 : 0;
   return (
     <Card tone="play" className="text-center" data-testid="rw-summary">
-      <p className="font-display text-xl">{copy.shared.launchedTitle}</p>
-      <p className="font-display text-5xl leading-tight nums" data-testid="rw-joint-score">{deck.core.score.toLocaleString('en-US')}</p>
+      <LaunchedDeckPicture board={facts.board} me={me} partner={partner} />
+      <p className="mt-3 font-display text-xl">{title}</p>
+      <p className="font-display text-5xl leading-tight nums" data-testid="rw-joint-score">{score.toLocaleString('en-US')}</p>
       <p className="mb-3 text-sm text-ink-2">{copy.shared.jointScore}</p>
-      {deck.record && <p className="mb-3"><Badge tone="shell">{copy.shared.launchedRecord}</Badge></p>}
+      {facts.record && <p className="mb-3"><Badge tone="shell">{copy.shared.launchedRecord}</Badge></p>}
       <dl className="grid grid-cols-2 gap-2">
-        <Fact label={copy.shared.laidBy(me.name)}>{deck.placedBy[seat]}</Fact>
-        <Fact label={copy.shared.laidBy(partner.name)}>{deck.placedBy[otherSeat(seat)]}</Fact>
-        <Fact label={copy.shared.sections}>⛵ {deck.core.lashes}</Fact>
-        <Fact label={copy.shared.bestChain}>{deck.core.bestChain}</Fact>
+        <Fact label={copy.shared.laidBy(me.name)}>{facts.placedBy[seat]}</Fact>
+        <Fact label={copy.shared.laidBy(partner.name)}>{facts.placedBy[otherSeat(seat)]}</Fact>
+        <Fact label={copy.shared.sections}>⛵ {facts.lashes}</Fact>
+        <Fact label={copy.shared.bestChain}>{facts.bestChain}</Fact>
       </dl>
     </Card>
   );
 }
 
-function Harbour({ view, me, partner, onLeave }: { view: SharedView; me: Member; partner: Member; onLeave: () => void }) {
+/** The launch I missed, shown before the deck that has taken its place. */
+function Missed({ launch, me, partner, onLeave, onSeen }: { launch: LaunchedDeck; me: Member; partner: Member; onLeave: () => void; onSeen: () => void }) {
+  useLaunchParty(true);
+  return (
+    <Screen title={copy.shared.title} back={onLeave} tone="play" footer={<Button block size="lg" onClick={onSeen} data-testid="rw-on">{copy.shared.toNewDeck}</Button>}>
+      <div className="pt-4"><Summary launch={launch} title={copy.shared.missedTitle} me={me} partner={partner} /></div>
+    </Screen>
+  );
+}
+
+/** "Build another" comes up exactly where "Launch our deck" was: a double tap there must not skip the summary. */
+const SUMMARY_FIRST_MS = 800;
+
+function Harbour({ view, me, partner, launchSeen, onLeave }: {
+  view: SharedView; me: Member; partner: Member; launchSeen: ReturnType<typeof useRemembered<number>>; onLeave: () => void;
+}) {
   const [comfort] = useComfort(GAME_ID);
   const theirs = usePartnerComfort(GAME_ID);
   const offline = useOffline();
   const [busy, setBusy] = useState(false);
   const last = view.deck;
+  const arrived = useArrived(last ? SUMMARY_FIRST_MS : 0);
+  const { value: seen, known, remember } = launchSeen;
+  const lastNo = last?.deckNo ?? 0;
+  useLaunchParty(known && lastNo > seen);
+  useEffect(() => {
+    if (known && lastNo > seen) void remember(lastNo);
+  }, [known, lastNo, seen, remember]);
   const start = async (): Promise<void> => {
     setBusy(true);
+    if (lastNo > seen) void remember(lastNo);
     // Both tapped at once: the other deck simply appears, so only a missing connection needs a word.
     const result = await startSharedDeck({ current: view, me, partner, comfort: mergeComfort(comfort, theirs) }).finally(() => setBusy(false));
     if (result === 'offline') toast(copy.shared.startFailed, { tone: 'warn', key: 'rw-shared' });
@@ -112,11 +158,11 @@ function Harbour({ view, me, partner, onLeave }: { view: SharedView; me: Member;
   return (
     <Screen
       title={copy.shared.title} back={onLeave} tone="play"
-      footer={<Button block size="lg" loading={busy} disabled={offline} onClick={() => void start()} data-testid="rw-start">{last ? copy.shared.another : copy.shared.start}</Button>}
+      footer={<Button block size="lg" loading={busy} disabled={offline || !arrived} onClick={() => void start()} data-testid="rw-start">{last ? copy.shared.another : copy.shared.start}</Button>}
     >
       <div className="flex flex-col gap-4 pt-4" data-testid="rw-harbour">
-        {last ? <Summary deck={last} me={me} partner={partner} /> : <HeroStrip me={me} partner={partner} />}
-        <p className="text-balance text-center text-lg">{copy.shared.intro}</p>
+        {last ? <Summary launch={launchedDeck(last)} title={copy.shared.launchedTitle} me={me} partner={partner} /> : <HeroStrip me={me} partner={partner} />}
+        {!last && <p className="text-balance text-center text-lg">{copy.shared.intro}</p>}
         <p className="text-center text-sm text-ink-2">{copy.shared.comfortRule(COMFORT_HEADER[mergeComfort(comfort, theirs)])}</p>
         {offline && <p className="text-center text-sm font-bold" role="status">{copy.shared.offline}</p>}
       </div>
@@ -153,6 +199,7 @@ interface Seen {
   deckNo: number;
   moveNo: number;
 }
+const NOTHING_SEEN: Seen = { deckNo: 0, moveNo: 0 };
 
 /** What the playfield needs to show the deck's latest placement again. */
 function replayOf(deck: SharedDeckDoc, name?: string): LandedMove | null {
@@ -168,17 +215,16 @@ function replayOf(deck: SharedDeckDoc, name?: string): LandedMove | null {
   };
 }
 
-function Building({ view, deck, seat, me, partner, onLeave }: {
-  view: SharedView; deck: SharedDeckDoc; seat: Seat; me: Member; partner: Member; onLeave: () => void;
-}) {
+function Building({ view, deck, seat, me, partner }: { view: SharedView; deck: SharedDeckDoc; seat: Seat; me: Member; partner: Member }) {
   const nav = useNav();
   const calm = useCalmEffects();
   const offline = useOffline();
   const presence = usePresence();
   const best = useCoopRecord(GAME_ID, 'shared-deck');
   const [armed, setArmed] = useMySetting<EmoteId>('arcade-raftwright.armed', 'paw');
-  const [seen, setSeen] = useMySetting<Seen>('arcade-raftwright.sharedSeen', { deckNo: 0, moveNo: 0 });
+  const { value: seen, known: seenKnown, remember: setSeen } = useRemembered<Seen>('sharedSeen', NOTHING_SEEN);
   const [paused, setPaused] = useState(false);
+  const leave = useLeave(useCallback(() => setPaused(false), []));
   const [busy, setBusy] = useState(false);
   const field = useRef<PlayfieldHandle>(null);
   const { core } = deck;
@@ -192,19 +238,21 @@ function Building({ view, deck, seat, me, partner, onLeave }: {
   const codes = core.tray.map((s, i) => (s ? mine[i] ?? s.code : null));
 
   // ---- both partners' placements are shown by the same path: a new move number
+  const opened = useRef(deck.moveNo);
   const shown = useRef<number | null>(null);
   useEffect(() => {
-    const before = shown.current;
+    const before = shown.current ?? (deck.moveNo > opened.current ? opened.current : null);
+    // Nothing has moved since I came: whether to replay the latest move has to wait for what I have already seen.
+    if (before === null && !seenKnown) return undefined;
     shown.current = deck.moveNo;
     const { last } = deck;
     if (!last || last.moveNo !== deck.moveNo) return undefined;
     if (before === null) {
-      // Just opened: replay the partner's move once if I have not seen it yet.
-      if (last.seat === seat || last.kind !== 'place' || (seen.deckNo === deck.deckNo && seen.moveNo >= deck.moveNo)) return undefined;
+      if (!isUnseenMove(deck, seat, seen)) return undefined;
       const timer = setTimeout(() => {
         const move = replayOf(deck, partner.name);
         if (move) field.current?.land(move);
-        setSeen({ deckNo: deck.deckNo, moveNo: deck.moveNo });
+        void setSeen({ deckNo: deck.deckNo, moveNo: deck.moveNo });
       }, 450);
       return () => {
         clearTimeout(timer);
@@ -219,11 +267,11 @@ function Building({ view, deck, seat, me, partner, onLeave }: {
       const move = replayOf(deck, last.seat === seat ? undefined : partner.name);
       if (move) field.current?.land(move);
     }
-    if (last.seat !== seat) setSeen({ deckNo: deck.deckNo, moveNo: deck.moveNo });
+    if (last.seat !== seat) void setSeen({ deckNo: deck.deckNo, moveNo: deck.moveNo });
     return undefined;
     // `seen` only matters on the first look; a new move number is what drives this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deck.moveNo]);
+  }, [deck.moveNo, seenKnown]);
 
   useEffect(() => checkMilestones((n) => toast(copy.fleet.milestoneToast(n), { icon: '🛶', tone: 'good', key: 'rw-fleet' })), [deck.moveNo]);
 
@@ -253,7 +301,8 @@ function Building({ view, deck, seat, me, partner, onLeave }: {
       view, me, partner, seat, slot, col, row, marks: owners, ...(code === held.code ? {} : { asCode: code }),
     }).finally(() => setBusy(false));
     if (tell(result) && next?.turn === seat && next.core.tray.some((s) => s?.owner === other)) {
-      toast(copy.shared.keepTurn(partner.name), { key: 'rw-keep' });
+      // Said on the deck, under the line about the bundle itself: a toast would cover whose turn it is.
+      setTimeout(() => field.current?.say(copy.shared.keepTurn(partner.name)), 1200);
     }
   };
   const undo = async (): Promise<void> => {
@@ -264,11 +313,7 @@ function Building({ view, deck, seat, me, partner, onLeave }: {
   const launch = async (): Promise<void> => {
     if (busy) return;
     setBusy(true);
-    const ok = tell(await launchSharedDeck(view, best).finally(() => setBusy(false)));
-    if (!ok) return;
-    sfx.play('success');
-    haptics.success();
-    if (!calm) celebrate('stars');
+    tell(await launchSharedDeck(view, best).finally(() => setBusy(false)));
   };
   const launchNow = async (): Promise<void> => {
     const ok = await confirmDialog({
@@ -287,7 +332,7 @@ function Building({ view, deck, seat, me, partner, onLeave }: {
 
   return (
     <ArcadeShell
-      saved gameId={GAME_ID} paused={paused} onPausedChange={setPaused} onQuit={onLeave} howTo={HOW_TO_STEPS}
+      saved gameId={GAME_ID} paused={paused} onPausedChange={setPaused} onQuit={leave} howTo={HOW_TO_STEPS}
       settings={<PlaySettings note={copy.settings.sharedComfortNote} danger={{ label: copy.settings.launchNow, onClick: () => void launchNow() }} />}
       hud={(
         <div className="flex h-12 min-w-0 items-center gap-2">

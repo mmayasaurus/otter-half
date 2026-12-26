@@ -6,15 +6,16 @@ import { day } from '@/core/services';
 import { getPref, setPref } from '@/core/prefs';
 import { moment, sendWave, unkeep } from '@/kits/us-common-kit';
 import type { UsRef } from '@/kits/us-common-kit';
-import { CHAT_REF, COLL, FEATURE, TOTALS_ID, isUnsent, messageRefId, pinId } from '../model';
+import { CHAT_REF, COLL, FEATURE, TOTALS_ID, messageRefId, pinId } from '../model';
 import type { ChatMessage, EarPin, Msg, PhotoRef, QuickTapId, ReplyRef, Totals } from '../model';
 import { anyActive } from '../logic/ear';
 import { unsendPatch } from '../logic/edit';
 import { completesExchange } from '../logic/exchange';
 import { chatDay, monthKey } from '../logic/months';
 import { cleanText, snippetOf } from '../logic/preview';
+import { EMPTY_QUOTE, honestQuote, staleQuotes } from '../logic/quotes';
 import { background, isOnline, labels, people, warm } from './env';
-import { refreshNotice } from './notify';
+import { refreshNotice, takeBackNotice } from './notify';
 import { loadedMessages, threadStore } from './thread';
 
 /** Ids of messages this phone sent in this session, for "it's back in the box" when one is refused. */
@@ -37,6 +38,8 @@ export async function post(body: Body, o: { quiet?: boolean } = {}): Promise<Msg
   const id = newId();
   const m = monthKey(at);
   const d: ChatMessage = { v: 1, at, ...body };
+  // The original may have been unsent while the answer was being written or waited in the outbox.
+  if (d.replyTo) d.replyTo = honestQuote(d.replyTo, db.get<ChatMessage>(COLL.messages(d.replyTo.m), d.replyTo.id)?.data);
   if (!d.inEar && d.kind !== 'ear' && partner && earOpen()) d.inEar = true;
   sentHere.add(id);
   await db.set(COLL.messages(m), id, d);
@@ -142,12 +145,7 @@ export async function unsend(msg: Msg): Promise<void> {
   const { photos, kind } = msg.d;
   await db.merge(COLL.messages(msg.m), msg.id, unsendPatch(now()));
 
-  const quotes = threadStore().getView().messages.filter((x) => x.d.replyTo?.id === msg.id && !isUnsent(x.d)).slice(0, 100);
-  if (quotes.length) {
-    background('clearing quotes', db.batch(quotes.map((q): BatchOp => ({
-      op: 'merge', coll: COLL.messages(q.m), id: q.id, patch: { replyTo: { snippet: null, thumb: null } },
-    }))));
-  }
+  scrubQuotes();
   if (photos?.length && isOnline()) {
     background('removing photos', Promise.all(photos.flatMap((p) => [blobs.remove(p.id), blobs.remove(p.thumb)])));
   }
@@ -158,7 +156,25 @@ export async function unsend(msg: Msg): Promise<void> {
       background('closing an ear', db.merge(COLL.pins, pinId(me.id), { endedAt: now() }));
     }
   }
-  background('updating the notice', refreshNotice());
+  background('updating the notice', takeBackNotice());
+}
+
+const scrubbed = new Set<string>();
+/**
+ * Take unsent words out of every loaded reply that quotes them. Runs after an unsend and whenever messages come in: a
+ * reply written on a phone that had not heard of the unsend yet arrives with the words still in it.
+ */
+export function scrubQuotes(): void {
+  const store = threadStore();
+  const stale = staleQuotes(store.getView().messages, (id) => store.get(id)).filter((q) => !scrubbed.has(q.id)).slice(0, 100);
+  if (!stale.length) return;
+  stale.forEach((q) => scrubbed.add(q.id));
+  background('clearing quotes', db.batch(stale.map((q): BatchOp => ({
+    op: 'merge', coll: COLL.messages(q.m), id: q.id, patch: { replyTo: { ...EMPTY_QUOTE } },
+  }))).catch((error: unknown) => {
+    stale.forEach((q) => scrubbed.delete(q.id));
+    throw error;
+  }));
 }
 
 /** A late edit from my other device must not bring an unsent message back. */

@@ -96,7 +96,7 @@ export function SkillsTab({ w, hero, mine, seen, markSeen, goTab }: TabProps): J
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6 *:mt-0">
       <Section title="Loadout" description={mine ? say(held ? SHEET.pickSwap : SHEET.swapHelp) : undefined}>
         <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2.5" data-testid="loadout">
           {equipped.map((s) => (

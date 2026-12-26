@@ -135,7 +135,7 @@ export function ItemRow({ row, checked, onToggle, onMore, onRemove, meta, paws =
             <IconButton label={`More about ${title}`} icon={<EllipsisVertical />} onClick={onMore} />
           </span>
         </div>
-        {meta && <div className={cx('-mt-1.5 flex flex-wrap items-center gap-x-2 pb-1.5 pl-14', checked && 'opacity-60')}>{meta}</div>}
+        {meta && <div className={cx('-mt-1.5 flex flex-wrap items-center gap-x-2 pb-2.5 pl-14', checked && 'opacity-60')}>{meta}</div>}
         <AnimatePresence>
           {bubble !== undefined && (
             <motion.span

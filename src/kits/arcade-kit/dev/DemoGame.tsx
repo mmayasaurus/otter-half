@@ -173,7 +173,7 @@ export function DemoGame() {
     );
   }
   if (screen.at === 'live') return <Live onExit={lobby} />;
-  if (launch.kind !== 'lobby' && launch.kind !== 'mode' && !('state' in launch && launch.state === 'play')) {
+  if ((launch.kind === 'daily' || launch.kind === 'challenge') && launch.state !== 'play') {
     return <LaunchNotice launch={launch} onBack={launch.clear} onFreeRun={(seed) => { launch.clear(); start(seed ?? newSeed(), { kind: 'free' }); }} />;
   }
   return <ArcadeLobby gameId={GAME} modes={modes} howTo={HOW_TO} extras={<Purse />} />;

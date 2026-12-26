@@ -71,7 +71,7 @@ export function ReefScene({ areas, fresh, colors, onOpen }: { areas: KyAreas; fr
             {born > 0 ? (
               <span className="nums absolute right-1 top-1 rounded-pill bg-accent px-2 py-0.5 text-[0.8125rem] font-extrabold text-accent-ink shadow-card">+{born}</span>
             ) : null}
-            <span className="max-w-full rounded-pill bg-surface/90 px-2 py-0.5 text-center text-[0.8125rem] font-extrabold leading-tight text-ink shadow-card">
+            <span className="w-max max-w-[118px] rounded-pill bg-surface/90 px-1.5 py-0.5 text-center text-[0.8125rem] font-extrabold leading-tight text-ink shadow-card">
               {a.title} <span className="nums font-bold text-ink-2">{n}</span>
             </span>
           </button>

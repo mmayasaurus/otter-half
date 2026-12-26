@@ -33,7 +33,7 @@ function Shelf() {
   return (
     <div className="flex flex-col gap-6">
       {slots.map((slot) => (
-        <Card key={slot.deckId} className="flex flex-col gap-2">
+        <Card key={slot.deckId} className="flex flex-col gap-2 overflow-hidden">
           <BottleEditor slot={slot} />
           {slot.deckId === DARES ? <p className="text-sm text-ink-2">Kind, doable anywhere, and stoppable. They can always pass.</p> : null}
         </Card>

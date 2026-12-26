@@ -170,7 +170,7 @@ function ReplayPage({ drawing, alt, color, started }: { drawing: Drawing; alt: s
 export function ClueCards({ words }: { words: string[] }) {
   const still = useReducedMotion();
   return (
-    <ul aria-label="The clue" data-testid="clue" className="flex flex-col gap-3 py-2">
+    <ul aria-label="The clue" data-testid="clue" className="flex w-full flex-col gap-3 py-2">
       {words.map((w, i) => (
         <motion.li key={w} initial={still ? { opacity: 0 } : { opacity: 0, rotateX: 90 }} animate={{ opacity: 1, rotateX: 0 }}
           transition={{ delay: still ? 0 : i * 0.8, duration: 0.35 }}

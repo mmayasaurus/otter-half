@@ -51,14 +51,14 @@ export function Boat({ crew, named, size = 150, still = false, pose, className }
   const color = useMemberColor();
   const otter = Math.round(size * (crew.length > 1 ? 0.58 : 0.62));
   return (
-    <div className={cx('relative', className)} style={{ width: size, height: size * 0.76 }}>
+    <div className={cx('relative', className)} style={{ width: size, height: size * 0.72 }}>
       <div className={cx('absolute inset-0', !still && 'pvy-bob')}>
-        <div className="absolute flex" style={{ left: size * 0.02, bottom: size * 0.27, gap: 1 }}>
+        <div className="absolute flex justify-between" style={{ left: size * 0.02, right: size * -0.07, bottom: size * 0.27 }}>
           {crew.filter((c) => c.role === 'paddling').map((c) => <Flag key={c.id} color={color(c.id)} size={size * 0.15} />)}
         </div>
-        <div className="absolute inset-x-0 flex items-end justify-center" style={{ bottom: size * 0.26 }}>
+        <div className="absolute inset-x-0 flex items-end justify-center" style={{ bottom: size * 0.12 }}>
           {crew.map((c) => (
-            <span key={c.id} className="relative block" style={{ marginInline: crew.length > 1 ? -size * 0.07 : 0 }}>
+            <span key={c.id} className="relative block" style={{ marginInline: crew.length > 1 ? -size * 0.11 : 0 }}>
               <Otter memberId={c.id} size={otter} pose={c.role === 'riding' ? 'sleep-kelp' : (pose ?? 'carry')} animate={!still}
                 label={c.role === 'riding' ? `${named(c.id).name} asleep in the bow` : `${named(c.id).name} in the boat`} />
               {c.role === 'riding' && (

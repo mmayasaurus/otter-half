@@ -33,7 +33,8 @@ export interface Secret { word: Word; deep: boolean; setAt: number }
 /** word-kelp-code.guesses: `<matchId>.<seat>.<nn>` or the let-go marker `<matchId>.<seat>.x` */
 export type GuessDoc = { w: Word } | { letGo: true };
 /** word-kelp-code.flags */
-export interface Flags { seenAt?: number; nudgedAt?: number; nudges?: number }
+/** `toldAt`: I have told the activity feed about this duel, which waits until both of us have watched the reveal. */
+export interface Flags { seenAt?: number; toldAt?: number; nudgedAt?: number; nudges?: number }
 
 export type SeatIndex = 0 | 1;
 export interface Hidden { sealed: SealedWord; deep: boolean }

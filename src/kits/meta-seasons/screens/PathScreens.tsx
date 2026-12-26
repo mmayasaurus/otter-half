@@ -53,7 +53,7 @@ function TodayPips(): ReactElement {
   return (
     <div className="flex items-center gap-3">
       <span className="flex flex-none gap-1.5" aria-hidden>{[1, 2, 3].map((n) => <span key={n} className="al-pip" data-on={n <= here ? 'true' : n <= here + elsewhere ? 'other' : 'false'} />)}</span>
-      <span className="text-sm font-semibold text-ink">{words}</span>
+      <span className="min-w-0 text-balance text-sm font-semibold text-ink">{words}</span>
     </div>
   );
 }

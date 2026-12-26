@@ -1,10 +1,10 @@
 // The chess table: far tray, board, near tray with the one thing there is to decide (spec 3.2 to 3.4). It draws what the
 // shell shows it and proposes moves; what is legal, and whose go it is, are decided elsewhere.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
-import { haptics, sfx } from '@/core/fx';
+import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { Badge, Button, confirmDialog, cx } from '@/core/ui';
 import { Board, PieceRow, useBoardAnimator, useSelectMove } from '@/kits/table-board-kit';
-import type { Mark, Token, Tone } from '@/kits/table-board-kit';
+import type { Mark, Tone } from '@/kits/table-board-kit';
 import { otherSeat } from '@/kits/table-core-kit';
 import type { Seat } from '@/kits/table-core-kit';
 import { usePlayEvents } from '@/kits/table-shell-kit';
@@ -13,7 +13,8 @@ import { CALLED_OFF, CLAIM, PIECE_NAMES, reasonLine } from './content';
 import { colourOf, kingCell, readFen, seatOf, squareOf } from './engine';
 import type { Man, Piece, Promo } from './engine';
 import { whyNot } from './explain';
-import { FALL_MS, GRID, kindOf, lyingAt, tokensOf, tonesOf } from './pieces';
+import { FALL_MS, GRID, kindOf, pieceArt, tokensOf, tonesOf } from './pieces';
+import type { Fallen } from './pieces';
 import { PromotionPicker, PromotionStrip } from './Promotion';
 import { stepsOf } from './playback';
 import { checkedKing, claimable, materialLead, moveNo, sideToMove } from './rules';
@@ -39,8 +40,11 @@ export function View(p: Props): ReactElement {
   const checked = useMemo(() => checkedKing(view), [view]);
 
   const anim = useBoardAnimator(p.comfort.speed, { until: p.playing });
-  const fallen = useMate(p, anim, checked, tones);
+  const fallen = useMate(p, anim, checked);
   const proposed = p.proposed?.t === 'move' ? p.proposed : null;
+  // A ghost stands on its target: whatever it would capture there steps back a little.
+  const aimed = proposed?.to ?? (p.ghost?.t === 'move' ? p.ghost.to : null);
+  const renderToken = useMemo(() => pieceArt(tones, fallen, aimed), [tones, fallen, aimed]);
   const claiming = p.proposed?.t === 'claim';
   const input = useChessInput(p, proposed, pieceAt);
   const claim = p.legal.some((m) => m.t === 'claim') ? claimable(view) : null;
@@ -84,7 +88,7 @@ export function View(p: Props): ReactElement {
       <div className="w-[min(100%-8px,430px)]">
         <Board
           geometry={GRID} tokens={tokens} marks={marks} anim={anim} label="Chess board" tones={tones} flip={!tabletop && tones[me] === 'dark'}
-          rotateSide={tabletop ? otherSeat(view.light) : null} renderToken={fallen} onCell={input.onCell} onDrag={input.onDrag} onDragStart={input.onDragStart}
+          rotateSide={tabletop ? otherSeat(view.light) : null} renderToken={renderToken} onCell={input.onCell} onDrag={input.onDrag} onDragStart={input.onDragStart}
           canDrag={input.canDrag} describeCell={describeCell} reserve={reserve}
         />
       </div>
@@ -117,15 +121,16 @@ export function View(p: Props): ReactElement {
 /** What this player has captured, how far ahead they are, and whether their king is in check. */
 function Tray({ view, tones, checked, seat, name }: { view: ChessState; tones: [Tone, Tone]; checked: number | null; seat: Seat; name: string }): ReactElement {
   const row = useRef<HTMLSpanElement>(null);
+  const reduced = useReducedMotion();
   const taken = view.taken[seat];
   const before = useRef(taken.length);
   useEffect(() => {
     const grew = taken.length > before.current;
     before.current = taken.length;
-    if (grew && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (grew && !reduced) {
       row.current?.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 160 });
     }
-  }, [taken]);
+  }, [taken, reduced]);
   const pieces = TRAY_ORDER.map((k) => ({ kind: kindOf(k), side: otherSeat(seat), count: taken.split(k).length - 1 }));
   const lead = materialLead(view);
   return (
@@ -134,7 +139,7 @@ function Tray({ view, tones, checked, seat, name }: { view: ChessState; tones: [
         <PieceRow pieces={pieces} size={22} label={`Taken by ${name}`} tones={tones} />
       </span>
       {lead?.seat === seat && <span className="nums text-sm font-bold text-ink-2" aria-label={`Ahead by ${lead.by}`} data-lead="">+{lead.by}</span>}
-      {checked !== null && sideToMove(view) === seat && <Badge tone="bad" variant="solid">Check</Badge>}
+      {checked !== null && sideToMove(view) === seat && <Badge tone="bad" variant="solid">{view.over ? 'Checkmate' : 'Check'}</Badge>}
     </div>
   );
 }
@@ -273,8 +278,8 @@ function useClaimOffer(p: Props, reason: ReturnType<typeof claimable>): void {
 
 // ---- playing a move --------------------------------------------------------------------------------------------
 
-/** Animates each commit and returns the `renderToken` that shows a mated king lying down. */
-function useMate(p: Props, anim: ReturnType<typeof useBoardAnimator>, checked: number | null, tones: [Tone, Tone]): ((t: Token) => React.ReactNode) | undefined {
+/** Animates each commit and says which king is lying down, if any. */
+function useMate(p: Props, anim: ReturnType<typeof useBoardAnimator>, checked: number | null): Fallen | null {
   const { view, me } = p;
   const [falling, setFalling] = useState<{ events: ChessEvent[]; cell: number } | null>(null);
   const latest = useRef(p);
@@ -312,7 +317,7 @@ function useMate(p: Props, anim: ReturnType<typeof useBoardAnimator>, checked: n
   // The king that is falling now, else the one that fell: the same art either way, so the tumble is not cut short.
   const cell = falling && falling.events === p.playing ? falling.cell : mated;
   const isFalling = cell !== null && cell === falling?.cell;
-  return useMemo(() => (cell === null ? undefined : lyingAt(cell, tones, isFalling)), [cell, tones, isFalling]);
+  return useMemo(() => (cell === null ? null : { cell, falling: isFalling }), [cell, isFalling]);
 }
 
 /** Where both kings stand once `move` has been played on the shown position. */

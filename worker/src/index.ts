@@ -1,4 +1,5 @@
-// Otter Half API — the one generic Worker behind the app. No per-feature code lives here.
+// Otter Half API — the one generic Worker behind the app. No per-feature code lives here, with one exception: web push
+// (./push.ts), which has to decide on the server.
 //
 //   D1 (binding DB)            directory: spaces, members, hashed device tokens, pairing codes, image blobs,
 //                              rate limits
@@ -18,6 +19,7 @@ import { Hono, type Context } from 'hono';
 import { LIMITS, OpError, isValidBlobId, isValidName, validateQueries, type ErrorCode } from '../../src/core/sdk/protocol';
 import type { Json } from '../../src/core/sdk/types';
 import type { AppEnv } from './env';
+import { dropPush, mountPush } from './push';
 import {
   cleanColor, cleanMember, cleanName, cleanOtter, cleanSpaceName, formatCode, isAllowedOrigin, isDeviceToken,
   newDeviceToken, normalizeCode, randomCode, randomId, rateSubject, sha256Hex, sniffImage, type MemberInput,
@@ -498,6 +500,7 @@ app.post('/api/devices/claim', async (c) => {
 /** Signs out the devices beyond the limit, sockets included. */
 async function dropOldDevices(c: Ctx, spaceId: string, memberId: string): Promise<void> {
   const { results } = await trimDevices(c.env.DB, memberId).run<{ token_hash: string }>();
+  await dropPush(c.env.DB, 'device_id', ...results.map((r) => r.token_hash));
   for (const { token_hash } of results) c.executionCtx.waitUntil(raft(c, spaceId).dropDevice(token_hash));
 }
 
@@ -551,6 +554,7 @@ app.post('/api/recovery/redeem', async (c) => {
 /** Sign this device out: its token stops working and its sockets are closed. */
 app.delete('/api/devices/current', async (c) => {
   const a = await auth(c);
+  await dropPush(c.env.DB, 'device_id', a.device); // first: a phone that is signed out must never ring again
   await c.env.DB.prepare('DELETE FROM devices WHERE token_hash = ?').bind(a.device).run();
   c.executionCtx.waitUntil(raft(c, a.spaceId).dropDevice(a.device));
   return json({ ok: true });
@@ -612,6 +616,7 @@ app.delete('/api/space', async (c) => {
   // an explicit confirmation guards against a stray call; it is the caller's own space id
   if (c.req.query('confirm') !== a.spaceId) fail('invalid', 'Deleting a Raft needs ?confirm=<space id>');
   await raft(c, a.spaceId).destroy();
+  await dropPush(c.env.DB, 'space_id', a.spaceId);
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM blobs WHERE space_id = ?').bind(a.spaceId),
     c.env.DB.prepare('DELETE FROM codes WHERE space_id = ?').bind(a.spaceId),
@@ -623,6 +628,14 @@ app.delete('/api/space', async (c) => {
   // again: until the tokens were gone, the other phone could still reconnect and write
   await raft(c, a.spaceId).destroy();
   return json({ ok: true });
+});
+
+// ---- Web push: the routes are in ./push.ts --------------------------------------------------------------
+
+mountPush(app, {
+  auth, raft, readJson,
+  members: async (c, spaceId) => (await loadSpace(c.env.DB, spaceId)).members,
+  limit: (c, device) => rateLimit(c, 'push', device, 60, HOUR),
 });
 
 // ---- Documents ------------------------------------------------------------------------------------------

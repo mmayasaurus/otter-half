@@ -21,6 +21,8 @@ import { useAway } from './seen';
 import { useSettled } from './settled';
 
 export const PLACEMENTS = 'pet-holt.placements';
+/** A claim without an answer goes back to where it was after this long (spec 4.5). */
+const ANSWER_MS = 6000;
 export type SoundSetting = 'off' | 'tap';
 
 export interface Den {
@@ -80,6 +82,8 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
   const owned = useInventory({ owner: 'any' });
   const { docs, loading } = useCollection<Placement>(PLACEMENTS);
   const [claims, setClaims] = useState<ReadonlySet<string>>(new Set());
+  /** claims the Raft was too slow to answer: the place they had before, shown until it does (null: none) */
+  const [late, setLate] = useState<ReadonlyMap<string, PlacementRow | null>>(new Map());
   const settled = useSettled(PLACEMENTS);
   const ready = goods && !loading && (docs.length > 0 || settled);
 
@@ -87,7 +91,8 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
   const nooks = useMemo(() => nooksOf(space.members), [nookIds]);
   const rows = useMemo(() => new Map<string, PlacementRow>(docs.filter((d) => d.data?.moved && d.data.room)
     .map((d) => [d.id, { id: d.id, data: d.data, rev: d.rev, pending: d.pending === true }])), [docs]);
-  const state = useMemo(() => buildState({ nooks, owned, rows, claims, defOf }), [nooks, owned, rows, claims]);
+  const shownRows = useMemo(() => withLate(rows, late), [rows, late]);
+  const state = useMemo(() => buildState({ nooks, owned, rows: shownRows, claims, defOf }), [nooks, owned, shownRows, claims]);
   const live = useLiveDen(room, partner?.id ?? null);
   const crates = useCrates(me.id, space.id, owned, ready);
   const away = useAway(me.id);
@@ -106,6 +111,9 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
   const ref = useRef(latest);
   useLayoutEffect(() => { ref.current = latest; });
   const context = useCallback((): MoveContext => ({ me: me.id, now: now(), online: ref.current.online, held: ref.current.held }), [me.id]);
+
+  const rowsRef = useRef(rows);
+  useLayoutEffect(() => { rowsRef.current = rows; });
 
   /** pieces I brought into a room since the last wrap-up */
   const session = useRef(new Map<string, { to: RoomKey; at: number }>());
@@ -127,16 +135,28 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
       return;
     }
     setClaims((s) => new Set(s).add(change.id));
+    const before = rowsRef.current.get(change.id) ?? null;
+    let gaveUp = false;
+    const timer = setTimeout(() => {
+      gaveUp = true;
+      session.current.delete(change.id);
+      setLate((m) => new Map(m).set(change.id, before));
+      toast(S.slow, { key: 'pet-holt', tone: 'warn' });
+      setSpoken(S.slow);
+    }, ANSWER_MS);
     const claim = db.set(PLACEMENTS, change.id, change.next, { ifRev: change.ifRev })
       .then(() => tag(change))
       .catch((error: unknown) => {
         session.current.delete(change.id);
+        if (gaveUp && !(error instanceof ConflictError)) return; // already said
         const message = error instanceof ConflictError ? (wasShown ? S.conflictMoved(partnerName) : S.conflictFirst(partnerName)) : S.slow;
         if (!(error instanceof ConflictError) && !(error instanceof OfflineError)) report('a move was refused')(error);
         toast(message, { key: 'pet-holt', tone: 'warn' });
         setSpoken(message);
       })
       .finally(() => {
+        clearTimeout(timer);
+        if (gaveUp) setLate((m) => { const rest = new Map(m); rest.delete(change.id); return rest; });
         inFlight.current.delete(claim);
         setClaims((s) => { const rest = new Set(s); rest.delete(change.id); return rest; });
       });
@@ -280,6 +300,17 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
       <div className="sr-only" role="status" aria-live="polite" data-testid="holt-says">{spoken}</div>
     </DenContext.Provider>
   );
+}
+
+/** Rows as they should be drawn while a slow answer is outstanding. */
+function withLate(rows: ReadonlyMap<string, PlacementRow>, late: ReadonlyMap<string, PlacementRow | null>): ReadonlyMap<string, PlacementRow> {
+  if (!late.size) return rows;
+  const shown = new Map(rows);
+  for (const [id, before] of late) {
+    if (!rows.get(id)?.pending) continue;
+    if (before) shown.set(id, before); else shown.delete(id);
+  }
+  return shown;
 }
 
 const defOf = (item: OwnedItem) => pieceDef(getItem(item.itemId), itemName(item.itemId, item.variant, item.meta));

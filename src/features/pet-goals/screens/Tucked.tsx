@@ -8,11 +8,12 @@ import { useToday as useDayKey } from '@/core/services';
 import { Button, Card, EmptyState, ListRow, Screen, SegmentedControl, Skeleton, formatRelative, toast } from '@/core/ui';
 import { saveCareItem } from '@/kits/pet-cove-kit';
 import type { CareItem } from '@/kits/pet-cove-kit';
-import { NOT_SAVED, saveProblem, useGoalActions } from '../actions';
+import { NOT_SAVED, remember, saveProblem, useGoalActions } from '../actions';
 import { useMyGoals, useReady } from '../hooks';
 import { formatLong } from '../logic/dates';
 import { GOAL_LIMITS } from '../logic/schedule';
 import { restingItems, tuckedItems } from '../logic/today';
+import { endPause } from '../pauses';
 
 export default function Tucked(): ReactNode {
   const nav = useNav();
@@ -35,7 +36,10 @@ export default function Tucked(): ReactNode {
       if (item.schedule.kind === 'once') {
         const { id: _id, prevIds: _prev, doneOn: _done, createdAt: _made, ...rest } = item;
         await saveCareItem({ ...rest, schedule: { kind: 'once', part: item.schedule.part }, archivedAt: undefined, pausedUntil: undefined });
-      } else await saveCareItem({ ...item, archivedAt: undefined, pausedUntil: undefined });
+      } else {
+        await saveCareItem({ ...item, archivedAt: undefined, pausedUntil: undefined });
+        remember(endPause(item, today));
+      }
       sfx.play('place');
       haptics.tap();
       toast(`${item.title} is back in the kelp.`);

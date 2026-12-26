@@ -17,7 +17,7 @@ import { ChapterCard } from './ChapterCard';
 import {
   ceremonyQueue, closing, isOlder, isRegionId, islandStates, lineStates, litSince, starsOf, tileList, toPreload,
 } from './derive';
-import type { CeremonyInput } from './derive';
+import type { Ceremony, CeremonyInput } from './derive';
 import { ForTwoCard } from './ForTwoCard';
 import { useHub } from './input';
 import type { Hub } from './input';
@@ -104,7 +104,11 @@ export function Home({ seen: api }: { seen: SeenApi }) {
     seen, level: party.level, linesTied, hasMyHero: party.me !== undefined, hasPartnerHero: party.partner !== undefined,
     myHeroIsOlder: mineAt === undefined || theirsAt === undefined || !partnerId || isOlder({ id: meId, at: mineAt }, { id: partnerId, at: theirsAt }),
   };
-  const ceremony = settled && atHome ? ceremonyQueue(input)[0] : undefined;
+  // a card that is up stays up: news that comes in meanwhile waits its turn
+  const shown = useRef<Ceremony['t'] | null>(null);
+  const queue = settled && atHome ? ceremonyQueue(input) : [];
+  const ceremony = queue.find((c) => c.t === shown.current) ?? queue[0];
+  useEffect(() => { shown.current = ceremony?.t ?? null; }, [ceremony?.t]);
   const lighting = ceremony?.t === 'line-tied' && ceremony.lineIndexes.some((n) => !seen.lines.includes(n));
   const [proud, setProud] = useState(false);
   useEffect(() => {

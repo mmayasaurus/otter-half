@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNav } from '@/core/nav';
 import { now } from '@/core/sdk';
-import { Button, Card, Screen, Section, Skeleton, Stack, confirmDialog, cx, formatDay, formatTime } from '@/core/ui';
+import { Button, Card, Screen, Section, Skeleton, Stack, confirmDialog, cx, formatDay } from '@/core/ui';
 import { ShareDial } from '@/kits/pet-cove-kit';
+import { clock } from '../ui/clock';
 import { STATES } from '../content/states';
 import { wordLabel } from '../content/words';
 import { depth, depthPhrase } from '../pad';
@@ -20,7 +21,7 @@ import { SeaBadge } from '../ui/SeaGlyph';
 import { IntentLine, Note, SharedCard, TagRow } from '../ui/SharedCard';
 import { EditSheet } from './EditSheet';
 
-const when = (at: number): string => `${formatDay(at, now())}, ${formatTime(at)}`;
+const when = (at: number): string => `${formatDay(at, now())}, ${clock(at)}`;
 
 function OwnerView({ who, entry, reactions }: { who: Who; entry: EntryRow; reactions: ReactionRow[] }): ReactNode {
   const nav = useNav();

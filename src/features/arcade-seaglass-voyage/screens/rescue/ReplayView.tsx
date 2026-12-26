@@ -10,8 +10,7 @@ import { cellCenter, fitBoard, useCalmEffects } from '@/kits/arcade-board-kit';
 import { ObjectiveBar, SG_SIZE, SwapBoard, type Move, type SgState } from '@/kits/arcade-seaglass-kit';
 import { copy } from '../../content/copy';
 import { takeBack, useVoyageSettings } from '../../data/store';
-import { KEEP_ASK_MOVES } from '../../logic/constants';
-import type { AttemptRun } from '../../logic/attempt';
+import { takeBackLoses, type AttemptRun } from '../../logic/attempt';
 import { chartLevel } from '../../logic/levels';
 import { moveCaption, replayRescue } from '../../logic/rescue';
 import type { RescueDoc } from '../../logic/types';
@@ -33,7 +32,7 @@ export function ReplayView({ rescue, me, partner, saved }: { rescue: Doc<RescueD
   const calm = useCalmEffects();
   const replay = useMemo(() => replayRescue(data.before ?? '', data.moves ?? [], data.after ?? data.before ?? ''), [data.before, data.moves, data.after]);
   const { frames, final } = replay;
-  const board = useBoard<{ state: SgState }>(() => ({ state: frames.length ? replay.start : final }), () => null);
+  const board = useBoard<{ state: SgState }>(() => ({ state: frames.length ? replay.start : final }), () => null, undefined, true);
   const { busy, show, load } = board;
   const [at, setAt] = useState(frames.length ? 0 : -1);           // the move being shown; -1 = finished
   const [mark, setMark] = useState<Move | null>(null);
@@ -75,9 +74,9 @@ export function ReplayView({ rescue, me, partner, saved }: { rescue: Doc<RescueD
   const arrived = mine && !data.seen;
   useEffect(() => { if (arrived) sfx.play('notify'); }, [arrived]);
   const take = async (): Promise<void> => {
-    // The board that went out is the one coming back. Any other board in the slot, begun in earnest, is worth a question.
-    if (saved?.level !== undefined && saved.rescueId !== rid && saved.state.status === 'playing' && saved.state.movesMade >= KEEP_ASK_MOVES) {
-      const ok = await confirmDialog({ title: copy.replaceTitle, body: copy.replayReplaces(saved.level), confirmLabel: 'Take it from here', cancelLabel: 'Not yet' });
+    const loses = takeBackLoses(saved, rid, data.before);
+    if (loses) {
+      const ok = await confirmDialog({ title: copy.replaceTitle, body: loses === 'moves' ? copy.replayUndoes(data.level) : copy.replayReplaces(saved?.level ?? data.level), confirmLabel: 'Take it from here', cancelLabel: 'Not yet' });
       if (!ok) return;
     }
     setTaking(true);
@@ -104,9 +103,9 @@ export function ReplayView({ rescue, me, partner, saved }: { rescue: Doc<RescueD
         {mine ? data.backNote && <NoteBubble member={partner} note={data.backNote} /> : <p className="text-ink-2">Here is what you did with it.</p>}
         {!replay.faithful && <p className="text-sm text-ink-2">The moves could not be replayed here, so this is the board as it came back.</p>}
         <div className="flex flex-wrap items-center gap-2">
-          <ObjectiveBar state={board.run.state} compact />
-          <span className="ml-auto rounded-pill bg-surface px-3 py-1 text-sm font-bold nums" data-testid="sgv-replay-moves" data-moves={board.run.state.movesLeft}>
-            {mine ? 'Your' : `${name}’s`} moves: {board.run.state.movesLeft}
+          <ObjectiveBar state={board.hud} compact />
+          <span className="ml-auto rounded-pill bg-surface px-3 py-1 text-sm font-bold nums" data-testid="sgv-replay-moves" data-moves={board.hud.movesLeft}>
+            {mine ? 'Your' : `${name}’s`} moves: {board.hud.movesLeft}
           </span>
         </div>
         <div className="min-h-0 flex-1">

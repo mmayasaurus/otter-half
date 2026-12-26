@@ -3,6 +3,7 @@
 import { day, rewards } from '@/core/services';
 import type { GrantReceipt } from '@/core/services';
 import { MOMENT_REASON } from '../copy';
+import { CHALLENGE_SHELLS, CHALLENGE_XP } from '../logic/challenge';
 import type { ArcadeGameId, ArcadeMoment, RewardGrant } from '../types';
 import { who } from './io';
 
@@ -16,8 +17,7 @@ export interface MomentContext {
   pearl?: boolean;
 }
 
-export const CHALLENGE_SHELLS = 5;
-const COUPLE_XP = 6;
+const COUPLE_XP = CHALLENGE_XP;
 const NEEDS_KEY: readonly ArcadeMoment[] = [
   'daily.done', 'daily.both', 'challenge.both-played', 'versus.played', 'coop.win', 'coop.milestone', 'gift.solved',
 ];

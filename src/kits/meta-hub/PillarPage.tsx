@@ -13,6 +13,9 @@ import { useFavorites, useFeatured, useFeatures } from './stores';
 import { t } from './strings';
 import type { Pillar } from './types';
 
+/** A pillar that is one place with many doors opens with that place, across the full width. */
+const FRONT_DOOR: Partial<Record<Pillar, string>> = { adventure: 'rpg-hub' };
+
 export function FeaturedTile({ id }: { id: string }): ReactElement {
   return (
     <div className="relative pt-2.5">
@@ -27,14 +30,16 @@ export function PillarPage({ pillar }: { pillar: Pillar }): ReactElement {
   const features = useFeatures({ pillar });
   const { ours, ids } = useFavorites();
   const { game, together } = useFeatured();
-  const featured = features.find((f) => f.id === game || f.id === together);
-  const shelves = groupByShelf(features, ours, ids);
+  const front = features.find((f) => f.id === FRONT_DOOR[pillar]);
+  const featured = features.find((f) => f !== front && (f.id === game || f.id === together));
+  const shelves = groupByShelf(features.filter((f) => f !== front), ours, ids);
   return (
     <HubPage title={info.title} subtitle={info.blurb} tone={pillar} pillar={pillar} top={<ShellBlocks slot={`hub.${pillar}`} />}>
       <YourTurnStrip pillar={pillar} />
       {features.length === 0 && (
         <EmptyState icon={info.icon} title={t('empty.pillar.title')} body={t('empty.pillar.body')} action={<Button variant="secondary" onClick={() => go('/hub')}>{t('btn.allPlaces')}</Button>} />
       )}
+      {front && <FeatureTile id={front.id} size="lg" />}
       {featured && <FeaturedTile id={featured.id} />}
       <RightNowCard pillar={pillar} />
       {features.filter((f) => f.featurable).length >= 2 && <SurpriseButton pool={{ pillar }} />}

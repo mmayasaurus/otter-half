@@ -1,5 +1,6 @@
-// The card in my hand: dealing, passing, swapping. Whatever happens here is written to one private document that is
-// always replaced as a whole, so nothing anywhere can tell how many cards went by.
+// The card in my hand: dealing, passing, swapping. This module writes all of it to one private document that is always
+// replaced as a whole, so nothing of ours can tell how many cards went by. The deck kit does keep its shared tally of dealt
+// cards, without a name (README, Known gaps).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { haptics, sfx } from '@/core/fx';
 import { newId, useMe } from '@/core/sdk';

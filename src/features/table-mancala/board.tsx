@@ -6,7 +6,7 @@ import type { Mark, Token } from '@/kits/table-board-kit';
 import type { Seat } from '@/kits/table-core-kit';
 import { VIEW } from './content';
 import type { Landing } from './content';
-import { isStore, opposite } from './rules';
+import { opposite } from './rules';
 import type { Preview } from './rules';
 
 /** Pit ids are the engine's indexes. */
@@ -32,15 +32,28 @@ export function MyBand(): ReactElement {
   return <path d={`M72 ${PITS.height / 2}H672V0H${PITS.width}V${PITS.height}H72Z`} fill={theme.mark} opacity={0.08} />;
 }
 
+/** Lit rims for the houses a learner may sow. The kit's own dot sits in the middle of the heap and looks like one more pebble. */
+export function Rims({ cells, flip }: { cells: readonly number[]; flip: boolean }): ReactElement {
+  const { theme } = useBoardLook();
+  return (
+    <g fill="none" stroke={theme.wellMark} strokeWidth={5}>
+      {cells.map((id) => {
+        const [cx, cy] = cellCenter(PITS, id, flip);
+        return <ellipse key={id} cx={cx} cy={cy} rx={46} ry={82} data-rim={id} />;
+      })}
+    </g>
+  );
+}
+
 const EDGE = 0.1;
-/** Units between the centre of a house and its chip: clear of the heap, inside the well. */
+/** Units between the centre of a pit and its chip, so the ghost pebble under it stays in sight. */
 const ABOVE = 78;
 
 /** A small label over a pit. Labels over a store lean inwards, so they never hang off the board. */
 export function Chip({ cell, flip, children }: { cell: number; flip: boolean; children: ReactNode }): ReactElement {
   const [cx, cy] = cellCenter(PITS, cell, flip);
   const x = cx / PITS.width;
-  const y = (cy - (isStore(cell) ? 0 : ABOVE)) / PITS.height;
+  const y = (cy - ABOVE) / PITS.height;
   const side = x < EDGE ? { left: 0 } : x > 1 - EDGE ? { right: 0 } : { left: `${x * 100}%`, translate: '-50% 0' };
   return (
     <span className="absolute" style={{ top: `${y * 100}%`, ...side }}>

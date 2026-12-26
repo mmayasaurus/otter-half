@@ -81,6 +81,7 @@ function Slot({ entry, arrival, page }: { entry: CatalogEntry; arrival: number |
           <>
             <span className="relative block aspect-square w-full max-w-32">
               <motion.span
+                key={arrival ?? 'still'}
                 className="block size-full"
                 initial={arrival === null ? false : still ? { opacity: 0, rotate: tilt } : { opacity: 0, scale: 1.5, rotate: tilt + 6 }}
                 animate={{ opacity: 1, scale: 1, rotate: tilt }}
@@ -124,14 +125,17 @@ export function Passport() {
   const { reads, picksLoading, mine, me, stamps } = hub;
   const root = useRef<HTMLDivElement>(null);
   const page = useRef(() => root.current).current;
-  /** What thunks down on this visit, decided once; null until the stamps and what I have seen are both known. */
+  /** What thunks down on this visit, a stamp earned meanwhile included; null until the stamps and what I have seen are both known. */
   const [arrivals, setArrivals] = useState<string[] | null>(null);
 
   const known = reads !== 'loading' && !picksLoading;
   useEffect(() => {
     if (!known || !hub.pair) return;
     const fresh = unseenStamps(stamps, mine.seenStamps);
-    setArrivals((before) => (before === null ? fresh.slice(0, THUNKS_PER_VISIT).map((s) => s.game) : before));
+    setArrivals((before) => {
+      if (before && !fresh.some((s) => !before.includes(s.game))) return before;
+      return [...new Set([...(before ?? []), ...fresh.map((s) => s.game)])].slice(0, THUNKS_PER_VISIT);
+    });
     if (fresh.length > 0) {
       markStampsSeen(me.id, fresh.map((s) => s.game)).catch((err: unknown) => console.error('[table-nook] could not mark the stamps', err));
     }

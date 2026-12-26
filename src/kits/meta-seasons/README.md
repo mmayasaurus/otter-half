@@ -170,5 +170,7 @@ only in development builds.
 - Closing a sheet that has an address (`/almanac/days/:id`, `/almanac/tide/:tideId`) is one step back, so it returns to where the
   link was followed from. A bare `/almanac/tide` goes to `/almanac`.
 - "Earlier" sits in the head of the first month, not in a row of its own.
+- Known gap at 200% text on a 360 px phone: long words in a list row still break mid-word, and the header title "The Almanac" is
+  cut. Both come from the core row and header; the row is asked for in `docs/requests/meta-seasons--large-text-row-icon.md`.
 - `claim()` and `claimAll()` resolve once the gifts are opened; the wallet may follow a moment later.
 - Nothing from the v1 list or its "cut in this order" list was cut.

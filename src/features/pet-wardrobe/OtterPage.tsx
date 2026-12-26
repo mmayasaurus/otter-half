@@ -202,7 +202,7 @@ export function OtterPage({ profile, readOnly = false, focus = null, onWatch = n
     target?.scrollIntoView?.({ block: 'center' });
   }, [focus]);
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-5 [&_.oh-section]:mt-1">
       <NameCard profile={profile} readOnly={readOnly} />
       <StageCard profile={profile} readOnly={readOnly} onWatch={onWatch} />
       <Timeline profile={profile} readOnly={readOnly} />
@@ -212,7 +212,7 @@ export function OtterPage({ profile, readOnly = false, focus = null, onWatch = n
       {children}
       <TraitSection profile={profile} />
       <DuoCard />
-      <div ref={stone}><StoneSection profile={profile} readOnly={readOnly} /></div>
+      <div ref={stone} className="empty:hidden"><StoneSection profile={profile} readOnly={readOnly} /></div>
       <div ref={bib}><BibSection profile={profile} readOnly={readOnly} /></div>
     </div>
   );

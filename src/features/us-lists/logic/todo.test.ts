@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RepeatRule } from '@/kits/us-plan-kit';
 import { COLL } from '../constants';
 import type { DoneDoc, ItemDoc } from '../types';
-import { doerOf, doneBlock, dueLabel, groupTodos, planComplete, planUndoComplete, todayStrip } from './todo';
+import { doerOf, doneBlock, dueLabel, groupTodos, movePatch, planComplete, planUndoComplete, todayStrip } from './todo';
 import { ME, Store, T0, TODAY, YOU, item, row } from './testkit';
 
 const thu: RepeatRule = { mode: 'schedule', every: 1, unit: 'week', weekdays: [4], anchor: '2027-01-07' };
@@ -44,7 +44,40 @@ describe('groups and labels', () => {
   });
 });
 
+it('puts today in one order, whatever order it arrives in', () => {
+  const at = (id: string, time?: string) => row(id, id, { due: TODAY, time, pos: 'a0' });
+  const [two, nine, eleven, any] = [at('two', '14:00'), at('nine', '09:00'), at('eleven', '11:00'), at('any')];
+  const shuffle = (rest: typeof two[]): typeof two[][] => (rest.length ? rest.flatMap((r, i) => shuffle(rest.filter((_, j) => j !== i)).map((o) => [r, ...o])) : [[]]);
+  for (const order of shuffle([two, nine, eleven, any])) {
+    expect(todayStrip(order, ME, TODAY).map((r) => r.id)).toEqual(['nine', 'eleven', 'two', 'any']);
+  }
+});
+
 describe('completing', () => {
+  it('counts a turn moved by hand as the turn it was', () => {
+    const { s, get, history } = setup({ repeat: thu, due: '2027-01-14' });
+    const first = planComplete('i1', get(), ME, T0, '2027-01-14');
+    s.apply(first.ops);
+    expect(get().due).toBe('2027-01-21');
+    // The next one is wanted a day early, and is done that day.
+    s.apply([{ op: 'merge', coll: COLL.items, id: 'i1', patch: movePatch(get(), '2027-01-20') }]);
+    const second = planComplete('i1', get(), YOU, T0 + 1, '2027-01-20');
+    s.apply(second.ops);
+    expect(second.doneId).not.toBe(first.doneId);
+    expect(doerOf(history(first.doneId)!)).toEqual({ by: ME, at: T0 });
+    expect(get().due).toBe('2027-01-28'); // not the 21st, which has just been done
+    expect(get().turn).toBeUndefined();
+    s.apply(planUndoComplete(second.doneId, history(second.doneId)!, get(), T0 + 2));
+    expect(get()).toMatchObject({ due: '2027-01-20', turn: '2027-01-21' });
+  });
+
+  it('remembers the turn through several moves and forgets it when it is put back', () => {
+    const once = { ...item('bins', { repeat: thu, due: '2027-01-21' }), ...movePatch({ repeat: thu, due: '2027-01-21' }, '2027-01-22') };
+    expect(movePatch(once, '2027-01-23')).toEqual({ due: '2027-01-23', turn: '2027-01-21' });
+    expect(movePatch(once, '2027-01-21')).toEqual({ due: '2027-01-21', turn: null });
+    expect(movePatch(item('post', { due: TODAY }), '2027-01-21')).toEqual({ due: '2027-01-21', turn: null });
+  });
+
   it('ticks a one-off and undoes it', () => {
     const { s, get, history } = setup({});
     const plan = planComplete('i1', get(), ME, T0 + 9, TODAY);

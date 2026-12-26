@@ -89,7 +89,8 @@ function LobbyRoute<S, M, E extends TableEvent, O>({ def, route, tideOut }: Rout
   const { link, go } = route;
   const solo = useSoloSession(useStillGame(def.game), 'main', IDLE as never);
   // An open sheet has its own step in the history. `?new=1` therefore becomes state here and leaves the address, or Back
-  // from the match would land on the sheet again.
+  // from the match would land on the sheet again. It opens once the address has settled: going to the lobby may be a step
+  // back, and a step the sheet adds meanwhile would be the one taken.
   const [sheet, setSheet] = useState<{ open: boolean; link?: TableLink }>({ open: false });
   const close = (): void => setSheet((x) => ({ ...x, open: false }));
   const { create, busy, error, clear } = useCreate(def, solo.restart, (to) => {
@@ -114,7 +115,7 @@ function LobbyRoute<S, M, E extends TableEvent, O>({ def, route, tideOut }: Rout
         onOpenMatch={(matchId) => go(matchId === 'practice' ? { kind: 'practice' } : { kind: 'match', matchId })}
       />
       <NewMatchSheet
-        def={def} open={sheet.open} initial={sheet.link} busy={busy} error={error} tideOut={tideOut} onCreate={(o) => void onCreate(o)}
+        def={def} open={sheet.open && link.kind === 'lobby'} initial={sheet.link} busy={busy} error={error} tideOut={tideOut} onCreate={(o) => void onCreate(o)}
         onClose={() => {
           clear();
           close();
@@ -125,7 +126,7 @@ function LobbyRoute<S, M, E extends TableEvent, O>({ def, route, tideOut }: Rout
 }
 
 function MatchRoute<S, M, E extends TableEvent, O>({ def, matchId, route, onTideOut }: RouteProps<S, M, E, O> & { matchId: string; onTideOut(): void }): ReactElement {
-  const { chooser, handle } = useBot(def, onTideOut);
+  const { chooser, handle } = useBot(def, onTideOut, false);
   // always pass feats: the phone that finishes the match records them
   const session = useTableSession(def.game, matchId, useMemo(() => ({ feats: def.feats, ...(def.bot ? { bot: chooser } : {}) }), [def.feats, def.bot, chooser]));
   const lobby = (): void => route.go({ kind: 'lobby' }, { replace: true });
@@ -139,7 +140,7 @@ function MatchRoute<S, M, E extends TableEvent, O>({ def, matchId, route, onTide
 
 function PracticeRoute<S, M, E extends TableEvent, O>({ def, route, onTideOut }: RouteProps<S, M, E, O> & { onTideOut(): void }): ReactElement {
   const { go } = route;
-  const { chooser, handle } = useBot(def, onTideOut);
+  const { chooser, handle } = useBot(def, onTideOut, true);
   const session = useSoloSession(def.game, 'main', useMemo(() => ({ bot: chooser, feats: def.feats }), [chooser, def.feats]));
   const [setup, setSetup] = useState(false);
   const { create, busy, error, clear } = useCreate(def, session.restart, (to) => {
@@ -188,13 +189,18 @@ function TabletopRoute<S, M, E extends TableEvent, O>({ def, route }: RouteProps
   );
 }
 
-/** One worker per play route. Questions asked before it is up wait for it. */
-function useBot<S, M, E extends TableEvent, O>(def: TableGameDef<S, M, E, O>, onOut: () => void): { chooser: BotChooser<S, M>; handle: ShellBotHandle<S, M> | null } {
+/**
+ * One worker per play route, started at once for practice (hints need it) and otherwise by the first question: a match
+ * between two people never starts one. Questions asked before it is up wait for it.
+ */
+function useBot<S, M, E extends TableEvent, O>(def: TableGameDef<S, M, E, O>, onOut: () => void, atOnce: boolean): { chooser: BotChooser<S, M>; handle: ShellBotHandle<S, M> | null } {
   const [handle, setHandle] = useState<ShellBotHandle<S, M> | null>(null);
+  const [wanted, setWanted] = useState(atOnce);
   const now = useRef<{ handle: ShellBotHandle<S, M> | null; out: boolean; waiting: (() => void)[] }>({ handle: null, out: false, waiting: [] });
   const latest = useRef({ connect: def.bot?.connect, onOut });
   latest.current = { connect: def.bot?.connect, onOut };
   useEffect(() => {
+    if (!wanted) return;
     const cell = now.current;
     const { connect } = latest.current;
     let made: ShellBotHandle<S, M> | null = null;
@@ -215,7 +221,7 @@ function useBot<S, M, E extends TableEvent, O>(def: TableGameDef<S, M, E, O>, on
       cell.out = false;
       made?.dispose();
     };
-  }, [def.game]);
+  }, [def.game, wanted]);
   const chooser = useCallback<BotChooser<S, M>>(
     (view, seat, level, seed) =>
       new Promise((resolve, reject) => {
@@ -223,7 +229,10 @@ function useBot<S, M, E extends TableEvent, O>(def: TableGameDef<S, M, E, O>, on
           const cell = now.current;
           if (cell.handle) cell.handle.choose(view, seat, level, seed).then(resolve, reject);
           else if (cell.out) reject(new Error('the Tide is out')); // core then plays a simple move
-          else cell.waiting.push(ask);
+          else {
+            cell.waiting.push(ask);
+            setWanted(true);
+          }
         };
         ask();
       }),

@@ -218,7 +218,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await state(b, 'pair-seen');
     await b.getByRole('button', { name: 'Back', exact: true }).tap();
     await b.waitForURL((url) => url.pathname === '/');
-    await visit(b, '/');
+    await open(b, '/'); // home may greet B with a Bond level; a fresh load leaves that behind
     await visit(a, '/');
   });
 

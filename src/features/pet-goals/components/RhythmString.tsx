@@ -5,6 +5,7 @@ import { sfx, useReducedMotion } from '@/core/fx';
 import type { CareItem } from '@/kits/pet-cove-kit';
 import { beadView, beadsAltText } from '../logic/beads';
 import type { BeadLike, BeadShape } from '../logic/beads';
+import type { LocalDay } from '../logic/dates';
 import './forage.css';
 
 const STEP = 23;
@@ -36,12 +37,26 @@ function Bead({ shape, x, y }: { shape: BeadShape; x: number; y: number }): Reac
       );
     case 'ring':
       return <circle cx={x} cy={y} r="5" fill="var(--oh-surface)" stroke="var(--oh-ink-3)" strokeWidth="1.6" />;
+    case 'none':
+      return null;
     default:
       return <circle cx={x} cy={y} r="2" fill="var(--oh-ink-3)" />;
   }
 }
 
-export function RhythmString({ beads, item }: { beads: readonly BeadLike[]; item: Pick<CareItem, 'schedule'> }): ReactNode {
+/** Two leaves on the string where the goal was planted. */
+function Sprout({ x, y }: { x: number; y: number }): ReactNode {
+  return (
+    <g className="pg-bead">
+      <path d={`M${x} ${y}v-5`} stroke="var(--oh-good)" strokeWidth="1.6" strokeLinecap="round" />
+      <path d={`M${x} ${y - 5}c-6 0-7.5-3-7.5-6 5 0 7.5 2 7.5 6zM${x} ${y - 5}c0-4 2.5-6 7.5-6 0 3-1.5 6-7.5 6z`} fill="var(--oh-good)" />
+    </g>
+  );
+}
+
+export interface RhythmStringProps { beads: readonly BeadLike[]; item: Pick<CareItem, 'schedule'>; /** the day it was planted */ createdDay?: LocalDay }
+
+export function RhythmString({ beads, item, createdDay }: RhythmStringProps): ReactNode {
   const reduced = useReducedMotion();
   const n = beads.length;
   const threaded = beads.filter((b) => b.state === 'done' || b.state === 'tiny').length;
@@ -52,12 +67,13 @@ export function RhythmString({ beads, item }: { beads: readonly BeadLike[]; item
   }, []);
   if (n === 0) return null;
   const at = beads.map((_, i) => [PAD + i * STEP, sag(i, n)] as const);
+  const planted = beads.findIndex((b) => b.day === createdDay);
   const width = PAD * 2 + (n - 1) * STEP;
   return (
-    <svg viewBox={`0 0 ${width} 58`} className="block h-auto w-full" role="img" aria-label={beadsAltText(beads)} data-still={reduced || undefined}>
+    <svg viewBox={`0 0 ${width} 58`} className="block h-auto w-full" role="img" aria-label={beadsAltText(beads, createdDay)} data-still={reduced || undefined}>
       <polyline points={[[0, 16], ...at, [width, 16]].map((p) => p.join(',')).join(' ')} fill="none" stroke="var(--oh-ink-3)" strokeWidth="1.6" strokeLinejoin="round" />
       {beads.map((b, i) => {
-        const { shape } = beadView(b, item);
+        const { shape } = beadView(b, item, createdDay);
         const last = i === n - 1;
         return (
           // The state is in the key, so today's bead drops in when the goal is ticked here.
@@ -66,6 +82,7 @@ export function RhythmString({ beads, item }: { beads: readonly BeadLike[]; item
           </g>
         );
       })}
+      {planted > 0 && <Sprout x={at[planted][0]} y={at[planted][1] - 9} />}
       <path d={`M${at[n - 1][0]} 38v5`} stroke="var(--oh-ink-2)" strokeWidth="1.6" strokeLinecap="round" />
       <text x={width - 1} y="54" textAnchor="end" fontSize="10.5" fontWeight="700" fill="var(--oh-ink-2)">today</text>
     </svg>

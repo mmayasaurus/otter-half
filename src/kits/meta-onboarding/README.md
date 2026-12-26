@@ -88,7 +88,7 @@ six `gift.*` items and the raft charm into the pet catalogue registers `grantIte
 
 | Document | Who writes | Content |
 |---|---|---|
-| `meta-onboarding.journey/raft` | either, set-once fields | `{ v, startedAt, launched?, firstQuestionId?, pairedAt?, raftBuiltAt? }` |
+| `meta-onboarding.journey/raft` | either, set-once fields | `{ v, startedAt, launched?, firstQuestionId?, pairedAt?, raftBuiltAt?, firstOpened?, bothOpened? }`; the last two guard a feed line and a count |
 | `meta-onboarding.journey/confirm` | the first member, once | `{ memberId, by }` |
 | `meta-onboarding.crates/{crate}.{member}` | that member | `{ crateId, memberId }` |
 | `meta-onboarding.planks/{member}` | that member | `{ installed?, otter?, nudges?, firstTouch?, raftKey?, auto?, charm? }`, only ever true |
@@ -96,12 +96,12 @@ six `gift.*` items and the raft charm into the pet catalogue registers `grantIte
 | `meta-onboarding.basket/note.draft`, `/gift.draft` | packer, private | the same, before it is tucked in |
 | `meta-onboarding.firstq/{member}` | that member, `sealed: 'first-question'` | `{ memberId, questionId, text, viaBasket? }` |
 | `meta-onboarding.firstq/{member}.draft` | that member, private | the same |
-| `meta-onboarding.me/{member}` | that member, private | what I have seen, hidden and been paid for |
+| `meta-onboarding.me/{member}` | that member, private | what I have seen and hidden, and marks of what I was given (`answered`, `touchPaid`, `builtPaid`, `giftGiven`, `charmGiven`), each written after the giving went through |
 
 Until both have answered, my person's `firstq` document arrives `locked` with `data: null`.
 
-On the phone (`PREFS` in `docs.ts`): the welcome draft, a code waiting for a network, a "yes" waiting for a network,
-the invite ticket, the otter draft, and the plan of an unfinished restart.
+On the phone (`PREFS` in `docs.ts`): the welcome draft, a code waiting for a network, a join that was sent but
+never answered (`attempt`), a "yes" waiting for a network, the invite ticket, the otter draft, and the plan of an unfinished restart.
 
 ## How it is put together
 
@@ -109,6 +109,14 @@ the invite ticket, the otter draft, and the plan of an unfinished restart.
 services, the facades and the other kits. `testing/` holds an in-memory server and two pretend phones, used by the unit
 tests and the demo alike. `ops/flow.ts` runs launching and joining outside React, because the shell replaces its tree
 when a session appears.
+
+`ops/settle.ts` works out from the documents what no single phone can know as it happens: both answered or opened the
+same crate in the same moment, or a reward did not go through. `OnboardingHost` runs it whenever something changed;
+everything in it is safe to repeat. A new "when both have …" belongs there, not in the action of whoever came second.
+
+After an offline failure `runJoin` keeps the attempt, because the seat may already be taken by this very phone. Try
+again, the next start and a returning signal send the join again (`canResume`) instead of looking at the code, which
+would only say "full".
 
 **Do**
 
@@ -131,7 +139,7 @@ when a session appears.
   second, separate step with an explanation and the Locker's hold button. A pet-otter name changed between launching and
   declining goes back to the one chosen at launch.
 - **Otters.** With the pet kit present its creator appears as it is, with its own preview, and Next waits for a valid
-  name. The finished otter is also saved as the member's pet profile, so nobody makes an otter twice. Two optional
+  name. The creator's stacked layout is used: two columns leave too little room at 360 px. The finished otter is also saved as the member's pet profile, so nobody makes an otter twice. Two optional
   slots were added for this: `otterProblem` and `finishOtter`.
 - **Raft key day** is "later" in the spec and is in, because the server keeps keys now: plank, banner from day three and
   `/welcome/raft-key` show while `useRaftKeyStatus().available` is true (`meta-settings`). Without keys the plank lays
@@ -144,6 +152,13 @@ when a session appears.
   steps show. The shell keeping one event for everybody would be tidier:
   `docs/requests/meta-onboarding--install-prompt.md`.
 - **Moving into the iPhone app:** "Bring this Raft to the app" shows a ten-minute link code on the install screen, and the new app takes it under Come back aboard (`/aboard`, from `meta-settings`).
+- **Back ashore** says only that this phone is not on that Raft any more, and has the way to `/aboard` as well. The SDK
+  cannot tell being set ashore from signing out (`docs/requests/meta-onboarding--signout-reason.md`).
+- **Things kept back.** "Keep them" in the ceremony leaves the drafts in the basket, which gets "Hand it over" and "Let
+  it go" for each, and a row in the Locker.
+- **Gifts and the charm** have no catalogue items yet, so the basket promises no place in the Cove. They are given as
+  soon as somebody registers `grantItem`, also to people who opened theirs before.
+- **The pairing line in the Wake** leaves the Raft's name out when the feed's copy lint would refuse it.
 - **Opening the basket** is a compare-and-set online, as the spec has it. At sea the mark is a merge that waits in the
   queue, so the basket still opens. Taking something out again needs the network.
 - **Copy** changed to pass the lint: "{name} joined the Raft", "We tied the Raft. Aboard {raft}: {a} and {b}.", the
@@ -155,4 +170,4 @@ when a session appears.
 
 Requests: `docs/requests/meta-onboarding--identity.md`, `--install-prompt.md`, `--raft-key.md`,
 `--signout-writes.md`, `--home-ring-button.md`,
-`--signed-out-toast.md`.
+`--signed-out-toast.md`, `--signout-reason.md`, `--feed-couple-words.md`, `--welcome-gifts.md`.

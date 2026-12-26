@@ -350,8 +350,16 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await open(b);
     await expect(b.getByText("Yesterday's shoreline")).toBeVisible();
     await b.getByText("Yesterday's shoreline").tap();
-    await expect(b.getByText(`${pair.a.name} caught 9 of 9 drops`)).toBeVisible();
     await expect(b.getByRole('button', { name: 'Play it unscored' })).toHaveCount(3);
+    // For half an hour after 04:00 yesterday's round is still open: A's result must stay sealed until it closes.
+    const stillOpen = await inApp(b, async (key) => {
+      const { raftDayClose } = await import('/src/kits/word-duo-kit/index.ts');
+      const { now } = await import('/src/core/sdk/index.ts');
+      return now() < raftDayClose(key);
+    }, day);
+    const seen = b.getByText(`${pair.a.name} caught 9 of 9 drops`);
+    if (stillOpen) await expect(seen).toHaveCount(0);
+    else await expect(seen).toBeVisible();
     expect(await b.locator('body').innerText()).not.toMatch(/did ?n.t play|did not play|missed|streak/i);
     await shot('solo-paddle', { fullPage: true });
   });

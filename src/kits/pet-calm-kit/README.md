@@ -44,16 +44,18 @@ const plan: BreathPlan = { patternId: 'even-tide', seconds: 60, gentler: false, 
 | `otters?`, `echo?` | One or two member ids, the first is drawn left. `echo` is a subset of `otters`. |
 | `cues?`, `onCuesChange?` | Controlled `{ sound, haptics, words }`. Omit to use this phone's saved choice. |
 | `onPaceChange?(pace)` | From the cue sheet. For a pattern without holds, `skipHolds` comes back as you passed it: safe to save. |
-| `controls?` | `'full'` (default), `'minimal'` (no cue sheet), `'none'` (starts by itself, silent until the scene is tapped). |
+| `controls?` | `'full'` (default), `'minimal'` (no cue sheet), `'none'` (starts by itself, silent until a tap anywhere on the page). |
 | `keepAwake?`, `countAfterSec?`, `resumeKey?` | Defaults `true`, `30`, none. |
 | `onProgress?(frame)` | At most 4 a second, only while breathing. |
 | `onDone(summary)` | Exactly once per pacer: finished, "Finish here", "Step out", or unmounted while under way. |
 
 It fills its parent and wants a height: give it a flex column or `h-full`; about 500 px reads well. In a tight box (a
 short phone, very large text) the scene shrinks first, then the scene and words scroll together, kept at the words while
-breathing; the buttons always stay on screen. In a parent that grows with its content the scene is 200 to 320 px high, by the height of the phone. Begin,
-Pause and Resume share one spot, so a second tap within 500 ms presses nothing. The end frame stays up until you replace the pacer. A different `pattern` or `startAt` starts over; use
-`key` to restart the same one. `seconds` is only read again while it is waiting for Begin.
+breathing; the buttons always stay on screen. In a parent that grows with its content the scene is 200 to 320 px high,
+by the height of the phone. Begin, Pause and Resume share one spot, so a second tap within 500 ms presses nothing.
+
+The end frame stays up until you replace the pacer. A different `pattern` or `startAt` starts over; use `key` to restart
+the same one. `seconds` is only read again while it is waiting for Begin.
 
 `BreathSummary`: `{ seconds, cycles, completed, counted, minutes, patternId, gentler, skipHolds, duet }`.
 

@@ -8,7 +8,7 @@ export const COPY = {
   'header.around': 'around',
   'header.timeFor': '{time} for {name}',
   'header.solo': 'Just you so far',
-  'offline.banner': "You're offline. Keep writing, it all goes when you surface.",
+  'offline.banner': 'Offline. It all goes when you surface.',
 
   // thread
   'divider.left': 'Left for you',
@@ -41,6 +41,7 @@ export const COPY = {
   'composer.cancelReply': 'Cancel reply',
   'composer.replyingTo': 'Replying to {name}',
   'composer.emptyEdit': 'Unsend instead?',
+  'composer.tooLong': 'Too long for one message by {n}. Two would do it.',
   'composer.returned': "That one didn't go. It's back in the box.",
   'composer.attach': 'Add photos, a sticker or an ear',
   'composer.reading': 'Getting your photos ready…',

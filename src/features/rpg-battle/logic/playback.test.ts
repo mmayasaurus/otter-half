@@ -6,8 +6,9 @@ import { begin, exchange, realIndex, SEED, type Played } from './fixture.test-ut
 import { hintFor } from './hints';
 import { idsRead, lessonsFor, nextLesson, triggersNow } from './lessons';
 import { notableOf } from './notable';
-import { castOf, cardsOf, openingLine, settleLines } from './packExtras';
+import { castOf, cardsOf, openingLine, settleTales } from './packExtras';
 import { linksOf, planRows, splitRounds, tallyRound } from './reveal';
+import { missedAt } from './splice';
 import type { ExchangeTally, FightDoc } from './types';
 
 let c: ContentIndex;
@@ -193,7 +194,18 @@ describe('words of the content packs', () => {
       expect(rows.length).toBeGreaterThan(0);
       for (const r of rows) if (r.kind === 'looseEnd') expect(cardsOf(c, r.defId).length).toBeGreaterThan(0);
       expect(openingLine(c, f.end.encId, 'k')).toBe(openingLine(c, f.end.encId, 'k'));
-      if (f.end.outcome === 'settled' && rows.some((r) => r.kind === 'looseEnd')) expect(settleLines(f.end, c).length).toBeGreaterThan(0);
+      if (f.end.outcome === 'settled' && rows.some((r) => r.kind === 'looseEnd')) expect(settleTales(f.end, c).every((t) => t.line !== '')).toBe(true);
     }
+  });
+});
+
+describe('a Splice that did not come off', () => {
+  const round: BattleEvent = { t: 'round', n: 1 };
+  const act = (uid: string, was?: string): BattleEvent => ({ t: 'act', uid, use: 'guard', speed: 'steady', ...(was && { was }) });
+  it('is told once: at the second half when both missed, or as a lone half', () => {
+    const both = [round, act('a', 'splice'), act('f1'), act('b', 'splice')];
+    expect(both.map((_, i) => missedAt(both, i))).toEqual([null, null, null, 'same']);
+    const lone = [round, act('a', 'splice'), act('b'), round, act('b', 'splice')];
+    expect(lone.map((_, i) => missedAt(lone, i))).toEqual([null, 'lone', null, null, 'lone']);
   });
 });

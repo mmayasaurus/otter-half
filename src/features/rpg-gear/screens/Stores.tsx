@@ -168,12 +168,12 @@ export default function Stores() {
                   return (
                     <li key={m.id}>
                       <button
-                        type="button" className="gear-row" data-material={m.id} onClick={() => { setPicked(m); setOpen(true); }}
+                        type="button" className="gear-row flex-wrap" data-material={m.id} onClick={() => { setPicked(m); setOpen(true); }}
                         aria-label={g.theirs ? say(COPY.rowNameBoth, { material: m.name, n, partner: g.partnerName, m: p }) : say(COPY.rowName, { material: m.name, n })}
                       >
                         <MaterialIcon id={m.id} size={40} />
-                        <span className="min-w-0 flex-1 leading-tight font-bold">{m.name}</span>
-                        <span className="nums flex flex-col items-end text-sm leading-snug">
+                        <span className="min-w-0 flex-[1_1_5.5rem] leading-tight font-bold">{m.name}</span>
+                        <span className="nums ml-auto flex flex-col items-end text-sm leading-snug">
                           <span className="font-bold">{say(COPY.yours, { n })}</span>
                           {g.theirs && <span className="text-ink-2">{say(COPY.theirs, { partner: g.partnerName, n: p })}</span>}
                         </span>

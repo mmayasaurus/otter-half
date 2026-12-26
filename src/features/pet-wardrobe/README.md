@@ -17,7 +17,7 @@ your partner's otter. Spec: `docs/specs/pet/pet-wardrobe.md`.
 
 | File | What |
 | --- | --- |
-| `Ceremony.test.tsx` `OtterPage.test.tsx` `e2e.play.mjs` | Pace of the ceremony and fit of every stage; what a visitor may see; two phones |
+| `Ceremony.test.tsx` `CoatTab.test.tsx` `OtterPage.test.tsx` `e2e.play.mjs` | Pace of the ceremony and fit of every stage; a creator that cannot be fetched; what a visitor may see; two phones |
 | `own.ts` `draft.ts` `outfit.ts` `surprise.ts` `duo.ts` `about.ts` | Pure logic, tested in `logic.test.ts` |
 | `content.ts` | Every sentence and word list, tested in `content.test.ts` |
 | `store.ts` | Drafts, last slot, surprise counter, live-region text: memory only, cleared by a reload |
@@ -44,6 +44,8 @@ your partner's otter. Spec: `docs/specs/pet/pet-wardrobe.md`.
   feet per stage (`fitSize`, `footOf`). Without this a grown otter's hat left the picture.
 - **Ceremony taps**: a tap within 450 ms of the story moving by itself is ignored, so no beat is skipped unseen. The last
   beat has "Lovely" in place of "Skip"; both would do the same there.
+- **The Coat tab's creator** is fetched quietly once the pool has settled, so that all four tabs work offline after one visit.
+  If it could not be fetched, only that tab says so. Wanted from the kit: `docs/requests/pet-wardrobe--creator-offline.md`.
 - **Screen readers** cannot be detected by a page. The ceremony stops advancing by itself at the first key press.
 - **Reward reason** is "First look saved", not the spec's `pet.wardrobe.first-look`: the shell shows the reason to people in
   the toast and the ledger. The idempotency key is the spec's.

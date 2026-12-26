@@ -30,7 +30,7 @@ function show(view: FourState, over: Partial<Props> & { mode?: string; outcome?:
   const me = rest.me ?? 0;
   const interactive = rest.interactive ?? (view.over === null && view.turn === me);
   const props = {
-    session: { mode, outcome, myTurn: view.turn === me }, view, me, interactive, legal: interactive ? game.legalMoves(view, me) : [], playing: null, proposed: null, ghost: null,
+    session: { mode, outcome, seats: [{ who: me === 1 && mode === 'solo' ? 'tide' : 'm-sam' }, { who: me === 0 && mode === 'solo' ? 'tide' : 'm-robin' }], myTurn: view.turn === me }, view, me, interactive, legal: interactive ? game.legalMoves(view, me) : [], playing: null, proposed: null, ghost: null,
     hint: null, comfort: COMFORT, hints: false, cancel: vi.fn(), names: ['Sam', 'Robin'], lastEvents: null, policyFor: () => 'preview',
     phase: view.over ? 'over' : interactive ? 'play' : 'waiting', ...calls, ...rest,
   } as unknown as Props;
@@ -132,6 +132,7 @@ describe('aiming', () => {
 describe('learner marks', () => {
   it('dots for every open column, a warning where the Tide would win, and the Tide its own suggestion', () => {
     show(play('343437'.slice(0, 5)), { me: 1, mode: 'solo', hints: true });
+    expect(all('[data-tide-disc]')).toHaveLength(3);
     expect(marked('threat')).toEqual([21]);
     expect(marked('legal')).toEqual([0, 6, 12, 26, 30, 36]);
     expect(calls.say.mock.calls).toEqual([['The Tide is one disc from a line. Column 4 stops it.']]);

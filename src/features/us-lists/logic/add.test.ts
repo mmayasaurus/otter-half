@@ -101,6 +101,37 @@ describe('adding groceries', () => {
   });
 });
 
+describe('notes and names', () => {
+  it('keeps a note typed onto something already listed', () => {
+    const s = new Store();
+    s.add(ME, T0, [{ title: 'milk' }]);
+    expect(s.add(ME, T0 + 1, [{ title: 'milk', note: 'the barista one' }]).outcomes[0].feedback).toBe('noted');
+    expect(s.rows()[0].data.note).toBe('the barista one');
+    expect(s.add(YOU, T0 + 2, [{ title: 'milk', note: 'two if on offer' }]).outcomes[0].feedback).toBe('twin');
+    expect(s.rows()[0].data.note).toBe('the barista one · two if on offer');
+    expect(s.add(ME, T0 + 3, [{ title: 'milk', note: 'The Barista one' }]).outcomes[0].feedback).toBe('already');
+    s.apply([{ op: 'merge', coll: COLL.items, id: id('milk'), patch: { done: true, doneAt: T0 + 5, doneBy: ME } }]);
+    s.add(ME, T0 + 6, [{ title: 'milk', note: 'cold' }]);
+    expect(s.rows()[0].data.note).toBe('the barista one · two if on offer · cold');
+  });
+
+  it('never cuts a note to fit another in', () => {
+    const s = new Store();
+    s.add(ME, T0, [{ title: 'milk', note: 'x'.repeat(270) }]);
+    s.add(YOU, T0 + 1, [{ title: 'milk', note: 'something longer than that' }]);
+    expect(s.rows()[0].data.note).toBe('x'.repeat(270));
+  });
+
+  it('takes a name without a single letter, once', () => {
+    const s = new Store();
+    expect(s.add(ME, T0, [{ title: '🍕' }]).outcomes).toHaveLength(1);
+    expect(s.add(YOU, T0 + 1, [{ title: ' 🍕 ' }]).outcomes[0].feedback).toBe('twin');
+    expect(s.rows()).toHaveLength(1);
+    expect(s.rows()[0].data).toMatchObject({ title: '🍕', norm: '🍕' });
+    expect(s.add(ME, T0 + 2, [{ title: '\u200b' }, { title: '\u00a0 ' }]).outcomes).toEqual([]);
+  });
+});
+
 describe('adding elsewhere', () => {
   it('allows duplicates on checklists and keeps the order', () => {
     const s = new Store();

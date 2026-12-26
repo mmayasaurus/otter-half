@@ -8,12 +8,12 @@ import { Figure } from '../art/scene';
 import { isWhole, parseCode } from '../codes';
 import { sameColor } from '../content/colors';
 import { PRESETS } from '../content/otters';
-import { PREFS } from '../docs';
+import { PREFS, type WelcomeDraft } from '../docs';
 import { codeFromSearch } from '../gate';
 import { useDraft, useRaft } from '../hooks';
 import { meIn, pairStateOf } from '../logic/pairing';
-import { runJoin, useFlow } from '../ops/flow';
-import { readPendingCode, savePendingCode } from '../ops/pairing';
+import { canResume, runJoin, useFlow } from '../ops/flow';
+import { hasAttempt, readPendingCode, savePendingCode } from '../ops/pairing';
 import { useEnv } from '../ports';
 import { t } from '../strings';
 import type { JoinFailure, RaftPeek } from '../types';
@@ -43,6 +43,17 @@ export function JoinScreen({ params }: { params?: Record<string, string> }): Rea
   const turn = useRef(0);
   const state = pairStateOf(raft);
 
+  /**
+   * After an answer that never came, this very phone may already hold the seat. Looking at the code would then say
+   * "full", so the join itself is sent again. Never by itself from a Raft of one's own: that one would be dissolved.
+   */
+  const resume = useCallback((value: string): boolean => {
+    const kept = env.prefs.get<WelcomeDraft | null>(PREFS.draft, null);
+    if (state !== 'no-raft' || !canResume(env, kept, value)) return false;
+    void runJoin(env, kept);
+    return true;
+  }, [env, state]);
+
   const look = useCallback(async (value: string) => {
     const mine = ++turn.current;
     setPhase({ kind: 'looking', slow: false });
@@ -53,6 +64,9 @@ export function JoinScreen({ params }: { params?: Record<string, string> }): Rea
       if (res.ok) {
         sfx.play('splash', { volume: 0.7 });
         setPhase({ kind: 'found', peek: res.value });
+      } else if (res.reason === 'full' && hasAttempt(env, value)) {
+        // The second one aboard is probably me. The join knows; it hands the same seat back or says no.
+        if (!resume(value)) setPhase({ kind: 'found', peek: null });
       } else {
         if (res.reason === 'offline') savePendingCode(env, value);
         else env.prefs.set(PREFS.pendingCode, null);
@@ -65,28 +79,49 @@ export function JoinScreen({ params }: { params?: Record<string, string> }): Rea
     } finally {
       clearTimeout(timer);
     }
-  }, [env]);
+  }, [env, resume]);
+  const again = useCallback((value: string) => { if (!resume(value)) void look(value); }, [resume, look]);
 
   // A code that came with the link (or was kept from last time) is looked up by itself.
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    if (draft.problem) save({ problem: undefined });
-    else if (code && (state === 'no-raft' || state === 'solo-float')) void look(code);
-  }, [code, state, draft.problem, look, save]);
+    if (!draft.problem && code && (state === 'no-raft' || state === 'solo-float')) again(code);
+  }, [code, state, draft.problem, again]);
+  // A join that failed says why right here, also when it was started from this very screen.
+  useEffect(() => {
+    if (!draft.problem || flow.kind !== 'idle') return;
+    setCode(draft.problem.code);
+    setPhase({ kind: 'failed', reason: draft.problem.reason });
+    save({ problem: undefined });
+  }, [draft.problem, flow.kind, save]);
   // …and again when the signal is back.
   const wasOnline = useRef(online);
   useEffect(() => {
-    if (online && !wasOnline.current && phase.kind === 'failed' && phase.reason === 'offline' && code) void look(code);
+    if (online && !wasOnline.current && phase.kind === 'failed' && phase.reason === 'offline' && code) again(code);
     wasOnline.current = online;
-  }, [online, phase, code, look]);
+  }, [online, phase, code, again]);
+  // The breather ends by itself: at the time that was named, or on coming back to the app after it.
+  const paused = phase.kind === 'failed' && phase.reason === 'slow-down';
+  const retryAt = env.identity.retryAt();
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (!paused || retryAt === undefined) return;
+    const tick = () => redraw((n) => n + 1);
+    const timer = setTimeout(tick, Math.max(0, retryAt - env.device.now()) + 50);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [paused, retryAt, env]);
 
   if (flow.kind === 'tying' || flow.kind === 'tied') return <Tying tight={flow.kind === 'tied'} />;
   if (state === 'awaiting-confirm' || state === 'paired') {
     return (
       <Frame title={t('join.title')} back={() => env.nav.go('/')} footer={<Button size="lg" block onClick={() => env.nav.go('/')}>{t('invite.btn.raft')}</Button>}>
-        <p className="mt-6 text-center text-lg text-ink">{t('join.aboard', { raft: raft?.name ?? '' })}</p>
+        <p className="mt-6 text-center text-lg text-ink [overflow-wrap:anywhere]">{t('join.aboard', { raft: raft?.name ?? '' })}</p>
         <TextButton onClick={() => env.nav.go('/settings')}>{t('join.aboard.btn')}</TextButton>
       </Frame>
     );
@@ -112,12 +147,12 @@ export function JoinScreen({ params }: { params?: Record<string, string> }): Rea
     if (sameColor(me.color, peek?.inviter.color)) env.nav.go('/welcome/you');
     else void runJoin(env, next);
   };
-  const retryAt = env.identity.retryAt();
+  const blocked = paused && retryAt !== undefined && retryAt > env.device.now();
   const failure = phase.kind !== 'failed' ? null
     : phase.reason === 'unknown' ? t('join.unknown')
-      : phase.reason === 'slow-down' ? (retryAt ? t('join.slow-down', { time: formatTime(retryAt) }) : t('join.slow-down.plain'))
+      : phase.reason === 'slow-down' ? (retryAt === undefined ? t('join.slow-down.plain') : blocked ? t('join.slow-down', { time: formatTime(retryAt) }) : t('join.rested'))
         : t(`join.${phase.reason}`);
-  const blocked = phase.kind === 'failed' && phase.reason === 'slow-down' && retryAt !== undefined && retryAt > env.device.now();
+  const canRetry = phase.kind === 'failed' && (phase.reason === 'error' || phase.reason === 'offline' || (paused && !blocked));
   const found = phase.kind === 'found';
 
   return (
@@ -140,7 +175,7 @@ export function JoinScreen({ params }: { params?: Record<string, string> }): Rea
           {phase.kind === 'looking' && (phase.slow
             ? <Trouble text={t('join.slow')} onRetry={() => void look(code)} />
             : <p className="text-center text-ink-2">{t('join.looking')}</p>)}
-          {failure && <Trouble text={failure} onRetry={phase.kind === 'failed' && (phase.reason === 'error' || phase.reason === 'offline') ? () => void look(code) : undefined} />}
+          {failure && <Trouble text={failure} onRetry={canRetry ? () => again(code) : undefined} />}
           {found && (
             <motion.div
               className="flex flex-col items-center text-center"
@@ -150,7 +185,7 @@ export function JoinScreen({ params }: { params?: Record<string, string> }): Rea
               <span className="rounded-pill bg-surface p-2" style={{ boxShadow: `0 0 0 5px ${peek?.inviter.color ?? 'var(--oh-primary)'}` }}>
                 <Figure look={peek?.inviter.otter ?? PRESETS[1].look} pose="wave" mood="excited" size={138} />
               </span>
-              <p className="mt-5 text-balance font-display text-[1.6rem] leading-tight text-ink">
+              <p className="mt-5 max-w-full text-balance [overflow-wrap:anywhere] font-display text-[1.6rem] leading-tight text-ink">
                 {peek ? t('join.found', { name: peek.inviter.name, raft: peek.raftName }) : t('join.found.plain')}
               </p>
               {!peek && <p className="mt-2 text-ink-2">{t('join.found.plain.body')}</p>}

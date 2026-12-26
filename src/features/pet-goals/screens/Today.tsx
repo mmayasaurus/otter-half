@@ -1,5 +1,5 @@
 // Today: what is on the tide, ticked with one thumb.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Archive, ChevronDown, ExternalLink, Lightbulb, PenLine, Plus, Search, Undo2, Waves } from 'lucide-react';
@@ -27,8 +27,10 @@ import { formatLong } from '../logic/dates';
 import { draftFromIdea } from '../logic/ideas';
 import { launchLabel, parseLink, returnPath, withReturn } from '../logic/launch';
 import { itemInputFromDraft } from '../logic/schedule';
+import { MOVED_MS, STEADY_MS, rowsMoved, sameOrder, steadyOrder } from '../logic/steady';
 import { GROUP_LABELS, GROUP_ORDER, canSetAside, entriesFor, finishedOnce, focusGroup, partOfDay, rowStateText } from '../logic/today';
-import type { GroupId, TodayRowView, WheneverRowView } from '../logic/today';
+import type { GroupId, TodayRowView, TodayView, WheneverRowView } from '../logic/today';
+import { sweepPauses } from '../pauses';
 import { ribbonFor, useRibbons } from '../ribbons';
 import type { Ribbon } from '../ribbons';
 
@@ -95,6 +97,10 @@ export default function Today(): ReactNode {
     }
   }, [ready, day.all, day.recent, today]);
 
+  useEffect(() => {
+    if (ready) sweepPauses(today).catch((error: unknown) => console.warn('[pet-goals] old pauses were not swept', error));
+  }, [ready, today]);
+
   // Decided when it first applies and kept for this visit, so it neither flickers nor comes twice a day.
   const [hint, setHint] = useState(false);
   useEffect(() => {
@@ -144,11 +150,46 @@ function LoadingRows(): ReactNode {
 
 // ---- the list -----------------------------------------------------------------------------------------------------
 
+const keyOf = (group: GroupId | 'shelf', id: string): string => `${group}|${id}`;
+
+/** The groups in the order they are shown: a finished row keeps its place for a breath before it sinks. */
+function useSteadyGroups({ groups, whenever }: TodayView): { groups: TodayView['groups']; justMoved(at: number): boolean } {
+  const shelf = useMemo(() => whenever.map((r) => keyOf('shelf', r.item.id)), [whenever]);
+  const natural = useMemo(() => GROUP_ORDER.flatMap((g) => groups[g].map((r) => keyOf(g, r.item.id))), [groups]);
+  const [order, setOrder] = useState<readonly string[]>(natural);
+  const shown = useMemo(() => steadyOrder(order, natural), [order, natural]);
+  useEffect(() => {
+    if (sameOrder(shown, natural)) {
+      if (!sameOrder(order, natural)) setOrder(natural);
+      return;
+    }
+    const timer = setTimeout(() => setOrder(natural), STEADY_MS);
+    return () => clearTimeout(timer);
+  }, [shown, order, natural]);
+
+  const all = useMemo(() => [...shown, ...shelf], [shown, shelf]);
+  const seen = useRef<readonly string[]>(all);
+  const movedAt = useRef(-Infinity);
+  useLayoutEffect(() => {
+    if (rowsMoved(seen.current, all)) movedAt.current = performance.now();
+    seen.current = all;
+  }, [all]);
+  const justMoved = useCallback((at: number) => at - movedAt.current < MOVED_MS, []);
+
+  const steady = useMemo(() => {
+    const place = new Map(shown.map((key, i) => [key, i]));
+    const at = (g: GroupId, r: TodayRowView): number => place.get(keyOf(g, r.item.id)) ?? 0;
+    return Object.fromEntries(GROUP_ORDER.map((g) => [g, [...groups[g]].sort((a, b) => at(g, a) - at(g, b))])) as TodayView['groups'];
+  }, [groups, shown]);
+  return { groups: steady, justMoved };
+}
+
 interface TideProps { day: ForageDay; ready: boolean; actions: GoalActions; part: ReturnType<typeof partOfDay>; wheneverOpen?: boolean; onWhenever(open: boolean): void }
 
 function Tide({ day, ready, actions, part, wheneverOpen, onWhenever }: TideProps): ReactNode {
   const nav = useNav();
   const { view } = day;
+  const steady = useSteadyGroups(view);
   const ribbons = useRibbons();
   const spotlightId = nav.query.get('item');
   const spotlit = findGoal(day.all, spotlightId)?.id ?? spotlightId;
@@ -177,12 +218,12 @@ function Tide({ day, ready, actions, part, wheneverOpen, onWhenever }: TideProps
   const [focus] = useState(() => (spotlit ? null : focusGroup(view.groups, part)));
   useEffect(() => { first.current?.scrollIntoView({ block: 'nearest' }); }, []);
 
-  const shared = { day, actions, ribbons, spotlit };
+  const shared = { day, actions, ribbons, spotlit, justMoved: steady.justMoved };
   return (
     <div onPointerDownCapture={touched} onClickCapture={touched}>
       {nothingDue && <p className="mt-4 text-ink-2">Nothing on today's tide. {view.whenever.length > 0 ? 'The Whenever shelf is open if you fancy a dive.' : 'Floating is a fine plan.'}</p>}
       {GROUP_ORDER.map((g) => {
-        const rows = view.groups[g];
+        const rows = steady.groups[g];
         if (rows.length === 0) return null;
         const done = isDone(rows);
         const closed = done && folded.has(g);
@@ -232,7 +273,7 @@ function FoldButton({ open, onClick, children }: { open: boolean; onClick(): voi
   );
 }
 
-interface RowContext { day: ForageDay; actions: GoalActions; ribbons: readonly Ribbon[]; spotlit: string | null }
+interface RowContext { day: ForageDay; actions: GoalActions; ribbons: readonly Ribbon[]; spotlit: string | null; /** the rows changed places a moment ago, so a tap made `at` that time was meant for something else */ justMoved(at: number): boolean }
 
 /** Opens the exercise behind a goal, with the way back. */
 function useLaunch(): (item: CareItem) => void {
@@ -245,7 +286,7 @@ function useLaunch(): (item: CareItem) => void {
   };
 }
 
-function useRowParts(item: CareItem, lane: 'me' | 'us', { day, actions, ribbons }: RowContext) {
+function useRowParts(item: CareItem, lane: 'me' | 'us', { day, actions, ribbons, justMoved }: RowContext) {
   const nav = useNav();
   const launch = useLaunch();
   const ours = lane === 'us';
@@ -257,7 +298,11 @@ function useRowParts(item: CareItem, lane: 'me' | 'us', { day, actions, ribbons 
     else if (canGarden) nav.open('pet-holdfasts', `/?item=${encodeURIComponent(item.id)}`);
   };
   return {
-    nav, launch, ours, canGarden, tiny, ribbon, open,
+    ours, canGarden, tiny, ribbon, open,
+    /** A tap that is not the tail of a double tap, nor aimed at a row that has just slid away. */
+    fresh: (at: number): boolean => !actions.cooling(item.id, at) && !justMoved(at),
+    launch: (): void => { actions.cool(item.id); launch(item); },
+    opens: day.installed(parseLink(item.launch)?.feature ?? '') ? launchLabel(item.launch) : undefined,
     holdTiny: ours && !tiny ? undefined : () => void actions.completeTiny(ours && tiny ? { ...item, tiny } : item),
     extra: ribbon?.folded ? <RibbonGlyph entryId={ribbon.entryId} /> : undefined,
     cheer: ribbon && !ribbon.folded ? <FinishLineCheer ribbon={ribbon} /> : undefined,
@@ -280,20 +325,23 @@ function TideRow({ row, ...ctx }: RowContext & { row: TodayRowView }): ReactNode
     canSetAside(row) && { label: 'Not today', icon: Waves, onSelect: () => void actions.setAside(item) },
     untick,
   ];
-  const tap = (openMenu: () => void): void => {
+  const tap = (openMenu: () => void, at: number): void => {
+    if (!p.fresh(at)) return;
     if (complete) { if (canUntick) openMenu(); else p.open(); }
     else if (sideBySide && p.canGarden) p.open();
-    else if (row.launchable) p.launch(item);
+    else if (row.launchable) p.launch();
     else void actions.complete(item);
   };
-  const sub = row.awaitingMyPaw ? <span className="text-together">{partnerOtter} marked it. Add your paw?</span>
-    : row.partnerDone ? <span className="text-together">{complete && row.lastEntryId === undefined ? `${partnerOtter} brought this one up.` : `${partnerOtter} dived for this one today.`}</span>
-    : complete ? (row.tiny ? 'The tiny version. Counted.' : undefined)
+  const theirs = row.awaitingMyPaw ? `${partnerOtter} marked it. Add your paw?`
+    : row.partnerDone ? (complete && row.lastEntryId === undefined ? `${partnerOtter} brought this one up.` : `${partnerOtter} dived for this one today.`)
+    : undefined;
+  const sub = theirs
+    ?? (complete ? (row.tiny ? 'The tiny version. Counted.' : undefined)
     : row.target > 1 ? `${row.done} of ${row.target}`
-    : item.anchor ?? (p.tiny ? `Tiny: ${p.tiny}` : undefined);
+    : item.anchor ?? (p.tiny ? `Tiny: ${p.tiny}` : undefined));
 
   return (
-    <GoalRow title={item.title} icon={item.icon} sub={sub} state={rowStateText(row)} done={complete} tiny={row.tiny} launch={row.launchable} ours={p.ours}
+    <GoalRow title={item.title} icon={item.icon} sub={sub} subOurs={theirs !== undefined} state={rowStateText(row)} done={complete} tiny={row.tiny} launch={row.launchable ? p.opens : undefined} ours={p.ours}
       pending={actions.pending.has(item.id)} spotlight={ctx.spotlit === item.id} menu={menu} onTap={tap}
       onHold={complete || sideBySide ? undefined : p.holdTiny} onAside={canSetAside(row) ? () => void actions.setAside(item) : undefined} extra={p.extra}>
       {p.cheer}
@@ -316,9 +364,9 @@ function ShelfRow({ row, ...ctx }: RowContext & { row: WheneverRowView }): React
   ];
   const sub = row.cue ?? (did ? 'Gathered today. Another dive is welcome.' : item.anchor ?? (p.tiny ? `Tiny: ${p.tiny}` : undefined));
   return (
-    <GoalRow title={item.title} icon={item.icon} sub={sub} state={state} done={did} tiny={row.tiny} launch={row.launchable} ours={p.ours}
+    <GoalRow title={item.title} icon={item.icon} sub={sub} state={state} done={did} tiny={row.tiny} launch={row.launchable ? p.opens : undefined} ours={p.ours}
       pending={actions.pending.has(item.id)} spotlight={ctx.spotlit === item.id} menu={menu}
-      onTap={() => (row.launchable ? p.launch(item) : void actions.complete(item))} onHold={p.holdTiny} extra={p.extra}>
+      onTap={(_, at) => { if (!p.fresh(at)) return; if (row.launchable) p.launch(); else void actions.complete(item); }} onHold={p.holdTiny} extra={p.extra}>
       {p.cheer}
     </GoalRow>
   );

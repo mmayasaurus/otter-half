@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barPrimary, barSecondary, barStatus } from './bars';
+import { barPrimary, barSecondary, barStatus, onlyMineIn } from './bars';
 import type { BarInput } from './bars';
 
 const base: BarInput = {
@@ -14,6 +14,7 @@ describe('status, one test per row', () => {
     ['offline hold', { hold: 'offline', proposal: 'preview' }, 'Waiting for signal'],
     ['committing', { hold: 'committing' }, 'Playing…'],
     ['shelved', { phase: 'shelved' }, 'On the Back Shelf'],
+    ['shelved under a held move', { phase: 'shelved', hold: 'offline', proposal: 'preview' }, 'On the Back Shelf'],
     ['over', { phase: 'over', toMove: null }, 'Went to Sam'],
     ['a proposal', { proposal: 'preview' }, 'Happy with that?'],
     ['both', { toMove: 'both' }, "Your go. Sam's setting up too."],
@@ -65,7 +66,26 @@ describe('the undo ladder', () => {
     ['it showed something', { ...waiting, revealed: true }, 'none'],
     ['too late', waiting, null],
     ['over', { phase: 'over', canUndo: 'ask' }, null],
+    ['put away under a lined-up move', { phase: 'shelved', proposal: 'preview' }, null],
   ])('%s', (_name, over, want) => {
     expect(barSecondary({ ...base, ...over })?.id ?? null).toBe(want);
+  });
+});
+
+describe('is mine the only half in?', () => {
+  const tapped = { both: true, from: 0 };
+  it.each<[string, Parameters<typeof onlyMineIn>, boolean]>([
+    ['on its way', [tapped, 0, false], true],
+    ['shown before the server has it', [tapped, 1, false], true],
+    ['in, and first', [{ ...tapped, n: 1 }, 1, false], true],
+    ['the other one followed', [{ ...tapped, n: 1 }, 2, false], false],
+    ['the other one got there in the same second', [{ ...tapped, n: 2 }, 2, false], false],
+    ['both seen before my answer came', [tapped, 2, false], false],
+    ['later in the match', [{ both: true, from: 6, n: 7 }, 7, false], true],
+    ['my go again', [{ ...tapped, n: 1 }, 1, true], false],
+    ['an ordinary turn', [{ both: false, from: 0, n: 1 }, 1, false], false],
+    ['nothing played', [null, 1, false], false],
+  ])('%s', (_name, args, want) => {
+    expect(onlyMineIn(...args)).toBe(want);
   });
 });

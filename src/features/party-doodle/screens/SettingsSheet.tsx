@@ -21,7 +21,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose(): voi
   const [clues, setClues] = useSpaceSetting<boolean>(KEY.cluesFor(me.id), false);
   return (
     <Sheet open={open} onClose={onClose} title="Doodle settings" size="full">
-      <div className="flex flex-col gap-6 pb-4">
+      <div className="flex flex-col gap-1 pb-4">
         <Section title="When I draw" description={TIMER_HINT[timer]}>
           <SegmentedControl<TimerSetting> label="Drawing timer" value={timer} onChange={(v) => void setTimer(v)} options={[
             { value: 'standard', label: 'Standard', ariaLabel: 'Standard, 75 seconds' }, { value: 'relaxed', label: 'Relaxed', ariaLabel: 'Relaxed, 150 seconds' }, { value: 'off', label: 'Off' },
@@ -38,7 +38,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose(): voi
           </div>
         </Section>
         <Section title="Pen"><DrawSettings /></Section>
-        <Section title="Topics to leave out"><ComfortPanel /></Section>
+        <ComfortPanel />
       </div>
     </Sheet>
   );

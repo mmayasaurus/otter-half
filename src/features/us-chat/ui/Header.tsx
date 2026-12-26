@@ -22,10 +22,10 @@ export function HeaderTitle({ partner, online, here, typing, apart }: { partner:
   const line = typing ? t('header.typing') : here ? t('header.here') : online ? t('header.around')
     : apart ? t('header.timeFor', { time: timeForBoth(now()).theirs, name: partner.name }) : null;
   return (
-    <span className="flex items-center gap-2.5">
+    <span className="flex min-w-0 items-center gap-2.5">
       <Avatar member={partner} size={36} presence={online ? 'online' : false} decorative />
-      <span className="min-w-0">
-        <span className="flex items-center gap-1.5"><span className="truncate leading-tight">{partner.name}</span><SkyBadge member={partner.id} size="sm" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-center gap-1.5"><span className="truncate leading-tight">{partner.name}</span><SkyBadge member={partner.id} size="sm" /></span>
         {line ? <span className="nums block truncate font-body text-xs font-bold tracking-normal text-ink-2" data-testid="partner-line">{line}</span> : null}
       </span>
     </span>

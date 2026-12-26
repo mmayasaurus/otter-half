@@ -5,9 +5,12 @@ export const NOISE = [/ERR_INTERNET_DISCONNECTED/, /WebSocket/, /Failed to load 
 
 /** The petals sway for ever, so the usual wait for a button to hold still would never end: hence `force`. */
 export const spell = async (page, word) => {
+  // A forced tap would land on a dialog that is still on its way out.
+  await page.waitForFunction(() => !document.querySelector('[role="dialog"], .oh-overlay'), null, { timeout: 30_000 });
   for (const ch of word.toUpperCase()) {
     await page.locator(`button[aria-label="${ch}, petal"], button[aria-label="${ch}, heart letter"]`).click({ force: true });
   }
+  await page.waitForFunction((w) => document.querySelector('[data-testid="entry"]')?.textContent?.toLowerCase().includes(w), word.toLowerCase(), { timeout: 15_000 });
 };
 export const add = async (page, word) => {
   await spell(page, word);

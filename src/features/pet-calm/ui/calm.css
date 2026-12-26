@@ -93,6 +93,27 @@
 .pcl-unknot article:has([role='timer'][aria-label^='Let go']) div[aria-hidden='true'] {
   transform: translateY(4px) scale(1.04, 1.01);
 }
+/* My own otter in a step card, in place of the plain one (ui/OwnOtter.tsx). */
+.pcl-own {
+  margin-top: auto;
+}
+.pcl-own svg {
+  width: clamp(96px, 18dvh, 164px);
+  height: auto;
+  margin-block: -0.5rem;
+}
+article div:has(> .pcl-own) > * {
+  order: 2;
+}
+article div:has(> .pcl-own) > :first-child {
+  order: 0;
+}
+article div:has(> .pcl-own) > .pcl-own {
+  order: 1;
+}
+article div:has(> .pcl-own) > div[aria-hidden='true']:not(.pcl-own) {
+  display: none;
+}
 .pcl-toss {
   animation: pcl-toss 0.42s cubic-bezier(0.3, 0.6, 0.5, 1) both;
 }
@@ -246,7 +267,10 @@
   display: grid;
   grid-template: 'swap main skip' auto '. back .' 2.75rem / minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.25rem 0.5rem;
+  gap: 0.25rem;
+}
+.pcl-sweep-keys > :not([data-key='main']) {
+  padding-inline: 0.5rem;
 }
 .pcl-sweep-keys > [data-key='swap'] {
   grid-area: swap;
@@ -254,7 +278,7 @@
 }
 .pcl-sweep-keys > [data-key='main'] {
   grid-area: main;
-  min-width: 9rem;
+  min-width: 8.5rem;
   min-height: 72px;
   padding-inline: 1rem;
   border-radius: 999px;
@@ -271,7 +295,7 @@
 .pcl-sweep-finish-low {
   display: none;
 }
-@container (max-width: 19rem) {
+@container (max-width: 19.5rem) {
   .pcl-sweep-keys {
     display: flex;
     flex-wrap: wrap;
@@ -299,15 +323,39 @@
     display: none;
   }
 }
-/* The header is one rem wider on each side than what stands in the page. */
-@container (max-width: 16rem) {
+@container (max-width: 10.5rem) {
+  .pcl-sweep-keys > [data-key='swap'] svg {
+    display: none;
+  }
+}
+/* "Finish here" stands in the header until the title needs the room, then at the end of the page. The header is one
+   rem wider on each side than what stands in the page. */
+@container (max-width: 19.5rem) {
   .pcl-sweep-finish {
     display: none;
   }
 }
-@container (max-width: 14rem) {
+@container (max-width: 17.5rem) {
   .pcl-sweep-finish-low {
     display: inline-flex;
+  }
+}
+/* A header at 150% and more: the title first, then the two buttons, and no second line. */
+@container (max-width: 16rem) {
+  .pcl-head-key {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .pcl-head-key svg {
+    width: 28px;
+    height: 28px;
+  }
+}
+@container (max-width: 12.5rem) {
+  .pcl-subtitle {
+    display: none;
   }
 }
 /* Two options side by side, until their words no longer fit: then one above the other, as the control does by itself

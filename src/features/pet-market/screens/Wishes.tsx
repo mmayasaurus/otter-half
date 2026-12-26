@@ -103,7 +103,7 @@ function Theirs({ m, partner }: { m: Market; partner: Member }): ReactNode {
   return (
     <div className="flex flex-col gap-3">
       {rows.length === 0 && (
-        <EmptyState icon={<Otter memberId={partner.id} pose="float" size={110} />} title={COPY.wishes.emptyTitle(partner.name)} body={COPY.wishes.emptyBody}
+        <EmptyState icon={<span className="-m-6 inline-flex"><Otter memberId={partner.id} pose="float" size={124} /></span>} title={COPY.wishes.emptyTitle(partner.name)} body={COPY.wishes.emptyBody}
           action={<Button onClick={() => nav.go('/')}>{COPY.wishes.browse}</Button>} />
       )}
       {rows.map((r) => (r.wrappedOn

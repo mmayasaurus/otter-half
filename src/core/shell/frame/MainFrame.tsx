@@ -9,7 +9,7 @@ import { useReducedMotion } from '@/core/fx';
 import { ShellBlocks, ShellRouteView, useFeatures, useShellRoute } from '@/core/registry';
 import { useInbox } from '@/core/services';
 import { badgesByCategory } from '../logic/inbox';
-import { showsTabBar, tabForPath } from '../logic/places';
+import { featureIdOf, showsTabBar, tabForPath } from '../logic/places';
 import { FeatureHost, FeatureLoading, NotFoundScreen } from '../host/FeatureHost';
 import { ErrorBoundary } from '../host/ErrorBoundary';
 import { Home } from '../home/Home';
@@ -69,6 +69,8 @@ export function MainFrame() {
   const { match } = useShellRoute(path);
   const tabs = keyboard === 0 && (match ? !match.route.fullscreen : showsTabBar(path));
   const builtIn = <BuiltInScreens />;
+  // the screen says itself when the phone is offline
+  const ownStrip = match ? match.route.showsConnection : features.find((f) => f.id === featureIdOf(path))?.showsConnection;
 
   return (
     <div className="flex h-full flex-col">
@@ -81,7 +83,7 @@ export function MainFrame() {
         </div>
         <UpdatePrompt />
       </div>
-      {!match?.route.showsConnection && <ConnectionBanner bottomInset={!tabs} />}
+      {!ownStrip && <ConnectionBanner bottomInset={!tabs} />}
       {tabs && <TabBar active={match?.route.tab ?? tabForPath(path, features)} badges={badges} onReselect={() => scrollToTop(screenRef.current, !reduced)} />}
       <Watchers />
       {/* Beside #root, like every sheet: inside it, a kit's toast would lie under the sheet's dimmed background. */}

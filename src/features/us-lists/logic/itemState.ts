@@ -1,6 +1,7 @@
 // The core pure function of the module (spec 4.2): every action writes its own field and visibility is derived,
 // so late offline writes cannot resurrect or lose rows.
-import type { AddStamp, ItemDoc, MemberId, Row } from '../types';
+import type { AddStamp, Amount, ItemDoc, MemberId, Row } from '../types';
+import { amountsLabel, stampAmounts, sumAmounts, withDelta } from './amounts';
 
 export interface ItemView {
   /** listed at all (not removed, not swept) */
@@ -14,8 +15,11 @@ export interface ItemView {
   paws: MemberId[];
   /** both partners added it since it was last ticked */
   twin: boolean;
+  /** the first amount, stepper included */
   qty?: number;
   unit?: string;
+  /** amounts of another kind, which cannot be added to the first */
+  more?: Amount[];
 }
 
 const validStamp = (s: unknown): s is AddStamp =>
@@ -34,11 +38,9 @@ export function itemView(d: ItemDoc | null | undefined): ItemView | null {
   const adders = members.filter((m) => at(m) > cycleFloor).sort(byAddTime);
   const freshFloor = Math.max(cycleFloor, d.doneAt ?? 0);
   const fresh = adders.filter((m) => at(m) > freshFloor); // added since it was last ticked
-  const explicit = adders.map((m) => d.adds[m].qty).filter((q): q is number => typeof q === 'number');
   const adj = typeof d.adj === 'number' ? d.adj : 0;
-  const sum = explicit.reduce((a, b) => a + b, 0);
-  const qty = explicit.length ? Math.max(1, sum + adj) : adj !== 0 ? Math.max(1, 1 + adj) : undefined;
-  const unitOwner = adders.find((m) => typeof d.adds[m].unit === 'string' && d.adds[m].unit);
+  const [stated, ...more] = statedAmounts(d, adders);
+  const first = stated || adj !== 0 ? withDelta(stated ?? { qty: 1 }, adj) : undefined;
   return {
     visible: !removed && !cleared,
     removed,
@@ -47,10 +49,19 @@ export function itemView(d: ItemDoc | null | undefined): ItemView | null {
     adders,
     paws: fresh.length ? fresh : adders.slice(-1),
     twin: fresh.length === 2,
-    qty,
-    unit: unitOwner ? (d.adds[unitOwner].unit as string) : undefined,
+    qty: first?.qty,
+    unit: first?.unit,
+    more: more.length ? more : undefined,
   };
 }
+
+/** What this cycle's adders asked for, added up, before the stepper. */
+export const statedAmounts = (d: Pick<ItemDoc, 'adds'>, adders: readonly MemberId[]): Amount[] =>
+  sumAmounts(adders.flatMap((m) => stampAmounts(d.adds[m])));
+
+/** Everything a row asks for, the stepper included; empty when nobody named a quantity. */
+export const viewAmounts = (v: Pick<ItemView, 'qty' | 'unit' | 'more'>): Amount[] =>
+  (v.qty == null ? [] : [{ qty: v.qty, unit: v.unit }, ...(v.more ?? [])]);
 
 /** The floor below which adds belong to past cycles (see itemView). */
 export function cycleFloorOf(d: ItemDoc): number {
@@ -95,12 +106,8 @@ export function lastPos(rows: readonly { data: { pos?: string } }[]): string | n
   return best;
 }
 
-/** Quantity chip text: "×2", "2 kg", or '' when there is nothing to show. */
-export function qtyLabel(view: Pick<ItemView, 'qty' | 'unit'>): string {
-  if (view.qty == null) return '';
-  const n = Number.isInteger(view.qty) ? String(view.qty) : String(Math.round(view.qty * 100) / 100);
-  return view.unit ? `${n} ${view.unit}` : `×${n}`;
-}
+/** Quantity chip text: "×2", "2 kg", "2 + 1 bag", or '' when there is nothing to show. */
+export const qtyLabel = (view: Pick<ItemView, 'qty' | 'unit' | 'more'>): string => amountsLabel(viewAmounts(view));
 
 /** Basket rows, newest tick first. */
 export function basketRows(rows: readonly ItemRow[]): ItemRow[] {

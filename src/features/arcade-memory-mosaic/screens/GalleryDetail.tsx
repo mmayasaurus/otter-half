@@ -5,7 +5,7 @@ import { useDoc } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
 import { Avatar, Button, Card, EmptyState, Menu, Screen, TextField, formatDate, formatDuration } from '@/core/ui';
 import { CAPTION_MAX, pieces } from '../content';
-import { PUZZLES, SEEN, boardOf, countOf, perSeat, setCaption, titleOf, useNote, useProgress, usePuzzle, useSeats } from '../data';
+import { PUZZLES, SEEN, boardOf, countOf, perSeat, setCaption, titleOf, undrawable, useNote, useProgress, usePuzzle, useSeats } from '../data';
 import { usePartnerAt } from '../live';
 import type { Puzzle, Seats } from '../data';
 import { makeCut } from '../logic/cut';
@@ -104,13 +104,28 @@ function Detail({ puzzle, seats, tally = puzzle.data.tally ?? [0, 0] }: { puzzle
   );
 }
 
+/** Whoever was away when the last piece went in sees the finish first, then the gallery (spec 3.4). */
+function Finished({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
+  const nav = useNav();
+  const { id } = puzzle;
+  const synced = useSynced(SEEN);
+  const { data: seen, loading } = useDoc<SeenDoc>(SEEN, perSeat(id, seats.mySeat));
+  const known = synced && !loading;
+  const unseen = known && !seen && !undrawable.has(id);
+  useEffect(() => {
+    if (unseen) nav.go(`/p/${id}`, { replace: true });
+  }, [unseen, nav, id]);
+  if (!known || unseen) return <Screen title="Mosaic gallery">{null}</Screen>;
+  return <Detail puzzle={puzzle} seats={seats} />;
+}
+
 export function GalleryDetail({ id }: { id: string }) {
   const nav = useNav();
   const seats = useSeats();
   const { puzzle } = usePuzzle(id);
   const synced = useSynced(PUZZLES);
   if (puzzle?.data.status === 'active') return <JustFinished key={id} puzzle={puzzle} seats={seats} />;
-  if (puzzle) return <Detail key={id} puzzle={puzzle} seats={seats} />;
+  if (puzzle) return <Finished key={id} puzzle={puzzle} seats={seats} />;
   return (
     <Screen title="Mosaic gallery">
       {synced && (

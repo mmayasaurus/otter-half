@@ -5,9 +5,10 @@ import { CalendarDays, Settings2 } from 'lucide-react';
 import { useNav } from '@/core/nav';
 import { now, useConnection } from '@/core/sdk';
 import { useToday } from '@/core/services';
-import { Button, Card, IconButton, ListRow, Screen, Section, Sheet, Skeleton, Stack, cx, formatDay, formatTime } from '@/core/ui';
+import { Button, Card, IconButton, ListRow, Screen, Section, Sheet, Skeleton, Stack, cx, formatDay } from '@/core/ui';
 import { useWarmth } from '@/kits/pet-cove-kit';
 import { Otter, OtterAvatar } from '@/kits/pet-otter-kit';
+import { clock } from '../ui/clock';
 import { STATES } from '../content/states';
 import { WISH_BY_ID } from '../content/wishes';
 import { wordLabel } from '../content/words';
@@ -35,7 +36,7 @@ export function SharedRowCard({ shared, trailing }: { shared: SharedRow; trailin
   return (
     <Card padded={false}>
       <ListRow leading={<SeaBadge state={shared.state} size={44} />} clamp={false} chevron={!trailing} trailing={trailing} title={word ? `${state}, ${word.toLowerCase()}` : state}
-        subtitle={`${WISH_BY_ID[shared.wish]?.label ?? WISH_BY_ID.nothing.label} · ${formatDay(shared.at, now())}, ${formatTime(shared.at)}`} onClick={() => nav.go(`/entry/${shared.id}`)} />
+        subtitle={`${WISH_BY_ID[shared.wish]?.label ?? WISH_BY_ID.nothing.label} · ${formatDay(shared.at, now())}, ${clock(shared.at)}`} onClick={() => nav.go(`/entry/${shared.id}`)} />
     </Card>
   );
 }
@@ -85,7 +86,7 @@ function BackFrom({ who }: { who: Who & { partner: NonNullable<Who['partner']> }
         {mine.map((s) => (
           <Card key={s.id} padded={false}>
             <ListRow leading={<OtterAvatar memberId={who.partner.id} size={40} />} chevron clamp={false} title={`${who.partner.name} sent something back`}
-              subtitle={`${STATES[s.state].name}, ${formatTime(s.at)}`} onClick={() => nav.go(`/entry/${s.id}`)} />
+              subtitle={`${STATES[s.state].name}, ${clock(s.at)}`} onClick={() => nav.go(`/entry/${s.id}`)} />
           </Card>
         ))}
       </Stack>
@@ -121,7 +122,7 @@ export default function Home({ who }: { who: Who }): ReactNode {
           </div>
           {mySky && (
             <div className="flex flex-wrap items-center justify-center gap-x-2">
-              <p className="font-semibold text-ink">Your sky shows {STATES[mySky.state].name} until {formatTime(mySky.until)}</p>
+              <p className="font-semibold text-ink">Your sky shows {STATES[mySky.state].name} until {clock(mySky.until)}</p>
               <Button variant="ghost" size="sm" onClick={() => void confirmTakeDown(who)}>Take it down</Button>
             </div>
           )}

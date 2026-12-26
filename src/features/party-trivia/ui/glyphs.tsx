@@ -26,7 +26,7 @@ export function CrossGlyph({ className }: { className?: string }) {
   );
 }
 
-/** A coil of rope: whole, or frayed once it has been used up. */
+/** A loop of rope: whole, or frayed once it has been used up. */
 export function RopeGlyph({ frayed, className }: { frayed?: boolean; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeLinecap="round"
@@ -38,8 +38,8 @@ export function RopeGlyph({ frayed, className }: { frayed?: boolean; className?:
         </>
       ) : (
         <>
-          <ellipse cx="12" cy="8" rx="7.5" ry="3.2" strokeWidth="2.4" />
-          <path d="M4.5 8v4c0 1.8 3.4 3.2 7.5 3.2s7.5-1.4 7.5-3.2V8M4.5 12v4c0 1.8 3.4 3.2 7.5 3.2 2 0 3.9-.3 5.2-.9" strokeWidth="2.4" />
+          <path d="M3 20C9.5 19 17.5 14.5 17.5 8.8a5.5 5.5 0 0 0-11 0C6.5 14.5 14.5 19 21 20" strokeWidth="3" strokeLinejoin="round" />
+          <path d="m9 4.6 1.5 1.6m4.5-1.8-.8 2" stroke="var(--oh-surface)" strokeWidth="1.3" />
         </>
       )}
     </svg>

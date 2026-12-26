@@ -208,7 +208,7 @@ export function DilemmaSessionView({ session }: { session: DilemmaSession }) {
     const headline = bothIn ? (online ? 'Both in. Ready to pop.' : 'Sealed. It pops as soon as this phone is back online.')
       : step !== undefined || (session.pace === 'live' && live.present) ? "Sealed. Popping when you're both in." : 'Sealed and floating.';
     return (
-      <SessionShell {...base} step={step === undefined ? undefined : visible.indexOf(step)} steps={visible.length}>
+      <SessionShell {...base} {...(step === undefined ? {} : { step: visible.indexOf(step), steps: visible.length })}>
         {quiet}
         <div className="relative flex flex-col gap-4">
           <Lift n={lift} />

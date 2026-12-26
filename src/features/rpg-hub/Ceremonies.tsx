@@ -133,19 +133,22 @@ export function CeremonyView({ ceremony, hub, onClose }: { ceremony: Ceremony; h
         </Stage>
       );
     }
-    case 'level-up':
+    case 'level-up': {
+      const news = unlockRows(ceremony.unlocks);
       return (
         <Stage
           regionId={chapter.regionId} title={say('level.title', { n: ceremony.to })} onClose={onClose} art={<Pair party={party} scene="side-by-side" />}
-          actions={<><Button block size="lg" data-autofocus onClick={() => { onClose(); goTo(rpgLinks.hero(meId, 'skills')); }}>{S['level.see']}</Button>{done(S['level.close'], 'ghost')}</>}
+          actions={news.length === 0 ? done(S['level.close'])
+            : <><Button block size="lg" data-autofocus onClick={() => { onClose(); goTo(rpgLinks.hero(meId, 'skills')); }}>{S['level.see']}</Button>{done(S['level.close'], 'ghost')}</>}
         >
           <p className="text-lg text-ink-2">{S['level.pair']}</p>
-          <ul className="mt-1 flex flex-col gap-2 text-left">
-            {unlockRows(ceremony.unlocks).map((u) => (
+          {news.length > 0 && <ul className="mt-1 flex flex-col gap-2 text-left">
+            {news.map((u) => (
               <li key={u.kind} className="flex min-h-11 items-center gap-3 rounded-control bg-surface px-4 py-2 font-semibold shadow-card"><span aria-hidden="true" className="text-xl">{UNLOCK_ICON[u.kind]}</span>{u.text}</li>
             ))}
-          </ul>
+          </ul>}
         </Stage>
       );
+    }
   }
 }

@@ -17,11 +17,11 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
   const cards = (page) => page.locator('button[data-item]').evaluateAll((all) => all.map((x) => x.getAttribute('data-item')));
   const button = (page, name) => page.getByRole('button', { name });
   const lines = async (page) => [await page.getByTestId('quill-line').textContent(), await page.getByTestId('marigold-line').textContent()];
-  let start = 0;
-  let table = [];
-
-  await step('each of us finds a welcome basket, once', async () => {
-    // a new Raft gets its first Shells from the platform, one hello per phone: wait until both have landed
+  /**
+   * What the purse holds once it has come to rest. The platform pays into it by itself (a hello per phone, a new Bond
+   * level), so nothing here counts from a fixed number or across a long stretch.
+   */
+  const settled = async () => {
     let last = '';
     let since = Date.now();
     await expect.poll(async () => {
@@ -29,18 +29,23 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
       const seen = `${x}/${y}`;
       if (seen !== last) { last = seen; since = Date.now(); }
       return x > 0 && x === y && Date.now() - since > 8000;
-    }, { timeout: 60_000, intervals: [1000] }).toBe(true);
-    start = await shells(a);
-    await goto(a, M);
-    await expect(a.getByTestId('marigold-line')).toContainText('New neighbours!');
-    await holds(a, start + 30);
-    await goto(b, M);
-    await expect(b.getByTestId('marigold-line')).toContainText('New neighbours!');
-    await both((p) => holds(p, start + 60));
+    }, { timeout: 90_000, intervals: [1000] }).toBe(true);
+    return shells(a);
+  };
+  let table = [];
+
+  await step('each of us finds a welcome basket, once', async () => {
+    await expect(wallet(a)).toBeVisible();
+    const start = await settled();
+    for (const p of phones) {
+      await goto(p, M);
+      await expect(p.getByTestId('marigold-line')).toContainText('New neighbours!');
+    }
+    expect(await settled()).toBeGreaterThanOrEqual(start + 60);
+    // the line only comes with a basket that was paid
     await reload(a);
     await expect(a.locator('button[data-item]').first()).toBeVisible();
     await expect(a.getByTestId('marigold-line')).not.toContainText('New neighbours!');
-    await holds(a, start + 60);
   });
 
   await step('both stalls show the same things and the same lines, also after a reload', async () => {
@@ -72,7 +77,7 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
     await a.locator(`button[data-item="${DISH}"]`).click();
     await expect(a).toHaveURL(new RegExp(`/item/${DISH}`));
     await button(a, /^Wish for the/).click();
-    await expect(button(a, /is on your wishes/)).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(a, /, on your wishes/)).toHaveAttribute('aria-pressed', 'true');
     await expect(b.getByTestId('wish-dot')).toBeVisible({ timeout: 20_000 });
     await b.getByRole('button', { name: /^Wishes/ }).click();
     await expect(b.getByTestId(`wish-${DISH}`)).toBeVisible();
@@ -94,11 +99,12 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
   await shot('gift-composer');
 
   await step('it goes off, and only the giver has a mark', async () => {
+    const before = await settled();
     await button(b, /^Wrap it/).click();
+    await holds(a, before - 20); // the giver's screen has no purse on it just now
     await expect(b.getByText('On its way.')).toBeVisible({ timeout: 30_000 });
-    await both((p) => holds(p, start + 40).catch(async (e) => { if (p === a) throw e; }));
     await b.getByRole('button', { name: 'Back to the stall' }).click();
-    await holds(b, start + 40);
+    await settled(); // and it reads the same on both phones
     await expect(b.getByTestId('wish-dot')).toHaveCount(0);
     await goto(b, `${M}/wishes?who=partner`);
     await expect(b.getByTestId(`wish-${DISH}`)).toContainText('You wrapped this on');
@@ -158,16 +164,17 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
 
   await step(`${pair.a.name} buys the rope after a confirm step, and both wallets agree`, async () => {
     await goto(a, `${M}/item/${ROPE}`);
+    const before = await settled();
     await button(a, /^Get it for me/).click();
-    await expect(a.getByText(/Leaves the purse at/)).toBeVisible();
-    await holds(a, start + 40);
+    await expect(a.getByText(`Leaves the purse at ${before - 25}`)).toBeVisible();
+    await holds(a, before);
     await button(a, 'Bring it home').click();
+    await both((p) => holds(p, before - 25));
     await expect(a.getByRole('heading', { name: "It's yours." })).toBeVisible({ timeout: 30_000 });
     await shot('bought');
     await button(a, 'Put it on').click();
     await expect(a.getByText('In your wardrobe.')).toBeVisible();
     await expect(button(a, /^Get it for me/)).toHaveCount(0);
-    await both((p) => holds(p, start + 15));
     await reload(a);
     await expect(a.getByText('In your wardrobe.')).toBeVisible();
   });
@@ -179,7 +186,7 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
       id: x.getAttribute('data-item'), price: Number(/(\d+) Shell/.exec(x.getAttribute('aria-label') ?? '')?.[1] ?? 0),
     })))).sort((x, y) => y.price - x.price);
     const dear = goods[0];
-    let left = start + 15;
+    let left = await settled();
     // spend the purse down until the dearest thing is out of reach
     for (const g of goods) {
       if (left < dear.price) break;
@@ -190,8 +197,8 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
       await button(a, /^Get it for me/).click();
       await button(a, 'Bring it home').click();
       await expect(a.getByRole('heading', { name: "It's yours." })).toBeVisible({ timeout: 30_000 });
-      left -= g.price;
-      await holds(a, left);
+      await holds(a, left - g.price);
+      left = await settled();
     }
     expect(left).toBeLessThan(dear.price);
     await goto(b, `${M}/item/${dear.id}`);
@@ -212,13 +219,13 @@ export default async function ({ a, b, goto, shot, step, expect, reload, allowEr
       await wish.click();
       hearts += 1;
       if (hearts === 4) break;
-      await expect(button(b, /is on your wishes/)).toBeVisible();
+      await expect(button(b, /, on your wishes/)).toBeVisible();
     }
     expect(hearts).toBe(4);
     await expect(b.getByText('Your three wishes are full. Swap one out?')).toBeVisible();
     await shot('swap');
     await button(b, /^Swap out the/).first().click();
-    await expect(button(b, /is on your wishes/)).toBeVisible();
+    await expect(button(b, /, on your wishes/)).toBeVisible();
     await goto(b, `${M}/wishes`);
     await expect(b.locator('[data-testid^="wish-"]')).toHaveCount(3);
   });

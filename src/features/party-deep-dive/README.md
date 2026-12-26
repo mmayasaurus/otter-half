@@ -27,6 +27,13 @@ view until "Next card" or until it pops.
   set. Otherwise "Surface now" could not reach the closing card before both picks were in.
 - **`changePlan` in `data.ts`** aborts a compare-and-set that is no longer called for instead of returning `undefined`, so
   that the caller learns whether its change was the one that counted.
+- **Dive cards at night** lie in water darker than the page. The spec's `bg-primary` is the brightest colour of Night Cove.
+- **A phone asks the server before it deals** (`clearToDeal`): one opened from its cache would otherwise deal past a reveal
+  that is waiting, and use up the card the tide offer was for.
+- **The tide offer sits above "Next card"** in the footer, not under the reveal: moving on counts as staying, so nobody
+  can miss the offer below the fold.
+- **At very large text** (about 170% and up) the answer pad and the buttons follow the card instead of staying at the bottom.
+- **A Moonpath stage that cannot be joined** (no signal) offers "Try again" and "Back to your evening" instead of leaving.
 - **The tagline sits in the picture on Home**, not in the header, where it would be cut off on a phone.
 - **Entries are `{ k, c }`**; the `null` for a skip is the play kit's own `answer: null`.
 - **Drafts carry `c`, the card id**, so words written for a swapped card never turn up under the new one.

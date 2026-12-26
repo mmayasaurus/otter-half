@@ -65,17 +65,17 @@ function Scene({ n }: { n: number }) {
             </svg>
           </span>
         ))}
-        <div className="absolute inset-x-0 bottom-9 flex justify-center">
+        <div className="absolute inset-x-0 bottom-[36px] flex justify-center">
           <div className="relative flex items-end">
             <OtterAvatar look={me?.otter} size={104} mood="happy" />
             <span className="-ml-6"><OtterAvatar look={partner?.otter} size={104} mood="love" /></span>
           </div>
         </div>
-        <svg viewBox="0 0 220 44" className="absolute inset-x-0 bottom-3 mx-auto w-[15rem]">
+        <svg viewBox="0 0 220 44" className="absolute inset-x-0 bottom-[12px] mx-auto w-[240px]">
           <path d="M8 10H212L204 27H16Z" fill="var(--oh-shell)" /><path d="M8 10H212L210 15H10Z" fill="var(--oh-select)" opacity="0.7" />
           <path d="M58 10L54 27M110 10V27M162 10L166 27" stroke="var(--oh-ink)" strokeOpacity="0.35" strokeWidth="2" />
         </svg>
-        <svg viewBox="0 0 390 28" preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-7 w-full">
+        <svg viewBox="0 0 390 28" preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-[28px] w-full">
           <path d="M0 8Q24 0 49 8T98 8T147 8T196 8T245 8T294 8T343 8T392 8V28H0Z" fill="var(--oh-cove)" />
         </svg>
       </div>

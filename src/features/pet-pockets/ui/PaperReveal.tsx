@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useDoc, useMe } from '@/core/sdk';
 import type { Doc, Member } from '@/core/sdk';
-import { Button, Sheet, cx, formatDay, toast } from '@/core/ui';
+import { Button, Sheet, cx, formatDay } from '@/core/ui';
 import { ItemArt } from '@/kits/pet-goods-kit';
 import { OtterAvatar, playOtterCall, useMyOtter } from '@/kits/pet-otter-kit';
 import { openPaper, thankPaper } from '../act/paper';
@@ -56,9 +56,7 @@ export function PaperReveal({ parcel, giver, open, onClose }: { parcel: Doc<Parc
   const thank = (kind: ThanksKind, call: OtterCall): void => {
     haptics.light();
     playOtterCall(call, { memberId: me.id });
-    thankPaper(parcel, kind, otterName)
-      .then((sent) => { if (sent) toast(S.open.thanked(S.thanks[kind].label), { tone: 'good' }); })
-      .catch((e: unknown) => console.warn('pet-pockets: thank-you', e));
+    thankPaper(parcel, kind, otterName).catch((e: unknown) => console.warn('pet-pockets: thank-you', e));
   };
 
   return (

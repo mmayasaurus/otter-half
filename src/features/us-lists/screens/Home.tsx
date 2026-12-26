@@ -18,7 +18,7 @@ import { QUIET, upAndDown } from '../components/SortableRows';
 import { tickSound, untickSound } from '../components/juice';
 import { COLL, DAY_MS, SETTLE_MS } from '../constants';
 import { count, nice } from '../content/copy';
-import { useAllItems, useLists, useListsApp, useRun } from '../hooks';
+import { useAllItems, useLists, useListsApp, useRun, useRunRows } from '../hooks';
 import type { ListRowData } from '../hooks';
 import { isOpen } from '../logic/itemState';
 import type { ItemRow as Row } from '../logic/itemState';
@@ -165,12 +165,13 @@ function ListCard({ list, rows, first, last, onMove, onRemove }: {
   const { me, partner } = useListsApp();
   const nav = useNav();
   const { active } = useRun(list);
+  const runRows = useRunRows(list.id, active);
   const { data } = list;
   const recently = now() - DAY_MS;
   const paws = partner && !list.isPrivate ? [me.id, partner.id].filter((m) => rows.some((r) => (r.data.adds[m]?.at ?? 0) > recently)) : [];
   const flared = rows.some((r) => r.data.flare != null && !r.data.done);
   const shopper = active && !list.isPrivate ? shopperOf(active, me, partner) : active ? me : null;
-  const progress = active ? runProgress(rows, active.data) : null;
+  const progress = active ? runProgress(runRows, active.data) : null;
   return (
     <Card padded={false} className="relative" tone={active ? 'cove' : undefined}>
       <div className="flex items-center">
@@ -212,10 +213,12 @@ function TodayStrip() {
   const nav = useNav();
   const due = useTodayRows();
   // A ticked row stays, struck through, for a breath: the same forgiving undo as on the list.
-  const [done, setDone] = useState<ReadonlyMap<string, { row: Row; list: ListRowData; undo(): void }>>(new Map());
+  const [done, setDone] = useState<ReadonlyMap<string, { row: Row; list: ListRowData; at: number; undo(): void }>>(new Map());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const rows = [...[...done.values()].filter((d) => !due.some((x) => x.row.id === d.row.id)), ...due];
+  // Each goes back to the very place it was ticked in, so nothing moves under the next tap.
+  const rows: { row: Row; list: ListRowData }[] = due.filter((d) => !done.has(d.row.id));
+  for (const d of [...done.values()].sort((a, b) => a.at - b.at)) rows.splice(d.at, 0, d);
   if (rows.length === 0) return null;
   const toggle = (row: Row, list: ListRowData): void => {
     clearTimeout(timer.current);
@@ -229,7 +232,7 @@ function TodayStrip() {
     }
     tickSound();
     const { undo } = act.complete(list, row);
-    setDone((m) => new Map(m).set(row.id, { row, list, undo }));
+    setDone((m) => new Map(m).set(row.id, { row, list, at: rows.findIndex((r) => r.row.id === row.id), undo }));
   };
   const shown = rows.slice(0, 3);
   return (

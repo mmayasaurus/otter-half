@@ -35,16 +35,26 @@ export function isNewDuringRun(row: ItemRow, run: RunDoc, me: MemberId): boolean
 
 export interface RunProgress { got: number; total: number; fraction: number }
 
+/**
+ * Ticked on this run and swept away before it ended. The basket cannot be cleared while a run is on, but a clear
+ * from a phone that was offline can still arrive; what was picked up stays picked up.
+ */
+export const sweptDuring = (row: ItemRow, run: Pick<RunDoc, 'startedAt'>): boolean =>
+  row.view.cleared && !row.view.removed && row.data.done === true
+  && (row.data.doneAt ?? 0) >= run.startedAt && (row.data.clearedAt ?? 0) >= run.startedAt;
+
+/** Is this row part of the run: still to get, or got since it started? */
+export const inRun = (row: ItemRow, run: Pick<RunDoc, 'startedAt'>): boolean =>
+  (row.view.visible ? row.data.done !== true || (row.data.doneAt ?? 0) >= run.startedAt : sweptDuring(row, run));
+
 /** Progress of a run: everything open, plus whatever was ticked since it started. */
 export function runProgress(rows: readonly ItemRow[], run: Pick<RunDoc, 'startedAt'>): RunProgress {
   let got = 0;
   let total = 0;
   for (const r of rows) {
-    if (!r.view.visible) continue;
-    const ticked = r.data.done === true;
-    if (ticked && (r.data.doneAt ?? 0) < run.startedAt) continue;
+    if (!inRun(r, run)) continue;
     total++;
-    if (ticked) got++;
+    if (r.data.done === true) got++;
   }
   return { got, total, fraction: total > 0 ? got / total : 0 };
 }
@@ -54,6 +64,8 @@ export function pingAllowed(runs: readonly RunDoc[], listId: string, me: MemberI
   if (!shared || !hasPartner) return false;
   return !runs.some((r) => isValidRun(r) && r.listId === listId && r.by === me && r.pingSent === true && r.startedAt > now - PING_COOLDOWN_MS);
 }
+
+type MergeOp = Extract<BatchOp, { op: 'merge' }>;
 
 export function planStartRun(runId: string, listId: string, me: MemberId, now: number, pingSent: boolean, isPrivate: boolean): BatchOp[] {
   const data: RunDoc = { listId, by: me, startedAt: now, lastCallUntil: now + LAST_CALL_MS, pingSent };
@@ -66,7 +78,7 @@ export function planStartRun(runId: string, listId: string, me: MemberId, now: n
 export function planEndRun(
   runId: string, listId: string, me: MemberId, now: number,
   outcome: 'landed' | 'cancelled', progress: RunProgress,
-): BatchOp[] {
+): [endRun: MergeOp, clearPointer: MergeOp] {
   return [
     { op: 'merge', coll: COLL.runs, id: runId, patch: { endedAt: now, endedBy: me, outcome, got: progress.got, total: progress.total } },
     { op: 'merge', coll: COLL.lists, id: listId, patch: { runId: null } },

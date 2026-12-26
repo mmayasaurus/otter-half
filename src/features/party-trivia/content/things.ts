@@ -4,11 +4,11 @@ import { items } from './build';
 export default items('tth', 'things', [
   [1, 1, 'On a standard six-sided die, what do opposite faces always add up to?', 'Seven', 'Six', 'Eight', 'Nine', 'One faces six, two faces five and three faces four.'],
   [2, 1, 'A compass needle points towards which direction?', 'North', 'East', 'South-west', 'The nearest sea', 'The magnetic pole it follows wanders by kilometres every year.'],
-  [3, 1, 'How many sides does a stop sign have?', 'Eight', 'Six', 'Five', 'Ten', 'Drivers can recognise the shape even from behind.'],
+  [3, 1, 'In most countries, how many sides does a red stop sign have?', 'Eight', 'Six', 'Five', 'Ten', 'Drivers can recognise the shape even from behind.'],
   [4, 1, 'The small parts of a zip that lock together are called what?', 'Teeth', 'Hooks', 'Loops', 'Pins', 'The slider is a pair of wedges that push them together or apart.'],
   [5, 1, "What is the 'lead' in a pencil really made of?", 'Graphite and clay', 'Lead and chalk', 'Charcoal and wax', 'Slate and glue', 'More clay makes a harder pencil and a paler line.'],
   [6, 1, 'What does a sundial use to tell the time?', 'A shadow', 'Falling sand', 'Dripping water', 'A magnet', 'North of the tropics its shadow moves clockwise, which is probably why clocks do too.'],
-  [7, 1, 'Which number sits opposite 12 on a clock face?', '6', '3', '9', '5', 'The hands of a clock line up perfectly twenty-two times a day.'],
+  [7, 1, 'Which number sits opposite 12 on a clock face?', '6', '3', '9', '5', 'The two hands meet exactly twenty-two times a day.'],
   [8, 1, 'Soap helps water to wash away what?', 'Grease', 'Salt', 'Sugar', 'Sand', 'One end of a soap molecule clings to oil and the other to water.'],
   [9, 1, 'Which gas puts the fizz in fizzy drinks?', 'Carbon dioxide', 'Oxygen', 'Helium', 'Hydrogen', 'The hiss when you open the bottle is the pressure dropping.'],
   [10, 1, 'Glass is made mainly from what?', 'Sand', 'Salt', 'Clay', 'Chalk', 'A little soda in the mix makes it melt at a much lower heat.'],

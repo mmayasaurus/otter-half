@@ -1,11 +1,12 @@
 // Still Water: small, private, offline ways to settle. Routes, presence, and the care-log housekeeping.
 import { useEffect, useRef, useState } from 'react';
-import { useNav } from '@/core/nav';
-import { useConnection, usePartner } from '@/core/sdk';
+import { link, useNav } from '@/core/nav';
+import { setPresenceArea, useConnection, usePartner } from '@/core/sdk';
 import { getPattern, lengthsFor, SOUNDSCAPES, useBreathPrefs } from '@/kits/pet-calm-kit';
 import { CareToast, useCovePresence, useShareDefault } from '@/kits/pet-cove-kit';
 import { useQuery } from './bridge';
 import { lengthWords } from './logic/care';
+import { SELF } from './logic/links';
 import { isBreathId, variantOf } from './logic/menu';
 import { resolveRedirect } from './logic/params';
 import { Breath } from './screens/Breath';
@@ -18,6 +19,10 @@ import { Tide } from './screens/Tide';
 import { Unknot } from './screens/Unknot';
 import { collectLeftovers, drainOutbox, forgetResult, hideToast, noteScreen, recoverLeftovers, startVisit, useRecents, useShownResult, useUnknotPrefs } from './store';
 import './ui/calm.css';
+
+// Which tool I have open is nobody's business. The Cove engine says the same for every `pet-` screen, but on a cold
+// start its code may arrive after ours (docs/requests/pet-calm--presence-before-areas.md).
+setPresenceArea([link(SELF)], 'cove');
 
 export default function App() {
   // Before any screen below can start a session under the same key.

@@ -141,42 +141,42 @@ function Run({ attempt, onQuit, onRestart, onDone }: {
   );
   const solved = isSolved(grid.cells, puzzle.clues);
   const running = !covered && !paused && !solved;
-  const clock = useClock(running, saved?.activeMs ?? 0);
-  readClock.current = clock.read;
+  const { ms, read } = useClock(running, saved?.activeMs ?? 0);
+  readClock.current = read;
   latest.current = grid.cells;
 
   // The clues are never in sight while the clock stands still, and the time so far is safe.
   useEffect(() => { if (paused) setCovered(true); }, [paused]);
   useEffect(() => {
-    if (!covered || clock.read() <= 0 || solved) return;
+    if (!covered || read() <= 0 || solved) return;
     if (latest.current) save(latest.current);
     flush();
-  }, [covered, clock, solved, save, flush]);
+  }, [covered, read, solved, save, flush]); // once per cover: saving redraws this screen
 
   useEffect(() => {
     if (!solved || finished.current) return;
-    const active = Math.max(1, Math.floor(clock.read()));
+    const active = Math.max(1, Math.floor(read()));
     finished.current = {
       gameId: GAME_ID, variantId: VARIANT_ID, seed, rulesVersion: RULES_VERSION, score: active,
       durationMs: active, comfort, context, detail: { Depth: pattern.rounds }, runId: started.current.run,
     };
     save(null);
     dropWork(memberId, key);
-  }, [solved, clock, seed, comfort, context, pattern, save, memberId, key]);
+  }, [solved, read, seed, comfort, context, pattern, save, memberId, key]);
 
   const picture = useMemo(() => patternPicture(seed, pattern.mask), [seed, pattern]);
   return (
     <Frame
-      title="10×10 · Tide pattern" timerMs={clock.ms} count={covered && !solved ? undefined : `${countTraced(grid.cells)} of ${clueTotal(puzzle.clues)}`}
+      title="10×10 · Tide pattern" timerMs={ms} count={covered && !solved ? undefined : `${countTraced(grid.cells)} of ${clueTotal(puzzle.clues)}`}
       paused={paused} onPausedChange={setPaused} onQuit={onQuit} context={context} wakeLock
     >
       <div className={covered && !solved ? 'invisible h-full' : 'h-full'} aria-hidden={covered && !solved}>
         <SketchTable
           puzzle={puzzle} grid={grid} comfort={comfort} paused={paused || covered} solved={solved} still={false} picture={picture}
-          outro={<Hold onDone={() => { if (finished.current) onDone(finished.current, pattern); }} time={clock.ms} />}
+          outro={<Hold onDone={() => { if (finished.current) onDone(finished.current, pattern); }} time={ms} />}
         />
       </div>
-      {covered && !solved && <Cover ms={clock.ms} onOpen={() => { setCovered(false); sfx.play('whoosh'); haptics.medium(); }} />}
+      {covered && !solved && <Cover ms={ms} onOpen={() => { setCovered(false); sfx.play('whoosh'); haptics.medium(); }} />}
     </Frame>
   );
 }

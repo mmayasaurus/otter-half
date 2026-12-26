@@ -49,7 +49,8 @@ export function Hello(): ReactElement {
   }, [env, draft]);
   const start = (path: string, step: 'you' | 'join') => {
     markTiming(env, 'firstTapAt');
-    save({ step, joining: undefined, problem: undefined });
+    // Starting a Raft drops a join; the code screen may still have one to finish.
+    save({ step, problem: undefined, ...(step === 'you' ? { joining: undefined } : null) });
     env.nav.go(path);
   };
   return (
@@ -130,7 +131,7 @@ export function OtterStep(): ReactElement {
       <div className="mx-auto flex max-w-[26rem] flex-col gap-4">
         <p className="text-ink-2">{t('otter.line')}</p>
         {OtterCreator ? (
-          <OtterCreator value={value} onChange={(otter) => save({ otter })} compact />
+          <OtterCreator value={value} onChange={(otter) => save({ otter })} />
         ) : (
           <div role="radiogroup" aria-label={t('otter.title')} className="flex flex-col gap-3">
             {PRESETS.map((p) => {

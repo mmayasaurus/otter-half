@@ -160,7 +160,7 @@ export function notDueCue(item: Pick<CareItem, 'schedule'>, today: LocalDay, las
       return lastDone ? backOn(addDays(lastDone, n)) : undefined;
     }
     case 'once':
-      return s.date && isLocalDay(s.date) && s.date > today ? `on ${formatShort(s.date)}` : undefined;
+      return s.date && isLocalDay(s.date) && s.date > today ? `on ${formatShort(s.date, today)}` : undefined;
     default:
       return undefined;
   }

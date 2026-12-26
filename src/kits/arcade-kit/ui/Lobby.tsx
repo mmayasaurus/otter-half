@@ -34,10 +34,13 @@ export function DipCard({ view }: { view: DailyView }) {
       <span className="flex items-center gap-3 text-left">
         {waiting ? <Clam open={false} still size={64} /> : <GameIcon gameId={view.gameId} size={56} />}
         <span className="min-w-0 flex-1">
-          <span className="block font-display text-lg leading-tight">{copy.daily.card(game.title, variant.title.toLowerCase(), approxLabel(variant.approxSeconds))}</span>
+          <span className="flex min-h-6 items-center justify-between gap-2">
+            <span className="text-sm font-bold text-tone">{copy.daily.when(approxLabel(variant.approxSeconds))}</span>
+            {view.canPlay && <Badge tone="play" variant="solid">{copy.daily.dipIn}</Badge>}
+          </span>
+          <span className="block font-display text-lg leading-tight">{copy.daily.card(game.title, variant.title.toLowerCase())}</span>
           <span className="mt-0.5 block text-sm text-ink-2">{dailyLine(view, partner?.name)}</span>
         </span>
-        {view.canPlay && <Badge tone="play" variant="solid">{copy.daily.dipIn}</Badge>}
       </span>
     </Card>
   );

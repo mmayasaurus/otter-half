@@ -3,9 +3,9 @@ import { emptyBoard, packBoard, unpackBoard } from './deck';
 import { liveMarks, tapMark, type MarkOwner } from './marks';
 import { RuleError } from './rules';
 import {
-  canUndoShared, countsAsJointWin, launchShared, launchedDeck, mergeComfort, newSharedDeck, placeShared, seatOf, traySplit, undoShared, unsettledLaunches, whyNot,
+  canUndoShared, countsAsJointWin, isUnseenMove, launchShared, launchedDeck, mergeComfort, missedLaunch, newSharedDeck, placeShared, seatOf, traySplit, undoShared, unsettledLaunches, whyNot,
 } from './shared';
-import type { MarksDoc, Seat, SharedDeckDoc } from './types';
+import { otherSeat, type MarksDoc, type Seat, type SharedDeckDoc } from './types';
 
 const fresh = (over: Partial<SharedDeckDoc> = {}): SharedDeckDoc =>
   ({ ...newSharedDeck({ deckNo: 1, seed: 12345, seats: ['ann', 'ben'], comfort: 'rolling', at: 1000 }), ...over });
@@ -146,7 +146,8 @@ describe('launch', () => {
     const finished = launchShared(fresh({ deckNo: 3, placedBy: [5, 6] }), 2000, false);
     expect(unsettledLaunches(undefined, 0)).toEqual([]);
     expect(unsettledLaunches(fresh({ deckNo: 3 }), 2)).toEqual([]);
-    expect(unsettledLaunches(finished, 2)).toEqual([{ deckNo: 3, score: finished.core.score, counts: true }]);
+    expect(unsettledLaunches(finished, 2)).toEqual([launchedDeck(finished)]);
+    expect(launchedDeck(finished)).toMatchObject({ deckNo: 3, score: finished.core.score, counts: true });
     expect(unsettledLaunches(finished, 3)).toEqual([]);
     const next = newSharedDeck({ deckNo: 4, seed: 9, seats: ['ben', 'ann'], comfort: 'rolling', at: 3000, prev: launchedDeck(finished) });
     expect(unsettledLaunches(next, 2).map((d) => d.deckNo)).toEqual([3]);
@@ -155,9 +156,34 @@ describe('launch', () => {
     expect(unsettledLaunches(launchShared(next, 4000, false), 0).map((d) => [d.deckNo, d.counts])).toEqual([[3, true], [4, false]]);
   });
 
+  test('a launch I never saw keeps its summary until I have seen it', () => {
+    const finished = launchShared(fresh({ deckNo: 3, placedBy: [5, 6] }), 2000, true);
+    const prev = launchedDeck(finished);
+    expect(prev.facts).toEqual({ seats: ['ann', 'ben'], placedBy: [5, 6], lashes: 0, bestChain: 0, board: finished.core.board, record: true });
+    const next = newSharedDeck({ deckNo: 4, seed: 9, seats: ['ben', 'ann'], comfort: 'rolling', at: 3000, prev });
+    expect(missedLaunch(next, 2)).toEqual(prev);
+    expect(missedLaunch(next, 3)).toBeNull();
+    expect(missedLaunch(finished, 0)).toBeNull();
+    // A deck replaced by an older app has no summary to show.
+    expect(missedLaunch({ ...next, prev: { deckNo: 3, score: 10, counts: true } }, 0)).toBeNull();
+  });
+
+  test('a move is replayed on opening only when it is the partner\'s and new to me', () => {
+    const none = { deckNo: 0, moveNo: 0 };
+    expect(isUnseenMove(fresh(), 1, none)).toBe(false);
+    const { doc } = step(fresh());
+    const by = doc.last!.seat;
+    const me = otherSeat(by);
+    expect(isUnseenMove(doc, me, none)).toBe(true);
+    expect(isUnseenMove(doc, me, { deckNo: doc.deckNo, moveNo: doc.moveNo })).toBe(false);
+    expect(isUnseenMove(doc, me, { deckNo: doc.deckNo - 1, moveNo: 99 })).toBe(true);
+    expect(isUnseenMove(doc, by, none)).toBe(false);
+    expect(isUnseenMove(undoShared(doc, by, 5000).doc, me, none)).toBe(false);
+  });
+
   test('seats and size', () => {
     expect([seatOf(fresh(), 'ann'), seatOf(fresh(), 'ben'), seatOf(fresh(), 'cat'), seatOf(fresh(), undefined)]).toEqual([0, 1, null, null]);
-    let doc = fresh();
+    let doc = fresh({ prev: launchedDeck(fresh()) });
     for (let i = 0; i < 9; i++) doc = step(doc).doc;
     expect(JSON.stringify(doc).length).toBeLessThan(2048);
   });

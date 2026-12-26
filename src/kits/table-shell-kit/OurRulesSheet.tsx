@@ -1,12 +1,13 @@
 // The couple's house rules (spec 4.13): save them, pick them for one game, or read those of a running match.
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { day } from '@/core/services';
 import { Badge, Button, Checkbox, Chip, SegmentedControl, Select, Switch, TextField } from '@/core/ui';
 import { RULE_NAME_IDEAS, applyPreset, canonicalJson, defaultRules, matchPreset } from '@/kits/table-core-kit';
 import type { RulePreset, RuleSpec } from '@/kits/table-core-kit';
+import { hash } from './copy';
 import { SheetOrInline } from './small/SheetOrInline';
 
 const NAME_MAX = 24;
-const DAY_MS = 86_400_000;
 
 export interface OurRulesSheetProps<O> {
   specs: RuleSpec<O>[];
@@ -19,6 +20,10 @@ export interface OurRulesSheetProps<O> {
   mode?: 'save' | 'pick' | 'view';
   /** Who may have changed the saved rules underneath an open sheet. */
   partnerName?: string;
+  /** A quiet line under the presets: "Robin saved these yesterday". */
+  savedLine?: string;
+  /** Read-only: what else was agreed for this match (its stake). */
+  children?: ReactNode;
 }
 
 export function OurRulesSheet<O>(p: OurRulesSheetProps<O>): ReactElement {
@@ -34,7 +39,7 @@ export function OurRulesSheet<O>(p: OurRulesSheetProps<O>): ReactElement {
   return <Form key={visit} {...p} mode={mode} title={title} />;
 }
 
-function Form<O>({ specs, presets, value, onChange, open, onClose, name = '', mode, title, partnerName }: OurRulesSheetProps<O> & { mode: 'save' | 'pick' | 'view'; title: string }): ReactElement {
+function Form<O>({ specs, presets, value, onChange, open, onClose, name = '', mode, title, partnerName, savedLine, children }: OurRulesSheetProps<O> & { mode: 'save' | 'pick' | 'view'; title: string }): ReactElement {
   const [draft, setDraft] = useState<O>(value);
   const [label, setLabel] = useState(name);
   const [also, setAlso] = useState(false);
@@ -66,6 +71,8 @@ function Form<O>({ specs, presets, value, onChange, open, onClose, name = '', mo
           ))}
         </div>
       )}
+      {readOnly && children}
+      {savedLine && !changedUnderneath && <p className="text-sm text-ink-2" data-saved-by>{savedLine}</p>}
       {changedUnderneath && (
         <div role="status" className="flex items-center justify-between gap-2 rounded-control bg-warn-soft px-3 py-2 text-sm">
           <span>{partnerName ?? 'Your other half'} just changed these.</span>
@@ -128,10 +135,10 @@ function Form<O>({ specs, presets, value, onChange, open, onClose, name = '', mo
           {(mode === 'save' || also) && (
             <TextField
               label="Name your rules" optional maxLength={NAME_MAX} value={label} onChange={setLabel}
-              placeholder={RULE_NAME_IDEAS[Math.floor(Date.now() / DAY_MS) % RULE_NAME_IDEAS.length]}
+              placeholder={RULE_NAME_IDEAS[hash(day.today()) % RULE_NAME_IDEAS.length]}
             />
           )}
-          <Button variant="ghost" className="self-start" onClick={() => setDraft(defaultRules(specs))}>Reset to classic</Button>
+          <Button variant="ghost" className="-ml-3 self-start px-3" onClick={() => setDraft(defaultRules(specs))}>Reset to classic</Button>
         </>
       )}
     </SheetOrInline>

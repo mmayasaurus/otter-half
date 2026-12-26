@@ -213,6 +213,8 @@ export const copy = {
     laidBy: (name: string) => `${name} laid`,
     comfortRule: (header: string) => `${header}. A Shared Deck always takes the calmer of your two levels.`,
     startFailed: "That didn't reach the server. Try again in a moment.",
+    missedTitle: 'Your last deck has sailed!',
+    toNewDeck: 'On to the new deck',
     keepTurn: (name: string) => `Nothing ${name} holds fits, so it's still your go.`,
   },
   results: { bundles: 'Bundles', planks: 'Planks', masts: 'Masts', lashes: 'Cross-lashes', chain: 'Best chain' },

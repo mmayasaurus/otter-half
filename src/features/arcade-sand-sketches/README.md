@@ -37,6 +37,11 @@ Changing the order of random draws in `logic/pattern.ts` changes every seed: rai
   is kept. The kit's `saved` prop would also drop the line saying a comfort change counts from the next dip, which is true here.
 - Files are grouped a little differently from the suggestion in 11.2 (`ui/`, `editor/`, `screens/`).
 
+## Known gaps
+
+- A page that is killed outright (a hard reload, not the back button or switching apps) can lose the last two seconds of
+  solo strokes: the browser drops a write that starts while the page is closing.
+
 ## Later
 
 15×15 pictures with zoom, coloured clues, passes for split clues, gifts at other sizes, two-grain repairs, a Sniff that

@@ -81,14 +81,14 @@ function Pick({ list, chosenFlag }: { list: PickList; chosenFlag: number | undef
           <button
             key={o.id} type="button" role="radio" aria-checked={on} aria-label={say(T.bunkPick, { name: o.name })} aria-describedby={`bunk-${o.id}`} disabled={locked}
             onClick={() => { sfx.play('tap'); setDraft(o.index); if (!solo) pair.draft({ option: o.index, at: now() }); }}
-            className={cx('flex w-full items-center gap-3 rounded-card border-2 bg-surface p-3 text-left transition-colors', on ? 'border-together bg-together-soft' : 'border-line', locked && !on && 'opacity-60')}
+            className={cx('flex w-full items-center gap-3 rounded-card border-2 p-3 text-left transition-colors', on ? 'border-together bg-together-soft' : 'border-line bg-surface', locked && !on && 'opacity-60')}
           >
             <LodgerPortrait who={o} index={index} size={64} />
             <span className="min-w-0 flex-1">
               <span className="block font-display text-base leading-tight font-semibold">{o.name}</span>
               <span id={`bunk-${o.id}`} className="mt-0.5 block text-sm leading-snug text-ink-2">{o.blurb}</span>
             </span>
-            {on && <Check size={22} strokeWidth={3} className="flex-none text-together-ink" aria-hidden="true" />}
+            {on && <Check size={22} strokeWidth={3} className="flex-none text-ink" aria-hidden="true" />}
           </button>
         );
       })}
@@ -134,9 +134,9 @@ export function Bunk({ chapterId }: { chapterId: string }): ReactNode {
   const nav = useNav();
   const { pick, flags, lodgers, packs } = useLodge();
   // whoever is asked stays on the page while the answer arrives, also after the flag is set
-  const [list, setList] = useState<PickList | null>(pick?.chapterId === chapterId ? pick : null);
-  const mine = pick?.chapterId === chapterId ? pick : null;
-  useEffect(() => { if (mine && !list) setList(mine); }, [mine, list]);
+  const [kept, setKept] = useState<PickList | null>(null);
+  const list = kept ?? (pick?.chapterId === chapterId ? pick : null);
+  if (list && !kept) setKept(list);
   const flag = flags[chapterId]?.bunk;
   const settled = lodgers.find((l) => l.chapterId === chapterId);
   const nobody = !list && !settled && packs.status === 'ready';

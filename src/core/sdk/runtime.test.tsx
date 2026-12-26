@@ -29,12 +29,14 @@ class FakeSocket {
     sockets.push(this);
     setTimeout(() => this.push({ t: 'ready', seq: server.seq, now: Date.now(), member: 'me', presence: [], resync: false }));
   }
+  sent: ClientMsg[] = [];
   push(msg: ServerMsg) {
     this.onmessage?.({ data: JSON.stringify(msg) });
   }
   send(text: string) {
     if (text === 'ping') return;
     const msg = JSON.parse(text) as ClientMsg;
+    this.sent.push(msg);
     if (msg.t === 'batch') setTimeout(() => this.push({ t: 'ack', id: msg.id, result: server.write(msg.id, msg.ops, 'me') }), 5);
   }
   close() {
@@ -186,6 +188,55 @@ describe('renders', () => {
     expect(changed).toHaveBeenCalledTimes(1);
     await say('/', 3);
     expect(seen.at(-1)).toMatchObject({ at: '/' });
+  });
+});
+
+describe('where I am', () => {
+  const told = () => sockets.flatMap((s) => s.sent).flatMap((m) => (m.t === 'presence' ? [m.at] : []));
+
+  it('a cold start says nothing about the place until the shell names it, and never a private address', async () => {
+    history.replaceState(null, '', '/f/pet-calm/sweep');
+    try {
+      await online();
+      await tick(1_100); // longer than the clock's own timer
+      expect(told()).toEqual([null]);
+      sdk.setPresenceArea(['/f/pet-'], 'cove');
+      sdk.setPresenceRoute('/f/pet-calm/sweep');
+      sdk.setPresenceRoute('/f/us-chat');
+      sdk.setPresenceRoute(null);
+      expect(told()).toEqual([null, 'cove', '/f/us-chat', null]);
+    } finally {
+      history.replaceState(null, '', '/');
+    }
+  });
+});
+
+describe('who ended the sign-in', () => {
+  const again = async () => {
+    vi.resetModules();
+    sdk = await import('./index');
+    return sdk.session.get();
+  };
+
+  it('my own sign-out is remembered until the next sign-in', async () => {
+    await online();
+    await sdk.session.signOut();
+    expect(sdk.session.get()).toMatchObject({ status: 'signed-out', endedBy: 'me' });
+    expect(await again()).toMatchObject({ status: 'signed-out', endedBy: 'me' });
+    intercept = (_method, path) => (path === '/api/spaces/join' ? json({ token: 'new', space: SPACE, me: ME, now: Date.now() }) : undefined);
+    await sdk.session.joinSpace('OTTER-SEA-42', ME);
+    expect(sdk.session.get()).toMatchObject({ status: 'ready' });
+    expect(sdk.session.get().endedBy).toBeUndefined();
+    expect(localStorage.getItem('oh.ended')).toBeNull();
+  });
+
+  it('a device the server no longer knows says so', async () => {
+    await online();
+    intercept = (_method, path) => (path === '/api/me' ? json({ error: { code: 'unauthorized', message: 'no' } }, 401) : undefined);
+    sockets.at(-1)!.push({ t: 'space' });
+    for (let i = 0; i < 100 && sdk.session.get().status !== 'signed-out'; i++) await tick(5);
+    expect(sdk.session.get()).toMatchObject({ status: 'signed-out', endedBy: 'server' });
+    expect(await again()).toMatchObject({ status: 'signed-out', endedBy: 'server' });
   });
 });
 

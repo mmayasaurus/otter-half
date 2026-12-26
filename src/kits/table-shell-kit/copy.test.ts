@@ -43,6 +43,16 @@ describe('copy', () => {
     expect(['ten Shells', 'a pearl'].every(copy.stakeMentionsCurrency)).toBe(true);
     expect(copy.stakeMentionsCurrency('nutshells')).toBe(false);
   });
+  it('ends a stake like a sentence, once', () => {
+    expect(copy.stakeLine('The good blanket')).toBe('On the table: The good blanket.');
+    expect(['Cook tonight!', 'Really?', 'One tea.', 'Dinner…', 'Say "please."'].map(copy.stakeLine)).toEqual([
+      'On the table: Cook tonight!', 'On the table: Really?', 'On the table: One tea.', 'On the table: Dinner…', 'On the table: Say "please."',
+    ]);
+  });
+  it('says who saved the house rules', () => {
+    expect(copy.savedBy('Robin', 'yesterday')).toBe('Robin saved these yesterday.');
+    expect(copy.savedBy('You', 'Mar 4')).toBe('You saved these on Mar 4.');
+  });
   it('answers an off-turn tap with a fresh line, and every second time offers the replay', () => {
     const line = (taps: number, canReplay: boolean, tide = false) => copy.notYourTurn({ taps, name: 'Sam', tide, canReplay });
     expect(line(0, false)).toBe("It's Sam's go at the moment.");

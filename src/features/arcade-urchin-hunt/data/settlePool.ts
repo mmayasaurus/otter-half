@@ -15,7 +15,7 @@ import { SIZE_NAMES } from '../logic/spec';
 import { GAME, POOLS, SEEN, logOf, type PoolDoc, type PoolDone } from './docs';
 
 export const poolOpenKey = (id: string): string => `${GAME}:pool-open:${id}`;
-const poolDoneKey = (id: string): string => `${GAME}:pool-done:${id}`;
+export const poolDoneKey = (id: string): string => `${GAME}:pool-done:${id}`;
 const BATCH = 100;
 
 async function dropLog(poolId: string, meId: string): Promise<void> {

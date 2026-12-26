@@ -350,19 +350,32 @@ function Pacer(props: BreathPacerProps) {
   // In a box too low for scene and words together, the words win, unless the person has scrolled it themselves.
   const viewRef = useRef<HTMLDivElement>(null);
   const scrolledTo = useRef(0);
-  useLayoutEffect(() => {
+  const showWords = useCallback(() => {
     const box = viewRef.current;
-    if (!box) return;
-    if (view === 'ready') {
-      box.scrollTop = 0;
-      scrolledTo.current = 0;
-      return;
-    }
-    const line = box.querySelector('[data-words]');
-    if (!line?.textContent || Math.abs(box.scrollTop - scrolledTo.current) > 2) return;
+    const line = box?.querySelector('[data-words]');
+    if (!box || !line?.textContent || Math.abs(box.scrollTop - scrolledTo.current) > 2) return;
     box.scrollTop += scrollToShow(box.getBoundingClientRect(), line.getBoundingClientRect());
     scrolledTo.current = box.scrollTop;
-  }, [view, shown.kind, shown.count]);
+  }, []);
+  const toTop = useCallback(() => {
+    if (viewRef.current) viewRef.current.scrollTop = 0;
+    scrolledTo.current = 0;
+  }, []);
+  useLayoutEffect(() => {
+    if (view === 'ready') toTop();
+    else showWords();
+  }, [view, shown.kind, shown.count, showWords, toTop]);
+  // A screen may clear away its own controls once the breath is running: with more room, start again from the top.
+  useEffect(() => {
+    const box = viewRef.current;
+    if (!box) return;
+    const watch = new ResizeObserver(() => {
+      toTop();
+      showWords();
+    });
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [showWords, toTop]);
 
   const showSoundLine = soundWaiting && cues.sound && view !== 'done' && view !== 'ready' && view !== 'paused';
 
@@ -530,7 +543,7 @@ function Words({
   const small = view === 'paused' || view === 'done';
   return (
     <>
-      <p aria-live={view === 'waiting' ? 'off' : 'polite'} data-words data-long={text.length > 24 ? '' : undefined} className={`font-display leading-tight text-balance text-ink ${small ? 'text-xl' : 'pck-word'}`}>
+      <p aria-live={view === 'waiting' ? 'off' : 'polite'} data-words data-long={text.length > 20 ? '' : undefined} className={`font-display leading-tight text-balance text-ink ${small ? 'text-xl' : 'pck-word'}`}>
         {text}
       </p>
       {view === 'lead-in' && (

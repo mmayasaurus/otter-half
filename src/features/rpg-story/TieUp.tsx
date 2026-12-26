@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
-import { useCountdown } from '@/core/live';
+import { useSyncedCountdown } from '@/core/live';
 import { now } from '@/core/sdk';
 import { Button } from '@/core/ui';
 import { FrayMascot, MooringKnot, NpcPortrait } from '@/kits/rpg-art-world';
@@ -67,7 +67,7 @@ export function TieUp({ scene, gate }: { scene: Scene; gate: Gate }): JSX.Elemen
   const together = theyPull && theirPull.step === step;
   const [iPull, setIPull] = useState(false);
   const ghost = useGhostBar(theyPull, iPull && together, `${other}.${theirs.step}`);
-  const count = useCountdown(pull.startAt !== undefined && partnerIn && !calm && pull.startAt > now() - 1500 ? pull.startAt : null);
+  const count = useSyncedCountdown(pull.startAt !== undefined && partnerIn && !calm && pull.startAt > now() - 1500 ? pull.startAt : null);
 
   const write = (key: string, fn: (p: PullState) => PullState | undefined): void => act.go(key, () => book.editPull(scene.ref, fresh, fn));
   const { send } = scene.live;

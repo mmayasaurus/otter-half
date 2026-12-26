@@ -136,7 +136,7 @@ Every component's props are exported as `<Component>Props`. Also: `EntryResult`,
 - A verdict inside its undo time is noted in `localStorage`, although the spec keeps nothing on the device: a page that
   is closing cannot finish a save.
 - The vouch sheet lets you decide on the spot when your partner asked first, instead of pointing at the inbox.
-- Words over ten letters are printed as plain text in the inbox and the vouch sheet; tiles would be too small to read.
+- Words over eight letters are printed as plain text in the inbox and the vouch sheet; tiles would be too small to read.
 - Done and Undo wake 400 ms after they appear, so a double tap does not press them.
 - `traceRounds` stops counting at 12, when the tip is gone for good, to save writes.
 - An accepted trace hops faster than 40 ms per stone when the word is long, so the flash stays short.

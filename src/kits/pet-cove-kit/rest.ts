@@ -2,12 +2,12 @@
 import { useMemo } from 'react';
 import { now, useSession } from '@/core/sdk';
 import { link } from '@/core/nav';
-import { day, notify, useToday as useDayKey } from '@/core/services';
+import { day, notify } from '@/core/services';
 import { SQUEEZE_REF, logCareWith, publicEntry } from './care';
 import { COLL, COVE, KIT_ID } from './constants';
 import { LOW_TIDE, WISH_CHIPS, fill, wishLine } from './content/copy';
 import { CoveError } from './errors';
-import { useEngine, useLists, useMinute } from './hooks';
+import { useDayKey, useEngine, useLists, useMinute } from './hooks';
 import { addDays, isLocalDay, weekOf } from './logic/dates';
 import { restDaySet, withRest } from './logic/due';
 import { clampWarmth } from './logic/warmthMath';

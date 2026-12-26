@@ -16,6 +16,13 @@ export function anyActive(pins: Array<EarPin | null | undefined>, t: number): bo
   return pins.some((p) => isActive(p, t));
 }
 
+const STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+/** Where an arrow key goes in a list of choices, round and round. Null for every other key. */
+export function choiceAfter(key: string, index: number, count: number): number | null {
+  const step = STEPS[key];
+  return step === undefined || count === 0 ? null : (index + step + count) % count;
+}
+
 export function cleanNote(note: string | undefined): string | undefined {
   const n = (note ?? '').replace(/\s+/g, ' ').trim().slice(0, EAR_NOTE_MAX);
   return n || undefined;

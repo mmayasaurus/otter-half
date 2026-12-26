@@ -1,5 +1,5 @@
 // Two phones: the Daily Six apart, a climb with a helping hand, a live Duel without a clock, then reloads.
-export const timeout = 420;
+export const timeout = 600;
 
 const btn = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 
@@ -21,9 +21,15 @@ async function playSession(page, steps) {
     await page.waitForFunction((old) => document.querySelector('[data-question]')?.getAttribute('data-question') !== old, id);
   }
 }
+/** What this phone holds, once every payment of the game just finished has arrived. */
+const wallet = (page) => page.evaluate(async () => {
+  const { rewards } = await import('/src/core/services/index.ts');
+  const { shells, pearls, xp } = rewards.wallet();
+  return `${shells}/${pearls}/${xp}`;
+});
 const attr = (page, name) => page.locator(`[${name}]`).first().getAttribute(name);
 
-export default async function ({ a, b, shot, step, expect, reload, goto, log }) {
+export default async function ({ a, b, shot, step, expect, reload, goto }) {
   const F = '/f/party-trivia';
   let line = '';
 
@@ -138,19 +144,22 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log }) 
 
   await step('Reloading changes nothing', async () => {
     const scores = await attr(a, 'data-scores');
+    const purses = [await wallet(a), await wallet(b)];
+    expect(purses[0]).not.toBe('0/0/0');
     await reload(a);
     await reload(b);
     for (const page of [a, b]) {
       await page.locator('[data-phase="reveal"]').waitFor();
       expect(await attr(page, 'data-scores')).toBe(scores);
     }
-    const wallet = (page) => page.evaluate(() => window.__otter?.wallet ?? null);
-    log('wallet handle', await wallet(a));
     await goto(a, `${F}/history`);
     await a.locator('[data-history="daily"]').click();
     await expect(a.getByRole('heading', { name: line })).toBeVisible();
     await reload(a);
     await expect(a.getByRole('heading', { name: line })).toBeVisible();
     await shot('daily-again');
+    // A result looked at again pays nothing more.
+    await expect.poll(() => wallet(a), { timeout: 15_000 }).toBe(purses[0]);
+    await expect.poll(() => wallet(b), { timeout: 15_000 }).toBe(purses[1]);
   });
 }

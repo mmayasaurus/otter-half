@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PARTY_CATALOG } from '@/kits/party-play-kit';
 import { badgeText, buildStack, countWord, moduleBadge, QUIET_ID } from './stack';
 import { feed, game, sess } from './fixtures';
 
@@ -54,6 +55,7 @@ describe('buildStack', () => {
     const quiet = s.bubbles.find((b) => b.id === QUIET_ID)!;
     expect(quiet).toMatchObject({ moduleId: null, title: 'Something for you', label: '2 waiting', a11y: 'Something for you: 2 waiting. Opens the next one.' });
     expect(`${quiet.title}${quiet.label}${quiet.a11y}${quiet.glyph}`).not.toMatch(/Alpha|Beta|🅰️|🎲/);
+    expect(PARTY_CATALOG.map((g) => g.glyph)).not.toContain(quiet.glyph);
     expect(s.total).toBe(3);
     expect(moduleBadge(s, 'party-aa')).toBe(1);
     expect(moduleBadge(s, 'party-bb')).toBe(0);

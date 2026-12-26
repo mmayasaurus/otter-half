@@ -43,7 +43,7 @@ export function ShellMark({ mark, size = 36, today, before, lighting, fit = fals
         <span
           aria-hidden="true"
           className="absolute rounded-full border-2 border-primary"
-          style={{ inset: size >= 30 && !fit ? -5 : -4 }}
+          style={{ inset: size < 30 ? -3 : fit ? -4 : -5 }}
         />
       )}
       <svg className={cx('mr-shell h-full w-full', lighting && 'mr-shell--lighting')} viewBox="0 0 36 36" aria-hidden="true">

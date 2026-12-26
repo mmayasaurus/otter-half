@@ -4,16 +4,22 @@ import { useReducedMotion } from '@/core/fx';
 import { useMe, usePartner } from '@/core/sdk';
 import { OtterAvatar } from '@/core/ui';
 import { Board, Disc, useBoardAnimator, type Mark, type Token } from '@/kits/table-board-kit';
+import type { Seat } from '@/kits/table-core-kit';
 import { DEMO_LABELS, DEMO_SCRIPTS, FIRST_DEMO, type DemoId } from './content';
-import { RackFace, renderDisc } from './rack';
+import { RackFace, TIDE, renderDisc } from './rack';
 import { CLASSIC, game, rackGeometry, type FourState } from './rules';
 
 const GEOMETRY = rackGeometry(7, 6);
 const BEAT_MS = 450;
 const REST_MS = 1200;
 
-export const discsOf = (s: FourState): Token[] =>
-  s.cells.flatMap((disc, cell) => (disc ? [{ id: `${Math.floor(cell / s.rows)}.${cell % s.rows}`, cell, side: disc === 1 ? (0 as const) : (1 as const) }] : []));
+/** One token per disc. The Tide's are a kind of their own. */
+export const discsOf = (s: FourState, tideSeat?: Seat): Token[] =>
+  s.cells.flatMap((disc, cell) => {
+    if (!disc) return [];
+    const side: Seat = disc === 1 ? 0 : 1;
+    return [{ id: `${Math.floor(cell / s.rows)}.${cell % s.rows}`, cell, side, ...(side === tideSeat ? { kind: TIDE } : {}) }];
+  });
 
 /** Every position of a script, the empty rack first. */
 function positions(script: string): FourState[] {

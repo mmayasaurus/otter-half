@@ -30,7 +30,7 @@ export default items('two', 'words', [
   [26, 2, "The words 'bungalow' and 'pyjamas' came into English from where?", 'India', 'China', 'Egypt', 'Turkey', 'Shampoo took the same road, from a Hindi word for pressing and kneading.'],
   [27, 2, "What does 'déjà vu' literally mean in French?", 'Already seen', 'Once more', 'Long ago', 'Not yet', 'There is also jamais vu, when something familiar suddenly feels new.'],
   [28, 2, 'Someone who speaks many languages is called a what?', 'Polyglot', 'Polymath', 'Polygraph', 'Pedagogue', 'The glot part comes from the Greek for tongue.'],
-  [29, 2, 'Thursday is named after a god from which mythology?', 'Norse', 'Roman', 'Greek', 'Egyptian', 'It belongs to Thor, and Wednesday to Odin under his older name Woden.'],
+  [29, 2, 'Thursday is named after a god from which mythology?', 'Norse', 'Roman', 'Greek', 'Egyptian', 'It belongs to Thor, and Wednesday to Odin under his English name Woden.'],
   [30, 2, "In Japanese, the word 'karaoke' is built from words for what?", 'Empty orchestra', 'Singing night', 'Loud voice', 'Borrowed song', 'The kara is the same as in karate, the empty hand.'],
   [31, 2, "The Latin 'bona fide' means what?", 'In good faith', 'At first sight', 'By itself', 'Without end', 'Fide comes from the same root as fidelity and Fido.'],
   [32, 2, 'What is special about a pangram?', 'It uses every letter', 'It reads both ways round', 'It has no vowels', 'It never rhymes', 'The best known has a quick brown fox and a lazy dog.'],

@@ -96,7 +96,7 @@ export function Stage(p: StageProps): JSX.Element {
       >
         {look && <HeroFigure look={look} gearArt={gear} pose={pose} size={heroSize} facing="right" {...(u.frazzled && { expression: 'oops' as const })} />}
         {seat === p.me && <span className="rpgb-tick" aria-hidden="true" />}
-        {p.held === seat && <span className="rpgb-fray"><FrayMascot mood="holding" size={36} side="left" decorative /></span>}
+        {p.held === seat && <span className="rpgb-fray"><FrayMascot mood={p.cheering ? 'proud' : u.frazzled ? 'tangled' : act ? 'bouncy' : 'holding'} size={36} side="left" decorative /></span>}
         {floats(seat)}
       </button>
     );

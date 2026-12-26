@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CareItem } from '@/kits/pet-cove-kit';
 import {
-  KEEP_LAUNCH, anchorFromCue, anchorSentence, applyPrefill, cueFromAnchor, defaultDraft, defaultSchedule, draftFromItem,
+  KEEP_LAUNCH, anchorFromCue, anchorSentence, applyPrefill, asSentence, cueFromAnchor, defaultDraft, defaultSchedule, draftFromItem,
   graphemeCount, isSingleEmoji, itemInputFromDraft, sameDraft, sameTitle, scheduleFromDraft, scheduleSummary, scheduleTag,
   tidy, validateGoal,
 } from './schedule';
@@ -279,5 +279,20 @@ describe('scheduleTag', () => {
     expect(scheduleTag({ kind: 'weekdays', weekdays: [2, 4] })).toBe('Tue, Thu');
     expect(scheduleTag({ kind: 'once' })).toBe('once');
     expect(scheduleTag({ kind: 'anytime' })).toBe('whenever');
+  });
+});
+
+describe('asSentence', () => {
+  it('ends a sentence once', () => {
+    expect(asSentence('One note')).toBe('One note.');
+    expect(asSentence('Food, rest, or company?')).toBe('Food, rest, or company?');
+    expect(asSentence(' Say "hello!" ')).toBe('Say "hello!"');
+  });
+});
+
+describe('a date in another year', () => {
+  it('says which', () => {
+    expect(scheduleSummary({ kind: 'once', date: '2027-12-01' }, '2026-12-26')).toBe('Once, on 1 Dec 2027');
+    expect(scheduleSummary({ kind: 'once', date: '2027-12-01' }, '2027-01-02')).toBe('Once, on 1 Dec');
   });
 });

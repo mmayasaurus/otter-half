@@ -127,8 +127,20 @@
       overflow-wrap: anywhere;
     }
     .oh-screen__subtitle {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
       white-space: normal;
     }
+  }
+  /* Header buttons stop growing with the text: at 200% three of them would leave the title a single letter. */
+  .oh-screen__bar .oh-iconbtn {
+    width: min(2.75rem, 48px);
+    height: min(2.75rem, 48px);
+  }
+  .oh-screen__bar .oh-iconbtn > svg {
+    width: min(1.375rem, 30px);
+    height: min(1.375rem, 30px);
   }
   .oh-screen__actions {
     display: flex;
@@ -398,7 +410,7 @@
     row-gap: 0.25rem;
   }
   .oh-row:has(> .oh-row__trail) > .oh-row__text {
-    min-width: min(100%, 4.5rem);
+    min-width: min(100%, 3.5rem);
   }
   .oh-row__trail {
     flex: none;
@@ -999,6 +1011,24 @@
   }
   @container oh-seg (max-width: 7.5rem) {
     .oh-seg__row[data-count='2'] {
+      --seg-wrapped: var(--oh-key);
+      --seg-wrapped-shadow: var(--seg-key-shadow);
+      --seg-thumb: none;
+      grid-auto-flow: row;
+      grid-template-columns: var(--seg-columns);
+    }
+  }
+  @container oh-seg (max-width: 11.5rem) {
+    .oh-seg__row[data-count='2'][data-words='mid'] {
+      --seg-wrapped: var(--oh-key);
+      --seg-wrapped-shadow: var(--seg-key-shadow);
+      --seg-thumb: none;
+      grid-auto-flow: row;
+      grid-template-columns: var(--seg-columns);
+    }
+  }
+  @container oh-seg (max-width: 15.5rem) {
+    .oh-seg__row[data-count='2'][data-words='long'] {
       --seg-wrapped: var(--oh-key);
       --seg-wrapped-shadow: var(--seg-key-shadow);
       --seg-thumb: none;

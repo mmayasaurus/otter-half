@@ -12,9 +12,13 @@ export const deckOf = (step: StepItem) => (step.num ? NUMBERS : [EASY, MEDIUM, H
 export const withUnit = (n: number, unit?: string): string => `${n.toLocaleString('en-GB')}${unit ? ` ${unit}` : ''}`;
 export const answerText = (step: StepItem): string => (step.num ? withUnit(step.num.value, step.num.unit) : step.opts[step.a]);
 
+/** "It was "Warm up"." The options are phrases, so they stand in quotation marks; numbers do not. */
+export const wasLine = (step: StepItem): string =>
+  (step.num ? `It was ${answerText(step)}.` : `It was "${answerText(step).replace(/[.?!]$/, '')}".`);
+
 export function verdictLine(step: StepItem, correct: boolean | null): string {
   if (correct) return 'Correct.';
-  return `${correct === null ? '' : 'Not this time. '}It was ${answerText(step).replace(/[.?!]$/, '')}.`;
+  return `${correct === null ? '' : 'Not this time. '}${wasLine(step)}`;
 }
 
 export function PayoffPanel({ step, correct, headline, extra, sound = true }: {

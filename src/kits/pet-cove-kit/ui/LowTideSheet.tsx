@@ -2,10 +2,10 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useSession } from '@/core/sdk';
-import { useToday as useDayKey } from '@/core/services';
 import { Button, ChipGroup, Sheet, Stack, Switch, formatDay, toast } from '@/core/ui';
 import { LOW_TIDE, WISH_CHIPS, fill } from '../content/copy';
 import { CoveError } from '../errors';
+import { useDayKey } from '../hooks';
 import { addDays } from '../logic/dates';
 import { setLowTide, squeeze, useLowTide } from '../rest';
 import type { CareResult, LocalDay, LowTideOpts, LowTideSheetProps, LowTideView, SqueezeButtonProps, WishChip } from '../types';

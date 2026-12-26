@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ariaLabel, cap, cleanText, notifyTitle, oneLine, previewOf, snippetOf } from './preview';
+import { ariaLabel, cap, cleanText, notifyTitle, oneLine, overBy, previewOf, snippetOf } from './preview';
 import { A, T0, labels, msg } from './testkit';
 
 const ref = { module: 'us-lists', kind: 'list', id: 'l1', title: 'Groceries', emoji: '🛒' };
@@ -34,6 +34,15 @@ describe('text helpers', () => {
     expect(cleanText('a\r\nb')).toBe('a\nb');
     expect(cleanText('y'.repeat(4100))).toHaveLength(4000);
     expect(cleanText(' \n ')).toBe('');
+  });
+  it('never cuts an emoji in half', () => {
+    expect(cleanText(`${'y'.repeat(3999)}🦦`)).toBe('y'.repeat(3999));
+    expect(cleanText(`${'y'.repeat(3998)}🦦`)).toBe(`${'y'.repeat(3998)}🦦`);
+  });
+  it('overBy counts what does not fit, as it would be stored', () => {
+    expect(overBy('y'.repeat(4000))).toBe(0);
+    expect(overBy(`  ${'y'.repeat(4000)}\n\n`)).toBe(0);
+    expect(overBy('y'.repeat(4012))).toBe(12);
   });
   it('cap counts code points, not UTF-16 units', () => {
     expect(cap('🦦🦦🦦', 3)).toBe('🦦🦦🦦');

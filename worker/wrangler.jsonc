@@ -28,6 +28,8 @@
   "vars": {
     // Comma-separated list of browser origins allowed to call the API. Netlify deploy previews
     // (https://<anything>--otter-half.netlify.app) are always allowed; localhost only when DEV is "1".
-    "ALLOWED_ORIGINS": "https://otter-half.netlify.app"
+    "ALLOWED_ORIGINS": "https://otter-half.netlify.app",
+    "APP_ORIGIN": "https://otter-half.netlify.app",
+    "VAPID_SUBJECT": "https://otter-half.netlify.app"
   }
 }

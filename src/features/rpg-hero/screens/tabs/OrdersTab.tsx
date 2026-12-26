@@ -68,7 +68,7 @@ export function OrdersTab({ w, hero, mine, seen, markSeen }: TabProps): JSX.Elem
   const stance = say(STANCE_NAME[orders.stance]);
   const text = (r: Order): string => sentence(c, r);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6 *:mt-0">
       {mine ? (
         <details open={intro} onToggle={(e) => setIntro(e.currentTarget.open)} className="rounded-card bg-surface-2 px-4 py-1">
           <summary className="flex min-h-11 cursor-pointer items-center font-bold">{say(ORDERS.introTitle)}</summary>

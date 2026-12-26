@@ -21,7 +21,7 @@ import { useDraft } from '../store/draft';
 import { useMonths } from '../store/gallery';
 import { useRounds } from '../store/rounds';
 import { createSet, openSetOf, useSets } from '../store/sets';
-import { RAFT } from '../store/settle';
+import { RAFT, seenHere } from '../store/settle';
 import { RunStrip } from '../ui/RunStrip';
 import { SettingsSheet } from './SettingsSheet';
 
@@ -51,7 +51,7 @@ export function Lobby({ openLive = false }: { openLive?: boolean }) {
 
   const { forMe, cameBack, floating } = useMemo(() => lobbyBuckets(rounds, {
     resting,
-    seen: new Set(rows.filter((r) => r.seen?.[me.id]).map((r) => r.id)),
+    seen: new Set([...seenHere, ...rows.filter((r) => r.seen?.[me.id]).map((r) => r.id)]),
     openSets: new Set(sets.filter((s) => isOpen(s.set, now())).map((s) => s.id)),
   }), [rounds, rows, sets, resting, me.id]);
   // a round whose match has been tidied away can still be waiting to be seen in the gallery
@@ -59,7 +59,7 @@ export function Lobby({ openLive = false }: { openLive?: boolean }) {
     const list = cameBack.map((r) => ({ id: r.id, at: r.finishedAt ?? 0 }));
     const known = new Set(rounds.map((r) => r.id));
     for (const r of rows) {
-      if (r.drawer === me.id && !r.seen?.[me.id] && !known.has(r.id) && !(r.cardId && resting.has(r.cardId))) list.push({ id: r.id, at: r.at });
+      if (r.drawer === me.id && !r.seen?.[me.id] && !seenHere.has(r.id) && !known.has(r.id) && !(r.cardId && resting.has(r.cardId))) list.push({ id: r.id, at: r.at });
     }
     return list.sort((a, b) => a.at - b.at);
   }, [cameBack, rows, rounds, resting, me.id]);

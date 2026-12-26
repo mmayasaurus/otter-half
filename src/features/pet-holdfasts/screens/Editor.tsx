@@ -103,7 +103,7 @@ function Form({ g }: { g?: Growing }): ReactNode {
 
         <div className="flex flex-col gap-2">
           <p className="font-bold text-ink" id="hg-mode">{COPY.fMode}</p>
-          <SegmentedControl label={COPY.fMode} options={g ? MODE_OPTIONS.map((o) => ({ ...o, disabled: o.value !== draft.mode })) : MODE_OPTIONS} value={draft.mode} onChange={(mode) => { if (!g) set({ mode }); }} />
+          <SegmentedControl className="[&_[role=radio]]:px-1" label={COPY.fMode} options={g ? MODE_OPTIONS.map((o) => ({ ...o, disabled: o.value !== draft.mode })) : MODE_OPTIONS} value={draft.mode} onChange={(mode) => { if (!g) set({ mode }); }} />
           <p className="text-sm text-ink-2">{g ? COPY.modeLocked : MODES[draft.mode].helper}</p>
           {!g && !partner && draft.mode !== 'either' && <p className="text-sm text-ink-2">{COPY.notPaired}</p>}
         </div>

@@ -24,6 +24,8 @@ import { useBoardPeople, useTouch } from '../ui/people';
 
 /** Device memory: the last recap this phone has played, so a reload does not repeat it. */
 const RECAP_PREF = 'arcade-urchin-hunt.recap';
+/** The recap's sentence stays at least this long before the second splash takes its place. */
+const READ_MS = 1500;
 const FOUND = 'Found one! Dip again.';
 const EMPTY = new Uint8Array(HUNT_SPEC.cols * HUNT_SPEC.rows);
 
@@ -79,6 +81,8 @@ export function HuntBoard({ matchId }: { matchId: string }) {
   const fresh = !!state && active && myTurn && state.passes > 0 && state.recap.seat !== seat;
   const splashed = !!state && state.passes === 1 && state.starter !== seat && state.splash.length > 0;
   const [dry, setDry] = useState(true);
+  // Before the recap below: both run when a hunt opens, and the recap has the last word.
+  useEffect(() => setSaid(null), [matchId]);
   useEffect(() => {
     if (!state || !fresh) return undefined;
     if (getPref<string>(RECAP_PREF, '') === token) {
@@ -103,7 +107,7 @@ export function HuntBoard({ matchId }: { matchId: string }) {
           setLive(TEXT.secondSplash);
           sfx.play('splash');
         }, still ? 0 : 420));
-      }, ms));
+      }, Math.max(ms, READ_MS)));
     }, 350)];
     return () => {
       timers.forEach(clearTimeout);
@@ -130,7 +134,6 @@ export function HuntBoard({ matchId }: { matchId: string }) {
   // ---- turns ----
   const canAct = active && myTurn && !busy && current && mySeat !== null && !holdBack;
   const covered = selected !== null && !!view && !view.open[selected] && !view.found?.[selected];
-  useEffect(() => setSaid(null), [matchId]);
   useEffect(() => {
     if (!myTurn) {
       setPlacing(false);

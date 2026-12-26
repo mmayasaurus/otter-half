@@ -64,4 +64,6 @@ washed board as an image; washed pins in collections of their own once there are
 ## Checking it
 
 `node scripts/check.mjs us-board`, then `node scripts/play.mjs us-board` (also with `--theme dark --w 360`, `--unpaired`,
-`--reduced-motion`). It takes both phones through every flow above, offline included, up to a full page and a full board.
+`--reduced-motion`). It takes both phones through the main flows, offline included, up to a full page
+and a full board; `--unpaired` is a short run on one phone. The Home card and the 24-hour and 30-day limits are not in it (the
+limits have unit tests).

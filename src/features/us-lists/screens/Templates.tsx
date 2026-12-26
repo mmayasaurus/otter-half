@@ -70,7 +70,7 @@ export function Templates() {
         <ul className="divide-y divide-line">
           {peek?.what.items.map((i, n) => (
             <li key={`${n}${i.title}`} className="flex justify-between gap-3 py-2 font-semibold text-ink">
-              <span className="min-w-0 break-words">{nice(i.title)}</span><span className="nums shrink-0 text-ink-2">{qtyLabel({ qty: i.qty, unit: i.unit })}</span>
+              <span className="min-w-0 break-words">{nice(i.title)}</span><span className="nums shrink-0 text-ink-2">{qtyLabel(i)}</span>
             </li>
           ))}
         </ul>

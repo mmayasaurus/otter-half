@@ -3,6 +3,7 @@
 // token, waiting for the app to be ready, and composing labelled side-by-side screenshots.
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { RESTART_MS, isRestarting } from './site.mjs';
 import { API_URL, ROOT, VITE_URL, patience, run, sleep } from './util.mjs';
 
 export const PHONE = { width: 390, height: 844 };
@@ -138,14 +139,24 @@ export const settledPrefs = (pair) => (pair.b && pair.spaceId ? { [`shell.partne
 /** Create a brand-new Raft. With `unpaired` only partner A exists (b is null). */
 export async function createPair({ unpaired = false } = {}) {
   const url = `${API_URL}/api/dev/pair`;
-  let res;
-  try {
-    res = await fetch(url, {
+  const ask = () =>
+    fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(unpaired ? { solo: true } : {}),
       signal: AbortSignal.timeout(30_000 * patience()),
     });
+  let res;
+  try {
+    // An edit in worker/ restarts the shared Worker; a second throwaway Raft does no harm, so ask again for a while.
+    for (const until = Date.now() + RESTART_MS; ; await new Promise((r) => setTimeout(r, 400))) {
+      const late = Date.now() > until;
+      res = await ask().catch((err) => {
+        if (late || err.name === 'TimeoutError') throw err;
+        return null;
+      });
+      if (res && (late || !isRestarting(res.status, res.headers.get('content-type')))) break;
+    }
   } catch (err) {
     const e = new Error(`POST ${url} failed: ${err.message}. Is the local Worker running? (bash scripts/dev-up.sh)`);
     e.infra = true;
@@ -233,6 +244,12 @@ export async function openPhone(browser, { name, width = PHONE.width, height = P
       }, 800);
     });
   }
+  // React's development build draws every render into the browser's profiler and opens a debugging task per element when
+  // the browser offers these two. Nobody looks at either here, and together they cost more than many components do.
+  await context.addInitScript(() => {
+    console.timeStamp = undefined;
+    console.createTask = undefined;
+  });
   // Device preferences (src/core/prefs.ts); the theme there wins over the system colour scheme.
   const devicePrefs = { ...prefs, ...(theme ? { theme } : {}) };
   if (Object.keys(devicePrefs).length) {
@@ -438,6 +455,8 @@ export function neighbourNoise(problem, ownId) {
   if (unfinished) return null;
   if (problem.kind !== 'console.error') return null;
   if (text.startsWith('Failed to load resource')) {
+    // Without VAPID keys, as on the shared local Worker, the server says 503 here on purpose (meta-push).
+    if (/\/api\/push\/key$/.test(problem.url ?? '') && text.includes('status of 503')) return '';
     const m = String(problem.url ?? '').match(/\/(src\/(?:features|kits)\/([^/?#]+)\/[^?#]*)/);
     return m && m[2] !== ownId ? m[1] : null;
   }

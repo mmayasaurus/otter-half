@@ -15,4 +15,5 @@ interface StepDeckProps { /* … */ otterMemberId?: MemberId }
 
 A default of the signed-in member would do as well, and would need no change in any feature.
 
-**Until then.** See "Known gaps" in `src/features/pet-calm/README.md`.
+**Until then.** `src/features/pet-calm/ui/OwnOtter.tsx` draws the right otter through `renderExtra`/`children`, and `ui/calm.css`
+hides the plain one (`article div:has(> .pcl-own) > div[aria-hidden='true']`). Nothing of the kit is copied.

@@ -137,11 +137,16 @@ export function createCampfire({ db, now, newId, me, rpg, moments }: CampfireDep
     await moments.resolved(`kettle.${runId}`);
     return true;
   }
-  /** I have looked under the lid. My half of the evening is the same one that finishing the camp together pays. */
+  /**
+   * I have looked under the lid. My half of the evening is the same one that finishing the camp together pays, and the
+   * kit writes its receipt when the run ends: asked for earlier, `finishRun` would find it taken and refuse for good.
+   * So on an open stop it waits for `collect`.
+   */
   async function look(runId: string): Promise<RewardReceipt | null> {
     const p = pair(runId);
     if (!isOpen(p)) return null;
     if (p.mine.seenAt === undefined) await saveAnswer({ ...p.mine, seenAt: now() });
+    if (db.get<RunDoc>(COLLECTIONS.runs, runId)?.data?.status !== 'done') return null;
     return moments.jointAct(`run.${runId}`, MODULE);
   }
   async function keep(runId: string, what: Keep): Promise<void> {
@@ -179,7 +184,7 @@ export function createCampfire({ db, now, newId, me, rpg, moments }: CampfireDep
   /** My share of a finished stop. Safe to ask for again: every part of it is keyed. */
   async function collect(runId: string, receipt: Pick<GrantReceipt, 'joint'>): Promise<RewardReceipt[]> {
     const got = [await moments.nodeDone(runId, MODULE)];
-    if (receipt.joint) got.push(await moments.jointAct(`run.${runId}`, MODULE));
+    if (receipt.joint || isOpen(pair(runId))) got.push(await moments.jointAct(`run.${runId}`, MODULE));
     got.push(await moments.firstTry(MODULE));
     return got;
   }

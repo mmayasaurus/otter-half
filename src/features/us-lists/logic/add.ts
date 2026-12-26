@@ -6,14 +6,18 @@ import type { UsRef, Who } from '@/kits/us-common-kit';
 import { firstOccurrence, keyBetween, nameId, normalizeName } from '@/kits/us-plan-kit';
 import type { RepeatRule } from '@/kits/us-plan-kit';
 import { COLL, MAX_NOTE, MAX_TITLE, MAX_UNIT } from '../constants';
-import type { ItemDoc, ListKind, LocalDay, MemberId, SectionId } from '../types';
-import { cycleFloorOf, itemView } from './itemState';
+import type { Amount, ItemDoc, ListKind, LocalDay, MemberId, SectionId } from '../types';
+import { kindOf, stampAmounts, sumAmounts, toStamp } from './amounts';
+import { cycleFloorOf, itemView, viewAmounts } from './itemState';
+import type { ItemRow } from './itemState';
+import { normOf } from './names';
 import { applyPatch } from './patch';
 
 export interface AddInput {
   title: string;
   qty?: number;
   unit?: string;
+  more?: Amount[];
   note?: string;
   who?: Who;
   day?: LocalDay;
@@ -26,7 +30,7 @@ export interface AddInput {
   section?: SectionId;
 }
 
-export type AddFeedback = 'new' | 'returned' | 'twin' | 'already' | 'bumped';
+export type AddFeedback = 'new' | 'returned' | 'twin' | 'already' | 'bumped' | 'noted';
 export interface AddOutcome { id: string; title: string; feedback: AddFeedback }
 export interface AddPlan { ops: BatchOp[]; outcomes: AddOutcome[] }
 
@@ -57,11 +61,20 @@ export interface AddContext {
 /** Trim and cap what was typed; returns null when nothing usable is left. */
 export function cleanInput(input: AddInput): AddInput | null {
   const title = input.title.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE).trim();
-  if (!title || !normalizeName(title)) return null;
+  if (!/[^\p{Z}\p{C}\p{M}]/u.test(title)) return null; // nothing anyone could see
   const qty = typeof input.qty === 'number' && Number.isFinite(input.qty) && input.qty > 0 ? input.qty : undefined;
   const unit = input.unit ? input.unit.trim().slice(0, MAX_UNIT) || undefined : undefined;
   const note = input.note ? input.note.trim().slice(0, MAX_NOTE) || undefined : undefined;
   return { ...input, title, qty, unit, note };
+}
+
+/** Two people's notes on one thing are both kept, unless one already says what the other does. */
+export function joinNotes(old: string | null | undefined, added: string | undefined): string | undefined {
+  const before = old?.trim();
+  if (!added || !before) return added;
+  if (before.toLowerCase().includes(added.toLowerCase())) return before;
+  const both = `${before} · ${added}`;
+  return both.length <= MAX_NOTE ? both : before;
 }
 
 const optsFor = (ctx: AddContext, creating: boolean): { opts?: { private: true } } =>
@@ -117,8 +130,7 @@ function planGrocery(
   const doc = read(id);
   const view = itemView(doc);
   const at = stampAt(ctx, doc);
-  const q = input.qty;
-  const u = input.unit;
+  const asked = sumAmounts(stampAmounts(input));
 
   // Row 1: nothing there, or a past cycle (swept or removed) → a new cycle.
   if (!doc || !view || !view.visible) {
@@ -129,7 +141,7 @@ function planGrocery(
     const patch: Record<string, Json> = {
       listId: ctx.listId,
       title: input.title,
-      norm: normalizeName(input.title),
+      norm: normOf(input.title),
       section,
       pos: nextPos(section),
       done: false,
@@ -140,7 +152,7 @@ function planGrocery(
       deletedAt: null,
       deletedBy: null,
       movedTo: null,
-      adds: { [ctx.me]: { at, qty: q ?? null, unit: u ?? null } },
+      adds: { [ctx.me]: { at, ...toStamp(asked) } as unknown as Json },
     };
     // Keep the cycle boundary when a removed row is re-added: deletedAt is cleared (so the drawer forgets it)
     // and the floor moves into clearedAt, otherwise the partner's old add would count as fresh again.
@@ -152,28 +164,29 @@ function planGrocery(
   }
 
   const mine = view.adders.includes(ctx.me) ? doc.adds[ctx.me] : undefined;
-  const myQty = typeof mine?.qty === 'number' ? mine.qty : undefined;
-  const stamp: Record<string, Json> = { at };
-  if (q != null) stamp.qty = (myQty ?? 0) + q;
-  else if (!mine) stamp.qty = null;
-  if (u != null) stamp.unit = u;
-  else if (!mine) stamp.unit = null;
+  const stamp = { at, ...toStamp(sumAmounts([...(mine ? stampAmounts(mine) : []), ...asked])) } as unknown as Json;
+  const note = joinNotes(doc.note, input.note);
+  const noted: Record<string, Json> = note && note !== doc.note ? { note } : {};
 
   // Row 2: in the basket → back to its section (doneAt stays, so older adds stop counting as fresh).
   if (doc.done) {
     const section = doc.section ?? 'other';
-    write(id, { done: false, doneBy: null, pos: nextPos(section), adds: { [ctx.me]: stamp } }, false);
+    write(id, { done: false, doneBy: null, pos: nextPos(section), adds: { [ctx.me]: stamp }, ...noted }, false);
     return { id, title: doc.title, feedback: 'returned' };
   }
   // Row 3: open and I have not added it this cycle → a twin add.
   if (!mine) {
-    write(id, { adds: { [ctx.me]: stamp } }, false);
+    write(id, { adds: { [ctx.me]: stamp }, ...noted }, false);
     return { id, title: doc.title, feedback: 'twin' };
   }
-  // Row 4: open, mine, nothing new to say.
-  if (q == null) return { id, title: doc.title, feedback: 'already' };
+  // Row 4: open, mine, no quantity: at most a note is new.
+  if (!asked.length) {
+    if (!noted.note) return { id, title: doc.title, feedback: 'already' };
+    write(id, noted, false);
+    return { id, title: doc.title, feedback: 'noted' };
+  }
   // Row 5: open, mine, a quantity typed → bump my own number (absolute; only I write my key).
-  write(id, { adds: { [ctx.me]: stamp } }, false);
+  write(id, { adds: { [ctx.me]: stamp }, ...noted }, false);
   return { id, title: doc.title, feedback: 'bumped' };
 }
 
@@ -185,7 +198,7 @@ function planPlain(
 ): AddOutcome {
   if (!ctx.newId) throw new Error('us-lists: planAdd needs newId for this list kind');
   const id = ctx.newId();
-  const norm = normalizeName(input.title);
+  const norm = normOf(input.title);
   const patch: Record<string, Json> = {
     listId: ctx.listId,
     title: input.title,
@@ -213,7 +226,7 @@ function planPlain(
     group = col;
   }
   patch.pos = nextPos(group);
-  patch.adds = { [ctx.me]: { at: ctx.now, qty, unit: input.unit ?? null } };
+  patch.adds = { [ctx.me]: { at: ctx.now, qty, unit: input.unit ?? null, more: (input.more ?? null) as unknown as Json } };
   if (input.note) patch.note = input.note;
   if (ctx.from) patch.from = ctx.from as unknown as Json;
   write(id, patch, true);
@@ -262,17 +275,18 @@ export function planGroceryRename(oldId: string, newTitleRaw: string, ctx: AddCo
     return { ops: [{ op: 'merge', coll: COLL.items, id: oldId, patch: { title } }], id: oldId, moved: false, mergedInto: false };
   }
   const oldView = itemView(old);
+  const carried = { qty: oldView?.qty, unit: oldView?.unit, more: oldView?.more, note: old.note ?? undefined };
   const target = ctx.existing(newDocId);
   const targetView = itemView(target);
   const retire: BatchOp = { op: 'merge', coll: COLL.items, id: oldId, patch: { deletedAt: ctx.now, deletedBy: ctx.me, movedTo: newDocId } };
 
   if (target && targetView?.visible && !target.done) {
-    // Merge into the open row: my add joins it, carrying the old row's quantity.
-    const plan = planAdd([{ title: target.title, qty: oldView?.qty, unit: oldView?.unit }], ctx);
+    // Merge into the open row: my add joins it, carrying the old row's quantity and note.
+    const plan = planAdd([{ title: target.title, ...carried }], ctx);
     return { ops: [...plan.ops, retire], id: newDocId, moved: true, mergedInto: true };
   }
   const plan = planAdd(
-    [{ title, qty: oldView?.qty, unit: oldView?.unit, note: old.note ?? undefined, section: old.section && old.section !== 'other' ? old.section : undefined }],
+    [{ title, ...carried, section: old.section && old.section !== 'other' ? old.section : undefined }],
     { ...ctx, lastPos: () => null },
   );
   // Keep the row where it was and carry what belongs to the thing rather than the name.
@@ -287,4 +301,31 @@ export function planGroceryRename(oldId: string, newTitleRaw: string, ctx: AddCo
     op.op === 'merge' && op.id === newDocId ? { ...op, patch: { ...(op.patch as Record<string, Json>), ...carry } } : op,
   );
   return { ops: [...ops, retire], id: newDocId, moved: true, mergedInto: false };
+}
+
+/**
+ * Change the unit of a row's first amount. Whoever named that amount first keeps the whole of it, so the number on
+ * screen stays the same; without any amount yet, the unit alone says "one of these".
+ */
+export function planSetUnit(row: ItemRow, unitRaw: string): BatchOp[] {
+  const unit = unitRaw.trim().slice(0, MAX_UNIT) || undefined;
+  const { data, view } = row;
+  const patchAdds = (adds: Record<string, unknown>, extra: Record<string, Json> = {}): BatchOp[] =>
+    [{ op: 'merge', coll: COLL.items, id: row.id, patch: { ...extra, adds: adds as Json } }];
+  const [first] = viewAmounts(view);
+  if (!first) return unit && view.adders.length ? patchAdds({ [view.adders[0]]: { unit } }) : [];
+  if ((first.unit ?? '') === (unit ?? '')) return [];
+  const kind = kindOf(first.unit);
+  const mine = (m: string): Amount[] => stampAmounts(data.adds[m]);
+  const holders = view.adders.filter((m) => mine(m).some((a) => kindOf(a.unit) === kind));
+  const owner = holders[0] ?? view.adders[0];
+  if (!owner) return [];
+  const adds: Record<string, unknown> = {};
+  for (const m of new Set([owner, ...holders])) {
+    const rest = mine(m).filter((a) => kindOf(a.unit) !== kind);
+    // One of something, with no unit, is simply the thing.
+    const whole: Amount[] = m === owner && (unit || first.qty !== 1 || rest.length) ? [{ qty: first.qty, unit }] : [];
+    adds[m] = toStamp([...whole, ...rest]);
+  }
+  return patchAdds(adds, { adj: null });
 }

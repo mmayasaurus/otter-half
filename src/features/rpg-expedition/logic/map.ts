@@ -113,3 +113,10 @@ export function readingOrder(map: ExpeditionMap, from: number): MapNode[] {
   const key = (n: MapNode): number => (n.row >= from ? n.row : n.row + 1000);
   return [...map.nodes].sort((a, b) => key(a) - key(b) || a.lane - b.lane);
 }
+
+/** What a region calls its lanes, left to right. A lane nobody named is undefined; [] when none is. */
+export function laneLabels(map: ExpeditionMap): (string | undefined)[] {
+  const names = ([0, 1, 2] as const).map((lane) => map.nodes.filter((n) => n.lane === lane)
+    .flatMap((n) => n.tags ?? []).find((t) => t !== 'together' && !t.includes(':'))?.replaceAll('-', ' '));
+  return names.some(Boolean) ? names : [];
+}

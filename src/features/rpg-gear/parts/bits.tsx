@@ -71,11 +71,11 @@ export function CostChips({ cost, stock, c, shaking }: { cost: Counts; stock: Co
 }
 
 /** What comes out, with how much of each. */
-export function GainChips({ mats, c, drop }: { mats: Counts; c: ContentIndex; drop?: boolean }) {
+export function GainChips({ mats, c, drop, wait = 0 }: { mats: Counts; c: ContentIndex; drop?: boolean; wait?: number }) {
   return (
     <ul className="flex flex-wrap justify-center gap-2" data-testid="gains">
       {orderedCounts(mats, c).map(({ view, n }, i) => (
-        <li key={view.id} className={cx('gear-chip gear-chip--big', drop && 'gear-a-drop')} style={drop ? { animationDelay: `${240 + i * 110}ms` } : undefined}>
+        <li key={view.id} className={cx('gear-chip gear-chip--big', drop && 'gear-a-drop')} style={drop ? { animationDelay: `${wait + i * 110}ms` } : undefined}>
           <MaterialIcon id={view.id} size={28} /><span className="nums font-bold">{n}</span><span>{view.name}</span>
         </li>
       ))}
@@ -88,7 +88,7 @@ export function PaperScrap({ giver, children, unfold }: { giver: string; childre
   return (
     <figure className={cx('gear-paper', unfold && 'gear-a-unfold')}>
       <figcaption className="text-xs font-bold tracking-wide">{say(COPY.noteFrom, { giver })}</figcaption>
-      <blockquote dir="auto" className="mt-1 font-display text-lg leading-snug wrap-anywhere whitespace-pre-wrap">{children}</blockquote>
+      <blockquote dir="auto" className="font-display text-lg wrap-anywhere whitespace-pre-wrap">{children}</blockquote>
     </figure>
   );
 }
@@ -101,7 +101,7 @@ export function PeekingGiver({ id }: { id: string }) {
 }
 
 export const Heading = ({ children, side }: { children: ReactNode; side?: ReactNode }) => (
-  <div className="flex items-end justify-between gap-3 px-1">
+  <div className="flex items-center justify-between gap-3 px-1">
     <h2 className="font-display text-lg leading-tight font-semibold">{children}</h2>{side}
   </div>
 );

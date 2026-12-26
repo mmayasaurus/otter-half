@@ -69,7 +69,7 @@ export const news: NewsPort = {
   send: async (n) => void (await notify.send({ ...n, to: 'partner', moduleId: ID })),
   resolve: async (tag) => void (await notify.resolve(tag)),
   post: async (p) => void (await feed.post({ ...p, moduleId: ID, actors: 'raft' })),
-  bump: (stat) => void bumpStat(STATS[stat], 1, { for: 'raft' }),
+  bump: (stat, by = 1) => void bumpStat(STATS[stat], by, { for: 'raft' }),
 };
 
 export const days: DaysPort = {

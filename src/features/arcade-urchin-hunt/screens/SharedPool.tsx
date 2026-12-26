@@ -11,7 +11,7 @@ import { ComfortPicker, newSeed } from '@/kits/arcade-kit';
 import { AWAY_LINES, CLEAR_LINES, CLEAR_WITH_OUCH_LINES, TEXT, WASH_APART_LINE, WASH_LINES } from '../content/copy';
 import { POOL_HOW_TO, describeComfort } from '../content/howto';
 import { GAME, POOLS, type PoolDoc } from '../data/docs';
-import { poolOpenKey } from '../data/settlePool';
+import { poolDoneKey, poolOpenKey } from '../data/settlePool';
 import { fillPool, isPoolDoc, usePoolPresence, useSharedPool, type SharedPool as Shared } from '../data/usePool';
 import { bothWoke, liveTideMs } from '../logic/log';
 import { fillLine, pickLine } from '../logic/names';
@@ -142,9 +142,13 @@ function OpenPool({ doc }: { doc: Doc<PoolDoc> }) {
 
   useEffect(() => {
     setPresence({ uhPool: id });
-    void notify.clear(poolOpenKey(id)).catch(() => undefined);
     return () => setPresence({ uhPool: null });
   }, [id]);
+  // I have seen it now. Only my own inbox: whoever fills a pool lands here at once, and the invitation must stay.
+  const finished = !!done;
+  useEffect(() => {
+    void notify.clear(finished ? poolDoneKey(id) : poolOpenKey(id), { who: 'me' }).catch(() => undefined);
+  }, [id, finished]);
 
   // While you were away: a tint and one line.
   const [tint, setTint] = useState<ReadonlySet<number> | null>(null);

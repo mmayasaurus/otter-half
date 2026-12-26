@@ -113,6 +113,12 @@ export function tidy(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+/** "One note" → "One note."; words that already end in a mark are left alone. */
+export function asSentence(text: string): string {
+  const clean = tidy(text);
+  return /[.!?…]['"’”)]*$/.test(clean) ? clean : `${clean}.`;
+}
+
 /** Case- and space-insensitive title comparison (ideas "already in your Forage"). */
 export function sameTitle(a: string, b: string): boolean {
   return tidy(a).toLocaleLowerCase() === tidy(b).toLocaleLowerCase();
@@ -293,7 +299,7 @@ function weekdayList(days: readonly number[] | undefined): string {
   return clean.map((d) => WEEKDAY_SHORT[d]).join(', ');
 }
 
-function cadence(s: Schedule): string {
+function cadence(s: Schedule, today?: LocalDay): string {
   switch (s.kind) {
     case 'daily':
       return 'Every day';
@@ -308,7 +314,7 @@ function cadence(s: Schedule): string {
       return n === 2 ? 'Every other day' : `Every ${n} days`;
     }
     case 'once':
-      return s.date && isLocalDay(s.date) ? `Once, on ${formatShort(s.date)}` : 'Once';
+      return s.date && isLocalDay(s.date) ? `Once, on ${formatShort(s.date, today)}` : 'Once';
     case 'anytime':
       return 'Whenever';
     default:
@@ -316,9 +322,9 @@ function cadence(s: Schedule): string {
   }
 }
 
-/** "Every day · morning", "Mon, Wed, Fri", "3 times a week · evening · 3 a day", "Once, on 14 Jan", "Whenever". */
-export function scheduleSummary(s: Schedule): string {
-  const parts = [cadence(s)];
+/** "Every day · morning", "Mon, Wed, Fri", "3 times a week · evening · 3 a day", "Once, on 14 Jan", "Whenever". With `today`, a date in another year says so. */
+export function scheduleSummary(s: Schedule, today?: LocalDay): string {
+  const parts = [cadence(s, today)];
   if (s.kind !== 'anytime' && s.part && s.part !== 'any') parts.push(s.part);
   if (s.perDay && s.perDay > 1) parts.push(`${s.perDay} a day`);
   return parts.join(' · ');

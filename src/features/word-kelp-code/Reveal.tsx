@@ -14,7 +14,7 @@ import { VERDICTS, diffWords, fill, guessWord, owns, pickLine, t } from './copy'
 import { OfflineChip, StaticBoard } from './parts';
 import { hiddenWord, other } from './rules';
 import type { BoardView, VerdictKind } from './rules';
-import { tellReveal, useSecrets } from './store';
+import { useSecrets, watched } from './store';
 import type { Duel, Shore } from './store';
 
 const TONE: Record<VerdictKind, VerdictTone> = {
@@ -109,7 +109,7 @@ export function Reveal({ duel, shore, partner }: { duel: Duel; shore: Shore; par
           verdict={
             <Verdict kind={verdict.kind} quiet={instant} twin={theirWord !== null && theirWord === myWord}
               onShown={() => {
-                if (!duel.seen) tellReveal(duel, shore.duels, partner.name);
+                if (!duel.seen) watched(duel);
               }}>
               {line}
             </Verdict>

@@ -255,6 +255,11 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await months.last().click();
     await a.waitForTimeout(700);
     await expect(a.getByRole('heading', { name: new RegExp(last.replace(/,.*/, '')) })).toBeInViewport();
+    // The plank held under the chips knows that it is held, also after a jump that skipped everything between.
+    await expect.poll(() => a.evaluate(() => {
+      const chips = document.querySelector('.dw-chips').getBoundingClientRect();
+      return document.elementFromPoint(innerWidth / 2, chips.bottom + 20)?.closest('h2')?.classList.contains('dw-stuck') ?? null;
+    })).toBe(true);
     await shot('years-back', a);
     await fits(a);
   });

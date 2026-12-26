@@ -36,6 +36,7 @@ function socketBase(): string {
 
 const K_TOKEN = 'oh.token';
 const K_SESSION = 'oh.session';
+const K_ENDED = 'oh.ended'; // who ended the last sign-in on this device
 const K_CLOCK = 'oh.clock';
 const K_TAB = 'oh.tab'; // sessionStorage marker: this tab has its own (dev) sign-in
 
@@ -80,6 +81,7 @@ function getToken(): string | null {
 
 function setToken(token: string | null): void {
   memoryToken = token;
+  if (token) writeItem(K_ENDED, null);
   writeItem(K_TOKEN, token);
 }
 
@@ -251,6 +253,12 @@ const sessionSubs = new Set<Listener>();
 let sessionRetry: ReturnType<typeof setTimeout> | null = null;
 let lastSessionCheck = 0;
 
+/** Signed out, and by whom: kept until the next sign-in, also across a reload. */
+function signedOut(): Session {
+  const by = readItem(K_ENDED);
+  return by === 'me' || by === 'server' ? { ...SIGNED_OUT, endedBy: by } : SIGNED_OUT;
+}
+
 function setSessionState(next: Session): void {
   if (JSON.stringify(next) === JSON.stringify(sessionState)) return;
   sessionState = next;
@@ -269,7 +277,7 @@ function applySession(raw: Space, meId: string, recoveryKey?: boolean): Session 
   const space = { ...raw, members: raw.members.map(known) };
   const me = space.members.find((m) => m.id === meId) ?? null;
   if (!me) {
-    setSessionState(SIGNED_OUT);
+    setSessionState(signedOut());
     return sessionState;
   }
   const partner = space.members.find((m) => m.id !== meId) ?? null;
@@ -323,7 +331,7 @@ async function askSession(method: string, path: string, body?: unknown): Promise
 /** Re-reads who we are from the server. Offline: keeps what we have and tries again later. */
 async function refreshSession(): Promise<void> {
   if (!getToken()) {
-    setSessionState(SIGNED_OUT);
+    setSessionState(signedOut());
     return;
   }
   lastSessionCheck = Date.now();
@@ -340,19 +348,20 @@ async function refreshSession(): Promise<void> {
   }
 }
 
-async function clearLocal(): Promise<void> {
+async function clearLocal(endedBy: 'me' | 'server'): Promise<void> {
   const kv = engineKV;
   stopEngine();
+  writeItem(K_ENDED, endedBy); // before the token: other tabs act on that one
   setToken(null);
   writeItem(K_SESSION, null);
-  setSessionState(SIGNED_OUT);
+  setSessionState(signedOut());
   // emptied rather than deleted: deleting a database waits for every open tab to let go of it
   await kv?.clear();
 }
 
 /** The server no longer knows this device (signed out elsewhere, or the Raft was deleted). */
 async function signedOutByServer(): Promise<void> {
-  await clearLocal();
+  await clearLocal('server');
 }
 
 function requireSession(): { space: Space; me: Member } {
@@ -452,7 +461,7 @@ export const session = {
     } catch {
       // offline or already signed out: the local sign-out still happens
     }
-    await clearLocal();
+    await clearLocal('me');
   },
   /** Everything you can see in the Raft, as plain JSON. */
   exportAll(): Promise<ExportBundle> {
@@ -462,7 +471,7 @@ export const session = {
   async deleteSpace(): Promise<void> {
     const { space } = requireSession();
     await request('DELETE', `/api/space?confirm=${encodeURIComponent(space.id)}`);
-    await clearLocal();
+    await clearLocal('me');
   },
 };
 
@@ -819,9 +828,9 @@ const NO_PRESENCE: Presence = { online: false, at: null, lastSeen: null, state: 
 let partnerPresence: Presence = NO_PRESENCE;
 const presenceSubs = new Set<Listener>();
 let myState: Record<string, Json> = {};
-let myRoute: string | null | undefined; // undefined: follow location.pathname
+let myRoute: string | null = null; // nothing is said about the place until somebody names it (setPresenceRoute)
 let sentRoute: string | null | undefined;
-let routeTimer: ReturnType<typeof setInterval> | null = null;
+let clockTimer: ReturnType<typeof setInterval> | null = null;
 
 function setPartnerPresence(p: WirePresence | null): void {
   const next: Presence = p
@@ -851,10 +860,9 @@ export const presence = {
 const presenceAreas = new Map<string, string>(); // route prefix → what the partner is told instead
 
 function currentRoute(): string | null {
-  const route = myRoute !== undefined ? myRoute : hasWindow ? location.pathname : null;
-  if (route === null) return null;
-  for (const [prefix, label] of presenceAreas) if (route.startsWith(prefix)) return label;
-  return route.slice(0, LIMITS.routeLength);
+  if (myRoute === null) return null;
+  for (const [prefix, label] of presenceAreas) if (myRoute.startsWith(prefix)) return label;
+  return myRoute;
 }
 
 function sendPresence(force: boolean): void {
@@ -885,8 +893,9 @@ export function setPresence(state: Record<string, Json>): void {
 }
 
 /**
- * Tells the partner where in the app you are (usePresence().at). By default the SDK follows
- * location.pathname by itself; the shell may call this to publish something else, or null to hide it.
+ * Tells the partner where in the app you are (usePresence().at); null says nothing, as before the first call. The shell
+ * does this. The SDK never reads the address itself: on a cold start that would send a private route before the shell
+ * and the presence areas have loaded.
  */
 export function setPresenceRoute(route: string | null): void {
   myRoute = route === null ? null : route.slice(0, LIMITS.routeLength);
@@ -959,6 +968,14 @@ function socketSend(msg: ClientMsg): boolean {
   } catch {
     return false;
   }
+}
+
+let foreground: boolean | null = null;
+
+/** Tells the server, and only the server, whether someone is looking at the app. Called by meta-push. */
+export function setForeground(on: boolean): void {
+  foreground = on;
+  socketSend({ t: 'fg', on });
 }
 
 function ping(within: number): void {
@@ -1034,13 +1051,11 @@ function onServerMessage(msg: ServerMsg, since: number | null, e: SyncEngine): v
       setPartnerPresence(other ?? null);
       sentRoute = undefined;
       sendPresence(true);
+      if (foreground !== null) socketSend({ t: 'fg', on: foreground });
       if (pingTimer) clearInterval(pingTimer);
       pingTimer = setInterval(() => ping(PONG_WITHIN), PING_EVERY);
-      if (routeTimer) clearInterval(routeTimer);
-      routeTimer = setInterval(() => {
-        sendPresence(false);
-        watchClock();
-      }, 1_000);
+      if (clockTimer) clearInterval(clockTimer);
+      clockTimer = setInterval(watchClock, 1_000);
       e.handleReady(msg.seq, msg.resync, since);
       updateConnection();
       void syncClock();
@@ -1088,8 +1103,8 @@ function closeSocket(reconnect: boolean): void {
   connectTimer = null;
   if (pingTimer) clearInterval(pingTimer);
   if (pongTimer) clearTimeout(pongTimer);
-  if (routeTimer) clearInterval(routeTimer);
-  pingTimer = pongTimer = routeTimer = null;
+  if (clockTimer) clearInterval(clockTimer);
+  pingTimer = pongTimer = clockTimer = null;
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = null;
   if (sock) {
@@ -1131,7 +1146,7 @@ function boot(): void {
     // ignore
   }
   if (!getToken()) {
-    setSessionState(SIGNED_OUT);
+    setSessionState(signedOut());
   } else {
     // show the cached session at once (works offline), then confirm it with the server
     let restored = false;

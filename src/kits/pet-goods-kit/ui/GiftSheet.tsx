@@ -1,5 +1,5 @@
 // Putting a parcel together (spec 3.7, 4.7).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { go } from '@/core/nav';
@@ -47,6 +47,13 @@ function GiftSheetBody({ open, onClose, preset, onSent, ref, giftRef, ctx }: Gif
   const [timeError, setTimeError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<{ gift: Gift; itemIds: { itemId: ItemId; variant?: string }[]; online: boolean } | null>(null);
+
+  // the time and its hint open below the fold, and so would a word about a wrong time
+  const reduced = useReducedMotion();
+  const whenRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (when !== 'now' || timeError) whenRef.current?.scrollIntoView({ block: 'end', behavior: reduced ? 'auto' : 'smooth' });
+  }, [when, timeError, reduced]);
 
   const who = partner?.name ?? S.partner;
   const title = S.gift.title(partner?.name ?? null);
@@ -113,7 +120,7 @@ function GiftSheetBody({ open, onClose, preset, onSent, ref, giftRef, ctx }: Gif
               {chosen.filter((t) => t.stash).map((t) => (
                 <p key={t.item.id} className="-mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
                   <span>{S.gift.boughtLine(itemName(t.item.itemId, t.item.variant))}</span>
-                  <Button size="sm" variant="ghost" onClick={() => {
+                  <Button className="-mx-3" size="sm" variant="ghost" onClick={() => {
                     setPicked((p) => p.filter((x) => x !== t.item.id));
                     goods.gifts.unstash(t.item.id).catch((e: unknown) => goods.deps.report('keep it', e));
                   }}>{S.gift.keepIt}</Button>
@@ -131,7 +138,7 @@ function GiftSheetBody({ open, onClose, preset, onSent, ref, giftRef, ctx }: Gif
                 </div>
               </div>
               <TextArea label={S.gift.note} optional placeholder={S.gift.notePlaceholder} value={note} onChange={setNote} maxLength={MAX_NOTE} showCount minRows={2} />
-              <Stack gap={2}>
+              <div ref={whenRef} className="flex scroll-mb-5 flex-col gap-2">
                 <p className="font-bold">{S.gift.when}</p>
                 <SegmentedControl<When> label={S.gift.when} value={when} onChange={setWhen}
                   options={[{ value: 'now', label: S.gift.now }, { value: 'timed', label: S.gift.timed }, { value: 'rainy', label: S.gift.rainy }]} />
@@ -140,7 +147,7 @@ function GiftSheetBody({ open, onClose, preset, onSent, ref, giftRef, ctx }: Gif
                     onChange={(v) => { setStamp(v); setTimeError(''); }} hint={S.gift.timedHint(who)} {...(timeError ? { error: timeError } : {})} />
                 )}
                 {when === 'rainy' && <p className="rounded-control bg-surface-2 p-3 text-sm text-ink-2">{S.gift.rainyHint(who)}</p>}
-              </Stack>
+              </div>
             </Stack>
           )}
         </PartnerGate>

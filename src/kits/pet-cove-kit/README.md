@@ -171,6 +171,8 @@ Asked for by siblings and not built: a voyage tally per member (`pet-wardrobe`),
   day stays open. Warmth, tide day and drop belong to the day it was done. Two marks made on the same day without
   seeing each other are a pair; both invitations are withdrawn.
 - **A one-off in `parallel` mode** keeps `doneOn` per person (`per[member].doneOn`).
+- **The local day** comes from the kit's own `useDayKey()` (internal, `hooks.ts`), worked out once a minute: the
+  platform's `useToday()` looks the time zone up on every render. See `docs/requests/pet-cove-kit--today-hook-cost.md`.
 - **Undo** takes back what the entry itself was paid (`rewards.revoke`), its spare half and its feed line. Without a
   connection the debt is kept and settled later, never for more Shells than are left. A spare half that was taken
   back is not paid again that day. Pearls and Tide Pool marks stay. Raft Up has no Undo in its toast.

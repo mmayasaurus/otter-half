@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNav } from '@/core/nav';
 import { useMe, usePartner } from '@/core/sdk';
-import { Screen, Skeleton } from '@/core/ui';
+import { Button, EmptyState, Screen, Skeleton } from '@/core/ui';
 import { ensureHandoffSession, leaveTo, PartyProviders, usePartyEntry } from '@/kits/party-play-kit';
 import { ensureLaunchedPlan, launchedSession, MODULE, sweep } from './data';
 import { useOnline } from './hooks';
@@ -52,11 +52,14 @@ function Go() {
   const nav = useNav();
   const partner = usePartner();
   const entry = usePartyEntry();
-  const started = useRef(false);
+  const started = useRef(-1);
+  const [tries, setTries] = useState(0);
+  const [stuck, setStuck] = useState(false);
   const { go } = nav;
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
+    if (started.current === tries) return;
+    started.current = tries;
+    setStuck(false);
     const launch = entry?.launch;
     if (!entry || (launch && !partner)) { go('/', { replace: true }); return; }
     if (!launch) { go(`/new/${nearestLength(entry.rounds)}`, { replace: true }); return; }
@@ -68,9 +71,23 @@ function Go() {
       })
       .catch((err: unknown) => {
         console.warn('[party-deep-dive] could not join the evening', err);
-        leaveTo(launch.returnTo);
+        setStuck(true);
       });
-  }, [entry, partner, go]);
+  }, [entry, partner, go, tries]);
+  const returnTo = entry?.launch?.returnTo;
+  if (stuck && returnTo) {
+    return (
+      <Screen title="Deep Dive" back={() => leaveTo(returnTo)}>
+        <EmptyState icon="🌊" title="This stage needs a signal." body="Your evening is safe. Try again in a moment, or carry on with the next thing."
+          action={(
+            <div className="flex flex-col gap-2">
+              <Button onClick={() => setTries((n) => n + 1)}>Try again</Button>
+              <Button variant="ghost" onClick={() => leaveTo(returnTo)}>Back to your evening</Button>
+            </div>
+          )} />
+      </Screen>
+    );
+  }
   return <Screen title="Deep Dive"><div role="status" aria-label="Opening the dive"><Skeleton variant="card" height={220} /></div></Screen>;
 }
 

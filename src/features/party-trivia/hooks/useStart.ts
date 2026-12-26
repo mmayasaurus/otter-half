@@ -7,13 +7,12 @@ import { day } from '@/core/services';
 import { toast } from '@/core/ui';
 import { PartyError, createSession, notifyPartner } from '@/kits/party-play-kit';
 import { CLIMB, DUEL_PATTERN, MAX_CLIMBS, MAX_LEGS, MODULE_ID, type Pace } from '../config';
-import { BANK_REV, loadBank } from '../content';
-import { pickDaily } from '../logic/daily';
+import { BANK_REV } from '../content';
 import { NoQuestions } from '../logic/draw';
 import { newDuelRoom } from '../logic/duel';
 import { seatsOf } from '../logic/score';
-import { toStep } from '../logic/step';
-import type { CategoryId, DailyConfig, DuelConfig, RoomState, StepItem } from '../logic/types';
+import type { CategoryId, DuelConfig, RoomState, StepItem } from '../logic/types';
+import { openDailySession } from './deal';
 import { later } from './quiet';
 import type { Bank } from './useBank';
 import { dailyId, type Trivia } from './useTriviaSessions';
@@ -89,18 +88,10 @@ export function useStart(trivia: Trivia, bank: Bank) {
     const dayKey = day.today();
     const id = dailyId(dayKey);
     if (trivia.daily?.id === id) return `/s/${id}`;
-    if (!online) {
-      toast("Today's six will open when you're back online.");
-      return null;
-    }
+    // Without a connection the six are played on this phone first and handed over later (OfflineDaily, CarryDaily).
+    if (!online) return `/s/${id}`;
     await trivia.tidy();
-    const dayIndex = Math.max(0, day.diff(day.key(space.createdAt), dayKey));
-    const steps = pickDaily(await loadBank(), space.id, dayIndex).map((item) => toStep(item, `${space.id}:${dayKey}`));
-    await createSession<DailyConfig, StepItem>({
-      id, moduleId: MODULE_ID, mode: 'daily', pace: 'async', reveal: 'per-session', autoNotify: false,
-      config: { v: 1, day: dayKey, bank: BANK_REV }, steps,
-    });
-    return `/s/${id}`;
+    return `/s/${await openDailySession(space, dayKey)}`;
   }, replace);
 
   const startLeg = (): Promise<boolean> => run('leg', async () => {

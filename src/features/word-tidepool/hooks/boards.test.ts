@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Member } from '@/core/sdk';
 import { COLL } from '../config';
 import type { SetDoc, TidepoolEntry } from '../logic/types';
-import { reportBoard, type BoardRef } from './boards';
+import { bankSet, reportBoard, type BoardRef } from './boards';
 
 type Data = Record<string, unknown>;
 const h = vi.hoisted(() => ({
@@ -88,6 +88,32 @@ describe('reportBoard', () => {
     await reportBoard(ref, entry('wave'), entry());
     expect(h.moments).toContain('milestone:set:s');
     expect(run()?.reported).toBe(true);
+    expect(words()).toBe(1);
+  });
+});
+
+describe('bankSet', () => {
+  const day = 24 * 3600e3;
+  const old: SetDoc = { ...set, length: 1, boards: undefined, played: { m1: { 1: 1000 - 4 * day } } };
+  const status = () => h.docs.get(`${COLL.sets}/s`)?.status;
+
+  beforeEach(() => {
+    h.docs.clear();
+    h.docs.set(`${COLL.runs}/s.1.m1`, { round: 's.1' });
+    h.docs.set(`${COLL.sets}/s`, { ...old });
+    h.moments.length = 0;
+    h.closeAfter = Number.POSITIVE_INFINITY;
+  });
+
+  it('leaves the set open until the solo run has been reported', async () => {
+    h.closeAfter = 0;
+    void bankSet({ setId: 's', set: old, me, partner: null }, () => entry('wave'));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(status()).toBe('open');
+    h.closeAfter = Number.POSITIVE_INFINITY;
+    await bankSet({ setId: 's', set: old, me, partner: null }, () => entry('wave'));
+    expect(h.moments).toEqual(['finished']);
+    expect(status()).toBe('banked');
     expect(words()).toBe(1);
   });
 });

@@ -282,6 +282,10 @@ export class BoardSaver {
     this.pending = null;
     background('put the board away', db.del(COLL.attempts, this.id));
   }
+  /** Put a finished run away, unless another one has taken its place by the time the result is safe. */
+  dropRun(runId: string | undefined): void {
+    if (db.get<AttemptDoc>(COLL.attempts, this.id)?.data?.runId === runId) this.drop();
+  }
 }
 
 /** Write a board now, whoever is showing it. */

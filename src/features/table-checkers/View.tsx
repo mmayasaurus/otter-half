@@ -8,7 +8,7 @@ import { BOARD_LABEL, COUNTDOWN_FROM, STATUS, openLabel, pieceLabel, takenLabel,
 import { GRID, tokensOf, tonesOf } from './pieces';
 import { chainGap, stepsOf } from './playback';
 import {
-  LINES, QUIET_LIMIT, capturesOf, cellOf, crowns, extendPath, game, hasJump, movers, nameOf, nextLandings, pieceAt, squareOf, whyNot,
+  LINES, QUIET_LIMIT, capturesOf, cellOf, crowns, encode, extendPath, game, hasJump, movers, nameOf, nextLandings, pieceAt, squareOf, whyNot,
   type CkEvent, type CkMove, type CkState, type Sq,
 } from './rules';
 
@@ -205,8 +205,10 @@ function useRoute(p: Props): { chain: Sq[]; go(prefix: Sq[], to: Sq): void; rese
 
 /** Plays one commit: the slide or the hops, the crown, and a breath before the result. */
 function usePlayback(p: Props, anim: ReturnType<typeof useBoardAnimator>): (events: CkEvent[]) => Promise<void> {
-  const { session, comfort, names, say } = p;
+  const { session, comfort, names, say, view, me } = p;
   return async (events) => {
+    // My only reply can arrive as a part of my partner's commit, and then nothing else says why my piece moved.
+    const only = events[0]?.seat === me && session.mode === 'partner' && p.phase !== 'catchup' ? game.forced?.(view, me) : null;
     const info = events[0] && session.seats[events[0].seat];
     const look = info && !info.isMe ? info.otter : null;
     const paw = info?.who === 'tide' ? 'tide' as const : look ? { fur: look.fur, belly: look.belly } : null;
@@ -221,6 +223,12 @@ function usePlayback(p: Props, anim: ReturnType<typeof useBoardAnimator>): (even
         haptics.success();
         say(game.describe(e, names));
       }
+    }
+    if (only) {
+      session.history().then((turns) => {
+        const last = turns.findLast((turn) => turn.seat === me);
+        if (last?.auto && encode(last.move) === encode(only)) say(STATUS.playedForYou);
+      }, () => undefined); // only a courtesy: without the history the move speaks for itself
     }
   };
 }

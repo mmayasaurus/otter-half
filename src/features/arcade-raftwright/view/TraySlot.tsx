@@ -79,7 +79,7 @@ export function TraySlot({ slot, code, swapped, selected, live, theirs = false, 
       </span>
       {swapped && <Knot calm={calm} />}
       {marked && (
-        <span className={cx('absolute bottom-0.5 right-1 flex items-center gap-0.5 text-[0.6875rem] font-bold leading-tight', fits ? 'text-good' : 'text-ink-2')} aria-hidden="true">
+        <span className={cx('absolute inset-x-2 bottom-1 flex items-center justify-center gap-0.5 text-[0.6875rem] font-bold leading-tight', fits ? 'text-good' : 'text-ink-2')} aria-hidden="true">
           {fits ? <><Check size={13} strokeWidth={3.5} />{copy.play.fits}</> : copy.play.noRoom}
         </span>
       )}

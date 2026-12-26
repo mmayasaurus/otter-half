@@ -46,5 +46,5 @@ export default items('tga', 'games', [
   [42, 3, 'Which of these is a suit in mahjong?', 'Bamboos', 'Lanterns', 'Fans', 'Swords', 'The other two are circles and characters.'],
   [43, 3, "Which sport has fielding positions called 'silly point' and 'third man'?", 'Cricket', 'Baseball', 'Softball', 'Rounders', 'Silly means very close to the bat, and rather brave.'],
   [44, 3, 'What is the fewest moves by the winner that can end a game of chess in checkmate?', 'Two', 'Four', 'Six', 'Eight', "It is known as the fool's mate, and Black delivers it."],
-  [45, 3, 'How many events make up a heptathlon?', 'Seven', 'Five', 'Eight', 'Ten', 'A decathlon has ten, spread over the same two days.'],
+  [45, 3, 'How many events make up a heptathlon?', 'Seven', 'Five', 'Eight', 'Ten', 'A decathlon has ten, and both are spread over two days.'],
 ]);

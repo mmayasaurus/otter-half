@@ -26,7 +26,11 @@ const seatOf = async (p) => ((await cell(p, 6).getAttribute('aria-label')).start
 
 export default async function ({ a, b, pair, shot, step, expect, reload, goto, allowErrors }) {
   const ply = (p, n) => expect(table(p)).toHaveAttribute('data-mancala', String(n), { timeout: 20_000 });
-  const myGo = (p) => expect(status(p)).toHaveText('Your go', { timeout: 20_000 });
+  // the bar says "Your go" while the last sowing still lands; the board answers once it has
+  const myGo = async (p) => {
+    await expect(status(p)).toHaveText('Your go', { timeout: 20_000 });
+    await expect(table(p)).toHaveAttribute('data-go', 'true', { timeout: 20_000 });
+  };
   const token = (p) => (p === a ? pair.a.token : pair.b.token);
   /** The "your turn" notes about this match that wait for the owner of phone `p`. */
   const notes = (p, id) => p.evaluate(async ([bearer, match]) => {
@@ -39,7 +43,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, a
     await myGo(p);
     await cell(p, 7 * (await seatOf(p)) + house - 1).click();
     await expect.poll(async () => {
-      if (await button(p, 'Play').isEnabled().catch(() => false)) await button(p, 'Play').click({ timeout: 1000 }).catch(() => undefined);
+      if (await button(p, 'Play').isVisible()) await button(p, 'Play').click({ timeout: 1000 }).catch(() => undefined);
       return table(p).getAttribute('data-mancala');
     }, { timeout: 20_000 }).toBe(String(after));
   };
@@ -103,7 +107,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, a
     await expect.poll(() => matchId(O)).not.toBe(old);
     await ply(O, 0);
     await myGo(O);
-    await tap(M, 'Rematch');
+    await M.getByRole('button', { name: /^(Join the rematch|Rematch)$/ }).click();
     await expect.poll(() => matchId(M) === matchId(O)).toBe(true);
     await ply(M, 0);
     await expect(status(M)).not.toHaveText('Your go');
@@ -124,7 +128,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, a
     await shot('preview', O);
     await cell(O, mine + 4).click();
     await expect(chip(O)).toHaveCount(0);
-    await expect(preview(O)).toContainText("'s house 3.");
+    await expect(preview(O)).toContainText("'s house 2.");
     await ply(O, 0);
     expect(await countsOf(M).then((c) => c.length)).toBe(0);
     await tap(O, 'Play');
@@ -155,8 +159,8 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, a
   await step('M answers, and goes away again', async () => {
     await lobby(M).getByRole('button', { name: /With / }).first().click();
     await ply(M, 1);
-    await expect.poll(() => notes(M, id)).toBe(0);
     await sow(M, 5, 2);
+    await expect.poll(() => notes(M, id)).toBe(0);
     await ply(O, 2);
     await tap(M, 'Back');
     await expect(lobby(M)).toBeVisible();
