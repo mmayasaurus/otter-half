@@ -3,9 +3,8 @@ import type { OutboxRecord } from '../types';
 import { cleanOutbox, pruneOutbox, pushOutbox, restoreOutbox, takeOutbox } from './outbox';
 
 const DAY = 86_400_000;
-const rec = (tryId: string, at = 0): OutboxRecord => ({
-  tryId, at, day: '2026-03-01', plainRef: 'even-tide', input: { kind: 'breath', source: 'pet-calm', refId: 'even-tide', minutes: 1, share: 'me' },
-});
+const input = { kind: 'breath', source: 'pet-calm', refId: 'even-tide', minutes: 1, share: 'me' } as const;
+const rec = (tryId: string, at = 0): OutboxRecord => ({ tryId, at, day: '2026-03-01', input, plain: input });
 const ids = (list: OutboxRecord[]) => list.map((r) => r.tryId);
 
 it('keeps the ten newest', () => {

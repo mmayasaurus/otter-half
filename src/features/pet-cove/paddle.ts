@@ -51,7 +51,7 @@ export async function found(meId: string): Promise<'mine' | 'theirs' | 'pending'
 export async function launchPaddle(meId: string, mine: Whereabouts, step: Step): Promise<boolean> {
   const at = now();
   const reward = (): void => aside('the first-run reward', rewards.grant({
-    feature: 'pet-cove', reason: 'pet.first-run', shells: 10, xp: 5, key: `pet-cove:first-run:${meId}`,
+    feature: 'pet-cove', reason: S.rewardFirstPaddle, shells: 10, xp: 5, key: `pet-cove:first-run:${meId}`,
   }));
   if (mine.state === 'voyage' && mine.until > at) {
     step({ type: 'launch-skipped', now: at });
@@ -79,33 +79,31 @@ export function landPaddle(fr: FirstRun, mine: Whereabouts, step: Step): void {
 export const findPhrase = (id: ItemId | 'shells'): string => (id === 'shells' ? S.shellsFind : withArticle(itemName(id)));
 
 /*
- * In the three functions below the callback of db.update returns `cur` itself for "leave it as it is": returning
- * undefined would delete the document.
+ * Claiming comes in two steps: a compare-and-set says "opened", then the thing is handed over. The second step
+ * carries a key, so it can be repeated safely: by a second device, by another try, or by `settleFirsts` below when
+ * the app was closed in between. In db.update, returning undefined leaves the document as it is.
  */
 
-/**
- * "Keep it": the compare-and-set on my private doc decides which of my devices hands the find over, so it is
- * granted once. False when it was kept already.
- */
-export async function keepFind(meId: string): Promise<boolean> {
-  await goodsReady();
-  let won: FirstRun | null = null;
-  await db.update<MyCoveDoc>(ME_COLL, meId, (cur) => {
-    won = null;
-    if (!cur?.firstRun) return cur;
-    const next = firstRunReducer(cur.firstRun, { type: 'keep', now: now() });
-    if (next === cur.firstRun) return cur;
-    won = next;
-    return { ...cur, firstRun: next };
-  });
-  const find = (won as FirstRun | null)?.paddle?.findItemId;
-  if (!find) return false;
+async function handOverFind(meId: string, find: ItemId | 'shells', quiet: boolean): Promise<void> {
   if (find === 'shells') {
-    await rewards.grant({ feature: 'pet-cove', reason: 'pet.first-find', shells: 10, key: `pet-cove:first-find:${meId}` });
+    await rewards.grant({ feature: 'pet-cove', reason: S.rewardFirstFind, shells: 10, key: `pet-cove:first-find:${meId}` });
   } else {
-    await grantItem(find, { to: meId, via: 'starter', key: `cove:first:${meId}` });
+    await grantItem(find, { to: meId, via: 'starter', key: `cove:first:${meId}`, quiet });
   }
   aside('the paddle moment', activity.post({ feature: 'pet-cove', text: S.feedPaddle(findPhrase(find)), icon: '🌊', key: `pet-cove:first-paddle:${meId}` }));
+}
+
+/** "Keep it". False when there is no paddle to keep anything from. */
+export async function keepFind(meId: string): Promise<boolean> {
+  await goodsReady();
+  const doc = await db.update<MyCoveDoc>(ME_COLL, meId, (cur) => {
+    if (!cur?.firstRun) return undefined;
+    const next = firstRunReducer(cur.firstRun, { type: 'keep', now: now() });
+    return next === cur.firstRun ? undefined : { ...cur, firstRun: next };
+  });
+  const paddle = doc?.data?.firstRun?.paddle;
+  if (!paddle?.openedAt) return false;
+  await handOverFind(meId, paddle.findItemId, false);
   return true;
 }
 
@@ -114,31 +112,41 @@ export async function leaveParcel(meId: string, itemId: ItemId, note: string): P
   let left = false;
   await db.update<CoveDoc>(COVE_COLL, COVE_ID, (cur) => {
     left = false;
-    if (!cur) return cur;
+    if (!cur) return undefined;
     const next = leaveWelcome(cur, meId, itemId, note);
-    if (next === cur) return cur;
+    if (next === cur) return undefined;
     left = true;
     return next;
   });
   return left;
 }
 
-/** Second partner: open the welcome parcel. Null when there is nothing to claim. */
+async function handOverWelcome(meId: string, welcome: Welcome): Promise<void> {
+  await grantItem(welcome.itemId, { to: meId, via: 'starter', key: 'cove:welcome', meta: { from: welcome.from }, quiet: true });
+  aside('the both-home Pearl', rewards.grant({ feature: 'pet-cove', reason: S.rewardBothHome, pearls: 1, xp: 10, key: 'pet-cove:both-home' }));
+  aside('the arrival moment', activity.post({ feature: 'pet-cove', text: S.feedArrived, icon: '🏡', together: true, key: `pet-cove:arrived:${meId}` }));
+}
+
+/** Second partner: open the welcome parcel. Null when there is no parcel for me. */
 export async function openWelcome(meId: string, raftId: string): Promise<Welcome | null> {
   await goodsReady();
   const fallback = { itemId: candidates(raftId)[0], note: neighbourNote(raftId) };
-  let got: Welcome | null = null;
-  await db.update<CoveDoc>(COVE_COLL, COVE_ID, (cur) => {
-    got = null;
-    const next = cur ? claimWelcome(cur, meId, now(), fallback) : null;
-    if (!next) return cur;
-    got = next.welcome;
-    return next;
-  });
-  const welcome = got as Welcome | null;
-  if (!welcome) return null;
-  await grantItem(welcome.itemId, { to: meId, via: 'starter', key: 'cove:welcome', meta: { from: welcome.from }, quiet: true });
-  aside('the both-home Pearl', rewards.grant({ feature: 'pet-cove', reason: 'pet.both-home', pearls: 1, xp: 10, key: 'pet-cove:both-home' }));
-  aside('the arrival moment', activity.post({ feature: 'pet-cove', text: S.feedArrived, icon: '🏡', together: true, key: `pet-cove:arrived:${meId}` }));
+  const doc = await db.update<CoveDoc>(COVE_COLL, COVE_ID, (cur) => (cur ? claimWelcome(cur, meId, now(), fallback) ?? undefined : undefined));
+  const welcome = doc?.data?.welcome;
+  if (!welcome || welcome.claimedBy !== meId) return null;
+  await handOverWelcome(meId, welcome);
   return welcome;
+}
+
+const SETTLE_FOR_MS = 7 * 86_400_000;
+
+/** Finish a hand-over that was cut short after its parcel or find had been marked as opened. */
+export async function settleFirsts(meId: string, fr: FirstRun, cove: CoveDoc | undefined): Promise<void> {
+  const recent = (at: number | undefined): boolean => at !== undefined && now() - at < SETTLE_FOR_MS;
+  const welcome = cove?.welcome?.claimedBy === meId && recent(cove.welcome.claimedAt) ? cove.welcome : null;
+  const find = recent(fr.paddle?.openedAt) ? fr.paddle?.findItemId : undefined;
+  if (!welcome && !find) return;
+  await goodsReady();
+  if (welcome) await handOverWelcome(meId, welcome);
+  if (find) await handOverFind(meId, find, true);
 }

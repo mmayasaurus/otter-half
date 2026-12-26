@@ -28,19 +28,34 @@ export default async function ({ a, b, shot, step, expect, baseUrl, allowErrors 
     await see(page, 'ak-results');
   };
 
+  const purse = async (page) => (await text(page, 'demo-purse')).match(/\d+/g).map(Number);
+  /** What this Raft has earned since the start, read on both phones. */
+  const paid = async (shells, pearls) => {
+    for (const page of [a, b]) {
+      await expect.poll(async () => {
+        const [s, p] = await purse(page);
+        return [s - start[0], p - start[1]];
+      }, { timeout: 40_000 }).toEqual([shells, pearls]);
+    }
+  };
+  let start = [0, 0];
+
   await step('both phones open the lobby', async () => {
     await home(a, '&fill=pin');
     await home(b);
     await until('the pinned dip on B', async () => (await id(b, 'ak-dip-card').count()) > 0);
+    start = await purse(a);
   });
   await shot('lobby');
 
   await step('a free run: results at once, buttons that stay put, a quick second dip', async () => {
     await id(a, 'ak-mode-sprint').click();
     await see(a, 'ak-shell');
-    await dip(a, 2);
+    await dip(a, 9);
     const before = await id(a, 'ak-retry').boundingBox();
-    await see(a, 'ak-rewards');
+    // The outcome is in once a challenge can be sent. Credits slower than 1.2 s are paid but not listed (spec 4.2), so
+    // on a crowded machine the list may stay away; the purse is checked below.
+    await until('the outcome', async () => id(a, 'ak-challenge').isEnabled(), 40_000);
     const after = await id(a, 'ak-retry').boundingBox();
     expect([after.x, after.y]).toEqual([before.x, before.y]);
     await shot('results');
@@ -57,6 +72,7 @@ export default async function ({ a, b, shot, step, expect, baseUrl, allowErrors 
     await until('the sheet closed', async () => (await id(a, 'ak-resume').count()) === 0);
   });
 
+  // The challenged run is not A's best: a best from a free run is public (spec 4.3.2), so its score would be on B's page.
   await step('A sends a blind challenge with a note', async () => {
     await dip(a, 7);
     await until('a challenge can be sent', async () => id(a, 'ak-challenge').isEnabled());
@@ -93,8 +109,10 @@ export default async function ({ a, b, shot, step, expect, baseUrl, allowErrors 
     await shot('reveal');
   });
 
-  await step('one knot, one win, on both phones', async () => {
+  await step('one knot, one win, and every credit paid once, on both phones', async () => {
     await Promise.all([home(a), home(b)]);
+    // First dip of the day for each (3 + 3) and the challenge (5 + 5 and its Pearl).
+    await paid(16, 1);
     await Promise.all([see(a, 'ak-rivalry'), see(b, 'ak-rivalry')]);
     expect(await text(a, 'ak-rivalry')).toContain('You 1');
     expect(await text(b, 'ak-rivalry')).toContain('You 0');
@@ -104,10 +122,10 @@ export default async function ({ a, b, shot, step, expect, baseUrl, allowErrors 
   await step('the daily: sealed until both are in', async () => {
     await id(a, 'ak-dip-card').click();
     await see(a, 'ak-banner');
-    await dip(a, 9);
+    await dip(a, 8);
     await see(a, 'ak-sealed');
     await until('B hears that A has dipped', async () => (await text(b, 'ak-dip-card')).includes('has dipped'));
-    expect((await text(b, 'ak-dip-card')).includes('900')).toBe(false);
+    expect((await text(b, 'ak-dip-card')).includes('800')).toBe(false);
     await shot('daily-sealed');
     await id(b, 'ak-dip-card').click();
     await see(b, 'ak-banner');

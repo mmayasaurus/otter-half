@@ -70,7 +70,7 @@ at most 2 per trait. It waits in a queue until the partner's phone applies it, 2
 - Explicit `look`, `stage` and `keepBabyCoat` win over the stored profile.
 - Eight later poses (`dive`, `slide`, `weave` and others) are accepted now and draw a v1 pose instead.
 - `children` of `OtterPair` are drawn inside its SVG, so pass SVG elements centred on (200, 150) in a 400 x 260 box.
-- `breath` and `loft` are CSS variables. Changing them every frame does not re-render the drawing.
+- `breath` and `loft` are written straight onto the drawing. Changing them every frame does not re-render it.
 
 `STAGES[n].blurb` holds pronoun tokens, so pass it through `pronounFill`. Data tables: `STAGES`, `TRAITS`, `COATS`, `WEARABLES`, `OTTER_CALLS`, `PRONOUN_PRESETS`. Pure helpers: `stageFor`,
 `daysToNextStage`, `stageIndex`, `topTrait`, `duoTitle`, `cleanName`, `describeOtter`, `describePair`, `bibPath`,
@@ -79,8 +79,8 @@ at most 2 per trait. It waits in a queue until the partner's phone applies it, 2
 ## Words and sounds
 
 ```ts
-pronounFill('{name} tucked {their} stone away and {float|floats} off.', otter);
-// she: "Kombu tucked her stone away and floats off."   they: "Kombu tucked their stone away and float off."
+pronounFill('{name} tucked {their} stone away. {They} {float|floats} off.', otter);
+// she: "Kombu tucked her stone away. She floats off."   they: "Kombu tucked their stone away. They float off."
 pronounFillMany('{a.name} and {b.name}: {b.they} {b.do}', { a, b });
 playOtterCall('chirp', { memberId });   // in that otter's own pitch; silent when sound is off
 ```
@@ -116,11 +116,25 @@ Paddler" from `setGrowth`. No other module should post them again.
 - **`groom`** raises its arm to 160 degrees, not 172, because mitts and cuffs covered the face. **`sit`** has its tail
   further out, so that tail items can be seen.
 - **Loft** tufts appear between about 0.6 and 0.85, so the default 0.5 looks smooth instead of half-transparent.
-- **Calls** use `sfx.tone` only. `docs/api/fx.md` forbids a second audio context, so there is no noise, true tremolo or
-  vibrato. See `docs/requests/pet-otter-kit--fx-audio.md`.
+- **Calls** are built from `sfx.tone` and `sfx.noise`, so loudness, the sound preference and the unlock gesture belong to
+  `@/core/fx`. The fixed low-pass and high-pass filters in the spec's recipes are left to that engine.
+- **Breath** is written as a transform on the few groups it moves, not as a CSS variable on the root: an inherited
+  variable restyled every shape in the picture on every frame. `loft` is still a variable (`--ok-l`).
 - **First write**: online, a phone that has not loaded your otter creates it only if the server has none, and otherwise
   merges just the change. This keeps a new phone from replacing an otter you already have.
 - **Creator**: the pronoun choice uses radio buttons, since `SegmentedControl` takes at most four options. The leaning
   has a "Wait and see" option.
 - `traitDay.fromPartner` was added to the document. It counts the partner nudges applied that day.
 - An otter's description mentions its face only when `face` is passed.
+
+## Later
+
+The eight fallback poses and the `loom` scene; eight more wearables; `bibMatch` (returns `bibPath(a)` for now); worn tints,
+as asked in `docs/requests/pet-wardrobe--worn-tint.md` (`WearableDef.render` already takes a `tint`, but nothing stores
+one yet, so items are drawn in their standard colours); idle animations chosen by duo title; keepstone wear marks.
+
+## Checking a change
+
+`node scripts/check.mjs pet-otter-kit` for types and unit tests, `node scripts/play.mjs pet-otter-kit` for the two-phone
+scenario, and the gallery parts above in both themes. Never change `bib.ts`, `NAMES` or `COAT_ORDER`: they decide what
+couples already see, and a golden test guards the bib.

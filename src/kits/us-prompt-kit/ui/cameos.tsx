@@ -8,10 +8,12 @@ export function EmptyClamOtter({ member, size = 104 }: { member: Member | null; 
     <span className="pk-cameo" style={{ width: size, height: size }} aria-hidden="true">
       <OtterAvatar look={member?.otter ?? DEFAULT_OTTER_LOOK} size={size} mood="worried" />
       <svg viewBox="0 0 120 120" className="pk-cameo__over">
+        <g transform="translate(60 119) scale(.74) translate(-60 -114)">
         <path d="M39 95 Q41 73 60 72 Q79 73 81 95 Q60 87 39 95Z" fill="var(--oh-pearl-soft)" stroke="var(--oh-pearl)" strokeWidth="2.4" strokeLinejoin="round" />
         <path d="M50 77 L53 90 M60 74 V89 M70 77 L67 90" stroke="var(--oh-pearl)" strokeWidth="1.8" strokeLinecap="round" fill="none" />
         <path d="M37 97 Q60 89 83 97 Q79 112 60 113 Q41 112 37 97Z" fill="var(--oh-pearl-soft)" stroke="var(--oh-pearl)" strokeWidth="2.4" strokeLinejoin="round" />
         <ellipse cx="60" cy="99.5" rx="16" ry="3.4" fill="var(--oh-surface)" />
+        </g>
       </svg>
     </span>
   );

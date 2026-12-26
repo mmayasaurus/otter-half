@@ -24,7 +24,8 @@ export interface PortDb {
   list<T>(coll: string): PortDoc<T>[];
   load(coll: string): Promise<void>;
   merge(coll: string, id: string, patch: Record<string, unknown>, opts?: { private?: boolean }): Promise<unknown>;
-  inc(coll: string, id: string, field: string, by: number): Promise<unknown>;
+  /** Add one to a counter and merge the other fields, as one change. */
+  count(coll: string, id: string, field: string, patch: Record<string, unknown>): Promise<void>;
   del(coll: string, id: string): Promise<void>;
   useDocs<T>(coll: string): { docs: readonly PortDoc<T>[]; loading: boolean };
 }

@@ -11,7 +11,7 @@ function describe(receipt: GrantReceipt): string {
   if (receipt.duplicate) return 'Already collected, once is enough';
   if (receipt.queued) return 'Saved for when you are back online';
   if (receipt.capped && receipt.shells === 0 && receipt.pearls === 0) return 'Your shells are resting until morning';
-  return `Collected ${receipt.shells} Shells and ${receipt.pearls} Pearls`;
+  return `Collected ${receipt.shells} Shells and ${receipt.pearls} ${receipt.pearls === 1 ? 'Pearl' : 'Pearls'}`;
 }
 
 export function WalletSection() {
@@ -100,7 +100,7 @@ export function WalletSection() {
               key={entry.id}
               title={entry.reason}
               subtitle={`${entry.by === me.id ? 'You' : (partner?.name ?? 'Your partner')}${entry.n > 1 ? `, ${entry.n} times` : ''}`}
-              trailing={<Currency kind="shells" amount={entry.shells} size="sm" signed />}
+              trailing={entry.shells !== 0 || entry.pearls === 0 ? <Currency kind="shells" amount={entry.shells} size="sm" signed /> : <Currency kind="pearls" amount={entry.pearls} size="sm" signed />}
             />
           ))}
         </Card>

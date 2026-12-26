@@ -28,6 +28,8 @@ export interface StageLabels {
   depth: [string, string, string, string];
   depthAria: (name: string) => string;
   bottleFrom: (name: string) => string;
+  choices: string;
+  filters: string;
   other: string;
   otherField: string;
   note: string;
@@ -106,6 +108,8 @@ export interface PartnerOtterProps {
   size?: number;
   /** never play an otter reaction on mood change */
   silent?: boolean;
+  /** overrides the device preference when defined (RevealStage passes its own on) */
+  reducedMotion?: boolean;
 }
 
 export interface PromptCardProps {
@@ -132,6 +136,8 @@ export interface FilterChipsProps<T extends string> {
   onChange: (v: T[]) => void;
   /** at most one selected */
   single?: boolean;
+  /** accessible name of the group, default labels.filters; give two groups on one screen different names */
+  label?: string;
 }
 
 export interface ChoiceRowProps<T extends string> {
@@ -141,6 +147,8 @@ export interface ChoiceRowProps<T extends string> {
   /** default: 'two' for 2 options, 'four' for 4, else 'stack' */
   layout?: 'two' | 'four' | 'stack';
   disabled?: boolean;
+  /** accessible name of the group, default labels.choices; the question itself is a good one */
+  label?: string;
   allowOther?: {
     value?: string;
     onChange: (text: string) => void;

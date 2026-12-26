@@ -100,7 +100,7 @@ function InboxRow({ entry, verdict, problem, people, onChoose, onUndo }: {
       <div>
         <div className="flex"><div style={{ width: `min(100%, ${entry.word.length * 36}px)` }}><WordRow length={Math.min(15, Math.max(2, entry.word.length))} letters={[...entry.word]} size="sm" /></div></div>
         <p className="mt-1.5 text-sm text-ink-2">
-          {title && `asked in ${title} · `}
+          {title && `${copy.inbox.askedIn(title)} · `}
           <TimeAgo ts={entry.askedAt} />
         </p>
       </div>

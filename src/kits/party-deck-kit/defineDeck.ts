@@ -30,13 +30,27 @@ export function defineDeck<P>(def: DeckDef<P>): Deck<P> {
       fail('spacing.wildcardEvery must be [lo, hi] with 2 <= lo <= hi');
     }
   }
-  defined.set(def.id, def.custom?.maxLen);
-  return Object.freeze({ def });
+  const deck = Object.freeze({ def });
+  defined.set(def.id, deck as unknown as Deck<unknown>);
+  known = null;
+  for (const cb of [...watchers]) cb();
+  return deck;
 }
 
-/** Bottle limits by deck id, for the hooks that only know a deck by its id. */
-const defined = new Map<string, number | undefined>();
-export function definedMaxLen(deckId: string): number | undefined { return defined.get(deckId); }
+/** Every deck defined in this page session. A game's decks appear when its code is first loaded. */
+const defined = new Map<string, Deck<unknown>>();
+let known: readonly Deck<unknown>[] | null = null;
+const watchers = new Set<() => void>();
+
+/** In the order they were defined; the same array until another deck is defined. */
+export function knownDecks(): readonly Deck<unknown>[] { return (known ??= [...defined.values()]); }
+export function watchDecks(cb: () => void): () => void {
+  watchers.add(cb);
+  return () => { watchers.delete(cb); };
+}
+
+/** The bottle limit of a deck, for the hooks that only know it by its id. */
+export function definedMaxLen(deckId: string): number | undefined { return defined.get(deckId)?.def.custom?.maxLen; }
 
 export interface DeckSpacing { noRepeatCategory: boolean; noConsecutiveDive: boolean; wildcardEvery?: [number, number] }
 

@@ -1,5 +1,5 @@
 // Everything Raftwright keeps: my private runs, the one Shared Deck (compare-and-set), emotes and the fleet.
-import { ConflictError, OfflineError, db, now, useDoc, useMe } from '@/core/sdk';
+import { ConflictError, OfflineError, db, now, session, useDoc, useMe } from '@/core/sdk';
 import type { BatchOp, Doc, Json, Member } from '@/core/sdk';
 import { activity, day, notify, stats } from '@/core/services';
 import { link } from '@/core/nav';
@@ -7,11 +7,11 @@ import { newSeed, recordOutcome, rewardMoment, submitCoopRecord } from '@/kits/a
 import type { ComfortLevel, RunContext } from '@/kits/arcade-kit';
 import { copy } from '../content';
 import { bundle } from '../logic/bundles';
-import { unclaimedMilestones, fleetView } from '../logic/fleet';
+import { fleetView, hasOpenLash, unclaimedMilestones } from '../logic/fleet';
 import type { MarkOwner } from '../logic/marks';
 import { RULES_VERSION, isCoreState, type PlaceInfo } from '../logic/rules';
-import { countsAsJointWin, launchShared, newSharedDeck, placeShared, undoShared } from '../logic/shared';
-import type { FleetMilestonesDoc, FleetTotalDoc, MarksDoc, RunDoc, Seat, SharedDeckDoc, Variant } from '../logic/types';
+import { countsAsJointWin, launchShared, launchedDeck, newSharedDeck, placeShared, undoShared } from '../logic/shared';
+import type { FleetMilestonesDoc, FleetTotalDoc, LaunchedDeck, MarksDoc, RunDoc, Seat, SharedDeckDoc, Variant } from '../logic/types';
 
 export const GAME_ID = 'arcade-raftwright';
 
@@ -91,12 +91,26 @@ export function useFleet(): { total: FleetTotalDoc; loading: boolean } {
   return { total: data ?? {}, loading };
 }
 
+/** Sections nobody can take back any more. A milestone must never be paid for one that may still be undone. */
+function settledSections(): number {
+  const total = db.get<FleetTotalDoc>(C.fleet, 'total');
+  const meId = session.get().me?.id;
+  if (!total?.data || !meId) return 0;
+  const deck = db.get<SharedDeckDoc>(C.decks, DECK_ID)?.data;
+  const openDeck = isDeckDoc(deck) && hasOpenLash(deck);
+  const openRuns = db.list<RunDoc>(C.runs).filter((d) => d.id.startsWith(`${meId}.`) && isRunDoc(d.data) && hasOpenLash(d.data)).length;
+  // My partner's solo decks are private. When the newest section is theirs it may still be open there, so it is left
+  // out here; their own phone celebrates it as soon as it is settled.
+  const theirs = total.updatedBy !== meId && !(openDeck && deck.undo?.by === deck.seats.indexOf(total.updatedBy)) ? 1 : 0;
+  return (total.data.sections ?? 0) - openRuns - (openDeck ? 1 : 0) - theirs;
+}
+
 /**
  * Celebrate raft counts reached for the first time. Only the phone whose claim is accepted grants and posts.
- * Reads the counter as it stands now, so call it BEFORE banking a section that can still be taken back.
  */
 export async function claimMilestones(): Promise<number[]> {
-  const seen = fleetView(db.get<FleetTotalDoc>(C.fleet, 'total')?.data?.sections).rafts;
+  await Promise.all([C.fleet, C.decks, C.runs].map((coll) => db.load(coll)));
+  const seen = fleetView(settledSections()).rafts;
   const known = db.get<FleetMilestonesDoc>(C.fleet, 'milestones')?.data?.claimed ?? [];
   const won: number[] = [];
   for (const n of unclaimedMilestones(seen, known)) {
@@ -168,6 +182,7 @@ export async function startSharedDeck(opts: {
   if (current.deck && current.deck.core.status !== 'finished') return 'conflict';
   const deck = newSharedDeck({
     deckNo: (current.deck?.deckNo ?? 0) + 1, seed: Number(newSeed()) >>> 0, seats: [me.id, partner.id], comfort, at: now(),
+    ...(current.deck ? { prev: launchedDeck(current.deck) } : {}),
   });
   return guarded(() => db.set(C.decks, DECK_ID, deck, { ifRev: current.doc?.rev ?? 0 }));
 }
@@ -239,10 +254,8 @@ export async function launchSharedDeck(view: SharedView, jointBest: number | und
     await submitCoopRecord(GAME_ID, 'shared-deck', score, 'higher');
     await submitCoopRecord(GAME_ID, 'shared-chain', bestChain, 'higher');
   });
-  if (countsAsJointWin(next)) {
-    background('reward the launch', () => rewardMoment('coop.win', { gameId: GAME_ID, key }));
-    background('count the launch', () => recordOutcome({ gameId: GAME_ID, kind: 'coop', key }));
-  }
+  // The Shells are not among them: each partner's phone claims its own share (settleLaunch).
+  if (countsAsJointWin(next)) background('count the launch', () => recordOutcome({ gameId: GAME_ID, kind: 'coop', key }));
   background('post the launch', () => activity.post({
     feature: GAME_ID, icon: '🛶', together: true, key, link: sharedLink(), text: copy.feed.launched(score, lashes, record),
   }));
@@ -251,11 +264,21 @@ export async function launchSharedDeck(view: SharedView, jointBest: number | und
   return result;
 }
 
-/** My own statistics for a launched deck; the caller remembers the deck number so it happens once per member. */
-export function recordSharedStats(deck: SharedDeckDoc): void {
-  background('record the shared deck', () => stats.record(GAME_ID, {
-    result: 'done', score: deck.core.score, vs: 'partner', mode: 'shared', key: deckKey(deck.deckNo),
-  }));
+/**
+ * My own share of launched decks: the launch Shells and my statistics. Both are keyed, so asking twice is harmless;
+ * the caller remembers the newest deck number once `done` says it went through.
+ */
+export function settleLaunches(decks: readonly LaunchedDeck[], done: (deckNo: number) => void): void {
+  background('settle a launched deck', async () => {
+    for (const deck of decks) {
+      if (deck.counts) {
+        const key = deckKey(deck.deckNo);
+        await rewardMoment('coop.win', { gameId: GAME_ID, key });
+        await stats.record(GAME_ID, { result: 'done', score: deck.score, vs: 'partner', mode: 'shared', key });
+      }
+      done(deck.deckNo);
+    }
+  });
 }
 
 // ---------------------------------------------------------------- emotes

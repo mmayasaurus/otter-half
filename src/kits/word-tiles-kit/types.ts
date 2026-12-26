@@ -41,7 +41,7 @@ export interface TileLexicon {
   isComplete(range: PrefixRange): boolean;
   /** Tier 'familiar' of the search; `isCommon` is used when absent. */
   isFamiliar?(word: string): boolean;
-  /** Playable by a person, but never suggested by the app (word-kit's deny list). */
+  /** Playable by a person, but never suggested by the app (word-kit's deny list, and forms of its words). */
   isDenied?(word: string): boolean;
   /** True when words of nine letters and more can be looked up. */
   readonly knowsLongWords?: boolean;

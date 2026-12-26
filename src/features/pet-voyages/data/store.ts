@@ -128,10 +128,28 @@ export function useReplies(id: VoyageId): { replies: ReplyView[]; loading: boole
 // ---- my own settings -----------------------------------------------------------------------------------------
 
 const NO_MARKS: UnpackedMarks = {};
-export function useUnpacked(): UnpackedMarks {
-  return useMySetting<UnpackedMarks>(UNPACKED, NO_MARKS)[0];
+/** Where `useMySetting` keeps its documents (docs/api/services.md, "Documents"). */
+const MY_SETTINGS = 'core.mysettings';
+/** Whose marks have been read since the app opened. */
+let marksReadFor: MemberId | undefined;
+/**
+ * The trips I have unpacked. A missing mark means "not unpacked" only once `ready` is true: right after the app opens
+ * the voyage can be here before my settings are, and a told trip must not start over because of that.
+ */
+export function useUnpacked(): { marks: UnpackedMarks; ready: boolean } {
+  const [marks] = useMySetting<UnpackedMarks>(UNPACKED, NO_MARKS);
+  const me = useMe()?.id;
+  const [ready, setReady] = useState(me !== undefined && marksReadFor === me);
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    void db.load(MY_SETTINGS).finally(() => { marksReadFor = me; if (live) setReady(true); });
+    return () => { live = false; };
+  }, [ready, me]);
+  return useMemo(() => ({ marks, ready }), [marks, ready]);
 }
 export async function markUnpacked(id: VoyageId): Promise<void> {
+  await db.load(MY_SETTINGS); // or the marks of earlier trips would be overwritten
   const marks = settings.getMine<UnpackedMarks>(UNPACKED, NO_MARKS);
   if (marks[id]) return;
   // voyage ids sort by the time they were made, so the newest are the last ones
@@ -167,13 +185,13 @@ export function sortMine(
 export function useMyVoyages(at: number): MyVoyages & { loading: boolean; voyages: Voyage[]; replies: ReplyMap } {
   const { voyages, loading } = useRecentVoyages();
   const { map, loading: repliesLoading } = useReplyMap();
-  const marks = useUnpacked();
+  const { marks, ready } = useUnpacked();
   const me = useMe()?.id;
   const partner = usePartner()?.id;
-  return useMemo(
-    () => ({ ...sortMine(voyages, map, marks, me, partner, at), voyages, replies: map, loading: loading || repliesLoading }),
-    [voyages, map, marks, me, partner, at, loading, repliesLoading],
-  );
+  return useMemo(() => {
+    const lists = sortMine(voyages, map, marks, me, partner, at);
+    return { ...lists, toUnpack: ready ? lists.toUnpack : [], voyages, replies: map, loading: loading || repliesLoading || !ready };
+  }, [voyages, map, marks, ready, me, partner, at, loading, repliesLoading]);
 }
 
 // ---- otters ---------------------------------------------------------------------------------------------------

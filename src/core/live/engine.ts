@@ -267,6 +267,8 @@ export class LiveEngine<S, I = never, R = unknown> {
   private predicted: { base: S | null; count: number; last: number; value: S | null } | null = null;
 
   private readyStamp = -1;
+  /** Guest: I asked for the lobby after a round and the host has not obliged yet. */
+  private wantsLobby = false;
   private peerInc: string | null = null;
   private peerConnected = false;
   private peerLastHeard = 0;
@@ -505,13 +507,19 @@ export class LiveEngine<S, I = never, R = unknown> {
       this.emit();
     } else if (this.spectating()) {
       return;
-    } else if (this.meta.p === 'ended' && !this.peerConnected) {
-      // The host has left and nobody would hear the request: the session is mine now.
-      this.becomeHost(claimTakeover(this.o.me, this.inc, this.claim, false), false);
+    } else if (this.meta.p === 'ended') {
+      this.wantsLobby = true;
+      this.pursueLobby();
       this.emit();
-    } else {
-      this.post({ t: 'rq', a: 'reset' });
     }
+  }
+
+  /** Guest: ask the host for the lobby (again) — or, when the host is gone, open my own. */
+  private pursueLobby(): void {
+    if (!this.wantsLobby) return;
+    if (this.isHost() || this.meta.p !== 'ended') this.wantsLobby = false;
+    else if (this.peerConnected) this.post({ t: 'rq', a: 'reset' });
+    else this.becomeHost(claimTakeover(this.o.me, this.inc, this.claim, false), false);
   }
 
   /** While waiting for a dropped partner: stop waiting and carry on alone. */
@@ -540,6 +548,7 @@ export class LiveEngine<S, I = never, R = unknown> {
   private becomeHost(claim: HostClaim, keepRound: boolean): void {
     const wasGuestState = this.guestState();
     const wasHost = this.isHost();
+    this.wantsLobby = false;
     this.claim = claim;
     this.synced = true;
     if (this.electionTimer !== null) {
@@ -582,6 +591,7 @@ export class LiveEngine<S, I = never, R = unknown> {
       this.electionTimer = null;
     }
     if (!hostChanged) return;
+    this.wantsLobby = false;
     this.stopRoundTimers();
     this.snapThrottle.cancel();
     this.state = null;
@@ -764,6 +774,7 @@ export class LiveEngine<S, I = never, R = unknown> {
     const prev = this.meta;
     this.meta = m;
     this.synced = true;
+    if (m.p !== 'ended') this.wantsLobby = false;
     if (m.p === 'lobby' || m.o) {
       this.rx.reset();
       this.pending = [];
@@ -1135,7 +1146,14 @@ export class LiveEngine<S, I = never, R = unknown> {
         this.becomeHost(claimTakeover(this.o.me, this.inc, this.claim, false), false);
         changed = true;
       }
-      if (t - this.lastHiAt >= HEARTBEAT_MS && this.visible) this.sendHi();
+      if (this.wantsLobby && !this.peerConnected) {
+        this.pursueLobby();
+        changed = true;
+      }
+      if (t - this.lastHiAt >= HEARTBEAT_MS && this.visible) {
+        this.sendHi();
+        this.pursueLobby();
+      }
       if (this.peerConnected && this.visible && t - this.lastPingAt >= PING_MS) {
         this.lastPingAt = t;
         this.post({ t: 'pi', c: t });

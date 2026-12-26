@@ -104,24 +104,27 @@ export function ChoiceRow<T extends string>({ label, value, options, onChange }:
   const name = useId();
   const { save, line } = useSave();
   return (
-    <fieldset className="lk lk-set">
-      <legend className="px-4 pt-3 text-sm font-bold text-ink-2">{label}</legend>
-      <div className="lk-rows">
-        {options.map((o) => (
-          <label key={o.value} className="lk-row cursor-pointer">
-            <span className="lk-row__text">
-              <span className="lk-label block">{o.label}</span>
-              {o.hint && <span className="lk-hint block">{o.hint}</span>}
-            </span>
-            <input
-              type="radio" className="lk-dot" name={name} value={o.value} checked={o.value === value}
-              onChange={() => save(() => onChange(o.value))}
-            />
-          </label>
-        ))}
-      </div>
+    // The divider sits on a box around the fieldset: browsers draw a fieldset's own from half-way down its legend.
+    <div className="lk">
+      <fieldset className="lk-set">
+        <legend className="px-4 pt-3 text-sm font-bold text-ink-2">{label}</legend>
+        <div className="lk-rows">
+          {options.map((o) => (
+            <label key={o.value} className="lk-row cursor-pointer">
+              <span className="lk-row__text">
+                <span className="lk-label block">{o.label}</span>
+                {o.hint && <span className="lk-hint block">{o.hint}</span>}
+              </span>
+              <input
+                type="radio" className="lk-dot" name={name} value={o.value} checked={o.value === value}
+                onChange={() => save(() => onChange(o.value))}
+              />
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {line}
-    </fieldset>
+    </div>
   );
 }
 
@@ -235,6 +238,14 @@ export function HoldButton({ label, holdMs = 1500, onConfirm, tone = 'plain', di
     clearTimeout(timer.current);
     clearTimeout(tapTimer.current);
   }, []);
+
+  // Whatever makes the button rest (no connection, changes still waiting) also lets go of a hold that has begun.
+  useEffect(() => {
+    if (!disabled) return;
+    clearTimeout(timer.current);
+    setState((s) => (s === 'holding' ? 'idle' : s));
+    setArmed(false);
+  }, [disabled]);
 
   const confirm = () => {
     setState('done');

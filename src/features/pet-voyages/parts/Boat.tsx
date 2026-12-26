@@ -42,6 +42,7 @@ function Flag({ color, size }: { color: string; size: number }): ReactNode {
   );
 }
 
+/** The rim hides the paws, so everybody aboard shows from the chest up. */
 export function Boat({ crew, named, size = 150, still = false, pose, className }: {
   crew: readonly Passenger[]; named: (id: MemberId) => Named; size?: number; still?: boolean;
   /** what the paddlers are doing, default carrying the paddle */
@@ -50,12 +51,12 @@ export function Boat({ crew, named, size = 150, still = false, pose, className }
   const color = useMemberColor();
   const otter = Math.round(size * (crew.length > 1 ? 0.46 : 0.54));
   return (
-    <div className={cx('relative', className)} style={{ width: size, height: size * 0.72 }}>
+    <div className={cx('relative', className)} style={{ width: size, height: size * 0.76 }}>
       <div className={cx('absolute inset-0', !still && 'pvy-bob')}>
         <div className="absolute flex" style={{ left: size * 0.02, bottom: size * 0.27, gap: 1 }}>
           {crew.filter((c) => c.role === 'paddling').map((c) => <Flag key={c.id} color={color(c.id)} size={size * 0.15} />)}
         </div>
-        <div className="absolute inset-x-0 flex justify-center" style={{ bottom: size * 0.17 }}>
+        <div className="absolute inset-x-0 flex items-end justify-center" style={{ bottom: size * 0.26 }}>
           {crew.map((c) => (
             <span key={c.id} className="relative block" style={{ marginInline: crew.length > 1 ? -size * 0.035 : 0 }}>
               <Otter memberId={c.id} size={otter} pose={c.role === 'riding' ? 'sleep-kelp' : (pose ?? 'carry')} animate={!still}

@@ -10,7 +10,7 @@ export type {
   DeviceKind, Device, RaftKeyState, IssuePassResult, BoardingPassState, RecoveryPrefsState, DevicesState,
   RedeemResult, RedeemInput, RaftLife, LeaveResult,
   StorageHealthState, HomeCard,
-  PrivacyDoc, ConsentDoc, LifeDoc,
+  PrivacyDoc, ConsentDoc, FlagsDoc, LifeDoc,
 } from './types';
 
 // ---- 3.1 share levels
@@ -39,9 +39,8 @@ export { buildExport } from './data/export';
 export { deliverFile } from './data/deliver';
 
 // ---- 3.5 recovery, devices and leaving
-export {
-  useRaftKey, useRaftKeyStatus, useBoardingPass, useRecoveryPrefs, useDevices, redeem, linkAnotherDevice,
-} from './recovery/hooks';
+export { useRaftKey, useRaftKeyStatus, redeem } from './recovery/key';
+export { useBoardingPass, useRecoveryPrefs, useDevices, linkAnotherDevice } from './recovery/hooks';
 export { NotAvailableError } from './recovery/unavailable';
 export { useRaftLife, leaveRaft, keepRaft, removeEverythingNow } from './data/life';
 export { normalizeWords, wordsToKeyHash } from './recovery/words';

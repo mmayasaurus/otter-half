@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createEngine, marksCollection, sealedCollection, type ActionResult } from './engine';
 import { FakePhone, FakeServer } from './fakes';
 import { lanternRelay, pebbles, tideToss } from './fixtures';
@@ -260,6 +260,7 @@ describe('settling robustly', () => {
         },
         list: (coll) => deps.db.list(coll),
         load: (coll) => deps.db.load(coll),
+          refresh: (coll) => deps.db.refresh(coll),
         set: (...args) => deps.db.set(...args),
         del: (...args) => deps.db.del(...args),
       },
@@ -459,6 +460,7 @@ describe('cleanup', () => {
       const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner', config: { pebbles: 1 } }));
       ok(await r.a.play(pebbles, id, A, { take: 1 }));
       await r.a.settle(pebbles, id, A, 'Bo');
+      await r.b.settle(pebbles, id, B, 'Ana');
       finished.push(id);
     }
     await r.phoneA.set(sealedCollection(pebbles), 'gone.0.s0', { match: 'gone', n: 0, seat: 0, move: {} });
@@ -477,5 +479,128 @@ describe('nudge', () => {
   it('words a friendly reminder that links to the match', () => {
     const { a } = raft();
     expect(a.nudgeNotice(pebbles, 'm1', A)).toMatchObject({ feature: pebbles.feature, title: 'Ana waves from Pebbles', link: '/f/meta-fixture-pebbles/m/m1' });
+  });
+});
+
+describe('notices in the words of the game', () => {
+  const events: string[] = [];
+  const worded = defineGame({
+    ...tideToss,
+    id: 'meta-fixture-worded',
+    notice: ({ event, from, toSeat, standard }) => {
+      events.push(`${event}:${toSeat}`);
+      if (event === 'over') return null;
+      return { title: `${from.name} is at the shore`, ...(event === 'half' ? { link: '/f/meta-fixture-worded/elsewhere' } : { body: standard.body }) };
+    },
+  });
+
+  it('asks the game, keeps the key, and sends nothing for null', async () => {
+    events.length = 0;
+    const r = raft();
+    const { id } = ok(await r.a.create(worded, A, B, { vs: 'partner' }));
+    expect(r.server.notices.at(-1)!.notice).toMatchObject({ title: 'Ana is at the shore', kind: 'turn', key: turnKey(id), link: `/f/meta-fixture-worded/m/${id}` });
+    ok(await r.a.play(worded, id, A, { pick: 'shell' }));
+    expect(r.server.notices.at(-1)!.notice).toMatchObject({ title: 'Ana is at the shore', key: turnKey(id), link: '/f/meta-fixture-worded/elsewhere' });
+    ok(await r.b.play(worded, id, B, { pick: 'kelp' }));
+    const sent = r.server.notices.length;
+    ok(await r.a.resign(worded, id, A));
+    expect(events).toEqual(['start:1', 'half:1', 'turn:0', 'over:1']);
+    expect(r.server.notices).toHaveLength(sent);
+    expect(r.server.cleared.at(-1)).toEqual({ member: A.id, key: turnKey(id) });
+  });
+
+  it('falls back to its own words when notice() throws', async () => {
+    const broken = defineGame({ ...pebbles, id: 'meta-fixture-broken', notice: () => { throw new Error('oops'); } });
+    const r = raft();
+    const { id } = ok(await r.a.create(broken, A, B, { vs: 'partner' }));
+    ok(await r.a.play(broken, id, A, { take: 1 }));
+    expect(r.server.notices.at(-1)!.notice.title).toBe('Your turn in Pebbles');
+  });
+});
+
+describe('rematch from an older game', () => {
+  it('joins the running game of the series, and starts the next one after the last', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner' }));
+    await playOut(r, id);
+    const second = ok(await r.a.rematch(pebbles, id, A)).id;
+    ok(await r.a.resign(pebbles, second, A)); // barely started: called off
+    const third = ok(await r.b.rematch(pebbles, id, B)); // asked from the first game
+    expect(third.id).toBe(`${id}-r3`);
+    expect(third.match).toMatchObject({ status: 'active', seriesGame: 3, players: [A.id, B.id] });
+    expect(doc(r.server, pebbles.collection, second).rematchId).toBe(third.id);
+    expect(ok(await r.a.rematch(pebbles, id, A)).id).toBe(third.id);
+  });
+});
+
+describe('a write the server never answers', () => {
+  it('is reported as being offline, not as a missing game', async () => {
+    vi.useFakeTimers();
+    try {
+      const r = raft();
+      const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner' }));
+      const deps = r.phoneA.deps();
+      const db = Object.create(deps.db) as typeof deps.db;
+      db.get = (coll, docId) => ({ ...deps.db.get(coll, docId)!, pending: true });
+      const run = createEngine({ ...deps, db }).play(pebbles, id, A, { take: 1 });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await run).toMatchObject({ ok: false, reason: 'offline' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('careful cleanup', () => {
+  async function many(settleBoth: boolean) {
+    const r = raft();
+    const ids: string[] = [];
+    for (let i = 0; i < 42; i++) {
+      const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner', config: { pebbles: 1 } }));
+      ok(await r.a.play(pebbles, id, A, { take: 1 }));
+      await r.a.settle(pebbles, id, A, 'Bo');
+      if (settleBoth || i === 1) await r.b.settle(pebbles, id, B, 'Ana');
+      ids.push(id);
+    }
+    return { r, ids };
+  }
+
+  it('keeps an old game until the partner who was away has recorded it, for up to 60 days', async () => {
+    const { r, ids } = await many(false);
+    expect(await r.a.cleanup(pebbles, A)).toEqual({ abandoned: 0, removed: 1 });
+    expect(r.server.docs.has(`${pebbles.collection}/${ids[0]}`)).toBe(true);
+    expect(r.server.docs.has(`${pebbles.collection}/${ids[1]}`)).toBe(false);
+    expect((await r.b.settle(pebbles, ids[0], B, 'Ana')).status).toBe('settled');
+    r.server.clock += 61 * 24 * 60 * 60 * 1000;
+    expect((await r.a.cleanup(pebbles, A)).removed).toBe(1);
+  });
+
+  it('touches nothing when the server cannot be asked', async () => {
+    const { r } = await many(true);
+    await r.phoneA.load(pebbles.collection);
+    r.phoneA.online = false;
+    expect(await r.a.cleanup(pebbles, A)).toEqual({ abandoned: 0, removed: 0 });
+  });
+
+  it('leaves the locked-in move of a match alone that was started while it ran', async () => {
+    const r = raft();
+    const deps = r.phoneA.deps();
+    let started = '';
+    const db = Object.create(deps.db) as typeof deps.db;
+    let reads = 0;
+    db.list = (coll) => {
+      const docs = deps.db.list(coll);
+      if (coll !== tideToss.collection || reads++ > 0) return docs;
+      // Right after the list was read, a new match and its first half arrive.
+      const { data } = r.server.write(tideToss.collection, 'late', template, A.id);
+      started = (data as MatchDoc).game;
+      r.server.write(sealedCollection(tideToss), 'late.0.s0', { match: 'late', n: 0, seat: 0, move: { pick: 'wave' } }, A.id, { sealed: 'late.0' });
+      return docs;
+    };
+    const { id } = ok(await r.a.create(tideToss, A, B, { vs: 'partner' }));
+    const template = doc(r.server, tideToss.collection, id);
+    await createEngine({ ...deps, db }).cleanup(tideToss, A);
+    expect(started).toBe(tideToss.id);
+    expect(r.server.docs.has(`${sealedCollection(tideToss)}/late.0.s0`)).toBe(true);
   });
 });

@@ -45,9 +45,12 @@ export function DieShape({
             boxShadow: glow ? '0 0 0 4px var(--color-accent-soft), 0 0 14px 5px var(--color-accent-soft)' : undefined,
           }}
         >
-          {/* Behind the art and just outside the body, so it never crosses the numeral disc. */}
+          {/* The rings lie behind the art and just outside the body, so they never cross the numeral disc. */}
           {down && (
             <span className={cx('absolute -inset-[2px] rounded-[23%] border-[3px]', locked ? 'border-line-strong' : 'border-primary')} aria-hidden="true" />
+          )}
+          {ghostHeld && !down && (
+            <span className="absolute -inset-[3px] rounded-[24%] border-2 border-dashed border-accent" aria-hidden="true" data-ghost="true" />
           )}
           {under !== null && under !== undefined && (
             <span className="absolute inset-0 block">
@@ -60,12 +63,10 @@ export function DieShape({
             style={{ filter: airborne ? undefined : 'drop-shadow(0 2px 2px rgb(0 0 0 / 0.18))' }}
           >
             <span className="block size-full" style={{ opacity: locked ? 0.55 : dimmed ? 0.45 : undefined }}>
-              <DieArt value={value} skin={skin} numerals={numerals} />
+              {/* No numbers on passing faces: spinning digits are noise, and only the real one is worth reading. */}
+              <DieArt value={value} skin={skin} numerals={numerals && !airborne} />
             </span>
           </span>
-          {ghostHeld && !down && (
-            <span className="absolute -inset-[3px] rounded-[24%] border-2 border-dashed border-accent" aria-hidden="true" data-ghost="true" />
-          )}
         </span>
         {down && (
           <span

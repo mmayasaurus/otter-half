@@ -67,10 +67,10 @@ export function createLoader({ read = fetchText, lexicon, onFirstLoad, onLoaded 
       Promise.all(assets.common.map(read)),
       read(assets.familiar),
       read(assets.deny),
-      read(assets.extra),
+      Promise.all(assets.extra.map(read)),
     ]);
     const dict = createDictionary({
-      scope, version: DICT_VERSION, base, common: common.join('\n'), familiar, deny, extra, lexicon,
+      scope, version: DICT_VERSION, base, common: common.join('\n'), familiar, deny, extra: extra.join('\n'), lexicon,
     });
     if (dict.size !== expectedSize(scope)) {
       throw new DictionaryLoadError('corrupt', `Expected ${expectedSize(scope)} words, got ${dict.size}`);

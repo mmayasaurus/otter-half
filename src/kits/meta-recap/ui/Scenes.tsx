@@ -67,7 +67,8 @@ function Tally({ n }: { n: number }) {
   const shown = Math.max(1, Math.min(15, Math.round(n)));
   const heaps = [0, 1, 2].map((h) => Math.max(0, Math.min(5, shown - h * 5))).filter((c) => c > 0);
   const spots = [[0, 26], [26, 28], [52, 26], [13, 6], [39, 7]] as const;
-  const left = 160 - (heaps.length * 92 - 16) / 2;
+  const lastWidth = [0, 24, 50][heaps[heaps.length - 1]] ?? 76;
+  const left = 160 - ((heaps.length - 1) * 92 + lastWidth) / 2;
   return (
     <>
       <path d="M-10 118q170-22 340 0v40H-10Z" className="fill-shell-soft dark:fill-shell" opacity=".7" />

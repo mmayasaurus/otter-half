@@ -133,7 +133,10 @@ export function TangleBite({ room }: { room: BiteRoom<'tangle'> }): ReactElement
   );
 
   const input = !run ? (
-    <Button size="lg" block onClick={start}>Start</Button>
+    <div className="flex flex-col gap-5">
+      {rack}
+      <Button size="lg" block onClick={start}>Start</Button>
+    </div>
   ) : (
     <div className="flex flex-col gap-3">
       {rack}

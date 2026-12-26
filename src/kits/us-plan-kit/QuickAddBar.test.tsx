@@ -59,7 +59,7 @@ describe('QuickAddBar', () => {
 
   it('Enter adds, clears and keeps the focus', async () => {
     await open({ mode: 'event' });
-    box().focus();
+    await act(async () => box().focus());
     await fill(box(), 'fri 7pm dinner');
     await press(box(), 'Enter');
     expect(added).toEqual([[expect.objectContaining({ title: 'dinner', day: '2027-01-15', time: '19:00' })]]);
@@ -93,7 +93,7 @@ describe('QuickAddBar', () => {
 
   it('a ghost button sets a chip by hand, once', async () => {
     await open({ mode: 'item' });
-    box().focus();
+    await act(async () => box().focus());
     await fill(box(), 'lemons');
     await tap(button('Add a quantity'));
     await tap(button('More Quantity'));
@@ -227,7 +227,7 @@ describe('QuickAddBar', () => {
   it('works before the partner has joined', async () => {
     people.partner = null;
     await open({ mode: 'todo' });
-    box().focus();
+    await act(async () => box().focus());
     await fill(box(), 'bins @them');
     expect(chips()).toEqual([]);
     await tap(button('Whose is it?'));

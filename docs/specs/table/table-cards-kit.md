@@ -14,8 +14,8 @@ everything added here is optional for callers.
 Alignment notes for the builder:
 
 - From `@/kits/table-core-kit` this kit imports exactly: `HIDDEN`, `shuffled`, the types `SeedCursor`, `Seat`
-  and `Comfort`, and the hook `useComfort`. Nothing else. Core is built in parallel: code against overview
-  4.1, then re-check `src/kits/table-core-kit/index.ts` and its `README.md` before finishing.
+  and `Comfort`, and the hook `useComfort`. Nothing else. Core is built; its
+  `index.ts` and `README.md` are the reference for names.
 - "Synthesized sounds from the Game kit" means `sfx` and `haptics` from `@/core/fx` (PLATFORM section 10).
   The kit never touches WebAudio or `navigator.vibrate` itself.
 - Motion uses the installed `motion` package (`import { motion } from 'motion/react'`). Look up its current
@@ -92,11 +92,12 @@ Partners are Sam (seat 0) and Robin (seat 1) in a draw-and-discard game. Robin i
    game's `View`. Sam's `Hand` shows ten faces. `OpponentHand` shows ten backs and the numeral 10. The stock
    `Pile` shows a back and "31". The discard `Pile` shows the 7♥.
 2. Sam taps the stock. This reveals information, so the view calls the session with the draw move and core
-   commits at once with compare-and-set. The drawn card was fixed when the hand was dealt (it is the last
+   commits it with compare-and-set. Until the server has answered, `session.busy` is true, hand and piles are disabled and
+   nothing of the card is shown. The drawn card was fixed when the hand was dealt (it is the last
    element of the sealed `stock` array), so no new randomness is used and nothing needs Robin's phone. If
    Sam's phone is offline, the commit is refused by core (`reason: 'offline'`) and the pile shows no change;
    arranging and sorting still work.
-3. On Sam's phone the animator flies the card from `stock` to `hand`, face up, and `useHandOrder` marks it
+3. Once the commit has landed, the animator on Sam's phone flies the card from `stock` to `hand`, face up, and `useHandOrder` marks it
    "new". Sam drags it into place (local), lifts the K♣ and taps the discard pile. The view proposes the
    discard; core commits it.
 4. Robin opens the app at midnight from the "your turn" notification. Catch-up hands Robin's view the two
@@ -213,7 +214,7 @@ export function bestMeldsAfterLayoffs(cards: CardId[], onto: CardId[][], value: 
 export function discardOptions(cards: CardId[], value: (c: CardId) => number, o?: MeldOptions):
   (MeldResult & { card: CardId })[];                       // best first: what is left after discarding `card`
 
-// cribbage counters (tier "v1 if time", section 11.5)
+// cribbage counters
 export function fifteens(cards: CardId[]): CardId[][];     // every subset of 2+ cards whose pipValue sums to 15
 export function pairsIn(cards: CardId[]): CardId[][];      // every two cards of equal rank
 export function runsIn(cards: CardId[]): CardId[][];       // every run of the longest length >= 3, suits ignored
@@ -407,57 +408,57 @@ encode "draw from the stock" as a bare token and let replay derive the card. Use
 import { Hand, OpponentHand, Pile, useCardAnimator, useHandOrder, useHandSelection, topOf } from '@/kits/table-cards-kit';
 
 function View({ view, me, session, interactive, playing, onPlayed, propose, why, comfort }: ViewProps<State, Move, Ev>) {
-  const [shown, setShown] = useState(view);                       // what is on the table right now
-  const anim = useCardAnimator(comfort.speed);
-  const order = useHandOrder(session.matchId, shown.hands[me]);
+  const { run, skip, release, busy, layer } = useCardAnimator(comfort.speed);
+  const order = useHandOrder(session.matchId, view.hands[me]);
+  const free = interactive && !busy && !session.busy;
+  const drawing = free && canDraw(view, me);
+  const draw = (from: 'stock' | 'discard') => propose({ t: 'draw', from }, { direct: true });
+  const discard = (c: CardId) => propose({ t: 'discard', card: c });
   const sel = useHandSelection({
-    cards: order.ordered, playable: interactive ? legalDiscards(shown, me) : [],
-    onPlay: (c) => propose({ t: 'discard', card: c }),
-    onIllegal: () => why('Draw first, then let one go.'),
+    cards: order.ordered, playable: free ? legalDiscards(view, me) : [],
+    onPlay: discard, onIllegal: () => why('Draw first, then let one go.'),
   });
 
-  useEffect(() => {
-    if (!playing) { setShown(view); return; }
+  // `view` is the position BEFORE the events in `playing`. Landed cards stay on the layer; the cleanup runs in the same
+  // commit that brings the next position, before the browser paints, so nothing flickers.
+  useLayoutEffect(() => {
+    if (!playing) return;
     let live = true;
-    anim.run(toAnims(playing, me), { gapMs: 250, quiet: true }).then(() => {
-      if (!live) return;
-      setShown(view); anim.release(); onPlayed();                 // one render: no flicker
-    });
-    return () => { live = false; };
-  }, [playing, view]);
+    void run(toAnims(playing, me), { gapMs: 250, quiet: true }).then(() => { if (live) onPlayed(); });
+    return () => { live = false; skip(); release(); };
+  }, [playing]);
 
   return (
     <div className="relative flex h-full flex-col">
-      <OpponentHand count={shown.hands[1 - me].length} name={session.seats[1 - me].name} />
+      <OpponentHand count={view.hands[1 - me].length} name={session.seats[1 - me].name} />
       <div className="flex flex-1 items-center justify-center gap-6">
-        <Pile label="Stock" faceDown count={shown.stock.length} action="Draw"
-              glow={interactive && canDraw(shown, me)} onTap={() => propose({ t: 'draw', from: 'stock' })} />
-        <Pile label="Discard" zone="discard" top={topOf(shown.discard)} count={shown.discard.length}
-              onTap={() => (sel.lifted != null ? sel.onPlay(sel.lifted) : propose({ t: 'draw', from: 'discard' }))} />
+        <Pile label="Stock" faceDown count={view.stock.length} action={drawing ? 'Draw' : undefined}
+              glow={drawing} onTap={drawing ? () => draw('stock') : undefined} />
+        <Pile label="Discard" zone="discard" top={topOf(view.discard)} count={view.discard.length}
+              onTap={!free ? undefined : () => (sel.lifted != null ? sel.onPlay(sel.lifted) : draw('discard'))} />
       </div>
-      <Hand cards={order.ordered} selected={sel.selected} playable={interactive ? legalDiscards(shown, me) : undefined}
+      <Hand cards={order.ordered} selected={sel.selected} playable={free ? legalDiscards(view, me) : undefined}
             onTap={sel.onTap} onPlay={sel.onPlay} onReorder={order.setOrder} sortButton
-            sortMode={order.mode} onSort={order.sortBy} newest={order.newest} disabled={!interactive || anim.busy} />
-      {anim.layer}
+            sortMode={order.mode} onSort={order.sortBy} newest={order.newest} disabled={!free} />
+      {layer}
     </div>
   );
 }
 
-// event -> steps. The partner's stock draw is HIDDEN in their view, so it flies as a back.
+// event -> steps. In the partner's copy of a stock draw `secret` is gone, so it flies as a back.
 function toAnims(events: Ev[], me: Seat): CardAnim[] {
   return events.map((e) => {
-    const mine = e.seat === me, hand = mine ? 'hand' : 'opp';
-    if (e.t === 'draw')    return { t: 'draw', card: e.card as CardId, from: e.from as string, to: hand };
-    /* 'discard' */        return { t: 'discard', card: e.card as CardId, from: mine ? { zone: 'hand', card: e.card as CardId } : 'opp', to: 'discard' };
+    const mine = e.seat === me;
+    if (e.t === 'draw') return { t: 'draw', card: e.card ?? e.secret?.card ?? HIDDEN, from: e.from, to: mine ? 'hand' : 'opp' };
+    /* 'discard' */     return { t: 'discard', card: e.card, from: mine ? { zone: 'hand', card: e.card } : 'opp', to: 'discard' };
   });
 }
 ```
 
-A game's `apply` puts the real card id in every event. Core must hand a view only events it may see, so an
-event that carries a hidden card needs the same masking as state. Until core offers event masking, card
-games follow this rule: **events never carry the id of a card that is hidden from either seat; they carry a
-zone and, where needed, a slot.** The view looks the id up in its own masked state (`HIDDEN` for the
-partner's draw, the real id for its own). The example above reads `e.card` only for public cards.
+**Hidden cards in events.** A card that only one seat may see goes into `event.secret`: a stock draw is
+`{ t: 'draw', seat, from: 'stock', secret: { card } }`, a draw from the discard pile `{ t: 'draw', seat, from: 'discard', card }`. Core
+removes `secret` for the other seat (Core 4.1 rule 9). Do not look the drawn card up in `view` while `playing` is set: that is
+still the position before the draw.
 
 ---
 
@@ -788,9 +789,10 @@ card only appears when the view swaps to the new state.
 - `dealAnims(from, to)` builds the opening deal: one `deal` step per card, round-robin across the listed
   zones in order, all `stagger`ed.
 
-**The contract with a view** (same as the board kit): keep a `shown` state; when events arrive, `run` the
-steps, then in the promise handler call `setShown(next)`, `release()` and the shell's `onPlayed()` together.
-A tap anywhere during Catch-up is the shell's skip and calls `skip()`.
+**The contract with a view:** `run` the steps of `playing`, call the shell's `onPlayed()` when the promise resolves, and call
+`release()` only when the next position arrives (3.12). The shell gives the new `view` after `onPlayed`, not before, so a
+release in the promise handler would show the old position for a frame. The cleanup
+also calls `skip()`, so the shell's tap-to-skip and its watchdog end a run cleanly.
 
 ---
 
@@ -1079,12 +1081,11 @@ Component behaviour (item 14, 16, 17) gets happy-dom tests with the first-line c
 
 | Risk | Mitigation |
 |---|---|
-| Core's names differ from overview 4.1 when it lands (`shuffled`, `useComfort`, `HIDDEN`) | The five imports are isolated in `types.ts` and `style.tsx`. Re-check core's `index.ts` before finishing. |
-| No route to show a kit's gallery for the two-phone run | Follow the sibling kits: the scenario exports `route = '/dev/kit/table-cards-kit'`. If that dev route does not exist yet, write `docs/requests/table-cards-kit--kit-gallery-route.md` to the shell owner, verify components with happy-dom tests and screenshots through the first consuming game, and say so in the README. |
-| Events carrying hidden card ids reach the partner's view | Rule in section 3.12: events hold zones and slots for hidden cards. Raise event masking with the core owner (suggested: `viewEvents?(events, seat)` on `TableGame`). |
+| No route to show a kit's gallery for the two-phone run | Solved: the scenario uses the kit's own page, `/src/kits/table-cards-kit/dev/demo.html?tab=phones`. |
+| Events carrying hidden card ids reach the partner's view | Hidden ids only in `event.secret`, which core removes for the other seat (3.12). Each hidden game tests it with core's `maskEvents`. |
 | The shell's result card has `BreakdownLine.cards` but cannot import this kit | Games render card text with `cardShort` into the line's label, or pass `CardChips` as children where the shell allows. Raise with the shell owner; do not import across kits. |
 | Overlapped cards mis-tapped | Strip never under 28 px, hit area is the visible strip, two-tap play, nothing commits on one tap. Test on a real 360 px viewport. |
-| Clone and real card both visible for a frame | `release()` in the same handler as the state swap; the source element is hidden during flight. Covered by a happy-dom test that counts visible elements per card id after a run. |
+| Clone and real card both visible for a frame | `release()` in the layout-effect cleanup that comes with the new position (3.12); the source element is hidden during flight. Covered by a happy-dom test that counts visible elements per card id after a run. |
 | SVG text baseline differs between browsers | Position rank glyphs by cap height with explicit `dominant-baseline`, and check both sizes in screenshots. |
 | Hand order leaks through sync | Order is stored only with `@/core/prefs`. A test asserts the kit's production code imports nothing from `@/core/sdk` outside `Gallery.tsx`. |
 | `bestMelds` called every render | Memoise per hand in the caller with `useMemo`; the function itself is under 5 ms at 14 cards. |
@@ -1099,13 +1100,8 @@ button, groups, multi-select, left-handed mirror), `useHandSelection`, `useHandO
 `MeldRow`; `CardGrid`; `CardChips`; `useCardAnimator` with `deal`, `draw`, `play`, `discard`, `flip` and
 `collect`; `dealAnims`; `cardSfx`; the gallery, tests and README.
 
-**v1 if time, in this order (each is small and already specified above):**
-
-1. Four-colour suits (a palette switch). Set `CARD_OPTIONS.fourColour` to true when done.
-2. Large index (the second geometry row in 4.9 and `m = 34` in the layout). Set `CARD_OPTIONS.largeIndex`.
-3. The cribbage counters `fifteens`, `pairsIn`, `runsIn` (needed by `table-cribbage` in wave 2).
-
-Anything in this tier that is not finished is **not exported** (no stubs), and the README says so.
+**Also built:** four-colour suits, the large index (both `CARD_OPTIONS` are true) and the cribbage counters `fifteens`,
+`pairsIn` and `runsIn`.
 
 **Later:**
 
@@ -1115,5 +1111,18 @@ Anything in this tier that is not finished is **not exported** (no stubs), and t
 - Wild jokers in meld search; two-pack decks.
 - A trick area and trick-winner helper, for the trick-taking games in the backlog (overview 9).
 - A fanned discard that can be picked up from any depth (Rummy 500).
-- Event masking and a platform sealed-set draw, if core and the platform add them: the kit's arrays and
-  components do not change.
+- A platform sealed-set draw, if the platform adds one: the kit's arrays and components do not change.
+
+### 11.6 Changes
+
+**26 December 2026 (review; the kit is built, and its components need no change).** Games copied from the old example should check
+items 1 to 3.
+
+1. **Hidden cards travel in `event.secret`** (3.12). The rule "never put the id in an event" is gone: `view` is still the old
+   position while a draw is played, so the id cannot be found there.
+2. A stock draw is proposed with `{ direct: true }`: the pile's pill names the action, and no extra Play button appears.
+3. The example releases the flying cards when the new position arrives. Before, the old position could show for a frame.
+4. Nothing of a drawn card is shown before the server has the draw (2.3).
+5. Four-colour suits, the large index and the cribbage counters are built; the demo page replaces the dev route.
+6. As built: a fanned pile shows 27 px of each lower card at `md`; dimmed cards are washed with the page colour instead of made
+   transparent; brackets in a grouped hand are flat.

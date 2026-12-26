@@ -32,6 +32,13 @@ function ribLines(radius: number, ribs = 7, spread = 206): string {
   return d;
 }
 
+/**
+ * The animation library turns an SVG group about the middle of the view box and writes over any other origin, so the lid
+ * is drawn with its hinge there and the group around it moves it back down.
+ */
+const VIEW = { w: 120, h: 103 };
+const LID_SHIFT = HINGE.y - VIEW.h / 2;
+
 const FAN = fanPath(48);
 const RIBS = ribLines(48);
 
@@ -51,7 +58,7 @@ export function Clam({ open, still, wobble, size = 112, children, className }: C
   return (
     <span className={`relative inline-block ${className ?? ''}`} style={{ width: size, height: size * 0.86 }} aria-hidden={children ? undefined : 'true'}>
       <motion.svg
-        viewBox="0 0 120 103" width={size} height={size * 0.86} aria-hidden="true" className="absolute inset-0 overflow-visible"
+        viewBox={`0 0 ${VIEW.w} ${VIEW.h}`} width={size} height={size * 0.86} aria-hidden="true" className="absolute inset-0 overflow-visible"
         animate={wobble && !still ? { rotate: [0, -5, 5, -4, 4, 0] } : { rotate: 0 }}
         transition={{ duration: 0.4 }}
       >
@@ -60,19 +67,23 @@ export function Clam({ open, still, wobble, size = 112, children, className }: C
         <path d={FAN} fill="var(--oh-surface)" stroke="var(--oh-tone)" strokeWidth="3" strokeLinejoin="round" />
         <path d={RIBS} stroke="var(--oh-tone)" strokeWidth="1.5" strokeLinecap="round" opacity="0.22" />
         {/* front shell folds down over the hinge */}
-        <motion.g
-          initial={false}
-          animate={{ scaleY: open ? -0.24 : 1 }}
-          transition={still ? { duration: 0 } : open ? { type: 'spring', stiffness: 210, damping: 15 } : { duration: 0.2, ease: 'easeIn' }}
-          style={{ transformBox: 'view-box', transformOrigin: `${(HINGE.x / 120) * 100}% ${(HINGE.y / 103) * 100}%` }}
-        >
-          <path d={FAN} fill="var(--oh-tone)" stroke="color-mix(in srgb, var(--oh-tone) 70%, var(--oh-ink))" strokeWidth="3" strokeLinejoin="round" />
-          <path d={RIBS} stroke="var(--oh-tone-ink)" strokeWidth="2.5" strokeLinecap="round" opacity="0.4" />
-        </motion.g>
+        <g transform={`translate(0 ${LID_SHIFT})`}>
+          <motion.g
+            initial={false}
+            animate={{ scaleY: open ? -0.24 : 1 }}
+            transition={still ? { duration: 0 } : open ? { type: 'spring', stiffness: 210, damping: 15 } : { duration: 0.2, ease: 'easeIn' }}
+            style={{ transformBox: 'view-box' }}
+          >
+            <g transform={`translate(0 ${-LID_SHIFT})`}>
+              <path d={FAN} fill="var(--oh-tone)" stroke="color-mix(in srgb, var(--oh-tone) 70%, var(--oh-ink))" strokeWidth="3" strokeLinejoin="round" />
+              <path d={RIBS} stroke="var(--oh-tone-ink)" strokeWidth="2.5" strokeLinecap="round" opacity="0.4" />
+            </g>
+          </motion.g>
+        </g>
         <path d={`M${HINGE.x - 13} ${HINGE.y - 3} q13 -7 26 0 l-4 9 q-9 5 -18 0 z`} fill="color-mix(in srgb, var(--oh-tone) 74%, var(--oh-ink))" />
       </motion.svg>
       {children !== undefined && (
-        <span className="absolute inset-x-0 top-[16%] flex h-[52%] items-center justify-center">{children}</span>
+        <span className="absolute inset-x-0 top-[32%] flex h-[42%] items-center justify-center">{children}</span>
       )}
     </span>
   );

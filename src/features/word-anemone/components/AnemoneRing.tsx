@@ -85,10 +85,12 @@ export interface AnemoneRingProps {
   crowned: boolean;
   disabled?: boolean;
   onLetter: (ch: string) => void;
+  /** drawn over the water but under the petals */
+  behind?: ReactNode;
   children?: ReactNode;
 }
 
-export function AnemoneRing({ heart, order, swirl, idle, mood, moodKey, spelled, crowned, disabled, onLetter, children }: AnemoneRingProps) {
+export function AnemoneRing({ heart, order, swirl, idle, mood, moodKey, spelled, crowned, disabled, onLetter, behind, children }: AnemoneRingProps) {
   const size = useSyncExternalStore(onResize, ringSize, () => 300);
   const still = useReducedMotion();
   const box = useRef<HTMLDivElement>(null);
@@ -109,6 +111,7 @@ export function AnemoneRing({ heart, order, swirl, idle, mood, moodKey, spelled,
       style={{ width: size, height: size }}
     >
       <span className="wan-pool" aria-hidden="true" />
+      {behind}
       <div className="wan-petals" data-swirl={swirl === 0 ? undefined : swirl % 2 === 0 ? 'even' : 'odd'}>
         {[...order].map((ch, k) => {
           const p = place(k, size);

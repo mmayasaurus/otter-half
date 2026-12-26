@@ -123,7 +123,7 @@ export default async function play({ a, b, open, goto, reload, ready, shot, step
     await press(a, row(a, 'Tidy one pocket', 'not done'), 650);
     await expect(a.getByRole('dialog', { name: "What's the tiny version?" })).toBeVisible(slow);
     await shot('ask-tiny', { only: 'a' });
-    await a.getByLabel('Tiny version').fill('Empty one receipt');
+    await a.getByRole('textbox', { name: 'Tiny version' }).fill('Empty one receipt');
     await btn(a, 'Save and tick').click();
     await expect(row(a, 'Tidy one pocket', 'done, tiny version')).toBeVisible(slow);
   });
@@ -155,10 +155,10 @@ export default async function play({ a, b, open, goto, reload, ready, shot, step
     await expect(heading(b, 'Goal ideas')).toBeVisible(slow);
     await shot('ideas', { only: 'b' });
     await btn(b, 'Low battery').click();
-    await b.getByLabel('Search ideas').fill('zzz');
+    await b.getByRole('searchbox', { name: 'Search ideas' }).fill('zzz');
     await expect(heading(b, 'Nothing by that name.')).toBeVisible(slow);
     await btn(b, 'All').click();
-    await b.getByLabel('Search ideas').fill('glass of');
+    await b.getByRole('searchbox', { name: 'Search ideas' }).fill('glass of');
     await b.getByRole('button', { name: /Drink a glass of water/ }).click();
     await shot('idea-sheet', { only: 'b' });
     await btn(b, 'Add as is').click();
@@ -184,10 +184,29 @@ export default async function play({ a, b, open, goto, reload, ready, shot, step
     await expect(b.getByText('1 gathered today')).toBeVisible();
   });
 
+  await step('a goal of ours sits in both lists, and B sees that A has been', async () => {
+    const title = 'Water before anything';
+    await goto(a, '/f/pet-holdfasts/plant/new?t=table-water');
+    await btn(a, 'Plant it').click(slow);
+    await expect(a).toHaveURL(/\/f\/pet-holdfasts\/?$/, slow);
+    await goto(b, '/f/pet-holdfasts');
+    await btn(b, 'Join in').click(slow);
+    await b.getByRole('dialog').getByRole('button', { name: 'Join in' }).click(slow);
+    await expect(btn(b, `Tick ${title}`)).toBeVisible(slow);
+    for (const page of [a, b]) {
+      await open(page, '/');
+      await expect(row(page, title, 'not done')).toContainText('Ours', slow);
+    }
+    await row(a, title).click();
+    await expect(row(a, title, 'done')).toBeVisible(slow);
+    await expect(row(b, title, 'not done')).toContainText('dived for this one today', slow);
+    await shot('ours');
+  });
+
   await step('an exercise opens with the way back, and Forage asks when nothing was logged', async () => {
     const title = 'Name one feeling';
     await open(a, '/new?idea=mind-name');
-    await expect(a.getByLabel('Opens')).toBeVisible(slow);
+    await expect(a.getByLabel('Opens').first()).toBeVisible(slow);
     await btn(a, 'Save').click();
     await expect(row(a, title, 'not done')).toBeVisible(slow);
     await shot('launch-row', { only: 'a' });
@@ -275,7 +294,7 @@ export default async function play({ a, b, open, goto, reload, ready, shot, step
     await btn(b, 'Save').click();
     await expect(row(b, 'Water the basil', 'not done')).toBeVisible(slow);
     await goto(b, '/f/pet-cove');
-    const name = b.getByLabel('Name');
+    const name = b.getByRole('textbox', { name: 'Name', exact: true });
     const tick = btn(b, 'Tick Water the basil');
     await expect(name.or(tick).first()).toBeVisible(slow);
     if (await name.isVisible()) {

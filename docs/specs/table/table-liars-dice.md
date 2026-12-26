@@ -87,7 +87,8 @@ press "next".
   undoable until seen. Core sends the "your turn".
 - **You offline:** your cup and the current bid come from cache. Your bid is held by the shell and sent when you
   are back. A lift cannot be resolved offline in partner mode: the shell holds it as an unsent move and the cups
-  stay down until the commit lands. Solo is unaffected.
+  stay down. Online, core hands over my own lift before the write has landed (Shell §4.7), so the cups only
+  tremble until `session.busy` is false, then rise. Solo is unaffected.
 - **Both act at once** cannot happen: one seat is ever to move, and core's compare-and-set commit rejects the
   stale one with a gentle re-read.
 
@@ -103,7 +104,7 @@ value of the other cup before the lift.
 
 ## 3. Screens and flows
 
-`index.tsx` renders `<TableGameScreen def={def} />`. Lobby, new-match sheet, turn bar, Catch-up, log, comfort and
+`App.tsx` renders `<TableGameScreen def={def} />`. Lobby, new-match sheet, turn bar, Catch-up, log, comfort and
 rules sheets and result card belong to the shell. This module draws the table.
 
 ### 3.1 Routes
@@ -401,7 +402,7 @@ preset, a toggle and at most one button.
 | Quick | 5 rounds, 125 commits |
 | With Spot On | at most 17 rounds, under 1,037 commits |
 
-### 4.10 Tall tales (`def.luck(turns, final)`)
+### 4.10 Tall tales (`def.luck(turns, final, names)`)
 
 Pip averages say nothing here, so the shell's luck slot carries a report on the talking. Everything comes from
 `final.tally`; `turns` is unused. Only revealed rounds count, and every round is revealed.
@@ -482,7 +483,7 @@ doesn't have." Ripple: "Doesn't read anything into your bids." It is never adjus
 | Spot-on calls | 2 per seat per match |
 | Lift arming window | 3 s |
 | Table talk | 24 lines, 3 offered, 1 attached |
-| `layout` | `multiStep: true`, `cellPx: 48`, `primaryLabel: 'Make this bid'`, `minViewPx: 404` |
+| `layout` | `multiStep: true`, `cellPx: 48`, `primaryLabel: 'Make this bid'`, `minViewPx: 404`, `ownSounds: true` |
 | Engine version | 1 |
 
 ---
@@ -495,7 +496,7 @@ This module **writes no documents of its own**. Core stores everything in this m
 |---|---|---|---|---|
 | Match kit match doc for `table-liars-dice` | core | `TableMatchPayload` with `game: Sealed<LiarState>`, `rules: LiarRules`, `presetId` | shared, sealed | **compare-and-set** on every commit, undo and shelve |
 | `table-liars-dice.turns/{matchId}.{n}` | core | `TurnDoc`, `move` = code from 4.8, `note` = table talk | no | create; reactions merge |
-| `table-liars-dice.solo/{memberId}.<slot>` | core | `SoloDoc` with `LiarState`, moves, level | **yes**, cached offline | set |
+| `table-liars-dice.solo/{memberId}.main` | core | `SoloDoc` with `LiarState`, moves, level | **yes**, cached offline | set |
 | `table-core-kit.results/{matchId}` | core | `ResultRecord` with feat ids from 4.11 | no | written once |
 | `table-core-kit.rules/table-liars-dice` | core | Our Rules | no | merge |
 | Match channel | core | presence only; no ghosts | n/a | not stored |
@@ -549,7 +550,8 @@ Quantities are words up to ten; faces are numerals ("three 5s", "one 5").
 | Why: lift with no bid | "There's nothing to lift on yet." |
 | Why: spot-ons used | "You've used both spot-on calls." |
 
-Coach 1 is accurate: with wilds each unseen die matches a chosen face from 2 to 6 one time in three.
+Coach lines reach the shell through a pure `coach(view, me)`: line 1 while there is no bid or only one, line 2 after
+that. Coach 1 is accurate: with wilds each unseen die matches a chosen face from 2 to 6 one time in three.
 
 ### 6.3 Presets
 
@@ -666,7 +668,7 @@ table shows a single drifting feather. The Tide's bubble wobbles like water, ide
 - **200 % text:** the bubble and the actions row wrap; the picker becomes 3 × 2 faces; the View area may then scroll
   inside its frame, never the page.
 - **Settings.** No settings of our own. The comfort sheet applies: confirm (3.5), speed, learner hints (coach lines),
-  dice skin, left-handed (swaps Lift and Lowest raise). `comfort: { looks: [diceSkin look from the dice kit] }`.
+  dice skin, left-handed (swaps Lift and Lowest raise). `comfort: { extra: DiceSkinPicker }`.
 
 ---
 
@@ -709,9 +711,9 @@ About 800 lines of module code, 260 of tests and 90 of e2e. Layout as in `table-
 ```
 src/features/table-liars-dice/
   feature.ts        id, title "Liar's Dice", tagline, icon '🎲', load, keywords, needsPartner: false        ~14
-  index.tsx         <TableGameScreen def={def} />                                                             ~6
+  App.tsx           <TableGameScreen def={def} />; feature.ts has load: () => import('./App')                 ~6
   def.ts            wiring: game, ruleSpecs, presets, headStarts, rulesPages, View, bot, scoreLines,
-                    luck, feats, layout, comfort                                                             ~70
+                    luck, feats, coach, layout, comfort; bot also has card (levelCard) and lines (TIDE_LINES) ~70
   rules.ts          engine: rank, beats, minQuantity, support, rollCup, setup, apply, viewFor, text         ~230
   report.ts         tallTales(final), featsOf(final), scoreLines(final)                                      ~70
   rules.test.ts · report.test.ts                                                                           ~210
@@ -817,7 +819,7 @@ in 4.2 it is 2 for seat 0 and 1 for seat 1.
 | A2 | `propose(m, { direct: true })` commits a revealing move immediately. | Drop the two-tap arm and use the turn bar's primary button for the lift. |
 | A3 | `propose(m, { note })` keeps the latest note. | Hide table talk; nothing else depends on it. |
 | A4 | The luck slot shows any `LuckReport`. | Put the Tall tales lines into `scoreLines`. |
-| A5 | `DiceTray` flips `HIDDEN` to a value when `dice` changes at rest. | Cross-fade our own `Die`s. |
+| A5 | `DiceTray` flips `HIDDEN` to a value when `dice` changes at rest. | Settled: the dice kit's README confirms it. |
 | A6 | `matchId` and round are enough to key trays. | Use the commit number. |
 
 ### 11.6 Risks
@@ -844,3 +846,13 @@ rules page and feat. 3. One-phone play, once the kits enable it, with the shell'
 kit's woven-cup lift in place of our SVG. 5. A round-by-round replay from the result card.
 
 **Never:** stakes, a clock, odds shown in partner matches, honesty scores, or any commercial name or look.
+
+## Changes
+
+Quality pass after the kits were built (the ladder, counting, state and move codes are unchanged; the cups of rounds 1 to 3 and the whole
+match V10 were recomputed with core's seed stream and match):
+
+- Root file is `App.tsx`; the solo slot is `main`; the dice skin picker goes in `comfort.extra`.
+- `def.ts`: `coach`, `ownSounds`, `bot.card`, `bot.lines`; `luck` takes `names`.
+- 2.2: a lift is shown only once it has been written.
+- Still open with core: the commit floor of 2. With today's 6, more than half of Quick matches would pay nothing.

@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { CurrencyIcon, cx } from '@/core/ui';
 import { useReducedMotion } from '@/core/fx';
-import { useSpace } from '@/core/sdk';
 import { go } from '@/core/nav';
 import { useWallet } from '../hooks';
 import { t } from '../strings';
 import { amountText } from './amount';
 import { registerAnchor } from './anchors';
+import { useSolo } from './who';
 import './economy.css';
 
 const COUNT_MS = 400;
@@ -43,7 +43,7 @@ export function useCountUp(value: number, ready = true): number {
 
 export function WalletChip({ currency, onPress }: { currency: 'shells' | 'pearls'; onPress?: () => void }): ReactElement | null {
   const wallet = useWallet();
-  const solo = (useSpace()?.members.length ?? 1) < 2;
+  const solo = useSolo();
   const amount = wallet[currency];
   const shown = useCountUp(amount, wallet.ready);
   const ref = useRef<HTMLButtonElement>(null);

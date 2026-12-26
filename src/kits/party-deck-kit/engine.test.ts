@@ -14,6 +14,8 @@ import { A, B, DAY, SPACE, TestRaft, cardOf, idsOf, lineCard, lineCards, pack, t
 import { wildcardDeck } from './packs';
 import type { Dealt, Deck, DealFilter } from './types';
 
+vi.setConfig({ testTimeout: 60_000 }); // a full deck, dealt card by card, on a machine that many share
+
 /** Deals in fives until `total` entries are out. */
 async function dealMany<P>(e: DeckEngine<P>, total: number, filter?: DealFilter, by = 5): Promise<Dealt<P>[]> {
   const out: Dealt<P>[] = [];
@@ -554,6 +556,30 @@ describe('comfort', () => {
     p.inputs = { ...p.inputs, heatCap: 1 };
     expect((await e.resolve([warm[0].id]))[0]).toEqual({ id: warm[0].id, source: 'resting' });
     expect((await dealMany(e, 10)).some((d) => d.id.startsWith('wm'))).toBe(false);
+  });
+
+  it('a milder card of a warm pack rests on both phones too, whether or not this one had loaded the file', async () => {
+    const r = new TestRaft();
+    const [a, b] = [r.phone(A), r.phone(B)];
+    const mild = pack(lineCards(4, () => ({ heat: 1 }), 'wm'), { id: 'warm', kind: 'warm', maxHeat: 2 });
+    // The same bundle on two devices: each has its own pack object, so nothing is shared through the loader.
+    const deckOf = () => ({ def: { ...deck.def, packs: deck.def.packs.map((x) => ({ ...x })) } });
+    const deck = testDeck([pack(lineCards(10)), mild]);
+    const [ea, eb] = [a.engine(deckOf()), b.engine(deckOf())];
+    a.inputs = { ...a.inputs, heatCap: 2 };
+    expect((await ea.resolve(['wm-0001']))[0].source).toBe('pack');
+    a.inputs = { ...a.inputs, heatCap: 1 };
+    expect(await ea.resolve(['wm-0001'])).toEqual([{ id: 'wm-0001', source: 'resting' }]);
+    expect(await eb.resolve(['wm-0001'])).toEqual(await ea.resolve(['wm-0001']));
+  });
+
+  it('a pack that cannot be fetched does not blank the cards that can', async () => {
+    const p = new TestRaft().phone(A);
+    const e = p.engine(testDeck([pack(lineCards(5)), pack([], { id: 'snow', kind: 'season', optIn: true, load: async () => { throw new Error('gone'); } })]));
+    expect((await e.resolve(['tt-0001']))[0].source).toBe('pack');
+    expect(e.resolvable(['tt-0001'], p.inputs)).toBe('ready');
+    await expect(e.resolve(['tt-0001', 'sn-0001'])).rejects.toBeInstanceOf(DeckLoadError);
+    expect(e.resolvable(['sn-0001'], p.inputs)).toBe('error');
   });
 
   it('a card this version does not know is stale, not an error', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DAY, DRIFT_KEEP_MS, HOUR, KIND_COOLDOWN_MS, RIPPLE_LIFE_MS, SEEN_KEEP_MS, SQUEEZE_KEEP_MS } from './constants';
 import {
-  arrivals, canAnswer, canTakeBack, coolingDown, driftedBundle, effectiveAt, forYouRows, laneOf, phaseOf,
+  arrivals, canAnswer, canTakeBack, coolingDown, driftedBundle, effectiveAt, forYouRows, laneOf, newestNoted, phaseOf,
   pinnedSeenKeys, pruneList, receivedLive, seenKey, seenPatch, sentOnWater, staleRippleLinks, visibleTo,
 } from './ripples';
 import type { PawPrint, Ripple, Row, SqueezeRecord, Win } from './types';
@@ -54,6 +54,15 @@ describe('lifecycle', () => {
     expect(sentOnWater(all, A, T0 + 30).map((r) => r.id)).toEqual(['b', 'a']);
     expect(receivedLive(all, B, T0 + 30).map((r) => r.id)).toEqual(['a']);
     expect(receivedLive(all, A, T0 + 30).map((r) => r.id)).toEqual(['d']);
+  });
+  it('points the rolling note at the newest ripple that made a sound', () => {
+    expect(newestNoted([], A)).toBeNull();
+    const all = [
+      ripple('old'), ripple('new', { at: T0 + 5 }), ripple('hushed', { at: T0 + 6, quiet: true }),
+      ripple('later', { at: T0 + 7, deliverAt: T0 + HOUR }), ripple('theirs', { from: B, to: A, at: T0 + 8 }),
+    ];
+    expect(newestNoted(all, A)).toBe('new');
+    expect(newestNoted(all, B)).toBe('theirs');
   });
   it('allows one answer by the receiver while live, and take-back only while unanswered', () => {
     const r = ripple('r').data;

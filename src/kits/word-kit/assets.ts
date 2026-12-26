@@ -13,19 +13,21 @@ const common8 = new URL('./data/common-8.txt', import.meta.url).href;
 const familiar = new URL('./data/familiar.txt', import.meta.url).href;
 const deny = new URL('./data/deny.txt', import.meta.url).href;
 const extra = new URL('./data/extra.txt', import.meta.url).href;
+const quiet = new URL('./data/quiet.txt', import.meta.url).href;
 
 export interface ScopeAssets {
   base: string[];
   common: string[];
   familiar: string;
   deny: string;
-  extra: string;
+  /** Playable words that are never deep finds: the extras, and well-known words nobody should be asked for. */
+  extra: string[];
 }
 
 const allCommon = [common4, common5, common6, common7, common8];
 
 export const SCOPE_ASSETS: Readonly<Record<DictScope, ScopeAssets>> = {
-  five: { base: [dict5], common: [common5], familiar, deny, extra },
-  core: { base: [dictCore], common: allCommon, familiar, deny, extra },
-  long: { base: [dictCore, dictLong], common: allCommon, familiar, deny, extra },
+  five: { base: [dict5], common: [common5], familiar, deny, extra: [extra, quiet] },
+  core: { base: [dictCore], common: allCommon, familiar, deny, extra: [extra, quiet] },
+  long: { base: [dictCore, dictLong], common: allCommon, familiar, deny, extra: [extra, quiet] },
 };

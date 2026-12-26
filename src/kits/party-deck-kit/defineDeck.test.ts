@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { bucketsOf, customRate, defineDeck, definedMaxLen, moduleOf, spacingOf } from './defineDeck';
+import { describe, expect, it, vi } from 'vitest';
+import { bucketsOf, customRate, defineDeck, definedMaxLen, knownDecks, moduleOf, spacingOf, watchDecks } from './defineDeck';
 import type { DeckDef, PackDef } from './types';
 
 const pack = (extra: Partial<PackDef<unknown>> = {}): PackDef<unknown> =>
@@ -28,4 +28,20 @@ describe('defineDeck', () => {
     ['a cadence below 2', { spacing: { wildcardEvery: [1, 3] } }],
     ['a cadence backwards', { spacing: { wildcardEvery: [5, 4] } }],
   ])('refuses %s', (_name, bad) => expect(() => defineDeck(def(bad))).toThrow(/defineDeck/));
+});
+
+it('keeps a list of every deck defined, stable until there is another', () => {
+  const heard = vi.fn();
+  const off = watchDecks(heard);
+  const one = defineDeck(def({ id: 'party-x.one' }));
+  const list = knownDecks();
+  expect(list).toContain(one);
+  expect(knownDecks()).toBe(list);
+  const again = defineDeck(def({ id: 'party-x.one', title: 'Again' })); // the same module evaluated twice
+  expect(knownDecks().filter((d) => d.def.id === 'party-x.one')).toEqual([again]);
+  expect(heard).toHaveBeenCalledTimes(2);
+  off();
+  expect(() => defineDeck(def({ packs: [] }))).toThrow();
+  defineDeck(def({ id: 'party-x.two' }));
+  expect(heard).toHaveBeenCalledTimes(2);
 });

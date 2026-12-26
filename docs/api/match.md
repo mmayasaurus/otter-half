@@ -133,10 +133,11 @@ Import the pure entries in rules and tests: they are quick to load and need no D
 | `historyLimit?` | 60 | moves kept in the document |
 | `minMoves?` | 2 | resigning before this many moves calls the match off; shorter matches pay nothing |
 | `staleDays?` | 21 | an untouched match is put away as abandoned after this many days; `Infinity` = never |
-| `keepFinished?` | 40 | finished matches kept before the oldest are deleted; `Infinity` keeps all (stats are kept either way) |
+| `keepFinished?` | 40 | finished matches kept before the oldest are deleted; `Infinity` keeps all (stats are kept either way). One the partner has not recorded yet stays up to 60 days |
 | `rewards?` | below | partial override, or `false` when the feature pays by itself |
 | `feed?` | `true` | `false`: the kit posts nothing to the activity feed |
 | `stats?` | `true` | `false`: the kit does not call `stats.record` |
+| `notice?(ctx)` | the kit's words | word the kit's inbox items yourself, or send none (section 11) |
 
 `result.winner` is a seat or `'draw'` in versus games. `scores: [seat0, seat1]` go into the stats (best score) and
 the result banner. `reason` is yours; the kit itself uses `'resign'` and `'no-moves'`.
@@ -269,7 +270,8 @@ The record is the head-to-head of the **feature** (`useStats(game.feature)`), so
 `active` has my turn first, then the most recently played; `finished` the newest 20. Both are `MatchView[]`:
 `{ id, rev, pending, data, mySeat, myTurn, outcome, opponentId }` with the match document in `data`.
 `first` is `'me'` (default), `'partner'` or `'random'`. While mounted the hook also records results that came in
-while you were away and tidies old matches, so a custom lobby must use it.
+while you were away, plays the otter's move and completes simultaneous turns in games you left open, and tidies old
+matches, so a custom lobby must use it. `myTurn` is false once my half of a simultaneous turn is locked in.
 
 ### `useMatch(game, id)`
 
@@ -281,13 +283,30 @@ Everything in `BoardProps`, plus:
 | `match`, `state`, `players`, `status` | `undefined` until loaded |
 | `message`, `clearMessage()` | a friendly sentence about the last refused action |
 | `granted` | `{ shells, pearls, xp }` when this visit recorded the result, else `null` |
-| `rematchId` | the rematch, once either partner has started it |
+| `rematchId` | the rematch while it is running, whoever started it; `null` before and after |
 | `play(move)`, `resign()`, `callOff()` | `Promise<boolean>`, never reject. `callOff` closes the match without a winner |
 | `rematch()` | `Promise<string \| null>`: the new match's id |
 
 ### `useMyTurnCount(game)`
 
-How many matches wait for me — for a widget or a badge.
+How many matches wait for me — for a widget or a badge of the same feature.
+
+### `useMyTurns(gameIds)`
+
+The same question from **another** module, without importing the games: pass game ids, get
+`{ gameId, feature, matchId, at, link }[]`, longest waiting first. Read-only. It loads each game's whole match
+collection, so pass the handful you show. `link` is right for games on this kit; games of `table-core-kit` store a
+compatible document and are listed too, but have their own address (`/f/<game>?m=<matchId>`).
+
+```tsx
+import { useMyTurns } from '@/core/match';
+import { go } from '@/core/nav';
+
+export function WaitingGames() {
+  const turns = useMyTurns(['meta-demo-match', 'party-trivia.climb']);
+  return turns.map((t) => <button key={t.matchId} type="button" onClick={() => go(t.link)}>{t.feature}</button>);
+}
+```
 
 ## 9. `matchActions(game)` — outside React, or several steps in one go
 
@@ -337,7 +356,12 @@ Two helper collections belong to the kit: `<game.id>.match-marks` (who has recor
   document changed meanwhile the newest version is loaded, nothing is played, and the player is asked to look again.
   Offline moves are refused, not queued: the board could have moved on.
 - **Turn notices.** One inbox item per match (`turn:<matchId>`), sent when the turn becomes the partner's and
-  cleared when it is taken.
+  cleared when it is taken. A finished match sends one `over:<matchId>` item to the other partner.
+- **Notice words.** `game.notice({ event, matchId, from, toSeat, state, config, status, result, standard })` returns
+  `{ title, body?, link? }`, or `null` for no item. `event` is `'start'` (a new match the partner opens), `'turn'`,
+  `'half'` (simultaneous turn: my half is in) or `'over'`. The kit keeps key and kind, so items still replace each
+  other. Use it to keep an ending or a secret out of the inbox:
+  `notice: ({ event, from, standard }) => (event === 'over' ? { title: `${from.name} finished. Come and see` } : standard)`.
 - **The end.** Each phone records its own member's result: `stats.record` (win / loss / draw against `'partner'` or
   `'ai'`; the AI level is the `mode`; co-op records `'done'` with mode `coop-win` or `coop-loss`), its own rewards,
   and one feed item for the couple. A marker created with compare-and-set plus idempotency keys make it once per
@@ -345,7 +369,10 @@ Two helper collections belong to the kit: `<game.id>.match-marks` (who has recor
   or the match (within 60 days).
 - **Feed.** Partner matches and wins against the hard otter; nothing for other AI games or called-off matches.
 - **Rematch.** The new id and seed are derived from the old match, so both partners tapping land in the same match;
-  seats swap, so the other one starts. The config is reused.
+  seats swap, so the other one starts. The config is reused. Asked from an older game of a series, it joins the
+  game that is running, or starts the one after the last.
+- **Closing the app early.** An otter that had not answered yet, or a simultaneous turn whose halves were not put
+  together yet, is completed the next time a player opens the match or the lobby.
 - **Resign.** Before `minMoves` moves: status `abandoned`, no result. After that the other seat wins with reason
   `'resign'` (co-op: the pair loses). Either player may resign at any time, also out of turn.
 
@@ -353,7 +380,8 @@ Two helper collections belong to the kit: `<game.id>.match-marks` (who has recor
 
 Supported. Each player's move is stored as a sealed document: the partner sees *that* you chose, not what. When both
 are in, the server reveals them and either phone applies seat 0's move, then seat 1's, as one step
-(`moveCount` + 1, two history records). Against the otter the step resolves at once, and `ai` never sees your choice.
+(`moveCount` + 1, two history records). A complete example with board and two-phone scenario is `toss.ts`,
+`TossBoard.tsx` and `toss.play.mjs` in `src/features/meta-demo-match` (route `/f/meta-demo-match/toss`). Against the otter the step resolves at once, and `ai` never sees your choice.
 
 What `move` has to do:
 
@@ -419,7 +447,7 @@ open devices never move twice. It is recomputed after a reload, so `ai` must be 
 the broken rule, the position and the seed. It checks: `setup`, `move` and `ai` are deterministic and leave their
 input alone; everything is JSON; `turn` and `result` agree; the seat to move has a move; the other seat is refused
 with `IllegalMove`; a finished game stays finished; results are well formed; every AI level returns legal moves; the
-game ends.
+game ends; the match document stays small enough to store.
 
 How it finds moves, in this order:
 
@@ -472,7 +500,7 @@ export function marked(lastMove: LastMoveInfo<{ from: number; to: number }> | nu
 `highlightKeys` returns string keys and covers both halves of a simultaneous step. `turnBanner(input)` gives the
 standard `{ tone, title, detail? }`, `moveLabel(match)` "Move 12", `possessive('Sam')` "Sam's". Also exported:
 `otherSeat`, `seatOf`, `outcomeFor`, `aiSeat`, `hasAi`, `mayMove`, `aiLook(level)`, `AI_NAMES`, `matchPlayers`,
-`opponentOf`, `matchPath`, `turnKey`, `matchRng`, `createRng`, `hashString`.
+`opponentOf`, `matchPath`, `turnKey`, `overKey`, `matchRng`, `createRng`, `hashString`.
 
 ## 16. Several games in one feature, custom routes
 
@@ -495,7 +523,8 @@ export default function App() {
 }
 ```
 
-`createMatchFeature(passGame, Board)` handles exactly the paths below `/pass` and can be rendered the same way.
+`createMatchFeature(passGame, Board)` handles exactly the paths below `/pass` and can be rendered the same way (the
+demo's `App.tsx` does this for its two games).
 With a plain id and your own lobby, use `useMatches` for the data and keep `/m/:id` for matches.
 
 ## 17. Differences from PLATFORM.md section 12
@@ -503,5 +532,5 @@ With a plain id and your own lobby, use `useMatches` for the data and keep `/m/:
 - `BoardProps.match` is the match **document**; hook values such as `busy` and `lastMove` are separate props.
 - `result.winner` has two more values, `'both'` and `'nobody'`, for `coop: true` games.
 - Pure entries `@/core/match/game`, `/rng` and `/testing` exist next to the index and may be imported directly.
-- Added: `moves`, `rewards`, `feed`, `stats` and the other optional fields of section 3; `callOff`, `matchActions`,
-  `MatchScreen`, `useMyTurnCount`.
+- Added: `moves`, `rewards`, `feed`, `stats`, `notice` and the other optional fields of section 3; `callOff`,
+  `matchActions`, `MatchScreen`, `useMyTurnCount`, `useMyTurns`.

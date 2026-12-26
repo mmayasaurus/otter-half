@@ -155,6 +155,12 @@ export function StonesBite({ room }: { room: BiteRoom<'stones'> }): ReactElement
           <motion.div
             key={`shake-${shake}`} role="group" aria-label="Change one letter" className="mt-1 flex gap-1.5"
             animate={shake > 0 && !still ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }} transition={{ duration: 0.4 }}
+            onKeyDown={(e) => {
+              // The picked tile still has the focus: with a new letter on it, Enter lays the stone and does not press the tile.
+              if (e.key !== 'Enter' || !picked?.letter) return;
+              e.preventDefault();
+              if (!e.repeat) submit();
+            }}
           >
             {[...draft].map((ch, i) => (
               <LetterTile

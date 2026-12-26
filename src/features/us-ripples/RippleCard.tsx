@@ -94,7 +94,7 @@ export function RippleCard({ row, detail = false, autoplay = true, onAnswer }: {
 
   const body = (
     <>
-      <div className="flex items-center gap-3">
+      <div className={cx('flex items-center gap-3', small && 'opacity-80')}>
         {small ? <OtterAvatar look={partner.otter} size={36} animated={false} /> : <Performer member={mine ? me : partner} side="left" size={detail ? 84 : 56} playing={stage.playing} mood="happy" />}
         <div className="min-w-0 flex-1">
           <p className={cx('font-display font-semibold leading-snug text-ink', detail ? 'text-xl' : small ? 'text-base' : 'text-lg')}>
@@ -112,13 +112,13 @@ export function RippleCard({ row, detail = false, autoplay = true, onAnswer }: {
           {answersFor(r).map((a) => <Button key={a.kind} size="sm" variant="secondary" icon={a.emoji} onClick={() => answer(a.kind)}>{a.label}</Button>)}
         </div>
       ) : null}
-      {r.answer && !small ? <After row={row} mine={mine} /> : null}
+      {r.answer ? <After row={row} mine={mine} small={small} /> : null}
       {mine && detail && canTakeBack(r, me.id, now()) ? <SenderActions row={row} /> : null}
       {r.photo ? <KeepPhoto row={row} /> : null}
     </>
   );
   if (detail) return <div className="flex flex-col gap-4">{body}</div>;
-  return <Card padded="sm" variant={small ? 'flat' : 'raised'} className={cx('flex flex-col gap-3', small && 'opacity-80')}>{body}</Card>;
+  return <Card padded="sm" variant={small ? 'flat' : 'raised'} className={cx('flex flex-col', small ? 'gap-0' : 'gap-3')}>{body}</Card>;
 }
 
 function Status({ r, name, pending }: { r: Ripple; name: string; pending: boolean }): ReactElement {
@@ -131,13 +131,13 @@ function Status({ r, name, pending }: { r: Ripple; name: string; pending: boolea
   );
 }
 
-function After({ row, mine }: { row: Row<Ripple>; mine: boolean }): ReactElement | null {
+function After({ row, mine, small }: { row: Row<Ripple>; mine: boolean; small: boolean }): ReactElement | null {
   const { data: r, id } = row;
   const squeeze = r.answer?.kind === 'squeeze';
   const nav = useNav();
   if (!squeeze && (mine || !canChat())) return null;
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className={cx('flex flex-wrap', small ? '-mb-2 ml-9' : 'gap-2')}>
       {squeeze ? <Button size="sm" variant="ghost" icon="🐾" onClick={() => nav.go('/squeeze')}>{COPY.holdPawsNow}</Button> : null}
       {!mine && canChat() ? <Button size="sm" variant="ghost" icon={MessageCircle} onClick={() => openChat(id, r)}>Tell me more</Button> : null}
     </div>

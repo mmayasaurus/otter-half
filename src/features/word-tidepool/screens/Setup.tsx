@@ -47,7 +47,8 @@ function Form({ dict }: { dict: Dictionary }) {
   const { online } = useConnection();
   const [calm] = useCalmMode();
   const [last, saveLast] = useMySetting<Partial<Choice>>(SETTING.lastSetup, DEFAULTS);
-  const [edits, setEdits] = useState<Partial<Choice>>({});
+  const wanted = nav.query.get('style');
+  const [edits, setEdits] = useState<Partial<Choice>>(wanted === 'clash' || wanted === 'echo' || wanted === 'coop' ? { style: wanted } : {});
   const choice = { ...sane(last), ...edits };
   const change = (patch: Partial<Choice>): void => setEdits((e) => ({ ...e, ...patch }));
   const { sets, loading } = useSets();

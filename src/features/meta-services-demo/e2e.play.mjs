@@ -32,7 +32,7 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
 
   await step('one key pays once, even when both phones ask at the same moment', async () => {
     await both((page) => tap(page, 'Shared find'));
-    const paid = /^Collected 5 Shells and 1 Pearls$/;
+    const paid = /^Collected 5 Shells and 1 Pearl$/;
     const already = 'Already collected, once is enough';
     await both((page) => expect(id(page, 'receipt')).toHaveText(new RegExp(`${paid.source}|${already}`)));
     const receipts = await both((page) => id(page, 'receipt').textContent());
@@ -49,7 +49,7 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     await tap(b, 'Open the bottle');
     await expect(id(b, 'receipt')).toHaveText('Saved for when you are back online');
     await tap(a, 'Open the bottle');
-    await expect(id(a, 'receipt')).toHaveText('Collected 0 Shells and 1 Pearls');
+    await expect(id(a, 'receipt')).toHaveText('Collected 0 Shells and 1 Pearl');
     await b.context().setOffline(false);
     await expect(id(b, 'own')).toContainText('2 Pearls', { timeout: 20_000 });
     await reload(b); // whatever was still held is settled at start-up
@@ -99,6 +99,7 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     await expect(a.getByRole('button', { name: 'Wave sent' })).toBeDisabled();
     await expect(id(b, 'inbox')).toContainText(`${pair.a.name} waves hello`);
     await tap(a, 'Leave a note');
+    await expect(id(b, 'inbox')).toContainText(`Note 3 from ${pair.a.name}`);
     await expect(id(b, 'badge')).toContainText('2');
     await shot('inbox');
     await id(b, 'inbox').getByText(/^Note 3/).click();

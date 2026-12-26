@@ -115,12 +115,12 @@ describe('duoTitle', () => {
 });
 
 describe('pronouns', () => {
-  const T = '{name} tucked {their} stone away and {float|floats} off.';
+  const T = '{name} tucked {their} stone away. {They} {float|floats} off.';
   it('fills every preset', () => {
-    expect(pronounFill(T, otter('Kombu', 'she'))).toBe('Kombu tucked her stone away and floats off.');
-    expect(pronounFill(T, otter('Kombu', 'he'))).toBe('Kombu tucked his stone away and floats off.');
-    expect(pronounFill(T, otter('Kombu', 'they'))).toBe('Kombu tucked their stone away and float off.');
-    expect(pronounFill(T, otter('Kombu', 'name'))).toBe("Kombu tucked Kombu's stone away and floats off.");
+    expect(pronounFill(T, otter('Kombu', 'she'))).toBe('Kombu tucked her stone away. She floats off.');
+    expect(pronounFill(T, otter('Kombu', 'he'))).toBe('Kombu tucked his stone away. He floats off.');
+    expect(pronounFill(T, otter('Kombu', 'they'))).toBe('Kombu tucked their stone away. They float off.');
+    expect(pronounFill(T, otter('Kombu', 'name'))).toBe("Kombu tucked Kombu's stone away. Kombu floats off.");
   });
   it('fills custom words, capitals and every verb', () => {
     const o = { name: 'Dulse', pronouns: { subject: 'xe', object: 'xem', possessive: 'xyr' } };

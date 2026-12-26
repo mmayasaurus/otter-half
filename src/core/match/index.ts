@@ -4,20 +4,20 @@
 // are pure and load neither React nor the SDK.
 export { defineGame, IllegalMove, isIllegalMove, AI_LEVELS, AI_PLAYER, DEFAULT_REWARDS } from './game';
 export type {
-  AiLevel, AnyGame, Game, GameDef, MatchDoc, MatchResult, MatchStatus, MoveContext, MoveRecord, Players, RewardRules, Seat,
+  AiLevel, AnyGame, Game, GameDef, MatchDoc, MatchResult, MatchStatus, MoveContext, MoveRecord, NoticeContext, NoticeText, Players, RewardRules, Seat,
   SetupContext, Turn,
 } from './game';
 export { createRng, hashString, matchRng } from './rng';
 export type { MatchRng } from './rng';
-export { aiSeat, hasAi, matchPath, mayMove, otherSeat, outcomeFor, seatOf, turnKey } from './logic';
+export { aiSeat, hasAi, matchPath, mayMove, otherSeat, outcomeFor, overKey, seatOf, turnKey } from './logic';
 export type { FirstPlayer, MatchView, Outcome } from './logic';
 export { highlightKeys, lastMoveInfo, moveLabel, possessive, turnBanner } from './board';
 export type { BannerInput, BannerTone, LastMoveInfo, TurnBanner } from './board';
 export type { ActionResult, CreateOptions, FailReason } from './engine';
 export { matchActions } from './actions';
 export type { MatchActions } from './actions';
-export { AI_LEVEL_LABELS, AI_NAMES, aiLook, matchPlayers, opponentOf, useMatch, useMatches, useMyTurnCount } from './hooks';
-export type { MatchPlayer, UseMatch, UseMatches } from './hooks';
+export { AI_LEVEL_LABELS, AI_NAMES, aiLook, matchPlayers, opponentOf, useMatch, useMatches, useMyTurnCount, useMyTurns } from './hooks';
+export type { MatchPlayer, OpenTurn, UseMatch, UseMatches } from './hooks';
 export { MatchLobby } from './MatchLobby';
 export type { ConfigPickerProps, MatchLobbyProps } from './MatchLobby';
 export { MatchShell } from './MatchShell';

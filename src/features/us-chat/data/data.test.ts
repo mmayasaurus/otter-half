@@ -48,7 +48,7 @@ beforeEach(async () => {
   localStorage.clear();
   vi.clearAllMocks();
   await phone();
-});
+}, 60_000); // the first one loads every module cold, which takes a while on a busy machine
 
 describe('months', () => {
   it('opens on this month and the last one, merged in order', async () => {
@@ -147,6 +147,13 @@ describe('sending', () => {
     expect(await x.send.sendTap('wave')).toEqual({ quietWave: true });
     expect(await x.send.sendTap('wave')).toEqual({ quietWave: false });
     expect(world.all(DEC)).toHaveLength(4);
+  });
+  it('a wave is in the thread even when its ping could not be planned', async () => {
+    kit.sendWave.mockRejectedValueOnce(new Error('no room'));
+    expect(await x.send.sendTap('wave')).toEqual({ quietWave: false });
+    await flushWork();
+    expect(world.all(DEC)).toHaveLength(1);
+    expect(notify.partner).toHaveBeenCalledTimes(1);
   });
   it('unpaired: messages are kept, nobody is told, nothing is paid', async () => {
     await phone(ANN, null);

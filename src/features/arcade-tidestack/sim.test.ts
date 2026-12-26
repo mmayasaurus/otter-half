@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Piece } from './pieces';
 import { COLS, COMFORT, COMFORT_ORDER, IN, SPRINT_STEPS, chainPoints, riseAmount, riseInterval, type Mode } from './rules';
 import {
-  createSim, durationOf, hashState, landingY, receiveSwell, removeRows, stepSim, type SimEvent, type SimState,
+  createSim, dropSwells, durationOf, hashState, landingY, receiveSwell, removeRows, stepSim, type SimEvent, type SimState,
 } from './sim';
 import { grid, put, scripted } from './testing';
 
@@ -323,6 +323,18 @@ describe('a duel well', () => {
     const events = dropOn(s, ['XX.XXXX.', 'XXXXXXX.', 'XXXXXXX.', 'XXXXXXX.'], { kind: 'plank', rot: 1, x: 5, y: 6 });
     expect(find(events, 'swell-out')).toEqual({ t: 'swell-out', rows: 2 });
     expect(s.outbox).toBe(2);
+  });
+
+  it('forgets every swell once the rival has gone', () => {
+    const s = start('duel');
+    receiveSwell(s, 3);
+    dropOn(s, ['........'], idle);
+    s.outbox = 2;
+    s.swellCarry = 1;
+    dropSwells(s);
+    const events = dropOn(s, ['........'], idle);
+    expect(find(events, 'swell-in')).toBeUndefined();
+    expect(s).toMatchObject({ tide: 0, outbox: 0, swellCarry: 0, swellQueue: [] });
   });
 });
 

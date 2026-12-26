@@ -80,8 +80,8 @@ ghosts, so nobody sees what the other is considering.
 | Round ends | Round card with both hands face up and the points. The winner presses **Deal round 4** and leads. | The same round card, waiting until it is dismissed with **On to round 4**, even if the winner has already dealt and led. |
 
 **Offline.** The board can be read; `play` returns `offline` and the shell holds the move and offers
-**Try again**. A draw is never shown until the write has succeeded, so nobody sees a tile and then loses
-signal. **Both press at once** cannot happen: only one seat is ever to move.
+**Try again**. Online, core hands over my own batch before the write has landed (Shell §4.7), so drawn tiles
+travel face down and turn over only once `session.busy` is false. Nobody sees a tile and then loses signal. **Both press at once** cannot happen: only one seat is ever to move.
 
 **Undo.** A lay can be taken back until the partner has seen it. Draws, deals, passes and any lay that ends the
 round can never be taken back (4.8).
@@ -373,7 +373,9 @@ winner's (`blocked: 'difference'`), or the other hand's whole total (`'total'`).
 blank scores 0 and still wins the round and the lead.
 
 A round's end appends a `RoundRecord`, sets `phase: 'between'` and gives the turn to whoever deals next. If the
-winner's score has reached `target`: `phase: 'over'`, `why: 'target'`. Else, after 30 rounds: `why: 'cap'`, the
+winner's score has reached `target`: `phase: 'over'`, `why: 'target'`. With `target: 1` any round that has a winner
+ends the match, even at 0 points (going out against a lone double blank): `winner` is that seat, `why: 'target'`,
+margin 0. A level jam still has no winner and is dealt again. Else, after 30 rounds: `why: 'cap'`, the
 higher score wins, equal scores are a draw. (The cap was never reached at 100 points; it exists so that every
 match provably ends.) `maxCommits` for tests: 2,200; the longest game seen had 714.
 
@@ -532,7 +534,9 @@ one pip, level, 40 or more. Examples:
 - level: "Jammed, and dead level. Stir them again."
 - big: "{pts} points. That was a heavy rack to be left with."
 
-**Coach lines** (shown by the shell when `hints`): "Heavy tiles cost you if you get caught with them." · "Try to
+**Coach lines** (`def.coach(view, me)`, pure; the shell shows one when I hesitate and hints are on). `null` outside
+`play` or when nothing fits; line 3 while I hold a double that fits, else 1 while my rack has a tile of 9 pips or
+more, else 2: "Heavy tiles cost you if you get caught with them." · "Try to
 keep one of every number." · "Doubles only fit one number. Get rid of them early."
 
 ### 6.3 Presets, rules and catalog text
@@ -548,7 +552,7 @@ keep one of every number." · "Doubles only fit one number. Get rid of them earl
 
 | Key | Label | Options (default first) | Help |
 |---|---|---|---|
-| `target` | Play to | 100, One round (1), 50, 150 | "One round ends as soon as somebody scores." |
+| `target` | Play to | 100, One round (1), 50, 150 | "One round ends as soon as somebody wins it." |
 | `variant` | When nothing fits | Draw, Pass | "Draw takes tiles until one fits." |
 | `blocked` | A jammed round scores | The difference, All their pips | "House rules vary. Pick yours." |
 | `opening` | Round one opens with | The highest double, Whoever starts | "Whoever starts may lead any tile." |
@@ -556,8 +560,8 @@ keep one of every number." · "Doubles only fit one number. Get rid of them earl
 Head Start help: "20 points to 100, 10 points to 50, or one tile fewer in a single round."
 
 Feature manifest: title "Dominoes", tagline "One winding chain, two racks, no mercy for heavy tiles.", keywords
-`dominoes, tiles, bones, draw, block, chain`, `needsPartner: false`, `order: 23`, `icon: '▤'` (the manifest takes
-a string; do not use a tile emoji from another game).
+`dominoes, tiles, bones, draw, block, chain`, `needsPartner: false`, `order: 23`, `icon: '🦴'` (PLATFORM
+wants one emoji, and dominoes are "bones"; do not use a tile emoji from another game).
 
 ### 6.4 Art and sound
 
@@ -584,7 +588,7 @@ since the seat does not change.
 **Stats** (core): played, wins, draws, record by who moved first, solo per level. The Kelp Cup trophy counts
 this game in its *hands* family.
 
-**Result card.** `scoreLines`: Points · Rounds won · Rounds won by jamming. `luck(turns, final)`: headline "Robin
+**Result card.** `scoreLines`: Points · Rounds won · Rounds won by jamming. `luck(turns, final, names)`: headline "Robin
 drew 14 tiles to Sam's 9.", or "You drew the same number of tiles." when level; lines: tiles drawn, biggest round,
 rounds led. Null in the Block game.
 
@@ -709,7 +713,8 @@ src/features/table-dominoes/
   README.md         what is built, deviations, later list
 ```
 
-`layout: { cellPx: 46, minViewPx: 400 }`; `multiStep` and `flipForSeat1` are not used, and no `primaryLabel`.
+`layout: { cellPx: 46, minViewPx: 400, ownSounds: true }`; `bot` also has `card: (l) => levelCard(botSpec, l)` and
+`lines: TIDE_LINES`; `coach` as in 6.2. `multiStep` and `flipForSeat1` are not used, and no `primaryLabel`.
 
 ### 11.3 e2e hooks
 
@@ -761,7 +766,8 @@ Also test:
   no `secret` reaches the other seat; `reveals` accepts a masked view without throwing.
 - **Rules**: both-ends fit gives two moves; draw is illegal while something fits and at a boneyard of two; the
   lead rule in all four cases of 4.3; `forced` returns only `pass`; `'total'` scoring; the 30-round cap from a
-  hand-made state; Head Start for each target.
+  hand-made state; Head Start for each target; with target 1, going out against a lone 0-0 ends the match with
+  margin 0 and a winner, and a level jam deals again.
 - **Layout property test**: 2,000 random lines at widths 328, 358 and 398: no overlaps, inside the walls, prefix
   positions stable, markers at least 48 px apart after clamping.
 - **Fuzz**: `fuzzSelfPlay` for 300 games each of Classic, Block to 50 and one round, `maxCommits: 2200`.
@@ -770,8 +776,8 @@ Also test:
 
 ### 11.5 Risks
 
-- **Animating against masked states.** Never animate from anticipation: hidden-information games wait for the
-  commit. Take drawn faces from `secret.tiles`, not by comparing hands.
+- **Animating against masked states.** Never animate before `playing` arrives, and keep my own drawn tiles face down
+  until `session.busy` is false. If the watchdog ends the batch first, finish the flip as View state. Take drawn faces from `secret.tiles`, not by comparing hands.
 - **The round card and the queue.** The card must be driven by `rounds`, not by the `round` event, or it is lost
   to the watchdog, a reload or the Tide's quick deal.
 - **Length.** If couples stall in Classic when apart, suggest to the hub's owner that Just one round be the
@@ -809,3 +815,11 @@ out and list them in the README.
 4. A hint button in solo, through the bot kit.
 
 **Never:** clocks, Shells staked on a match, coloured pips, or a Tide that looks at your rack.
+
+## Changes
+
+Quality pass after the kits were built (the deals, V1 to V9, L1 and L2 of 11.4 were recomputed with core's seed stream and match):
+
+- **Rule fix, 4.5:** in "Just one round" a seat that goes out always wins the match, even when it scores 0.
+- Drawn faces wait for the write (2.2, 11.5). `icon` is an emoji.
+- `def.ts`: `coach`, `ownSounds`, `bot.card`, `bot.lines`; `luck` takes `names`.

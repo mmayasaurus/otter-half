@@ -38,12 +38,17 @@ after tonight can be opened tonight. Stored times and nights always use the real
 - **Low Tide** says "Just today", "3 days" and "A week" counting today, because the kit counts the end day in.
 - **First run launches the paddle by itself** when the last step opens, which is what keeps it to four taps.
 - **The wake** behind the paddling otter is drawn with SVG and CSS rather than a particle canvas.
+- **Reward reasons are sentences** ("A first paddle") instead of the codes in spec 7: the app shows the reason to people
+  on the Shells toast and in the purse. The keys are as specified.
 - `&day=` next to `?clock=` is an addition, for the morning part of the two-phone run.
+
+- **Interrupted hand-overs finish themselves.** "Keep it" and the welcome parcel mark themselves as opened, then hand
+  the item over under a fixed key. If the app is closed in between, the next visit to the Float repeats the second
+  step (`settleFirsts`, for a week), and the key keeps it to one item.
+- **The water turns to night once I hold a paw**, even while the evening sky is still light.
 
 ## Known gaps
 
-- "Keep it" and the welcome parcel mark themselves as opened, then hand the item over. Both writes survive a lost
-  connection, but an app killed in the instant between them would lose the item rather than double it.
 - The partner sheet falls back to the kit's own look for a partner who has not met their otter yet.
 
 ## Later (spec 4.8 to 4.11, not built)

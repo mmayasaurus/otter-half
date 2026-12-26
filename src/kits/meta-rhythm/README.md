@@ -133,19 +133,31 @@ Realtime channel `meta-rhythm.paw`: `down` and `up` while a pad is held. Nothing
 `reconcile.ts` makes the shared state come out right whichever phone was first, offline or closed half-way. Every step
 is idempotent, and every grant has a deterministic source, so running it on both phones at once is safe.
 
+## Checking it
+
+- Unit and two-phone logic tests: `node scripts/check.mjs meta-rhythm`.
+- Real browsers: `node scripts/play.mjs meta-rhythm` (Together Day, offline hold, join, ashore, tuck-in, reload) and
+  `node scripts/play.mjs meta-rhythm --file src/kits/meta-rhythm/dev/live.play.mjs` (both pads down at once, then the real
+  Home and Settings).
+- Every piece without a session: `/src/kits/meta-rhythm/dev/demo.html?section=chart|pad|tide|ashore|pace|live&theme=dark`,
+  `&sheet=chart|ashore|<milestone>`.
+
 ## Deviations from the spec
 
 - **Counting looks at every loaded day**, not only today - 34 to today + 15. A stamp that arrives months late still counts.
 - **The rollover timer** wakes at least hourly and looks again, instead of retrying after 60 s.
 - **Both-in lines do not promise a Pearl**, because the economy may be resting that day. The reward chips show what was paid.
 - **`home.cards` and `settings.sections` blocks.** The spec only wires `app.overlay`. The kit also offers its pieces to the
-  built-in Home and Settings. The home block disappears when another kit mounts `TideChart` or `PawHoldPad` on the screen;
+  built-in Home and Settings. When a Home mounts `TideChart` or `PawHoldPad` itself, the home block adds only the Tide Goal
+  card, and nothing at all when that Home mounts `TideGoalCard` too;
   the settings block leaves out pace and going ashore when another kit owns `/settings/pace`.
 - **A `bumpStat` port**, off by default, for the Raft counters that `meta-keepsakes` lists (`meta-rhythm.pawHolds`,
   `.pawHoldLive`, `.tideGoalTiers`). Its member counter `meta-rhythm.daysStamped` is **not** sent: the spec allows no
   per-member rhythm counter. `meta-keepsakes` keeps its own private count from `onRhythm('stamp')`.
 - **`postFeed` also gets `predicate`**, the line without its subject, which the default port sends to the activity feed.
 - **Extra fields and exports**, all additive: `ChartDay.stamps`, `ChartDay.held`, `marksFor`, `useMarksFor`.
+- **Day halves are healed too.** The spec heals only paw pairs. Here the `pair.day` half of any of the last seven days is sent
+  again if the app closed between the stamp and the half (device-local list `meta-rhythm.daySent`).
 - **Extending an ashore period posts no second feed line.**
 
 ## Known limits

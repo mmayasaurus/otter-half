@@ -64,7 +64,8 @@ function Disc(p: { who: PartnerOtterProps['who']; size: number }): JSX.Element {
 export function PartnerOtter(p: PartnerOtterProps): JSX.Element {
   const size = clampOtterSize(p.size);
   const mood: OtterMood = p.mood ?? 'idle';
-  const motion = useMotion();
+  const deviceMotion = useMotion();
+  const motion = p.reducedMotion === undefined ? deviceMotion : !p.reducedMotion;
   const [kit, setKit] = useState<OtterKitLike | null>(() => peekOtterKit() ?? null);
   const [kitFailed, setKitFailed] = useState(false);
   const [platformFailed, setPlatformFailed] = useState(false);
@@ -93,12 +94,12 @@ export function PartnerOtter(p: PartnerOtterProps): JSX.Element {
     lastMood.current = mood;
     setBeat((b) => b + 1);
     const call = REACTION_CALL[mood];
-    if (!call || p.silent || tier !== 1 || !kit?.OtterReaction) return;
+    if (!call || p.silent || !motion || tier !== 1 || !kit?.OtterReaction) return;
     const t = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (t - lastReactionAt.current < REACTION_GAP_MS) return;
     lastReactionAt.current = t;
     setReaction((r) => ({ call, n: (r?.n ?? 0) + 1 }));
-  }, [mood, p.silent, tier, kit]);
+  }, [mood, p.silent, tier, kit, motion]);
 
   const idleMotion = !motion ? '' : mood === 'sleepy' ? 'psk-slow-bob' : beat > 0 && mood === 'curious' ? 'psk-tilt'
     : beat > 0 && mood === 'delighted' ? 'psk-hop' : '';
@@ -107,13 +108,19 @@ export function PartnerOtter(p: PartnerOtterProps): JSX.Element {
   if (tier === 1 && kit) {
     const Avatar = kit.OtterAvatar;
     const Reaction = kit.OtterReaction;
+    const performing = reaction !== null && Reaction !== undefined && motion;
     art = (
       <Guard onError={() => setKitFailed(true)}>
-        <KitOtter onEmpty={() => setKitFailed(true)}>
-          <Avatar memberId={p.who.id} size={snapOtterSize(size)} />
-        </KitOtter>
-        {reaction && Reaction ? (
-          <Reaction key={reaction.n} memberId={p.who.id} call={reaction.call} onDone={() => setReaction(null)} />
+        {/* The reaction plays in the avatar's own box, over it: it must never push the avatar out of place. */}
+        <span className={cx('flex', performing && 'invisible')}>
+          <KitOtter onEmpty={() => setKitFailed(true)}>
+            <Avatar memberId={p.who.id} size={snapOtterSize(size)} />
+          </KitOtter>
+        </span>
+        {performing && Reaction ? (
+          <span data-otter-reaction={reaction.call} className="absolute inset-0 flex items-center justify-center">
+            <Reaction key={reaction.n} memberId={p.who.id} call={reaction.call} size={size} onDone={() => setReaction(null)} />
+          </span>
         ) : null}
       </Guard>
     );

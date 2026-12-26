@@ -13,6 +13,7 @@ import { getEntry } from '../logic/menu';
 import { RESUME, useRunClock, useRunner } from '../store';
 import { FavouriteBanner } from '../ui/FavouriteBanner';
 import { MoreMenu, useHandOffs } from '../ui/HandOffRows';
+import { Pool } from '../ui/Pool';
 
 const IDS = SOUNDSCAPES.map((s) => s.id);
 
@@ -63,12 +64,14 @@ export function Listen() {
     <Screen title="Listen" actions={<MoreMenu handOffs={handOffs} />}>
       <div className="flex flex-col gap-4 pb-4" data-still={reduced ? 'true' : undefined} data-listening={state === 'running' ? 'true' : undefined}>
         <FavouriteBanner query={query} />
-        <div className="relative mx-auto">
-          <div key={rolls} className={rolls > 0 ? 'pcl-roll' : undefined}>
-            <Otter memberId={me.id} pose="float" face="sleepy" size={120} animate />
+        <Pool>
+          <div className="relative">
+            <div key={rolls} className={rolls > 0 ? 'pcl-roll' : undefined}>
+              <Otter memberId={me.id} pose="float" face="sleepy" size={148} animate />
+            </div>
+            {state === 'running' && elapsedSec >= COUNT_AFTER.listen && <span className="pcl-puff" aria-hidden="true" />}
           </div>
-          {state === 'running' && elapsedSec >= COUNT_AFTER.listen && <span className="pcl-puff" aria-hidden="true" />}
-        </div>
+        </Pool>
         <ul className="flex flex-col gap-3">
           {SOUNDSCAPES.map((s) => (
             <li key={s.id} data-scape={s.id}>

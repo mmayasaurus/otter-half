@@ -45,7 +45,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
   await step('A picks Sparkling, a word, a tag and a line, and shows it with a wish', async () => {
     await pick(a, 'Sparkling');
     await expect(a.getByRole('radio', { name: /^Sparkling/ })).toBeChecked();
-    await a.getByRole('button', { name: 'Proud', exact: true }).tap();
+    await a.getByRole('button', { name: 'proud', exact: true }).tap();
     await a.getByRole('button', { name: /^Add tags or a line/ }).tap();
     await a.getByRole('group', { name: 'Doing' }).getByRole('button').first().tap();
     await a.getByRole('textbox', { name: 'One line (optional)' }).fill('Finished the thing I kept putting off');
@@ -100,7 +100,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
   });
 
   await step('A finds both and answers', async () => {
-    await a.getByText(`${B} sent something back`).tap();
+    await a.locator('.oh-row__title', { hasText: `${B} sent something back` }).tap();
     const list = a.getByRole('list', { name: `From ${B}` });
     await expect(list.getByRole('listitem')).toHaveCount(2);
     await shot('owner-reactions', { only: 'a' });
@@ -171,7 +171,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await goto(a, '/f/pet-checkin/calendar');
     await a.getByRole('button', { name: /2 entries$/ }).tap();
     await shot('calendar-day', { only: 'a' });
-    await a.getByRole('dialog').getByText('Proud', { exact: true }).tap();
+    await a.getByRole('dialog').getByText('proud', { exact: true }).tap();
     await expect(a.getByRole('list', { name: 'Kept' })).toContainText('Hooray for you');
     await shot('owner-kept', { only: 'a' });
     await a.goBack();

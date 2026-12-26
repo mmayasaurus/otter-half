@@ -1,19 +1,17 @@
 // "Patterns in your own notes, nothing more" (spec 3.8, 4.13). Owner only; no scores, no grades, no progress.
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { useNav } from '@/core/nav';
 import { useToday } from '@/core/services';
-import { useFeature } from '@/core/registry';
-import { Card, ListRow, Screen, Section, Skeleton, Stack, cx } from '@/core/ui';
-import { useCareRange } from '@/kits/pet-cove-kit';
+import { Card, Screen, Section, Skeleton, Stack, cx } from '@/core/ui';
 import { Otter } from '@/kits/pet-otter-kit';
 import { INSIGHT_EARLY, INSIGHT_FOOTER, INSIGHT_NONE } from '../content/insightCopy';
 import { STATES, STATE_LIST } from '../content/states';
-import { addDays, weekDays, weekKeyOf } from '../days';
-import { WINDOW_DAYS, brighterWith, buildRows, composeWeekly, factorSentence, inWindow, isReady, ribbon, stateMix } from '../insights';
+import { addDays } from '../days';
+import { WINDOW_DAYS, brighterWith, buildRows, factorSentence, inWindow, isReady, ribbon, stateMix } from '../insights';
 import { useMyEntries } from '../store';
 import type { Who } from '../store';
 import { SeaGlyph } from '../ui/SeaGlyph';
+import { WeeklyText, useMyCareKinds, weeklyOf } from '../ui/Weekly';
 
 /** The one emphasis the sentences use: **label**. */
 function Marked({ text }: { text: string }): ReactNode {
@@ -21,27 +19,16 @@ function Marked({ text }: { text: string }): ReactNode {
 }
 
 export default function Insights({ who }: { who: Who }): ReactNode {
-  const nav = useNav();
   const today = useToday();
   const { entries, loading } = useMyEntries();
-  const from = addDays(today, -(WINDOW_DAYS - 1));
-  const careLog = useCareRange(from, today);
-  const calm = useFeature('pet-calm').feature;
   const meId = who.me.id;
+  const care = useMyCareKinds(addDays(today, -(WINDOW_DAYS - 1)), today, meId);
 
   const view = useMemo(() => {
     const lately = inWindow(entries, today);
     if (!isReady(lately)) return null;
-    const care = new Map<string, Set<string>>();
-    for (const c of careLog) if (c.by === meId) care.set(c.day, (care.get(c.day) ?? new Set()).add(c.kind));
-    const week = weekDays(addDays(today, -7));
-    return {
-      mix: stateMix(lately),
-      days: ribbon(entries, today),
-      factors: brighterWith(buildRows(lately, care)),
-      weekly: composeWeekly({ weekKey: weekKeyOf(week[0]), memberId: meId, entries: entries.filter((e) => week.includes(e.day)), care }),
-    };
-  }, [entries, careLog, today, meId]);
+    return { mix: stateMix(lately), days: ribbon(entries, today), factors: brighterWith(buildRows(lately, care)), weekly: weeklyOf(entries, today, meId, care) };
+  }, [entries, care, today, meId]);
 
   if (!view) {
     return (
@@ -59,7 +46,7 @@ export default function Insights({ who }: { who: Who }): ReactNode {
   return (
     <Screen title="Insights" subtitle="Only you can see this">
       <Stack gap={6}>
-        <Section title="Your waters lately">
+        <Section className="mt-0" title="Your waters lately">
           <Card>
             <ul aria-label="Your last four weeks" className="mb-4 flex flex-wrap gap-1">
               {days.map((d) => <li key={d.day} className={cx('grid size-8 place-items-center rounded-control', STATES[d.state].soft, STATES[d.state].text)}><SeaGlyph state={d.state} size={18} label /></li>)}
@@ -73,18 +60,13 @@ export default function Insights({ who }: { who: Who }): ReactNode {
             <p className="mt-3 text-ink">{mix.sentence}</p>
           </Card>
         </Section>
-        <Section title="What often comes with brighter days">
+        <Section className="mt-0" title="What often comes with brighter days">
           <Card>
             {factors.length ? <ul className="grid gap-2.5">{factors.map((f) => <li key={`${f.kind}:${f.id}`} className="text-ink"><Marked text={factorSentence(f)} /></li>)}</ul> : <p className="text-ink">{INSIGHT_NONE}</p>}
             <p className="mt-3 text-sm text-ink-2">{INSIGHT_FOOTER}</p>
           </Card>
         </Section>
-        {weekly && (
-          <Section title="Last week, gently">
-            <Card><div className="grid gap-1.5 text-ink">{weekly.sentences.map((s) => <p key={s}>{s}</p>)}</div></Card>
-            {weekly.soft && calm && <Card padded={false} className="mt-3"><ListRow leading="🪨" clamp={false} title="Something steadying, from the In the Lee shelf" onClick={() => nav.open('pet-calm', '/?shelf=lee&from=pet-checkin')} /></Card>}
-          </Section>
-        )}
+        {weekly && <Section className="mt-0" title="Last week, gently"><WeeklyText weekly={weekly} /></Section>}
       </Stack>
     </Screen>
   );

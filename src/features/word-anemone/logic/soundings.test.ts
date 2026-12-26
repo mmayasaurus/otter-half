@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import { loadTestDictionary } from '@/kits/word-kit/testing';
 import { solveRing } from '@/kits/word-puzzle-kit';
 import { RING } from './fixtures';
@@ -6,6 +6,8 @@ import { puzzleOf } from './ring';
 import { LENGTHS, soundings } from './soundings';
 
 const REQ = ['tank', 'talk', 'table', 'tablet', 'bleat', 'blanket', 'netball', 'tentable', 'tentables'];
+
+beforeAll(() => void loadTestDictionary('core'), 60_000); // reading the word list is slow on a busy machine
 
 it('counts what is left by first letter and length', () => {
   const s = soundings(REQ, new Set(['tank', 'blanket', 'kentle']), RING);
@@ -19,7 +21,7 @@ it('counts what is left by first letter and length', () => {
   expect(s.pairs).toEqual([{ prefix: 'bl', left: 1 }, { prefix: 'ne', left: 1 }, { prefix: 'ta', left: 3 }, { prefix: 'te', left: 2 }]);
 });
 
-it('adds up on the real fixture ring, and to nothing once all is found', () => {
+it('adds up on the real fixture ring, and to nothing once all is found', { timeout: 30_000 }, () => {
   const { required, maxScore } = solveRing(loadTestDictionary('core'), puzzleOf(RING));
   const s = soundings(required, new Set(), RING);
   expect(s.pointsLeft).toBe(maxScore);

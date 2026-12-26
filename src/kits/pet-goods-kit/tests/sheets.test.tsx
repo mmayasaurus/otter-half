@@ -53,6 +53,9 @@ const { WishButton } = await import('../ui/WishButton');
 const { useAsks, useWishes } = await import('../store/hooks');
 const { createWorld } = await import('../testkit');
 
+// Whole sheets with their art: a busy machine needs more than five seconds, and a test cut off half-way upsets the next.
+vi.setConfig({ testTimeout: 60_000 });
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root;
@@ -197,6 +200,10 @@ describe('GiftSheet', () => {
     await show(<GiftSheet open onClose={nothing} ctx={{ link: '/f/pet-market' }} />);
     expect(text()).toContain('Nothing to wrap yet.');
     expect(button('To the market')).toBeTruthy();
+    // a ready-made app path, not one inside the feature the sheet is shown in
+    await press('To the market');
+    expect(window.location.pathname).toBe('/f/pet-market');
+    window.history.replaceState(null, '', '/');
   });
 });
 

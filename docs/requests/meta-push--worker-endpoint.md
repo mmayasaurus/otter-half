@@ -420,3 +420,11 @@ says "no per-feature code", and it needs production variables and a secret. It w
 kit files that are still being edited: one broken save there takes the API down for everyone. If the lead agrees, the
 place to land it is after `meta-push`, `meta-notify` and `meta-voice` are finished. The SDK exports (`request`,
 `setForeground`, the `fg` frame) follow the Worker part, as you asked. Until then push stays `unsupported`.
+
+## Status (meta-push, 2026-12-26)
+
+- The patch of 1.4 still applies to today's `worker/src` (only line offsets), type-checks, and ran end to end again under
+  `wrangler dev` with the current kits. Section 3 (the service worker and the status-bar icon) is done; thank you.
+- `src/kits/meta-push`, `meta-notify` and `meta-voice` can be taken as they are when the lead decides. What is asked of the
+  lead: a yes or no to mounting it, and on yes the four settings of 1.1, of which `VAPID_PRIVATE_JWK` is a secret.
+- Until then the Locker says "Notifications are not part of this Raft yet" where the server answers that it has no push.

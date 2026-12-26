@@ -68,8 +68,10 @@ function Detail({ row, wins }: { row: Row<Win>; wins: Row<Win>[] }): ReactElemen
   }, [loading, visible, seen, openedKey, mine, reply, perform]);
   const newest = Math.max(win.at, reply?.at ?? 0, more?.at ?? 0);
   const opened = seen[openedKey] ?? 0;
+  const stamped = useRef(0); // once per change, however far apart the two clocks are
   useEffect(() => {
-    if (loading || !visible || opened > newest) return;
+    if (loading || !visible || opened > newest || stamped.current === newest) return;
+    stamped.current = newest;
     const pinned = pinnedSeenKeys(wins, me.id);
     markSeen(me.id, [seenKey.win(row.id), ...(reply && mine ? [seenKey.winReply(row.id)] : []), ...(more && !mine ? [seenKey.winMore(row.id)] : [])], { pinned });
     markSeen(me.id, [openedKey], { pinned, restamp: true });
@@ -154,7 +156,6 @@ function Detail({ row, wins }: { row: Row<Win>; wins: Row<Win>[] }): ReactElemen
         {mine && reply && !more ? <Rest onAdd={(text) => tellTheRest(raft, row, text)} /> : null}
 
         <div className="flex justify-end"><ThreadButton target={winRef(row.id, win.text)} /></div>
-       
       </div>
       <EditSheet key={String(editing)} open={editing} win={win} onClose={() => setEditing(false)} onSave={(text, size) => { editWin(row, text, size); setEditing(false); }} />
     </Screen>

@@ -44,6 +44,21 @@ describe('syncedCountdown', () => {
     expect(syncedCountdown(startAt, startAt + 60_000)).toMatchObject({ done: true, remainingMs: 0, label: '' });
   });
 
+  it('a 3-second countdown never flashes a 4: not from rounding, not from a clock that lags a little', () => {
+    for (let ms = 0; ms < 50; ms++) {
+      const start = countdownStart(1_700_000_000_000 + ms, 3000);
+      for (const lag of [0, 40, 250]) {
+        const c = syncedCountdown(start, 1_700_000_000_000 + ms - lag);
+        expect(c.label).toBe('3');
+        // The next render is still due exactly when 3 turns into 2.
+        expect(syncedCountdown(start, 1_700_000_000_000 + ms - lag + c.nextChangeMs).label).toBe('2');
+      }
+    }
+    // A countdown that really has longer to go says so.
+    expect(syncedCountdown(10_000, 0).label).toBe('10');
+    expect(syncedCountdown(5000, 0, { totalMs: 5000 }).label).toBe('5');
+  });
+
   it('countdownStart rounds up to 50 ms', () => {
     expect(countdownStart(1000, 3000)).toBe(4000);
     expect(countdownStart(1001, 3000)).toBe(4050);

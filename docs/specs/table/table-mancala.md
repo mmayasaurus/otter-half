@@ -132,6 +132,8 @@ the turn bar show the **store totals** from `game.scores`.
 └──────────────────────────────────────────────┘
 ```
 
+The View area is full width with no gutters: the root is `w-full px-4`.
+
 Total 280 px, under the shell's 328 px guarantee, so nothing scrolls at 360 × 640. Pass `reserve={68}` to `<Board>`.
 On wider phones the board grows with the width.
 
@@ -177,6 +179,7 @@ label, so nothing is pointer-only.
 | `last-from`, `last-to` | From `view.last`: the source house and the landing pit of the newest sowing. |
 | `legal` | `hints` is on, my turn, nothing previewed: every non-empty house of mine. |
 | `hint` | `hints` is on, same moment: a star on each of my houses whose sowing would end in my store. This is the coach for the one idea new players miss. |
+| `hint`, from `p.hint` | Solo, the shell's "What would the Tide do?": only the suggested house has the star, and the learner stars and `legal` marks are hidden until `p.hint` is null. |
 
 **Ghost from the partner.** `ghost` (a `MancalaMove`) draws `selected` on their house and the ghost pebble where it would
 land, without chips. The shell already sends proposals when both are present; this module sends nothing itself.
@@ -230,7 +233,7 @@ The four lines always add up to the final stores. Feats are in 4.10. No luck rep
 
 **A. Async.** Sam opens the match, taps house 3 ("Again"), presses Play, four pebbles hop home, a chime. Sam taps
 house 6, presses Play; the turn passes. Robin gets one nudge. That evening Robin opens it, watches both sowings with
-Sam's paw, sees "Your turn", holds two houses to compare them, and sows.
+Sam's paw, sees "Your go", holds two houses to compare them, and sows.
 
 **B. Both present.** Robin sees Sam's ghost pebble jump between landing spots while Sam thinks, then the sowing. A chain
 of three arrives as three sowings with a rising chime, about a second each.
@@ -365,7 +368,7 @@ Whoever has more pebbles wins; equal is a draw. A capture never gives an extra t
 
 ### 4.7 Interaction policy
 
-`layout = { flipForSeat1: true, multiStep: false, cellPx: 44, primaryLabel: 'Play', minViewPx: 328 }`. Core's
+`layout = { flipForSeat1: true, multiStep: false, cellPx: 44, minViewPx: 328, ownSounds: true }`. Core's
 `confirmPolicy` then gives preview-then-Play in async partner matches and instant-with-undo when both are present and in
 solo. Comfort "always confirm" previews everywhere. This module adds no policy of its own.
 
@@ -542,15 +545,17 @@ Singular and plural through one helper: "1 pebble", "4 pebbles".
 | Match over | "This one's finished. The pebbles are resting." |
 | Swap not on offer | "Swapping is only for the very first reply." |
 
-### 6.5 Coach lines (learners; the shell shows the first that applies)
+### 6.5 Coach lines
+
+`def.coach(view, me)`, pure, returns the first of 1, 2, 4 and 5 that applies. The shell decides when to ask and only while
+hints are on. Line 3 needs to know the mode, so the View says it with `p.say`, once per position, when
+`p.session.mode === 'solo'` and `p.hints`.
 
 1. Some house gives an extra turn: "One of your houses ends exactly in your store. It has a star."
 2. Some house captures: "There's a scoop on the board. Hold a house to see where it ends."
 3. The partner could scoop 5 or more next turn (solo only): "The Tide has its eye on house 2."
 4. My row holds 3 pebbles or fewer: "Careful, an empty row ends the match."
 5. Otherwise: "Hold a house to see where its last pebble lands."
-
-If the shell has no hook for game coach lines, show the chosen line in the preview line while nothing is previewed.
 
 ---
 
@@ -651,8 +656,8 @@ src/features/table-mancala/
   feature.ts       manifest: id, title 'Mancala', tagline 'Sow pebbles. Last one home goes again.', icon '🫘',
                    load, keywords ['pebbles','sow','stones','board'], shelf 'board', soloPlay, offlineSolo        ~14
   App.tsx          <TableGameScreen def={def} />                                                                    ~5
-  def.ts           wiring: game, ruleSpecs, presets, headStarts, rulesPages, View, bot, scoreLines, feats,
-                   layout, comfort                                                                                  ~60
+  def.ts           wiring: game, ruleSpecs, presets, headStarts, rulesPages, View, bot (+ card, lines), coach,
+                   scoreLines, feats, layout, comfort                                                                            ~60
   rules.ts         engine, index helpers, preview(), featsOf(); no React, only core types                          ~190
   rules.test.ts    vectors, traps, invariants, fuzz                                                                ~180
   View.tsx         board, marks, chips, peek, preview line, animation mapping, demos                               ~200
@@ -737,11 +742,11 @@ Also test:
 | # | Assumption | If it does not hold |
 |---|---|---|
 | A1 | `pitBoard(6)` numbers pits as in 4.1 and `sow`, `scoop` and `pulse` steps exist. | Hand-build the geometry with the kit's published coordinates; run captures and sweeps as count changes with a fade. |
-| A2 | The board holds its last frame until token counts change, and accepts `until`. | Keep a local `shown` array and fold events into it, as `table-four-in-a-row` does. |
+| A2 | The board holds its last frame until token counts change, and accepts `until`. | Keep a local `shown` array and fold the events into it while they play. |
 | A3 | `view` is the pre-commit position while `playing` is set. | Same fallback as A2. |
 | A4 | The shell commits a second tap on the same proposal, sends ghosts, and shows store totals from `scores`. | Taps still work through Play; put totals in the row labels ("Your row · 7"). |
 | A5 | Core allows several commits in a row by one seat and notifies only when the seat flips. | Required. Do not work around it here; file `docs/requests/table-mancala--extra-turns.md` and report it. |
-| A6 | The catalog lists only presets that work. | Ids `six-seeds`, `empty-capture` and `swap-first` must stay unlisted until shipped; unknown ids open Classic. Ask core to title the quick preset "Three pebbles". |
+| A6 | The shell offers the presets in `def.presets`, not the catalog's, and opens Classic for others. The catalog already lists `six-seeds`, `empty-capture` and `swap-first`. | Leave them out of `def.presets` until shipped. Our titles say "pebbles"; the catalog's still say "seeds" (reported to core). |
 | A7 | `semitones` is exported from `@/core/fx`. | `Math.pow(2, n / 12)`. |
 
 ### 11.6 Risks
@@ -757,12 +762,21 @@ Also test:
 
 **v1 (must have):** Classic and Three pebbles; partner mode, async and live, with chained commits; solo at three levels, offline;
 extra turns, scoops, sweep, draw; sow, scoop and sweep animation; preview with landing pebble and chips; Head Start; four rules
-pages; learner marks and coach lines; seven feats; all tests above except swap; the two-phone script.
+pages; learner marks and coach lines; the shell's hint drawn on the board; seven feats; all tests above except swap; the two-phone script.
 If time runs short cut in this order: "×3" flourish, underlay band, Peek on the partner's row, then Peek.
 
 **Riders, if the session allows:** `six-seeds`, then `empty-capture` (each: preset, rule spec, catalog flag, one screenshot).
 
 **Later:** swap after the first move; Us vs the Tide; one phone when the shell supports it, with the row of the player to move
-turned towards the holder; a hint button in solo; a finished-match step-through with the largest scoop marked.
+turned towards the holder; a finished-match step-through with the largest scoop marked.
 
 Never: clocks, ratings, wagered Shells, a hidden bot handicap, or a brand name.
+
+---
+
+## Changes (after the kits were built)
+
+1. `def`: `coach`, `bot.card`, `bot.lines` and `layout.ownSounds` added; `primaryLabel` removed. No coach text in the
+   preview line.
+2. `p.hint` is drawn in v1 and hides the learner stars while it is set.
+3. The View root is `w-full` with its own 16 px gutters.

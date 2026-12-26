@@ -28,6 +28,9 @@ export interface CountdownOptions {
   goLabel?: string;
 }
 
+/** How far beyond its full length a countdown may start and still show its own first number. */
+const START_SLACK_MS = 500;
+
 /**
  * Where a countdown that ends at `startAt` stands at `nowMs`. Both values are epoch ms on the server clock
  * (`now()` from the SDK), so both phones show the same number at the same moment.
@@ -39,7 +42,10 @@ export function syncedCountdown(startAt: number, nowMs: number, opts: CountdownO
   const raw = startAt - nowMs;
   const remainingMs = Math.max(0, raw);
   const done = raw <= 0;
-  const seconds = done ? 0 : Math.ceil(remainingMs / 1000);
+  // A start time rounded up, or a clock a touch behind, leaves slightly more than the whole countdown to go:
+  // hold the first number a little longer instead of flashing a "4" nobody asked for.
+  const over = remainingMs - totalMs;
+  const seconds = done ? 0 : Math.ceil((over > 0 && over < START_SLACK_MS ? totalMs : remainingMs) / 1000);
   const go = done && -raw < goMs;
   const label = done ? (go ? goLabel : '') : String(seconds);
   const progress = Math.min(1, Math.max(0, 1 - remainingMs / totalMs));

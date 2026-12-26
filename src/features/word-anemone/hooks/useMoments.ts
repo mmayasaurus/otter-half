@@ -1,9 +1,9 @@
 // Turns what happens on today's ring into rewards, notices and feed posts, each once.
-import { useEffect, useRef } from 'react';
-import { db, useDoc } from '@/core/sdk';
+import { useEffect, useRef, useState } from 'react';
+import { db, session, useConnection, useDoc } from '@/core/sdk';
 import { useFeatureBadge } from '@/core/services';
-import { useBothPlayedTally } from '@/kits/word-duo-kit';
-import { ME_COLL, MODULE, dailyKey, foundColl, meId } from '../config';
+import { raftDayKey, useBothPlayedTally } from '@/kits/word-duo-kit';
+import { DAILY_COLL, ME_COLL, MODULE, dailyKey, foundColl, meId } from '../config';
 import { isFirstBloom, momentsOwed, rankToTell } from '../logic/moments';
 import { legalFinds, tideOf } from '../logic/score';
 import type { Tide } from '../logic/score';
@@ -12,15 +12,35 @@ import { claims } from './claims';
 import { announceBloom, announceRank, clearMyNotices, mergeMe, reportOwed, warn } from './report';
 import type { People } from './usePeople';
 
+/**
+ * The day's first full bloom is news for the partner and the feed. Mounted once by App: a word found offline may be
+ * confirmed on any screen of this module.
+ */
+export function useBloomNews(): void {
+  useEffect(
+    () =>
+      claims.onSettled(({ ringKey, find, outcome }) => {
+        const today = raftDayKey();
+        if (outcome !== 'confirmed' || !find.bloom || ringKey !== dailyKey(today)) return;
+        const letters = db.get<{ payload?: RingPayload }>(DAILY_COLL, ringKey)?.data.payload?.letters;
+        const { me, partner } = session.get();
+        if (!letters || !me) return;
+        const others = db.list<FoundDoc>(foundColl(ringKey)).filter((d) => !d.pending && d.id !== find.w).map((d) => d.data);
+        const earlier = tideOf(legalFinds(others, letters), 0, { joint: [me.id, partner?.id ?? null] });
+        if (isFirstBloom(earlier, find)) void announceBloom(today).catch(warn('the full bloom was not announced'));
+      }),
+    [],
+  );
+}
+
 export function useDailyMoments(input: {
   dayKey: DayKey;
-  ring: RingPayload | null;
   /** from confirmed words only */
   tide: Tide | null;
   people: People;
   partnerHere: boolean;
 }): void {
-  const { dayKey, ring, tide, people, partnerHere } = input;
+  const { dayKey, tide, people, partnerHere } = input;
   const ringKey = dailyKey(dayKey);
   const meIdNow = people.me.id;
   const partnerId = people.partner?.id ?? null;
@@ -32,6 +52,8 @@ export function useDailyMoments(input: {
   const busy = useRef(false);
   const tallied = useRef('');
   const crowned = useRef('');
+  const [round, setRound] = useState(0);
+  const { online } = useConnection();
   useEffect(() => {
     if (!tide || loading) return;
     const owed = momentsOwed(tide, meIdNow, partnerId, reported);
@@ -44,26 +66,26 @@ export function useDailyMoments(input: {
     busy.current = true;
     if (due.includes('king')) crowned.current = dayKey;
     reportOwed(dayKey, due)
-      .catch(warn('a result was not reported'))
-      .finally(() => {
+      .then(() => {
         busy.current = false;
+        setRound((n) => n + 1); // something else may have come due meanwhile
+      })
+      .catch((error: unknown) => {
+        busy.current = false;
+        crowned.current = ''; // offline, most likely: the next word or the returning connection tries again
+        warn('a result was not reported')(error);
       });
-  }, [tide, loading, reported, meIdNow, partnerId, dayKey, tally]);
+  }, [tide, loading, reported, meIdNow, partnerId, dayKey, tally, online, round]);
 
-  // ---- my own claims, as they are confirmed ----
+  // ---- did I add anything on this visit? ----
   const claimed = useRef(false);
-  const letters = ring?.letters;
-  const max = ring?.maxScore;
-  useEffect(() => {
-    if (!letters || max === undefined) return;
-    return claims.onSettled(({ ringKey: key, find, outcome }) => {
-      if (key !== ringKey || outcome !== 'confirmed') return;
-      claimed.current = true;
-      const others = db.list<FoundDoc>(foundColl(ringKey)).filter((d) => !d.pending && d.id !== find.w).map((d) => d.data);
-      const earlier = tideOf(legalFinds(others, letters), max, { joint: [meIdNow, partnerId] });
-      if (isFirstBloom(earlier, find)) void announceBloom(dayKey).catch(warn('the full bloom was not announced'));
-    });
-  }, [letters, max, ringKey, meIdNow, partnerId, dayKey]);
+  useEffect(
+    () =>
+      claims.onSettled(({ ringKey: key, outcome }) => {
+        if (key === ringKey && outcome === 'confirmed') claimed.current = true;
+      }),
+    [ringKey],
+  );
 
   // ---- on leaving: tell the partner how high it got ----
   const told = useRef(0);

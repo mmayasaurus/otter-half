@@ -52,6 +52,21 @@ function WidgetCard({ feature, unread }: { feature: Feature; unread: number }) {
   );
 }
 
+/** Holds the place of the cards while the list of features is on its way. */
+export function WidgetsLoading() {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-3 pt-2">
+      {[0, 1].map((i) => (
+        <div key={i} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-3.5 shadow-card">
+          <Skeleton className="h-6 w-2/5" />
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ArrangeSheet({ open, onClose, all, shown, onChange, onReset }: { open: boolean; onClose: () => void; all: Feature[]; shown: Feature[]; onChange: (ids: string[]) => void; onReset: () => void }) {
   const ids = shown.map((f) => f.id);
   const full = ids.length >= WIDGETS_MAX;

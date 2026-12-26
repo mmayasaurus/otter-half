@@ -20,6 +20,8 @@ import { configureHome, homeLinks, resetWiring } from '../wiring';
 // happy-dom rejects a cancelled web animation with nobody listening; motion then animates in script instead
 Reflect.deleteProperty(Element.prototype, 'animate');
 
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 }); // the whole screen, on a machine that may be busy
+
 const DAY = '2026-06-10';
 const me = { id: 'a', name: 'Juniper', color: '#e8674f', otter: otterLookFrom('a') };
 const wren = { id: 'b', name: 'Wren', color: '#2f8f9d', otter: otterLookFrom('b') };
@@ -167,6 +169,24 @@ describe('what shows when (4.1)', () => {
 });
 
 describe('welcome back (4.14)', () => {
+  it('an app left open notes each new day, so an absence is measured from the last one', async () => {
+    await mount({}, { me: { lastOpenDay: DAY } });
+    await act(async () => mem.world.set((w) => ({ ...w, day: '2026-06-11' })));
+    await tick(100);
+    expect(myDoc().lastOpenDay).toBe('2026-06-11');
+    expect(welcomeDay.get()).toBeNull();
+  });
+  it('an empty cache without signal is not taken for a first day', async () => {
+    await mount({ online: false }, { me: { lastOpenDay: null } });
+    expect(myDoc().lastOpenDay).toBeNull();
+    await act(async () => {
+      mem.put(COLL.me, 'a', { lastOpenDay: '2026-05-01' });
+      mem.world.set((w) => ({ ...w, online: true }));
+    });
+    await tick(100);
+    expect(welcomeDay.get()).toBe(DAY);
+    expect(myDoc().lastOpenDay).toBe(DAY);
+  });
   it('a gap of three days shows the plain card; closing it brings the usual Float back', async () => {
     await mount({ waiting: 5, hasFeed: true }, { me: { lastOpenDay: '2026-06-07' } });
     expect($('[data-testid=welcome-fallback]')).not.toBeNull();
@@ -294,6 +314,14 @@ describe('touches', () => {
     await act(async () => root.render(<TouchHost />));
     await act(async () => mem.receive({ t: 'touch', id: 'x2', touch: 'chirp', from: 'b', at: now }));
     expect(mem.sent.toasts).toHaveLength(1);
+  });
+  it('the private presence level veils me; an unknown one leaves things as they were', async () => {
+    await mount({}, { wiring: { usePresenceShared: () => null } });
+    expect(mem.read(COLL.float, 'a')).toBeUndefined();
+    await act(async () => root.render(null));
+    resetWiring();
+    await mount({}, { wiring: { usePresenceShared: () => false } });
+    expect(mem.read<{ veil: boolean; nap: unknown }>(COLL.float, 'a')).toMatchObject({ veil: true, nap: { on: true } });
   });
   it('a quiet tide hears nothing and says so to nobody but my float doc', async () => {
     await mount({ quietUntil: Date.now() + 3_600_000 });

@@ -11,9 +11,9 @@ One card a day, the same on both phones, with swap, hold and "not for us":
 
 ```tsx
 import { AnswerInput, DealNotice, PromptCard, useDeal, type AnswerValue } from '@/kits/us-prompt-kit';
-import { dailySeed } from '@/core/gamekit';
 
-const deal = useDeal({ scope: 'us-tide-question', day }, { seed: String(dailySeed('us-tide-question')), kind: 'daily', maxDepth: 3 });
+// `raftDay` is the couple's shared day. Not dailySeed(): that follows each phone's own local day.
+const deal = useDeal({ scope: 'us-tide-question', day: raftDay }, { seed: `${spaceId}:${raftDay}`, kind: 'daily', maxDepth: 3 });
 const [draft, setDraft] = useState<AnswerValue>();
 const card = deal.cards[0];
 if (!card) return <DealNotice deal={deal} onTopics={openSettings} />;
@@ -119,10 +119,12 @@ Only the kit writes these. All ids and shapes are in `store.ts` and `deals.ts`.
 
 - **Sessions from decks without Splash cards** (The Map Room, Weather Report, Roots & Rings, Loose Change) start at Wade.
   By the letter of section 4.7 they would have been empty, because nothing may start above depth 1.
-- **`DealNotice`** is an extra export: section 3.7 describes the skeleton, empty and offline states but names no component.
-  `Deal.offline` is the extra field behind it.
 - **`AnswerPairView` takes `quiet`** (no entrance, no sound) for history screens.
-- **`madeWith` in the base document** also keeps `forms`, `vars` and `dive`, so either phone can swap by the same rules.
+- **`madeWith` in the base document** also keeps `forms`, `vars`, `exclude` and `dive`, so either phone can swap by the same
+  rules.
+- **A written question is never lost to a clash.** When both phones deal one slot while apart and the other deal wins, a
+  question that only the losing deal held goes back to waiting.
+- **The first week of Splash** is judged by the slot's day, not by the phone's own day, so time zones cannot split a deal.
 - **A covered (veiled) card**: a card I have answered myself is never covered, nor is an answered card that was retired
   later. Section 4.8 would cover both, with a sentence about switched-off topics that would be untrue.
 - **A swap never goes past today's dials**, even if the deal was made when they were deeper.

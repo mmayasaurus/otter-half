@@ -50,7 +50,11 @@ import type { PushState, PushMoment, PushControls, PushOffer, PushSignal } from 
 | `subscribed` | on | `disable` |
 | `lapsed` | allowed, but not connected yet | `healthCheck` |
 
-### A settings card
+### The settings card
+
+It is already there: `ui/PushStateCard.tsx` fills the slot `meta-settings.push` through `shell.ts`, at the top of the
+Locker's Notifications page. It tells the causes of `unsupported` apart: this browser, a server without push, out of
+range, still looking. Another screen that wants its own can do this:
 
 ```tsx
 const { state, disable, healthCheck } = usePush();
@@ -121,10 +125,11 @@ await store.ask(); // 'denied'
 
 - `./node_modules/.bin/vitest run src/kits/meta-push`: unit tests. The dispatcher runs its real SQL on Node's SQLite.
 - `node scripts/play.mjs meta-push`: the demo on two phones, light and dark.
-- The mounting patch was also run once in a scratch copy of the Worker under `wrangler dev`, against a local stand-in
-  for the push service that checked the signature and decrypted the message: a bottle rang 2.6 s after it was written;
-  a member in the app with proof was not rung; one that only looked present was rung after 14.6 s; four quick edits of
-  one bottle rang once; nothing rang after switching off, signing out, or deleting the Raft.
+- The mounting patch was also run in a scratch copy of the Worker under `wrangler dev` (last on 2026-12-26), against a
+  local stand-in for the push service that checked the signature and decrypted the message: a bottle rang 2.6 s after it
+  was written; a member in the app with proof was not rung; one that only looked present was rung after 14.6 s; four
+  quick edits of one bottle rang once; a held turn sent again as a note rang once; nothing rang after switching off,
+  signing out, or deleting the Raft.
 - **Not tested:** a real push service, a real phone, and the system's own handling of the payload on iOS.
 
 ## Deviations from the spec
@@ -140,9 +145,14 @@ the injected `NotifyLogic`, the tables and `sendPushDetailed` as built. What sti
 4. The chip shows on shell screens only (`featureId === null`). The spec's `holdRef` flag has no counterpart in the
    shell.
 5. The sheet's rows have a short title and a text; with no partner aboard the lines do not name one.
-6. `recentSignals()` is an addition, for the diagnostics screen.
+6. `recentSignals()` is an addition, for the diagnostics screen. `meta-settings` does not show it yet.
 7. The mounting patch builds `sealedLine` from `meta-notify/nudgeStrings.ts` and `pick` of `meta-voice/text.ts`
    instead of `logic/notice.ts`, so the Worker build needs no `@/` alias.
+8. **The Locker card is drawn here** (`meta-settings` 4.8 asks for it; this kit's spec section 9 says it owns none).
+9. **A server without push has its own line** ("not part of this Raft yet") in the sheet and the card. The spec's line
+   blames the browser, which would be untrue on a phone that can.
+10. **A bottle sent again** replaces its earlier send everywhere: an older hold or retry never rings a second time, and
+    a retry carries the words and the badge as they are at that moment.
 
 Not built: everything in the spec's "Later" list (11.6). The dot on the tab bar belongs to the shell; its number is
 `useBadgeCount()`.

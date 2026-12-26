@@ -48,6 +48,8 @@ interface Props {
 
 const NEAR_PX = 800;
 const OPENING_GRACE_MS = 350;
+/** Longest a smooth scroll may take. Whatever happened on the way, the list is where it was sent after this. */
+const GLIDE_MS = 1000;
 type Mode = 'opening' | 'bottom' | 'free';
 
 export function MessageList({
@@ -69,6 +71,10 @@ export function MessageList({
   const mode = useRef<Mode>('opening');
   const anchor = useRef<{ key: string; dy: number } | null>(null);
   const wanted = useRef<string | null>(null);
+  /** the next jump is the opening position: no scrolling to watch */
+  const cut = useRef(false);
+  /** A smooth scroll on its way: to a row, or to the bottom (null). Nothing else may move the list meanwhile. */
+  const glide = useRef<{ to: string | null; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [far, setFar] = useState(false);
   const latest = useRef({ keys, win, onOpened, onSeen, onNearTop, onAtBottom, active, reduced, settled });
   latest.current = { keys, win, onOpened, onSeen, onNearTop, onAtBottom, active, reduced, settled };
@@ -78,6 +84,15 @@ export function MessageList({
     const s = scroller.current!;
     return el.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop;
   };
+  /** Where the list has to stand to show a row in the middle, or the bottom. */
+  const goal = (to: string | null): number => {
+    const s = scroller.current!;
+    const end = Math.max(0, s.scrollHeight - s.clientHeight);
+    const el = to === null ? null : rowOf(to);
+    if (!el) return to === null ? end : s.scrollTop;
+    return Math.min(end, Math.max(0, topOf(el) - Math.max(24, (s.clientHeight - el.offsetHeight) / 2)));
+  };
+  const start = useRef<(to: string | null) => void>(() => undefined);
   const move = useCallback((change: (w: Win, total: number) => Win) => {
     setHeld((h) => {
       const next = change(h.win, h.keys.length);
@@ -106,12 +121,19 @@ export function MessageList({
   const place = useCallback(() => {
     const s = scroller.current;
     if (!s) return;
-    const jump = wanted.current ? rowOf(wanted.current) : null;
-    if (jump) {
+    if (wanted.current && rowOf(wanted.current)) {
+      const to = wanted.current;
       wanted.current = null;
-      const y = topOf(jump) - Math.max(24, (s.clientHeight - jump.offsetHeight) / 2);
-      const near = Math.abs(y - s.scrollTop) < 2400;
-      s.scrollTo({ top: y, behavior: near && !latest.current.reduced ? 'smooth' : 'instant' });
+      start.current(to);
+      return;
+    }
+    if (glide.current) {
+      // Something changed on the way: go straight to where the target is now.
+      const y = goal(glide.current.to);
+      if (Math.abs(y - glide.current.y) > 1) {
+        glide.current.y = y;
+        s.scrollTo({ top: y, behavior: 'instant' });
+      }
       return;
     }
     if (mode.current === 'opening') {
@@ -185,12 +207,21 @@ export function MessageList({
   }, [place, capture, look]);
 
   const frame = useRef(0);
+  const arrive = useRef<() => void>(() => undefined);
   const onScroll = (): void => {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = 0;
       const s = scroller.current;
       if (!s) return;
+      if (glide.current) {
+        if (Math.abs(s.scrollTop - glide.current.y) > 1) {
+          look();
+          return;
+        }
+        clearTimeout(glide.current.timer);
+        glide.current = null;
+      }
       if (mode.current !== 'opening') {
         const bottomNow = s.scrollHeight - s.scrollTop - s.clientHeight <= AT_BOTTOM_PX && atTail(latest.current.win, latest.current.keys.length);
         if (bottomNow) latest.current.onAtBottom();
@@ -200,7 +231,39 @@ export function MessageList({
       look();
     });
   };
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  arrive.current = onScroll;
+  start.current = (to) => {
+    const s = scroller.current;
+    if (!s) return;
+    if (glide.current) clearTimeout(glide.current.timer);
+    const y = goal(to);
+    // A new screen opens at the place; on one that is being read the eye can follow, unless it is far.
+    const smooth = !cut.current && !latest.current.reduced && Math.abs(y - s.scrollTop) < 2400;
+    cut.current = false;
+    const timer = setTimeout(() => {
+      if (!glide.current) return;
+      const last = goal(glide.current.to);
+      glide.current = null;
+      if (scroller.current) scroller.current.scrollTop = last;
+      arrive.current();
+    }, GLIDE_MS);
+    glide.current = { to, y, timer };
+    s.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'instant' });
+    arrive.current();
+  };
+  /** A finger, a wheel or a key takes over. */
+  const touched = (): void => {
+    if (glide.current) {
+      clearTimeout(glide.current.timer);
+      glide.current = null;
+      capture();
+    }
+    endOpening();
+  };
+  useEffect(() => () => {
+    cancelAnimationFrame(frame.current);
+    if (glide.current) clearTimeout(glide.current.timer);
+  }, []);
 
   // Which of their messages are at least half visible. Rows taller than the screen count when they fill half of it.
   const visible = useRef(new Set<string>());
@@ -249,6 +312,7 @@ export function MessageList({
     const { keys: all, win: w } = latest.current;
     const i = all.indexOf(id);
     if (i < 0) return false;
+    cut.current = mode.current === 'opening';
     if (mode.current === 'opening') endOpening();
     mode.current = 'free';
     wanted.current = id;
@@ -260,9 +324,8 @@ export function MessageList({
     if (mode.current === 'opening') endOpening();
     mode.current = 'bottom';
     const { keys: all, win: w } = latest.current;
-    const s = scroller.current;
     if (!atTail(w, all.length)) move((_, total) => tail(total));
-    else if (s) s.scrollTo({ top: s.scrollHeight, behavior: latest.current.reduced ? 'instant' : 'smooth' });
+    else start.current(null);
     latest.current.onAtBottom();
   }, [endOpening, move]);
   useImperativeHandle(ref, () => ({
@@ -275,7 +338,7 @@ export function MessageList({
       <div
         ref={scroller} role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages" tabIndex={-1}
         className="h-full overflow-y-auto overflow-x-hidden overscroll-contain outline-none [overflow-anchor:none]"
-        onScroll={onScroll} onPointerDown={endOpening} onWheel={endOpening} onKeyDown={endOpening}
+        onScroll={onScroll} onPointerDown={touched} onWheel={touched} onKeyDown={touched}
       >
         <div ref={content} className="relative flex min-h-full flex-col justify-end pb-1 pt-4">
           {win.start === 0 ? top : null}

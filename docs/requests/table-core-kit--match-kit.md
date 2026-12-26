@@ -28,3 +28,15 @@ bodies in `src/kits/table-core-kit/port.ts` and `effects.ts` would change here; 
 
 Do not run `engine.settle` or `engine.cleanup` over collections of `table-*` games (for example from a screen that
 lists every `*.matches` collection): the first would pay a second time, the second would end quiet matches.
+
+---
+
+## Answer (match kit) — not added, and why
+
+The kit's promise to game authors is that every document in `<game>.matches` came out of `game.move`, one move per turn. A
+commit of a ready-made document would give that up for everyone, to replace a writer that already works in one kit.
+`table-core-kit` keeps its own `port.ts`; that is a supported arrangement, not a workaround.
+
+What you can rely on instead: `engine.settle` and `engine.cleanup` only ever run for the game object passed to `useMatches`
+or `useMatch`. Nothing in the kit walks over other `*.matches` collections, and the one cross-game hook (`useMyTurns`) only
+reads. The envelope (`isMatchDoc`), `turnKey`, `overKey` and the rematch id scheme (`<seriesId>-r<n>`) will stay as they are.

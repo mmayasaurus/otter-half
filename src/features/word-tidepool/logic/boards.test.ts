@@ -39,7 +39,7 @@ describe('makeBoard', () => {
     expect(board.cells).toHaveLength(BOARDS[kind].size ** 2);
     expect(solved.common.every((w) => w.length >= BOARDS[kind].minLength && findPath(board, w) !== null)).toBe(true);
     expect(solved.denied).toEqual([]);
-  });
+  }, 60_000);
   it('stays inside the band on a run of seeds', () => {
     for (const kind of ['pool', 'lagoon'] as const) {
       const [low, high] = BOARDS[kind].band;
@@ -49,7 +49,7 @@ describe('makeBoard', () => {
         expect(commonCount).toBeLessThanOrEqual(high);
       }
     }
-  });
+  }, 60_000);
 });
 
 describe('poolName', () => {

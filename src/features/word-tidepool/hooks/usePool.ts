@@ -32,8 +32,8 @@ export async function closePool(poolId: string, reason: CloseReason, by: string,
   });
   if (!mine || !doc?.data.final) return;
   const { stars } = doc.data.final;
+  for (const id of to ? [by, to] : [by]) await extra('clearing the invitation', () => notify.clear(noticeKey('coop', poolId, id)));
   if (to) {
-    await extra('clearing the invitation', () => notify.clear(noticeKey('coop', poolId, to)));
     if (partnerAway) {
       await extra('the closing notice', () => notify.partner({
         feature: ID, kind: 'info', title: `Pool closed: ${starText(stars)}`, body: `${doc.data.name}: see the whole haul.`,
@@ -106,12 +106,13 @@ export function usePool(poolId: string) {
       await db.set<FoundDoc>(COLL.found(poolId), word, doc, { ifRev: 0 });
       keepPending((p) => p.filter((w) => w !== word));
     } catch (err) {
-      if (err instanceof OfflineError) {
+      if (!(err instanceof ConflictError)) {
+        // Offline, or a hiccup on the way: the catch stays on this phone until it can be netted.
         keepPending((p) => (p.includes(word) ? p : [...p, word]));
         toast.say('rule', TOAST.pendingClaim, { silent: true });
+        if (!(err instanceof OfflineError)) throw err;
       } else {
         keepPending((p) => p.filter((w) => w !== word));
-        if (!(err instanceof ConflictError)) throw err;
         // My other device, or a retry that had in fact arrived, is not somebody else's catch.
         if (db.get<FoundDoc>(COLL.found(poolId), word)?.data?.by !== me.id) toast.say('repeat', fill(TOAST.netted, { partner: partner?.name ?? 'Your partner' }));
       }
@@ -131,8 +132,11 @@ export function usePool(poolId: string) {
     })();
   }, [online, open, pending, claim]);
 
-  const partnerHere = presence.online && (presence.state.tidepool as { id?: string } | undefined)?.id === poolId;
-  const close = useCallback((reason: CloseReason) => closePool(poolId, reason, me.id, partner?.id ?? null, !partnerHere), [poolId, partnerHere, me.id, partner?.id]);
+  const place = presence.state.tidepool as { at?: string; id?: string } | null | undefined;
+  /** Looking at this pool at all: in the water, or reading its result. */
+  const partnerWatching = presence.online && place?.id === poolId;
+  const partnerHere = partnerWatching && place?.at === 'coop';
+  const close = useCallback((reason: CloseReason) => closePool(poolId, reason, me.id, partner?.id ?? null, !partnerWatching), [poolId, partnerWatching, me.id, partner?.id]);
 
   // The pool closes by itself: at once when it is empty, or when both of us have surfaced.
   const settled = open && !foundLoading && docs.length > 0;

@@ -1,12 +1,12 @@
 // Two phones in Still Water. Everything here is private, so half of this script checks what the other phone
 // does NOT show. The sessions run in real time: the app keeps time with the server, not with the page.
-export const timeout = 1800; // real sessions of 40 to 65 seconds, on a machine that is often busy
+export const timeout = 900; // real sessions of 35 to 65 seconds, on a machine that is often busy
 
 const VENT = 'zanzibar-lighthouse-pickle-4417';
 
 export default async function play({ a, b, open, goto, reload, shot, step, expect, log, allowErrors }) {
   const slow = { timeout: 45_000 };
-  const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click();
+  const press = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first().click();
   const heading = (page, name) => page.getByRole('heading', { name, exact: true }).first();
   const careToast = (page) => page.getByRole('status', { name: 'Care logged' });
   const entries = (page) => page.locator('[data-entry]').evaluateAll((els) => els.map((el) => el.getAttribute('data-entry')));
@@ -72,7 +72,7 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
       expect(await entries(page)).toEqual(usual);
       await expect(page.getByText('For rough moments. Three quick things.')).toBeVisible();
     }
-    await shot('menu', { full: true });
+    await shot('menu', { fullPage: true });
     await press(a, 'Sleep');
     expect(await entries(a)).toEqual(['long-ebb', 'unknot', 'lullaby-count', 'listen']);
     await a.getByRole('radio', { name: 'Up to a minute' }).click();
@@ -96,19 +96,20 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
       ['/?tool=release&stops=7', '/f/pet-calm/unknot?stops=7'],
       ['/?tool=sound&scape=drizzle', '/f/pet-calm/sound?scape=drizzle'],
     ];
-    for (const [sub, want] of lands) {
-      await open(a, sub);
-      await expect.poll(() => at(a), slow).toBe(want);
-    }
-    await open(a, '/?tool=breath');
+    const visit = async (page, list) => {
+      for (const [sub, want] of list) {
+        await open(page, sub);
+        await expect.poll(() => at(page), slow).toBe(want);
+      }
+    };
+    await Promise.all([visit(a, lands.slice(1, 3).concat(lands.slice(0, 1))), visit(b, lands.slice(3))]);
     await expect(a.locator('[data-pattern]')).toHaveCount(5);
-    await shot('patterns', { only: 'a', full: true });
-    await open(a, '/?tool=nonsense');
+    await shot('patterns', { only: 'a', fullPage: true });
+    await Promise.all([open(a, '/?tool=nonsense'), open(b, '/')]);
     await expect(heading(a, 'Still Water')).toBeVisible(slow);
   });
 
   await step('A sweeps the room while B unknots', async () => {
-    await open(a, '/');
     await a.locator('[data-entry="sense-sweep"] button').click();
     await b.locator('[data-entry="unknot"] button').click();
     await expect(b.getByText('Skip any stop.', { exact: false })).toBeVisible(slow);
@@ -249,6 +250,7 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
     const mine = logged(sent.b).slice(before);
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ kind: 'breath', refId: 'even-tide', minutes: 1, share: 'me' });
+    await expect(b.getByText(/^Breathe this with /)).toBeVisible();
     await b.getByRole('button', { name: 'More', exact: true }).click();
     await b.getByRole('menuitem', { name: 'Take it back' }).click();
     await expect(b.getByText('Taken back.', { exact: true })).toBeVisible(slow);
@@ -257,7 +259,7 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
 
   await step('a short float ends kindly and logs nothing', async () => {
     const before = logged(sent.b).length;
-    await open(b, '/breath/go?pattern=even-tide&seconds=60');
+    await open(b, '/breath/go?pattern=even-tide&seconds=60&from=%2Ff%2Fpet-goals%2F%3Freturned%3Dabc');
     await press(b, 'Begin');
     await b.locator('[data-pacer="breathing"]').waitFor(slow);
     await seconds(b, 5);
@@ -267,6 +269,17 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
     expect(await seen(b, 'care')).toBe(0);
     await shot('early', { only: 'b' });
     expect(logged(sent.b)).toHaveLength(before);
+    await press(b, 'Done'); // back to whoever sent me
+    await expect.poll(() => at(b), slow).toContain('/f/pet-goals');
+    await b.waitForLoadState('networkidle');
+  });
+
+  await step('pinning opens a prefilled goal and saves nothing', async () => {
+    await open(b, '/done?tool=unknot&ref=unknot-7&stops=7');
+    await press(b, /Pin as a goal/);
+    await expect.poll(() => at(b), slow).toContain('/f/pet-goals/new?title=Unknot');
+    await expect.poll(() => b.evaluate(() => [...document.querySelectorAll('input')].some((i) => i.value === 'Unknot')), slow).toBe(true);
+    await shot('pin-as-a-goal', { only: 'b' });
   });
 
   await step('no signal: A takes one slow minute in the Lee while B listens to the swell', async () => {

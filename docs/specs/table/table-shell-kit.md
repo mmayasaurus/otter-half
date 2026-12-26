@@ -59,7 +59,7 @@ A = the partner who moves first in this story. Names stand in for the members' d
 | Moment | Phone A | Phone B |
 |---|---|---|
 | A taps a spot (async, B not in the match) | Ghost of the move on the board, status "Happy with that?", primary **Play**, secondary **Undo** (clears the ghost). Nothing is written. | Nothing. |
-| A presses **Play** | Move animates at once (perfect-information games) while the compare-and-set commit is in flight; button shows a spinner for at most the round trip. On success: status "B's go", secondary **Take it back** (free undo). | Core sends one "your turn" notification on the seat flip. The lobby row moves to **Your go**. |
+| A presses **Play** | A move that reveals nothing animates at once while the compare-and-set commit is in flight. A roll, a draw or a shot shows "Playing…" until the server has it, then animates (4.7). On success: status "B's go", secondary **Take it back** (free undo). | Core sends one "your turn" notification on the seat flip. The lobby row moves to **Your go**. |
 | A takes it back before B looks | Board returns; status "Your go". Toast: "Taken back. Nobody saw a thing." | The row returns to "A's go". If the notification was already delivered it opens the match, which simply shows A's go. |
 | B opens the match (notification or lobby) | Status changes to "B's here" on B's otter (presence). **Take it back** becomes **Oops…** as soon as B's seen marker passes the move. | Board appears as B last saw it; the Catch-up bar shows A's otter and "A drops a disc in column 4"; the move animates; a postcard shows if A attached one; then the turn bar says "Your go". |
 | Both are in the match (live) | Taps commit instantly; a 3-second **Undo** chip appears unless the move revealed information. If B is considering a move, A sees it as a ghost with B's pattern. | Same. A's commits animate at normal move speed (no Catch-up chrome), with a soft chime. |
@@ -416,9 +416,13 @@ These rules are what make Catch-up, live arrivals and optimistic moves work the 
 9. The View never renders its own Play, Undo or End turn buttons, turn indicator, names or scores; those
    are the turn bar's. It may render game controls that belong on the table (a Roll button, a hand, a
    sort button).
-10. **`session.view` is not `view`.** Core's session already contains my move while it is in flight, and my partner's
+10. **`session.view` is not `view`.** Core's session can already contain my move while it is in flight, and my partner's
     move the moment it arrives. A View draws the `view` prop only.
-11. The View must fit the height it is given without scrolling the page (4.5) and must not assume `me` is
+11. **Rolls, draws and flips arrive when they are certain.** After `propose` of a move for which `game.reveals` is true,
+    `view` stays put and `playing` stays null while `session.busy` is true; `playing` comes once the server has the move.
+    Draw the wait as anticipation (a shaking cup, a card tugged at the stock), never as a value. A View that also waits
+    for `session.busy` to clear before it turns a card over is correct and needs no change.
+12. The View must fit the height it is given without scrolling the page (4.5) and must not assume `me` is
     seat 0. Seats belong to people, not to turns: seat 0 is the same partner in every match (core sorts the two members).
 
 ### 3.6 Usage: a custom layout
@@ -594,7 +598,7 @@ Defaults (`defaultDraft`, pure):
 | Field | Default |
 |---|---|
 | mode | link `mode` if available; else the member's last mode for this game if available; else the first available |
-| rules | link `preset` if valid; else Our Rules if saved; else `def.defaultPresetId`; else the first preset of kind `classic`; else `defaultRules(specs)`. A preset's rules are core's `applyPreset(specs, preset)`. Only `def.presets` are listed; an id that is not among them is ignored without a message. |
+| rules | link `preset` if valid; else Our Rules if saved; else `def.defaultPresetId`; else the first preset of kind `classic`; else `defaultRules(specs)`. Two presets may have kind `quick`. A preset's rules are core's `applyPreset(specs, preset)`. Only `def.presets` are listed; an id that is not among them is ignored without a message. |
 | level | the member's last level for this game; else `swell`; else the middle entry of `def.bot.levels` |
 | who starts | automatic (the `first` option is left undefined so core applies loser-starts, or random for a first match) |
 | stake, tags, series | from the link |
@@ -630,14 +634,16 @@ Portrait, 360–430 px wide. Top to bottom inside `Screen` (`scroll={false}`, `p
 
 | Region | Height | Content |
 |---|---|---|
-| Header | platform `Screen` header (about 52 px) | back, title, menu button |
-| Chip row | 28 px, hidden when empty | rules name or preset title; up to 2 rule chips then "+N"; Tide level; Head Start; stake; series. Scrolls sideways inside itself, never the page. |
+| Header | platform `Screen` header (56 px) | back, title, menu button |
+| Chip row | 24 px, hidden when empty | rules name or preset title; up to 2 rule chips then "+N"; Tide level; Head Start; stake; series. Scrolls sideways inside itself, never the page. |
 | Banner | 0 or 48 px | a pending request, or the offline hold |
 | View area | flexible, `min-h-0`, at least `layout.minViewPx ?? 328` | `def.View`, centred; 16 px side gutters are the View's to use |
 | Caption strip | 28 px, always reserved | why-line, `say`, coach line or core's `notice`; during Catch-up, the step text |
-| Turn bar | 48 px status row + 56 px button row (button row collapses when there is nothing to press) + bottom safe area | 4.10 |
+| Turn bar | 44 px status row + 52 px button row (button row collapses when there is nothing to press) + bottom safe area | 4.10 |
 
-At 360 × 640 this leaves about 436 px for the View area with both bar rows showing. The shell sets the CSS
+At 360 × 640 this leaves **436 px** for the View area with the chip row and both bar rows showing
+(640 − 56 − 24 − 28 − 44 − 52), and 460 px without chips. Treat 436 as a promise: some twenty Views are laid out against it
+and several use all of it, so no row may grow in its normal state. The shell sets the CSS
 variable `--table-view-h` on the View area with its measured height so Views can size boards with
 `min(100%, var(--table-view-h))`. If the measured height is below `minViewPx`, the chip row is hidden
 first, then the caption strip overlays the bottom of the View area.
@@ -664,7 +670,7 @@ With `comfort.leftHanded` the primary and secondary buttons swap sides. Nothing 
 | `instant` | commit | — | no Play button |
 | `instant-undo` | commit; the 3-second Undo chip shows while `session.canUndo === 'live'` (4.9) | — | Undo chip |
 | `preview` | set `proposed = m`; send the ghost (rule below) | commit, if at least 350 ms have passed since the first call and `comfort.confirm !== 'always'` | **Play** (or **End turn** for `multiStep`, or `layout.primaryLabel`) and **Undo** |
-| `explicit` | with `direct: true`: commit. Otherwise set `proposed = m`. | never commits (reveals are confirmed by the button only) | primary with the note "Can't be taken back" |
+| `explicit` | with `direct: true`: commit. Otherwise set `proposed = m`. | never commits (reveals are confirmed by the button only) | primary with the note "Can't be taken back" as a small second line inside the button |
 
 Proposing a different move replaces the proposal. `cancel()` and the bar's **Undo** clear it.
 `o.note` is kept with the proposal and passed to `session.play(m, { note })`.
@@ -688,7 +694,9 @@ times per match. `hints` is core's `useLearnerHints(game.id)`: comfort 'on', or 
 **Hint** (solo only). When the bot handle has `hint`, the menu of a practice game starts with "What would the Tide
 do?" and the caption strip carries a small lamp button on my turn. Pressing it awaits `handle.hint(view, me)`; the
 answer goes to `ViewProps.hint` and the caption shows one line of `def.bot.lines?.hint` ("A nudge from the Tide.").
-It clears when I propose or commit. `null` or a rejection: "The Tide has no opinion on this one." Never in partner or
+It clears when I propose or commit. `null` or a rejection: "The Tide has no opinion on this one." An answer or a
+rejection that comes after I have moved, undone or left is dropped without a word (an error named `BotCancelled` always
+is). Never in partner or
 team matches: it would be the phone playing your partner for you.
 
 **Postcards.** In a partner match that is not live, with `TABLE_CAPS.notes`, a proposal shows a text link "Add a
@@ -699,25 +707,30 @@ the link starts filled in.
 
 ### 4.7 Commit, hold, stale and offline
 
-Core's `session.play` checks the move, puts it into `session.view` and `justPlayed` **at once**, writes it with
-compare-and-set, retries up to three times while the partner's write did not concern it, and takes it back out if
-it cannot land. The shell adds presentation only.
+Core's `session.play` checks the move, writes it with compare-and-set, retries up to three times while the partner's
+write did not concern it, and takes it back out if it cannot land. A move that reveals nothing is in `session.view` and
+`justPlayed` **at once**; one that reveals something only when the server has it (Core §4.5 step 8). The shell adds
+presentation only.
 
 `commit(m)`:
 
 1. Clear the proposal. Set `hold = 'committing'`; `interactive` is false; the primary button shows `loading` only
    if the write takes longer than 250 ms, so a normal move never flickers.
 2. `const p = session.play(m, note ? { note } : undefined)`. The new `justPlayed.key` arrives with the next snapshot
-   and becomes a batch (4.8), so the move animates while the write is in flight, in hidden games too.
+   and becomes a batch (4.8). For a move that reveals nothing that is at once, so it animates while the write is in
+   flight, in hidden games too. **When `game.reveals(view, m)` is true** (partner and team; solo writes are local) no batch
+   may play before the result is `ok`: the status says "Playing…", the View sees `session.busy`, and the board stands
+   still. The shell enforces this itself by gating the batch (`Batch.gated`), so it also holds while core still shows such
+   moves early, and because a follow-up forced step can be the part that reveals.
 3. Act on the resolved result; `session.play` never rejects. Every failure has a displayable `message`.
 
 | Result | Behaviour |
 |---|---|
 | `{ ok: true }` | `hold = 'none'`; `haptics.light()`; `sfx.play('place')` unless `layout.ownSounds`. If `commitNo` differs from the batch's number (the partner's half of a `'both'` phase landed first), set `lastQueuedN` to it. |
-| `stale` | Drop the optimistic batch, cross-fade to `session.view` in 200 ms, clear the proposal, show `message`. No retry: core has already tried. |
+| `stale` | Drop the optimistic or gated batch, cross-fade to `session.view` in 200 ms, clear the proposal, show `message`. No retry: core has already tried. |
 | `illegal`, `not-your-turn`, `shelved`, `over` | As `stale`, with `game.explainIllegal?.(view, m, me)` in place of `message` when it returns a line. |
 | `busy` | Ignore. The first write is still on its way. |
-| `offline` | Drop the optimistic batch; put `proposed = m` (and its note) back; `hold = 'offline'` with `heldAt = commitNo`; banner "You're offline. Your move will be ready to play when you're back." Primary becomes **Try again**; secondary **Undo** clears the hold. |
+| `offline` | Drop the optimistic or gated batch; put `proposed = m` (and its note) back; `hold = 'offline'` with `heldAt = commitNo`; banner "You're offline. Your move will be ready to play when you're back." Primary becomes **Try again**; secondary **Undo** clears the hold. |
 
 **Held move.** When `session.online` turns true, `commitNo === heldAt`, it is still my turn and the screen is still
 mounted, `commit(m)` runs once by itself, after which the caption says "Back online. Move played." If the position has
@@ -865,7 +878,7 @@ limit on take-backs, and no count of them is shown in v1 (R4).
 
 ### 4.10 Turn bar
 
-Status row (48 px): my side on the left, the other side on the right, the status text between them.
+Status row (44 px; it may grow with large text): my side on the left, the other side on the right, the status text between them.
 Each side: avatar (32 px; `Avatar` with presence dot for a member, `AvatarPair` for the couple's seat in
 team mode, `TideMark` for the bot), display name (truncated at 12 characters), and the score as a numeral
 in the display font. Scores default to `game.scores?.(shown.view)`, so they change with the animation and not before it; `scores`
@@ -891,12 +904,12 @@ Status text, first matching row wins:
 | waiting, partner in the match | "Sam's go · Sam's here" |
 | waiting | "Sam's go. We'll let you know when it's yours." |
 
-Button row (56 px; buttons 48 px tall; the primary takes two thirds of the width):
+Button row (52 px; buttons 48 px tall; the primary takes two thirds of the width):
 
 | Phase | Primary | Secondary |
 |---|---|---|
 | play, proposal, policy `preview` | **Play** (`layout.primaryLabel` if set; **End turn** for `multiStep`) | **Undo** |
-| play, proposal, policy `explicit` | the same label, with the note "Can't be taken back" under it | **Undo** |
+| play, proposal, policy `explicit` | the same label, with the note "Can't be taken back" as a second line (12 px) inside the button, so the row keeps its height | **Undo** |
 | play, no proposal, `multiStep` | **End turn** (or `primaryLabel`), disabled | per 4.9 |
 | play, no proposal | none | per 4.9 |
 | waiting | none | per 4.9 |
@@ -920,7 +933,8 @@ acting seat; the far side's name and score are rotated 180° at the top edge of 
 | Move log | always | `MoveLog` sheet |
 | Chat with Sam | partner or team, paired | `nav.open('us-chat')` |
 | Offer a draw | `session.canOfferDraw` | `confirmDialog`: "Offer Sam a draw?" → `session.offerDraw()` |
-| Call it | partner or team, active | `confirmDialog` (danger): "Call it here? This one goes to Sam. Well played either way." (team: "Call it? The Tide takes this one.") → `session.resign()`. When fewer than `minCommitsEach` moves have been made by either partner (counted from `history()`), core records no result, and the body reads "It's early days, so this one just gets put away. Nobody takes it." |
+| Call it | partner or team, active | `confirmDialog` (danger): "Call it here? This one goes to Sam. Well played either way." (team: "Call it? The Tide takes this one.") → `session.resign()`. When either partner has made fewer moves than core's `payFor(game, session.presetId).minCommitsEach` (in team mode half
+of it, rounded up; counted from `history()`, without automatic ones), core records no result, and the body reads "It's early days, so this one just gets put away. Nobody takes it." |
 | Put it on the Back Shelf | partner or team, active | `confirmDialog`: "Put this game on the Back Shelf? It keeps its place, and either of you can bring it back." → `session.shelve()`, toast "On the Back Shelf.", go to the lobby |
 | What would the Tide do? | solo, the bot has `hint`, my go | 4.6 |
 | Start over | solo | `confirmDialog`: "Start fresh? This practice game will be cleared." → new-match sheet in solo mode |
@@ -1130,6 +1144,8 @@ Conflict rules seen by a player are in 4.7. Growth: nothing here grows; `last` h
 | R8 | A read-only look at a practice slot, `useSoloSummary(game, slot)` | request | `useSoloSession` with `idleBot`. Known wart: a compulsory move of mine may be auto-played while the lobby is open. |
 | R9 | `stablePlayers` exported from the index | request | mirrored in `seatOfMember`, tested against a created match |
 | R10 | `updatedBy` / `updatedAt` from `useOurRules` | request | "updated by Sam" is left out |
+| R11 | Moves that reveal stay out of `view` and `justPlayed` until the server has them (Core §4.5 step 8) | specified, not built | the shell's own gate (4.7) gives the same result on screen |
+| R12 | `payFor(game, presetId)` for weight and floor (Core §3.7) | specified, not built | `catalogEntry(game).minCommitsEach`; only the "early days" sentence can be wrong, for Go's First Catch |
 
 File them as one request, `docs/requests/table-shell-kit--core.md`, when building.
 
@@ -1353,7 +1369,8 @@ a move that reveals) and `duo` (`'both'` phase, `multiStep`). "A" and "B" are th
 8. In `duo`, both phones commit in the same second: both commits land, neither phone loses its half-built turn, and no
    error text shows.
 9. In `shells`, no phone's DOM, live region, move log or ghost channel contains the other partner's hidden values
-   before the match is over; the revealing move needs the button and then shows "Can't be undone".
+   before the match is over; the revealing move needs the button and then shows "Can't be undone". With the network slowed to 2 s, nothing it
+   reveals is in the DOM before the answer; with the connection cut during the write, nothing ever is.
 10. A View that throws, one that never calls `onPlayed`, and one that calls it twice all leave the match playable
     (error boundary, watchdog ≤ 6 s, second call ignored).
 11. The match ends on A: both phones show the same headline and sub-line; confetti only on the winner's phone; after a
@@ -1367,7 +1384,8 @@ a move that reveals) and `duo` (`'both'` phase, `multiStep`). "A" and "B" are th
 16. Every query form in 4.1 parses as listed (table test), unknown values are ignored, and `?preset=` of an unknown id
     opens the sheet on the default.
 17. Changing any comfort control applies to the match under the sheet without a reload, on that phone only.
-18. At 360 × 640 with both bar rows, the View area is at least 430 px tall, there is no page scroll in any direction, and
+18. At 360 × 640 with chips and both bar rows, the View area is at least 436 px tall, and proposing a move does not change
+    its height; there is no page scroll in any direction, and
     `--table-view-h` equals its height. Both themes pass; reduced motion shows no slides.
 19. `copy.test.ts` passes: lengths, quantities and the banned words of section 6. The status table of 4.10 has one test per row.
 20. No request, document or notification is produced by the shell itself: a test with a fake core session finds no other
@@ -1443,7 +1461,7 @@ a catch-up step, the result on both phones and the comfort sheet in dark mode.
 | A cold deep link has no history. | 4.1: replace to the lobby instead of `nav.back()`. |
 | Team mode, tabletop and series are switched off in core. | Branches are written and unit-tested against fakes; they show themselves when core's caps change. Do not add shell flags. |
 | Some Views animate and play sounds, others do not. | `layout.ownSounds`; the board and dice kits' games set it. |
-| 436 px is tight for tall games. | `minViewPx`, chip row first to go; games above 440 px must scroll inside themselves. |
+| 436 px is tight for tall games. | Row heights in 4.5 are fixed to give exactly that; `minViewPx`, chip row first to go; games above 436 px must scroll inside themselves. |
 | The bench may not find a route for `/dev/kit/<id>`. | The kit uses its own `dev/demo.html`, not an app route. |
 
 ### 11.5 Additions beyond the overview's sketch
@@ -1468,6 +1486,9 @@ They answer requests in the game specs as follows.
 | `table-crazy-eights` | `ViewProps.policyFor`; history is not read per commit |
 | `table-dice-kit`, `table-cards-kit`, `table-board-kit` | `luck` gets names; `comfort.extra`; `comfort.cards = CARD_OPTIONS`-shaped object; `ownSounds` |
 | `table-bot-kit` | `setPace`, `status`, `lines`, level card, **Hint** in practice only |
+| `table-yacht` A1, `table-deciders` A1, `table-dice-kit`, `table-ten-thousand` A3 | reveals wait for the server (4.7, 3.5 rule 11) |
+| `table-yacht` A2, A7 | `hideWhoStarts` with `bothStatus`; the disabled primary reads `primaryLabel` |
+| `table-rummy`, `table-go`, `table-liars-dice`, `table-sea-battle` | `multiStep` skips the single-move legality check (4.6 step 2) |
 | `table-nook` | link builders are exported (`buildTableLink`); every query in overview 5.3 is honoured; shelved matches open read-only |
 
 ### 11.6 v1 and later
@@ -1481,3 +1502,17 @@ turns it on; (3) the illustrated Fair Shake card; (4) series: chip, picker, "bes
 curtain; (6) the Head Start offer as a request to the partner; (7) stationery for postcards; (8) a 15-second replay of a finished match.
 If the session runs short, cut from the end of 11.1's build order: `RaceTrack`, `Curtain`, Hint, then the postcard link; never the
 queue, the offline hold or the two-phone run.
+
+### 11.7 Changes
+
+**26 December 2026 (review).** Written while the kit was being built; items 1 and 2 may touch code that exists.
+
+1. **Row heights** (4.5, 4.10): chip row 24 px, status row 44 px, button row 52 px, platform header 56 px. The first figures
+   added up to 424 px, not the 436 px that the game specs were given. In the current draft the rows are 36, 48 and 56 px,
+   which leaves 416 px: too little for Yacht (436), Chess (432), Sea Battle and Morris (428).
+2. The note "Can't be taken back" sits inside the button, so the board does not shrink when a move is proposed.
+3. **Reveals wait for the server** (2.2, 3.5 rule 11, 4.7). The draft's `gated` batches already do this; the text said the
+   opposite. The old rule 11 is now rule 12.
+4. Late or cancelled hints are dropped silently (4.6).
+5. The "Call it" text uses `payFor` with the match's preset (4.11, R12).
+6. Asked for by all games and already in this spec, unchanged: `coach`, `luck` with names, `ownSounds`, `bot.card`, `multiStep`.

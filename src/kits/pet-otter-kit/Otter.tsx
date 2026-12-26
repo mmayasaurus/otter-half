@@ -35,22 +35,41 @@ export function mergeLook(base: OtterLook, preview: OtterProps['preview'], previ
 
 const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
-/** Writes the live values as CSS variables, so the memoised art never hears about them. */
-export function useLiveVars(ref: RefObject<Element | null>, breath: number | undefined, loft: number | undefined, reduced: boolean): void {
+/** What a breath moves: `b` is the belly (0..1), `r` everything else (0 with reduced motion). */
+const LIVE: Record<string, (b: number, r: number) => string> = {
+  'ok-rise': (_, r) => `translateY(${(r * -3).toFixed(3)}px)`,
+  'ok-belly': (b) => `scale(${(1 + b * 0.03).toFixed(4)}, ${(1 + b * 0.06).toFixed(4)})`,
+  'ok-headrise': (_, r) => `translateY(${(r * -2.5).toFixed(3)}px)`,
+  'ok-armout-l': (_, r) => `rotate(${(r * 2).toFixed(3)}deg)`,
+  'ok-armout-r': (_, r) => `rotate(${(r * -2).toFixed(3)}deg)`,
+  'ok-ripple': (_, r) => `scale(${(1 + r * 0.08).toFixed(4)})`,
+  'ok-raft-live': (_, r) => `rotate(${(r * 1.2).toFixed(3)}deg)`,
+};
+const LIVE_SELECTOR = Object.keys(LIVE).map((c) => `.${c}`).join(',');
+
+/** Writes breath and loft onto the drawing itself, so the memoised art never hears about them. Breath goes straight
+    to the few groups it moves: as an inherited variable it would restyle every shape in the picture each frame. */
+export function useLiveValues(ref: RefObject<Element | null>, breath: number | undefined, loft: number | undefined, reduced: boolean): void {
+  const moved = useRef<Set<SVGElement>>(new Set());
+  // After every render, not only when breath changes: a new pose or partner brings new groups.
   useLayoutEffect(() => {
-    const style = (ref.current as SVGElement | HTMLElement | null)?.style;
-    if (!style) return;
-    if (breath === undefined) {
-      style.removeProperty('--ok-b');
-      style.removeProperty('--ok-r');
-    } else {
-      const b = clamp01(breath);
-      style.setProperty('--ok-b', (reduced ? b / 2 : b).toFixed(3));
-      style.setProperty('--ok-r', reduced ? '0' : b.toFixed(3));
+    // An otter drawn inside a scene's children has a breath of its own.
+    const next = new Set(breath === undefined ? [] : [...ref.current?.querySelectorAll<SVGElement>(LIVE_SELECTOR) ?? []].filter((el) => el.closest('.ok-svg') === ref.current));
+    for (const el of moved.current) if (!next.has(el)) el.style.transform = '';
+    moved.current = next;
+    if (breath === undefined) return;
+    const b = clamp01(breath) * (reduced ? 0.5 : 1);
+    const r = reduced ? 0 : b;
+    for (const el of next) {
+      const name = Object.keys(LIVE).find((c) => el.classList.contains(c));
+      if (name) el.style.transform = LIVE[name]!(b, r);
     }
-    if (loft === undefined) style.removeProperty('--ok-l');
-    else style.setProperty('--ok-l', clamp01(loft).toFixed(3));
-  }, [ref, breath, loft, reduced]);
+  });
+  useLayoutEffect(() => {
+    const style = (ref.current as SVGElement | null)?.style;
+    if (loft === undefined) style?.removeProperty('--ok-l');
+    else style?.setProperty('--ok-l', clamp01(loft).toFixed(3));
+  }, [ref, loft]);
 }
 
 interface Drawn { look: OtterLook; stage: OtterStage; baby: boolean; coatKey: string; wornKey: string; settled: boolean }
@@ -61,7 +80,7 @@ function OtterView({ profile, loading = false, ...props }: OtterProps & { profil
   const motion = animate && !reduced;
   const svg = usePauseOffscreen<SVGSVGElement>(true);
   const squash = useRef<HTMLSpanElement | null>(null);
-  useLiveVars(svg, breath, loft, reduced || !animate);
+  useLiveValues(svg, breath, loft, reduced || !animate);
 
   const lookKey = JSON.stringify(mergeLook(props.look ?? profile?.look ?? PLAIN, props.preview, props.previewLook));
   const look = useMemo(() => JSON.parse(lookKey) as OtterLook, [lookKey]);

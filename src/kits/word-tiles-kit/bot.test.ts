@@ -4,7 +4,7 @@ import { botMove, pickSwap, rackQuality } from './bot';
 import { encodeMove } from './codec';
 import { LEXICON_ONE, TIDE_BOARD, dictionary, realDictionary, stateFromDiagram } from './fixtures';
 import { createTestLexicon, createTileLexicon } from './lexicon';
-import { generateMoves } from './search';
+import { generateMoves, searchMoves } from './search';
 import { applyMove, newGame } from './state';
 import type { BotLevel, TileState } from './types';
 import { validateMove } from './validate';
@@ -84,6 +84,21 @@ describe('botMove', () => {
     for (let i = 0; i < 20; i++) {
       const check = validateMove(state, botMove(state, rude, 3, () => i / 20), rude);
       expect(check.ok && check.scored.words.some((w) => rude.isDenied!(w.word))).toBe(false);
+    }
+  });
+
+  it('never suggests a form of a denied word, however well it scores', { timeout: 120_000 }, () => {
+    const core = realDictionary();
+    const denied = (word: string): boolean => core.isDenied(word) || (/[^s]s$/.test(word) && core.isDenied(word.slice(0, -1)) && !core.isFamiliar(word));
+    const traps = [4, 5, 6, 7].flatMap((n) => core.words(n)).filter((w) => denied(w) && w.length >= 4);
+    expect(traps.length).toBeGreaterThan(40);
+    // The rack spells the word exactly and the raft is empty: before the check, most of these were the best play.
+    for (const trap of traps) {
+      const state: TileState = { ...newGame(1, 'solo'), racks: [[...trap], [...'eeeeeee']] };
+      const recap = searchMoves(state, lex, { limit: 1 }).moves;
+      const check = validateMove(state, botMove(state, lex, 3, () => 0.9), lex);
+      const words = [...recap.flatMap((m) => m.words), ...(check.ok ? check.scored.words : [])];
+      expect([check.ok, words.map((w) => w.word).filter(denied)], trap).toEqual([true, []]);
     }
   });
 

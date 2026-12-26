@@ -17,6 +17,7 @@ import { carry, doneTarget } from '../logic/params';
 import { forgetResult, lullabyRepeated, noteLullabyRepeat, useCareResult, useTakenBack } from '../store';
 import type { PauseId, ToolId, Variant } from '../types';
 import { HandOffRow, useHandOffs } from '../ui/HandOffRows';
+import { Pool } from '../ui/Pool';
 import { SettingsSheet } from './SettingsSheet';
 
 function doneLine(tool: string, ref: string, early: boolean, seed: number): string {
@@ -110,13 +111,15 @@ export function Done() {
       }
     >
       <div className="flex min-h-full flex-col gap-5 pb-4" data-still={reduced ? 'true' : undefined} data-done={early ? 'early' : 'counted'}>
-        <div className="flex flex-col items-center gap-3 pt-2 text-center">
-          <div className="relative">
-            {[0, 1, 2].map((i) => (
-              <span key={i} aria-hidden="true" className="pcl-ripple" style={{ animationDelay: `${i * 260}ms`, animationDuration: '1.6s' }} />
-            ))}
-            <Otter memberId={me.id} pose="float" face="content" size={132} animate />
-          </div>
+        <div className="flex flex-col gap-4 text-center">
+          <Pool flat={lee}>
+            <div className="relative">
+              {[0, 1, 2].map((i) => (
+                <span key={i} aria-hidden="true" className="pcl-ripple" style={{ animationDelay: `${i * 260}ms`, animationDuration: '1.6s' }} />
+              ))}
+              <Otter memberId={me.id} pose="float" face="content" size={168} animate />
+            </div>
+          </Pool>
           <h2 className="font-display text-2xl leading-tight text-balance text-ink">{doneLine(tool, ref, early, seed)}</h2>
         </div>
         {offers && (handOffs.length > 0 || next) && (

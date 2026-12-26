@@ -269,6 +269,17 @@ describe('levels and unlocks', () => {
   });
 });
 
+describe('signing out', () => {
+  it('leaves a pointer unsaved instead of failing', async () => {
+    raft.phoneA.sdk.session.get = () => ({ status: 'signed-out', space: null, me: null, partner: null }) as never;
+    await expect(a.store.markSeen({ level: 3 })).resolves.toBeUndefined();
+  });
+  it('stays calm when the write itself is refused', async () => {
+    raft.phoneA.sdk.db.batch = () => Promise.reject(new Error('Not signed in'));
+    await expect(a.store.markSeen({ level: 3 })).resolves.toBeUndefined();
+  });
+});
+
 describe('the janitor', () => {
   it('clears old daily bookkeeping and nothing else', async () => {
     await a.rewards.grant({ key: 'care.goal', moduleId: M, sourceId: 'g' });

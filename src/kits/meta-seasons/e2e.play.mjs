@@ -154,10 +154,10 @@ export default async function ({ a, b, shot, step, expect, ready, allowErrors })
     await both((p) => expect(p.getByText('Our anniversary is on Wednesday 13 January')).toBeVisible());
     await b.getByText('Our anniversary is on Wednesday 13 January').scrollIntoViewIfNeeded();
     await shot('home-prep');
-    await b.getByRole('button', { name: 'Got it' }).click();
+    await b.getByRole('region', { name: 'Our anniversary is on' }).getByRole('button', { name: 'Got it' }).click();
     await expect(b.getByText('step 3 of 28')).toBeVisible();
     await expect(b.getByText('First Slides').first()).toBeVisible();
-    await expect(a.getByRole('button', { name: 'Got it' })).toBeVisible();
+    await expect(a.getByRole('region', { name: 'Our anniversary is on' }).getByRole('button', { name: 'Got it' })).toBeVisible();
     await b.getByText('step 3 of 28').scrollIntoViewIfNeeded();
     await shot('home-path');
   });

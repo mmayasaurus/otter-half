@@ -14,10 +14,12 @@ const path = (page) => new URL(page.url()).pathname;
 const otters = async (page) => (await sdk(page, async ({ db }) => (await db.fetch('pet-otter-kit.otters')).map((d) => d.data)))
   .map((o) => `${o.name} in ${o.look.coat}`).sort();
 
-async function comeAboard(page, { name, otter, coat }) {
-  await tap(page, "It's from my person");
+async function comeAboard(expect, page, { name, otter, coat }) {
+  await expect(page.getByText('Wren saved you a spot on The Kelp Knot')).toBeVisible();
+  await tap(page, "That's my person");
   await page.getByLabel('What should we call you?').fill(name);
-  await page.getByRole('radio', { name: 'Kelp teal' }).click(); // the same colour as Wren
+  await expect(page.getByRole('radio', { name: "Wren's colour" })).toBeDisabled(); // nobody ends up with the same one
+  await page.getByRole('radio', { name: 'Tangerine' }).click();
   await tap(page, 'Next');
   await page.getByLabel('Name', { exact: true }).fill(otter);
   await choose(page, coat);
@@ -35,6 +37,10 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
   // meta-economy's overlay still writes "seen", and the SDK sends once more on the closing socket.
   allowErrors((text) => /Not signed in/.test(text) && /\/kits\/meta-economy\/|\bmarkSeen\b/.test(text));
   allowErrors('WebSocket is already in CLOSING or CLOSED state');
+  // meta-home puts the Bond ring, a button, inside its header button (docs/requests/meta-onboarding--home-ring-button.md).
+  // React logs a pair of messages; the first names the place, so a nested button anywhere else still fails the run.
+  allowErrors((text) => text.includes('cannot be a descendant of') && text.includes('Raft settings for'));
+  allowErrors(/cannot contain a nested/);
   let code = '';
   const at = (page, want) => expect.poll(() => path(page), { timeout: 30_000 }).toBe(want);
 
@@ -96,18 +102,15 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await at(b, '/install');
     await carryOn(b);
     await at(b, '/join');
-    await comeAboard(b, { name: 'Moss', otter: 'Bean', coat: 'Ember' });
-    await at(b, '/join');
     await expect(b.getByText(/A fresh one from your person takes two taps/)).toBeVisible();
     await shot('wrong-code');
   });
 
   await step('the wrong person boards, and is set ashore again; everything of mine is packed anew', async () => {
     await goto(b, `/join?c=${code}`);
-    await tap(b, "It's from my person");
-    await expect(b.getByLabel('What should we call you?')).toHaveValue('Moss');
-    await tap(b, 'Next');
-    await tap(b, 'Climb aboard');
+    await expect(b.getByText('Wren saved you a spot on The Kelp Knot')).toBeVisible();
+    await shot('whose-raft');
+    await comeAboard(expect, b, { name: 'Moss', otter: 'Bean', coat: 'Ember' });
     await at(b, '/welcome/aboard');
     await expect(a.getByText('Is this your person?')).toBeVisible({ timeout: 30_000 });
     await shot('is-this-your-person');
@@ -134,7 +137,7 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
   await step('with the new code my person takes the seat and is confirmed', async () => {
     await tap(b, 'Enter a different code');
     await goto(b, `/join?c=${code}`);
-    await comeAboard(b, { name: 'Juno', otter: 'Clementine', coat: 'Sand' });
+    await comeAboard(expect, b, { name: 'Juno', otter: 'Clementine', coat: 'Sand' });
     await at(b, '/welcome/aboard');
     await expect(a.getByText('Is this your person?')).toBeVisible({ timeout: 30_000 });
     await tap(a, "Yes, that's Juno");
@@ -143,17 +146,12 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await expect.poll(async () => (await docs(b, 'journey')).find((d) => d.id === 'confirm')?.data.by).toBeTruthy();
   });
 
-  await step('the same colour is sorted out, then the basket opens', async () => {
+  await step('the basket opens, but not the sealed answer', async () => {
     await expect(b.getByText('Welcome aboard The Kelp Knot.')).toBeVisible({ timeout: 30_000 });
-    await tap(b, 'Next');
-    await expect(b.getByText('Two of a kind')).toBeVisible();
-    await b.getByRole('radio', { name: 'Tangerine' }).click();
-    await shot('two-of-a-kind');
     await tap(b, 'Next');
     await b.locator('[data-basket-closed]').click();
     await expect(b.getByText('The spare key is under the blue pot.')).toBeVisible();
     await expect(b.getByText(HERS)).toHaveCount(0); // sealed until Juno has answered
-    await expect.poll(() => sdk(a, ({ session }) => session.get().partner.color)).not.toBe(await sdk(a, ({ session }) => session.get().me.color));
     await shot('basket-open');
     await tap(b, 'Next');
   });
@@ -202,6 +200,12 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
       await page.locator('[data-crates]').scrollIntoViewIfNeeded();
     }
     await expect.poll(async () => (await docs(a, 'planks')).length).toBe(2);
+    for (const page of [a, b]) { // the first ring of Bond has just closed; that sheet belongs to meta-economy
+      const lovely = page.getByRole('button', { name: 'Lovely' });
+      await lovely.waitFor({ timeout: 5000 }).then(() => lovely.click(), () => {});
+      await expect(lovely).toHaveCount(0);
+      await page.locator('[data-crates]').scrollIntoViewIfNeeded();
+    }
     await shot('home');
     await goto(a, '/welcome/invite');
     await expect(a.getByText("You're both aboard")).toBeVisible();

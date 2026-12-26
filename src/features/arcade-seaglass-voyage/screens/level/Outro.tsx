@@ -7,8 +7,9 @@ import type { RewardGrant } from '@/kits/arcade-kit';
 import { useCalmEffects } from '@/kits/arcade-board-kit';
 import { ALL_CHARTED_CAPPED } from '../../content/chapters';
 import { OUTRO_LINES, pick } from '../../content/copy';
+import { GAME_ID } from '../../logic/constants';
 import { useClaims, type Voyage } from '../../data/store';
-import { campaignLen, chapterOf, isOpenSea, lastLevelOf, levelFor } from '../../logic/levels';
+import { campaignLen, chapterOf, chartLevel, isLevel, isOpenSea, lastLevelOf } from '../../logic/levels';
 import { ChapterCard } from '../ChapterCard';
 import { GoldPin, StarColumns, StarIcon, StarRow, fmt, starsWord } from '../bits';
 import { placeName } from './Intro';
@@ -55,8 +56,13 @@ export function Outro({ n, done, voyage, grants, onNext, onAgain, onChart }: {
   const theirs = chart.marks.get(n)?.theirs ?? summary.theirs;
   const chapter = chapterOf(n);
   const finishedIsland = summary.opened && !isOpenSea(n) && n === lastLevelOf(chapter, campaignLen());
-  const hasNext = levelFor(n + 1) !== null;
+  const hasNext = isLevel(n + 1);
   const { shells, pearls } = totals(grants);
+
+  // An Open Sea level takes a moment to chart; the next one can be ready by the time it is wanted.
+  useEffect(() => {
+    if (hasNext) chartLevel(n + 1).catch((err: unknown) => { console.warn(`${GAME_ID}: chart ahead`, err); });
+  }, [hasNext, n]);
 
   useEffect(() => {
     if (calm) { sfx.play('success'); haptics.success(); return undefined; }
@@ -153,7 +159,7 @@ export function Outro({ n, done, voyage, grants, onNext, onAgain, onChart }: {
           mineLine={(
             <>
               <StarRow n={run.stars} size={22} label={`${starsWord(run.stars)} this time`} />
-              <span className="text-sm text-ink-2 nums">best {after.stars} ★ · {fmt(after.best)}</span>
+              <span className="text-sm text-ink-2 nums">Best {after.stars} ★ · {fmt(after.best)}</span>
             </>
           )}
         />

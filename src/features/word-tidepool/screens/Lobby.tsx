@@ -5,11 +5,11 @@ import { db, now, useCollection, useConnection, useMe, usePartner } from '@/core
 import { Badge, Button, Card, EmptyState, formatClock, ListRow, PartnerGate, Screen, Section, Skeleton, TimeAgo } from '@/core/ui';
 import { useDictionary } from '@/kits/word-kit';
 import { VouchInbox } from '@/kits/word-play-kit';
-import { PoolArt } from '../components/art';
+import { PoolScene } from '../components/art';
 import { Options } from '../components/Options';
 import { Stars } from '../components/StarMeter';
 import { BOARDS, COLL, ID, KEEP_FINISHED_SETS } from '../config';
-import { STYLE_LABEL } from '../data/copy';
+import { STYLE_BLURB, STYLE_LABEL } from '../data/copy';
 import { extra } from '../hooks/boards';
 import { usePartnerPlace } from '../hooks/useHere';
 import { closePool, isExpired } from '../hooks/usePool';
@@ -35,7 +35,7 @@ export function Lobby() {
   const waitingAt = place?.at === 'live' && sets.some((s) => s.id === place.id) ? place.id : null;
   const history = useMemo(() => historyOf(sets, pools), [sets, pools]);
   return (
-    <Screen title="Tidepool" subtitle="Trace words before the water comes back" actions={<Options welcome />}>
+    <Screen title="Tidepool" subtitle="Words against the tide" actions={<Options welcome />}>
       <div className="flex flex-col gap-6" data-testid="lobby">
         {!online && <p className="rounded-card bg-surface-2 p-3 text-center text-sm" role="status">Offline: practice and pools you've already opened still work.</p>}
         {waitingAt && partner && (
@@ -56,6 +56,7 @@ export function Lobby() {
         )}
         {!partner && <PartnerGate title="Races and shared pools take two" compact>{null}</PartnerGate>}
         <VouchInbox />
+        {!busy && partner && dict && history.length === 0 && sets.length === 0 && <Ways />}
         <Records sets={sets} />
         {history.length > 0 && (
           <Section title="Lately">
@@ -74,6 +75,19 @@ export function Lobby() {
   );
 }
 
+const WAYS = [['clash', '🫧'], ['echo', '🔔'], ['coop', '🪣']] as const;
+/** Before the first shared pool: what the three styles are. Gone once there is something to look back on. */
+function Ways() {
+  const nav = useNav();
+  return (
+    <Section title="Three ways to swim">
+      <Card padded={false}>
+        {WAYS.map(([style, icon]) => <ListRow key={style} leading={icon} title={STYLE_LABEL[style]} subtitle={STYLE_BLURB[style]} clamp={false} chevron onClick={() => nav.go(`/new?style=${style}`)} />)}
+      </Card>
+    </Section>
+  );
+}
+
 type PoolInput = NonNullable<Parameters<typeof lobbyCards>[0]['pool']>;
 
 function WithPool({ open, children }: { open: Row<PoolDoc>; children(pool: PoolInput): ReactNode }) {
@@ -88,7 +102,7 @@ function Cards({ sets, runs, pool }: { sets: Row<SetDoc>[]; runs: ReturnType<typ
   const partner = usePartner();
   const { forYou, sealed } = lobbyCards({ me: me.id, partner: partner?.id ?? null, sets, runs, pool, at: now() });
   if (forYou.length + sealed.length === 0) {
-    return <div className="text-center"><PoolArt className="mx-auto w-48" /><h2 className="mt-2 font-display text-xl font-bold">The pool is still. Stir it up.</h2></div>;
+    return <div className="text-center"><PoolScene looks={partner ? [me.otter, partner.otter] : [me.otter]} /><h2 className="mt-3 font-display text-xl font-bold">The pool is still. Stir it up.</h2></div>;
   }
   const name = partner?.name ?? 'Your partner';
   return (

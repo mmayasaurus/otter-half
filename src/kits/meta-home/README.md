@@ -48,7 +48,7 @@ Don't
 
 - return `null` from `todayItem` once it is done: the set would reshuffle under the reader's thumb;
 - put counts of what someone has not done in a card, or how long somebody was away;
-- show "here" from presence alone: check `meta-home.float/{memberId}.veil` first (see Data).
+- show "here" from presence alone: `at === 'unseen'` and `meta-home.float/{memberId}.veil` both mean "not here".
 
 A hook, widget or block that throws takes away only itself and leaves a line in the console.
 
@@ -113,11 +113,13 @@ Stats: `meta-home.touchSent`, `meta-home.touchAnswered` (once a day), `meta-home
 
 ## Deviations from the spec
 
-- **Presence level.** `usePresenceShared` is not wired: `presenceDetail()` in `@/core/consent` is still a first-landing
-  body that always answers `'napping'`, which would veil everyone. Once meta-settings lands, add
-  `usePresenceShared: () => presenceDetail() !== 'napping'` to the `configureHome` call in `platform.ts`.
-- **Spicy features** are gated with `useMutualOptIn('tier.spicy')` from `@/core/services`, for the same reason
-  (`useMutualSwitch` is not real yet).
+- **Presence level.** `usePresenceShared` may also answer `null`: the Locker's level reads as private until this phone
+  has it, so `platform.ts` waits for `shareLevelsReady()`. Until then my float document stays as I last published it.
+- **Unseen partners.** Besides `veil`, a partner whose presence says `at: 'unseen'` (what the shell publishes for
+  someone who hides) counts as not here.
+- **Counters** (`live`, `bottled`) go out in one `db.batch` with the rest of the touch day, so half a bottle never lands.
+- **File names.** The spec's `HomeRoute`, `TouchHostBlock` and `SettingsBlock` are `blocks/FloatRoute`,
+  `blocks/Overlay` and `blocks/Settings`.
 - **The address** is read with wouter's `useSearch` in `platform.ts`, not in a `url.ts`: `useNav()` does not re-render
   when only the search part changes, as it does when a touch notice is opened from the Float itself.
 - **Backdrop.** The Float keeps its own water, because it carries the season and hour tint of 4.3; only the otters

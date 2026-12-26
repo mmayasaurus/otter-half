@@ -19,6 +19,8 @@ export interface Draft {
   wish: WishChip;
   oneThing: string;
   includeNote: boolean;
+  /** only asked on the first Fluff-Up of a day */
+  intent?: string;
 }
 interface Stored { me: string; at: number; draft: Draft }
 
@@ -26,7 +28,7 @@ export const emptyDraft = (share: ShareLevel): Draft =>
   ({ x: 0, y: 0, tags: [], note: '', share, dialTouched: false, wish: 'nothing', oneThing: '', includeNote: true });
 
 /** Something worth asking about before it is thrown away. */
-export const hasWritten = (d: Draft): boolean => Boolean(d.word || d.tags.length || d.note.trim());
+export const hasWritten = (d: Draft): boolean => Boolean(d.word || d.tags.length || d.note.trim() || d.intent);
 
 export function usable(stored: unknown, me: string, at: number): Draft | null {
   const s = stored as Partial<Stored> | undefined;

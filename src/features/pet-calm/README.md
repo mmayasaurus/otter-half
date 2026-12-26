@@ -38,15 +38,22 @@ Deep links, `from`, `item` and Lee mode follow section 3.0 of the spec.
   shown on the next screen.
 - The Lee's water line and the "In the Lee" glyph are plain SVG; the pebble ticks use `sfx.tone` because the kit's
   tick has one pitch.
-- `useQuery` in `bridge.ts` uses wouter's `useSearch`: `useNav()` has no query yet (`docs/requests/pet-pockets--nav-query.md`).
+- A session whose goal is already done today is logged again under its plain name **and at my calm default**, not at the
+  goal's level: a goal my partner can see says nothing about an ordinary session.
+- On Unknot the otter draws in and melts by a CSS rule that follows the words of the kit's timer (`ui/calm.css`),
+  because `StepDeck` has no hook for it. If the kit changes its markup, the otter simply holds its pose.
+- On Listen the otter bobs at its own pace, not with the level bars: the kit does not export the level.
+- Leftovers are collected when the module opens on any screen, not only on the menu, so that a new session can never
+  overwrite the note of an old one.
 
 ## Known gaps
 
-- **Presence.** The module reports the coarse "in the Cove", but core presence also carries the exact route. Until
-  `docs/requests/pet-cove-kit--presence-coarse.md` is settled, a screen that reads the raw route could tell more.
-- **Forage** has launch rows for five of the eight tools; the other three are pinned as plain tick goals
-  (`docs/requests/pet-calm--launch-rows.md`).
-- **"Breathe with {partner}"** appears by itself once Tandem (`pet-rituals`) is in the build.
+- **Forage** has launch rows for all eight tools of v1. The three `pause-*` rows of
+  `docs/requests/pet-calm--launch-rows.md` are still open and only matter for stage 2.
+- **"Breathe with {partner}"** lands on Tandem's breath menu; its live duet is that module's later stage.
+- **The play script takes minutes**, because the sessions in it are real ones. What it cannot provoke is covered by
+  component tests instead: a refused care log and its line on the menu, a gentle day, the Lullaby Count cap, a phone with
+  its music off (`store.test.tsx`, `screens/screens.test.tsx`).
 
 ## Later
 

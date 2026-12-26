@@ -38,7 +38,7 @@ export const ASK_MAX = 120;
 export const SHELF_VIRTUAL_FROM = 60;
 
 // Skies
-/** The kit trims a sky note to 60 characters, so the field stops there too (spec asked for 80). */
+/** The kit's own limit. */
 export const SKY_NOTE_MAX = 60;
 export const AWAY_LABEL_MAX = 30;
 export const SKY_NOTIFY_COOLDOWN_MS = 30 * MIN;

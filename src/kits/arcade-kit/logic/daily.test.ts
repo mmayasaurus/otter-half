@@ -55,7 +55,7 @@ describe('rotation', () => {
       }
       for (const n of counts.values()) expect(Math.abs(n - 3000 / size)).toBeLessThanOrEqual(1);
     }
-  });
+  }, 60_000); // a fifth of a second alone, but 9000 days on a crowded machine pass the default limit
 });
 
 describe('pair score', () => {

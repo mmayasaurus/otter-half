@@ -108,7 +108,7 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
     await expect(spoken(a)).toContainText('sent ahead');
     await a.context().setOffline(false);
     await pair(b).getByRole('button', { name: 'Read it' }).click({ timeout: 30_000 });
-    await expect(pair(b).getByText('no need to match')).toBeVisible();
+    await expect(pair(b).getByText('no need to match', { exact: true })).toBeVisible();
     await answer(b).fill('but I want to');
     await pair(b).getByRole('button', { name: 'Seal it' }).click();
     await expect(status(b)).toHaveAttribute('data-pair-status', 'revealed');

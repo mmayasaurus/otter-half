@@ -94,7 +94,7 @@ export function ReactionList({ who, reactions, name, since }: { who: Who; reacti
   if (!reactions.length) return null;
   const next = settled ? reactions.find((r) => r.kind === 'gesture' && isGesture(r.gesture) && r.at > base.current && !played.has(r.id)) : undefined;
   return (
-    <Section title={`From ${name}`}>
+    <Section className="mt-0" title={`From ${name}`}>
       {next && isGesture(next.gesture) && (
         <div className="mb-3"><GestureStage key={next.id} gesture={next.gesture} from={next.from} name={name} onDone={() => setPlayed((p) => new Set(p).add(next.id))} /></div>
       )}
@@ -108,7 +108,7 @@ export function KeptList({ kept }: { kept: KeptReaction[] }): ReactNode {
   const lines = kept.map((k) => ({ at: k.at, text: reactionText(k) })).filter((k) => k.text);
   if (!lines.length) return null;
   return (
-    <Section title="Kept" description="Things said about this one. Only you can see them.">
+    <Section className="mt-0" title="Kept" description="Things said about this one. Only you can see them.">
       <Card variant="flat"><ul aria-label="Kept" className="grid gap-1.5">{lines.map((k) => <li key={`${k.at}${k.text}`} className="break-words text-ink">“{k.text}”</li>)}</ul></Card>
     </Section>
   );

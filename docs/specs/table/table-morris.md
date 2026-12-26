@@ -656,7 +656,8 @@ src/features/table-morris/
   App.tsx          <TableGameScreen def={def} />                                                ~5
   def.ts           game, ruleSpecs, presets, headStarts, rulesPages, View, bot, scoreLines,
                    feats, coach, layout, comfort                                               ~65
-  board.ts         BOARDS, LINES, neighbours, labels, placeName, geometry                      ~70
+  board.ts         BOARDS, LINES, neighbours, labels, placeName. Plain data                    ~50
+  geometry.ts      BOARD_GEOMETRY from the board kit (11.2). Never imported by the worker      ~20
   rules.ts         engine, phase, steps, takeable, encode/decode                               ~170
   words.ts         describe, whyNot, coach, feats                                              ~110
   View.tsx         tap table, pending, marks, strokes, animation mapping                       ~190
@@ -669,14 +670,16 @@ src/features/table-morris/
 ```
 
 `board.ts`, `rules.ts`, `words.ts` and `bot.ts` run in the worker: no React, no SDK; only type imports from the kits except `IllegalMoveError`, `otherSeat` and the bot kit's own helpers.
-`connectBot(() => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), botSpec)` appears only in `def.ts`.
+`connectBot(() => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), botSpec)` appears only in `def.ts`,
+in `bot: { connect, levels: [...BOT_LEVELS], card: (level) => levelCard(botSpec, level), lines: TIDE_LINES }`.
 
 Build order: `board`, `rules` and vectors → `words` → `def` with a static `View` → taps and `pending` → animation → trays → bot → demos, e2e, screenshots.
 
 ### 11.2 Geometry
 
-`graphBoard(nodes, links)` with the 24 centres of 4.1 gives 700 × 700 and 100-unit tap boxes. It is a rider of the board kit; until it exists, build the same `Geometry` by hand in `board.ts` (the kit
-supports this): `{ kind: 'graph', width: 700, height: 700, cells, lines, neighbours }` with cells `{ id, x, y, r: 40, w: 100, h: 100, shape: 'circle', label }` and one entry in `lines` per
+The board kit now exports `graphBoard(nodes, links, { width: 700, height: 700 })`. With the 24 centres of 4.1 and the 32 neighbour pairs it gives 100-unit tap boxes. It draws one line per
+**pair**, so replace that field: `{ ...graphBoard(…), lines }`. The worker must not import the board kit, so this lives in `geometry.ts` and `board.ts` keeps only plain data.
+The result is `{ kind: 'graph', width: 700, height: 700, cells, lines, neighbours }` with cells `{ id, x, y, r: 40, w: 100, h: 100, shape: 'circle', label }` and one entry in `lines` per
 **line** of `LINES` (first to last point), so joints are clean. `label` is the place name, not `d6`.
 
 ### 11.3 `e2e.play.mjs`
@@ -744,7 +747,7 @@ Also test:
 | A2 | `view` stays at the pre-commit position while `playing` is set, and the animator holds its last frame. | Keep a local `shown` token array, as `table-four-in-a-row` does. |
 | A3 | `propose` of an equal move after 350 ms commits, and a different move replaces the proposal. | **Play** still works; nothing else changes. |
 | A4 | The shell ignores an unknown preset id. | Core must leave `quick` out of the catalog row until it ships. |
-| A5 | `def.coach`, `ViewProps.hint` and `layout.ownSounds` exist. | Leave them out; none is needed to play. |
+| A5 | `def.coach`, `ViewProps.hint` and `layout.ownSounds` exist. **True.** | – |
 | A6 | Live policy commits on the first complete `propose`. | If it previews instead, the same View shows **Play**; no change. |
 | A7 | `semitones` is exported from `@/core/fx`. | `Math.pow(2, n / 12)`. |
 | A8 | The commit floor (10) is per game, not per preset. | True today, and too high for six stones: some of those games end with 7 commits a side **(run)** and would pay nothing. Before shipping `quick`, ask core for a floor per preset, or 6 for the game. |
@@ -776,3 +779,9 @@ offline; Head Start; trays, phase chips, mill row, strokes, animation; why-not a
 4. A "two mills take two while placing" toggle for couples who grew up with that rule.
 
 Never: clocks by default, ratings, streaks, wagered Shells, or copy that teases a slow or losing partner.
+
+### 11.8 Changes (review of 26 December 2026)
+
+Rules, state, codes and bot are unchanged; vectors V1 to V11 and P1 to P8 (positions, results, legal moves) and the move counts to depth 3
+were replayed by a separate small engine and hold. Changed: 11.2 uses the kit's `graphBoard` with our own `lines`, in a new `geometry.ts` outside the worker's files; 11.1 names the bot's
+`card` and `lines`.

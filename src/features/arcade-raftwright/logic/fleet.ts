@@ -1,5 +1,6 @@
 // Fleet arithmetic (spec 4.12): five sections make a raft; raft k has a name, a hull and a pennant of its own.
 import { RAFT_NAMES } from '../content';
+import type { CoreState } from './types';
 
 export const SECTIONS_PER_RAFT = 5;
 export const HULL_STYLES = 4;
@@ -48,4 +49,16 @@ export function raftLook(k: number): { hull: number; pennant: number } {
 /** Milestones the fleet has reached that nobody has celebrated yet. */
 export function unclaimedMilestones(rafts: number, claimed: readonly number[]): number[] {
   return MILESTONES.filter((n) => rafts >= n && !claimed.includes(n));
+}
+
+/** Anything that may still take its latest placement back: a solo run or the Shared Deck. */
+export interface Undoable {
+  core: CoreState;
+  undo: { core: CoreState } | CoreState | null;
+}
+
+/** Whether the latest placement launched a section that "Take it back" would still remove from the fleet. */
+export function hasOpenLash({ core, undo }: Undoable): boolean {
+  if (!undo || core.status === 'over' || core.status === 'finished') return false;
+  return core.lashes > ('core' in undo ? undo.core : undo).lashes;
 }

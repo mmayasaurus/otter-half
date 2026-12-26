@@ -11,7 +11,7 @@ import { inEveningWindow, lastHolder, nightKeyIn, raftHold, raftState } from './
 import { generateRipples } from './ripplesGen';
 import { CARE_KINDS, categoryOf, itemIsPrivate, shareFor } from './share';
 import { bankWarmth, clampWarmth, computeWarmth, loftFor } from './warmthMath';
-import { deriveWhereabouts, roundedTime, whereaboutsLine } from './whereLogic';
+import { deriveWhereabouts, inCoveNow, roundedTime, whereaboutsLine } from './whereLogic';
 
 const DAY = '2026-03-10'; // a Tuesday
 let n = 0;
@@ -334,6 +334,18 @@ describe('whereabouts', () => {
     const line = whereaboutsLine({ state: 'voyage', until: six, label: 'the Tall Green' }, 'Miso', 's', 'UTC');
     expect(line).toContain('Miso');
     expect(line).not.toMatch(/[{}]/);
+  });
+});
+
+describe('being in the Cove', () => {
+  const at = (where: string | null, state = {}) => ({ online: true, at: where, state });
+  it('is known from a Cove screen, whatever the phone calls it', () => {
+    for (const p of [at('cove'), at('/f/pet-calm'), at(null, { cove: true })]) expect(inCoveNow(p, false)).toBe(true);
+    for (const p of [at('/f/us-chat'), at('/'), at(null), { online: false, at: 'cove' }]) expect(inCoveNow(p, false)).toBe(false);
+  });
+  it('is never said of someone who would rather not be seen', () => {
+    expect(inCoveNow(at('unseen', { cove: true }), false)).toBe(false);
+    expect(inCoveNow(at('cove', { cove: true }), true)).toBe(false);
   });
 });
 

@@ -63,9 +63,10 @@ export function ceremonyFor(kind: 'pair' | 'solo', c: CeremonyInput): Ceremony {
 
 /** The line about the day's Pearl and shell under a pair reveal (spec 3.2). The kit pays every day both dipped, late ones too. */
 export function rewardCaption(c: Pick<Ceremony, 'late' | 'split'>, isToday: boolean): string {
-  if (c.split) return 'You dipped in different pools today. Still counts.';
+  const when = isToday ? 'today' : 'that day';
+  if (c.split) return `You dipped in different pools ${when}. Still counts.`;
   if (c.late) return 'This one came in on a later tide. The pearl and the shell still count.';
-  return `Pearl day: you both dipped ${isToday ? 'today' : 'that day'}`;
+  return `Pearl day: you both dipped ${when}`;
 }
 
 /** Which ceremony a state plays, if any. */

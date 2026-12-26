@@ -34,6 +34,9 @@ The couple's one private thread. Spec: `docs/specs/us/us-chat.md`.
   a feature has no hook that runs before it is opened.
 - **Closing an Ear request also takes back its unread inbox item**, so nobody comes running to a closed request.
 - **Photos and an attached object together** go out as two messages; a message holds one or the other.
+- **Someone who hides their presence, or is on a quiet tide, is never shown as here**: no dot, no "here with you", no
+  typing. The app shell asks this of every screen that shows presence (`docs/api/shell.md`). Whether the thread is open
+  in front of them still decides if a notification is worth sending.
 - **"photos" in Search finds every photo message**, so the hint chip does what it says.
 
 ## Known gaps
@@ -41,6 +44,12 @@ The couple's one private thread. Spec: `docs/specs/us/us-chat.md`.
 - Two tabs of the same person open on Chat could both upload the same waiting photo.
 - Photos removed by an unsend while offline stay on the server unreferenced (the spec accepts this).
 
-## Later (spec section "later", not built)
+## Later (named in the spec, not built)
 
-See section 2 of the spec. Nothing from that list is started here.
+- Scheduled sends ("deliver at their morning").
+- Search filters (photos, links, who, dates) and a shelf of links.
+- A pinned-messages shelf; thread wallpapers from Cove decor.
+- Voice notes, if the platform adds audio.
+- "Send to..." from a message to Lists or Calendar.
+- "Bring up later": For later items handed to the Seal Kit's talk-later list.
+- Hide-for-me, and removing an unsent line.

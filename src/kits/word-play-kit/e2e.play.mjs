@@ -190,6 +190,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await tab(a, 'Round');
     // The first visit opens the how-to by itself, once.
     await a.getByRole('button', { name: 'Got it' }).waitFor();
+    await a.waitForTimeout(700); // let the sheet finish rising
     await shot('how to');
     await a.getByRole('button', { name: 'Got it' }).click();
     await a.getByRole('radio', { name: 'A to Z' }).click();
@@ -198,5 +199,14 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await tab(a, 'Round');
     await a.waitForTimeout(900);
     await expect(a.getByRole('button', { name: 'Got it' })).toHaveCount(0);
+  });
+
+  await step('no view is wider than the phone', async () => {
+    for (const view of ['Letters', 'Board', 'Rack', 'Pool', 'Line', 'Round', 'Vouch']) {
+      await tab(a, view);
+      await a.waitForTimeout(250);
+      const extra = await a.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (extra > 0) throw new Error(`${view} is ${extra} px wider than the screen`);
+    }
   });
 }

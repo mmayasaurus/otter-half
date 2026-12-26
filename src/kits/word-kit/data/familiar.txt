@@ -17,7 +17,6 @@ ably
 abnormal
 abolish
 abort
-abortion
 abound
 about
 above
@@ -354,7 +353,6 @@ backup
 backwash
 bacteria
 bad
-badass
 baddy
 badly
 badness
@@ -367,7 +365,6 @@ bait
 bakery
 bald
 baldest
-baldy
 bale
 ballsy
 balsam
@@ -408,7 +405,6 @@ baste
 bastion
 bat
 bate
-batman
 batty
 bawdy
 bawl
@@ -582,7 +578,6 @@ bole
 boll
 bollard
 bomb
-bonehead
 bonjour
 bonk
 bony
@@ -621,7 +616,6 @@ box
 boxen
 boxy
 boy
-bozo
 bra
 bract
 brag
@@ -676,7 +670,6 @@ bubba
 bud
 buff
 buffo
-buffoon
 bug
 buildup
 built
@@ -917,7 +910,6 @@ cog
 cohesion
 cohesive
 cohort
-coke
 col
 cola
 cold
@@ -1063,7 +1055,6 @@ critique
 critter
 crock
 croft
-crone
 croup
 crucial
 crud
@@ -1383,7 +1374,6 @@ dole
 doll
 dolmen
 dolor
-dolt
 dominant
 dominate
 done
@@ -1396,8 +1386,6 @@ doozy
 dopamine
 dope
 dopey
-dork
-dorky
 dorm
 dormice
 dormouse
@@ -1409,11 +1397,9 @@ dost
 dot
 dote
 doubly
-douche
 doughnut
 dour
 douse
-dowdy
 downcast
 downers
 downside
@@ -1472,14 +1458,8 @@ dull
 dullest
 dully
 duly
-dumb
-dumber
-dumbo
-dummy
 dump
-dumpy
 dun
-dunce
 dung
 dungeon
 dunk
@@ -1495,7 +1475,6 @@ during
 dustbin
 dwarf
 dwarves
-dweeb
 dwelt
 dwindle
 dye
@@ -1715,15 +1694,11 @@ fang
 far
 farther
 farthest
-fascism
-fascist
 fastest
 fat
 fatally
 fate
 fathead
-fatty
-fatwa
 faulty
 faun
 faux
@@ -1815,7 +1790,6 @@ fixated
 fixation
 fixer
 flab
-flabby
 flaccid
 flail
 flak
@@ -1903,7 +1877,6 @@ fraud
 fraught
 fray
 frazzle
-freak
 freaky
 freebie
 freer
@@ -1916,8 +1889,6 @@ friction
 frig
 fright
 frighten
-frigid
-frisbee
 frit
 fritz
 frizzle
@@ -1925,8 +1896,6 @@ fro
 frock
 frogman
 from
-frump
-frumpy
 frustum
 fry
 fryer
@@ -2006,7 +1975,6 @@ gee
 geek
 geeky
 geez
-geezer
 gel
 gelato
 geld
@@ -2032,7 +2000,6 @@ gets
 getup
 ghastly
 ghee
-ghetto
 gibe
 giblet
 gif
@@ -2084,7 +2051,6 @@ godly
 goes
 gofer
 golly
-gonad
 gone
 goner
 gong
@@ -2093,7 +2059,6 @@ gonzo
 goodbye
 goody
 goof
-google
 gooky
 goon
 goopy
@@ -2151,8 +2116,6 @@ grog
 groggy
 groin
 groovy
-groped
-groping
 gross
 grossly
 grouch
@@ -2173,7 +2136,6 @@ guano
 guile
 guilt
 guilty
-gulag
 gulch
 gullible
 gum
@@ -2201,7 +2163,6 @@ hacker
 had
 hadst
 haft
-hag
 haggard
 hail
 haka
@@ -2240,7 +2201,6 @@ harden
 harder
 hardest
 hardship
-harem
 hark
 harm
 harmful
@@ -2303,7 +2263,6 @@ hereby
 herein
 hereof
 hernia
-herpes
 hers
 herself
 hew
@@ -2313,7 +2272,6 @@ heyday
 hiatus
 hiccough
 hiccup
-hick
 hickory
 hid
 hide
@@ -2340,7 +2298,6 @@ hoagy
 hoarder
 hoary
 hob
-hobbit
 hobo
 hock
 hockey
@@ -2384,7 +2341,6 @@ hotly
 hotness
 hotspot
 hottest
-hotty
 hove
 how
 however
@@ -2420,13 +2376,11 @@ hurl
 hurt
 husband
 husk
-hussy
 hustle
 hustler
 hut
 hydra
 hydrate
-hymen
 hymn
 hype
 hypnosis
@@ -2439,8 +2393,6 @@ ickle
 icky
 icy
 idem
-idiocy
-idiot
 idle
 idleness
 idler
@@ -2565,7 +2517,6 @@ jealous
 jealousy
 jean
 jeans
-jeep
 jeer
 jell
 jeopardy
@@ -2706,8 +2657,6 @@ lapdog
 lapis
 lapse
 larceny
-lard
-lardy
 larva
 lash
 lass
@@ -2847,7 +2796,6 @@ loofa
 looker
 lookup
 loon
-loony
 loophole
 loopy
 loosen
@@ -2862,7 +2810,6 @@ louder
 loudness
 louse
 lousy
-lout
 lovable
 loveable
 lovingly
@@ -2902,7 +2849,6 @@ mad
 madden
 made
 madly
-madman
 madness
 mafia
 mage
@@ -2928,7 +2874,6 @@ manger
 mangle
 mangy
 mania
-maniac
 manic
 manifest
 mankind
@@ -3030,7 +2975,6 @@ mica
 microbe
 mid
 midday
-midget
 midi
 midway
 miff
@@ -3089,7 +3033,6 @@ mohair
 mojo
 mold
 moldy
-moll
 mollusc
 mollusk
 molt
@@ -3118,7 +3061,6 @@ more
 moreover
 moribund
 morn
-moron
 mortal
 mortgage
 mosey
@@ -3210,8 +3152,6 @@ neglect
 neigh
 neighbor
 neither
-nerd
-nerdy
 nervous
 nervy
 net
@@ -3234,8 +3174,6 @@ nightcap
 nihil
 nil
 nimbus
-nimrod
-ninny
 nip
 nippy
 nit
@@ -3254,7 +3192,6 @@ non
 none
 nonstop
 nook
-noose
 nope
 nor
 nori
@@ -3283,13 +3220,11 @@ nullify
 nun
 nut
 nutshell
-nutso
 oaf
 oafish
 oak
 oar
 oat
-obese
 oblast
 obligate
 oblique
@@ -3382,7 +3317,6 @@ otic
 ottoman
 ouch
 ought
-ouija
 our
 ours
 oust
@@ -3456,7 +3390,6 @@ pane
 pang
 panic
 panini
-pansy
 pant
 pants
 pap
@@ -3547,10 +3480,8 @@ pert
 pertain
 perturb
 peruse
-perv
 pervade
 perverse
-pervy
 pesky
 peso
 pest
@@ -3617,8 +3548,6 @@ playable
 playbook
 playlist
 plea
-pleb
-plebe
 plinth
 plod
 plonk
@@ -3632,7 +3561,6 @@ ply
 pock
 pod
 podge
-podgy
 podia
 poi
 poison
@@ -3650,7 +3578,6 @@ polyp
 pom
 pomp
 ponce
-pong
 pongy
 pooch
 pooh
@@ -3723,7 +3650,6 @@ prof
 progeny
 program
 prohibit
-prole
 prom
 promo
 prone
@@ -3739,11 +3665,9 @@ psst
 pst
 psych
 psyche
-psycho
 pub
 puck
 pudge
-pudgy
 pug
 puggy
 puke
@@ -3775,7 +3699,6 @@ put
 putrid
 putt
 putty
-pygmy
 pyjama
 pylon
 pyre
@@ -3808,8 +3731,6 @@ quoth
 rabbi
 rabid
 racial
-racism
-racist
 racoon
 racy
 rad
@@ -4078,8 +3999,6 @@ run
 runaway
 rune
 runic
-runt
-runty
 rupee
 ruse
 rusk
@@ -4160,7 +4079,6 @@ scathe
 scepter
 sceptic
 sceptre
-schizo
 scissor
 scold
 scoot
@@ -4239,7 +4157,6 @@ sew
 sewage
 sewer
 sewn
-sexist
 shabby
 shack
 shackle
@@ -4354,7 +4271,6 @@ skua
 skulk
 sky
 slack
-slag
 slang
 slangy
 slant
@@ -4387,8 +4303,6 @@ slub
 sludge
 slug
 sluggish
-slum
-slummy
 slump
 slung
 slunk
@@ -4410,7 +4324,6 @@ smoker
 smote
 smug
 smuggle
-smutty
 snafu
 snag
 snaky
@@ -4427,7 +4340,6 @@ snivel
 snob
 snobby
 snoop
-snoopy
 snoot
 snooty
 snort
@@ -4734,8 +4646,6 @@ tariff
 tarn
 taro
 tarry
-tarty
-taser
 taskbar
 tasse
 taste
@@ -4787,7 +4697,6 @@ terra
 terrible
 terribly
 terse
-tesla
 testable
 testy
 tether
@@ -4916,7 +4825,6 @@ trad
 tradeoff
 trader
 tragic
-tramp
 trap
 trash
 trashy
@@ -4973,10 +4881,8 @@ tweak
 twee
 tween
 twerk
-twerp
 twill
 twirp
-twit
 twixt
 two
 twofold
@@ -5193,7 +5099,6 @@ viol
 violate
 violent
 viral
-virgin
 virile
 virus
 vise
@@ -5208,7 +5113,6 @@ vomit
 voter
 vow
 vulgar
-wacko
 wad
 waddler
 waders
@@ -5263,13 +5167,11 @@ weeny
 weep
 weepy
 weft
-weirdo
 welch
 weld
 welfare
 welt
 wen
-wench
 wend
 went
 wept
@@ -5330,13 +5232,10 @@ wight
 wiki
 wildcard
 wilt
-wimp
-wimpy
 win
 wince
 winch
 winnow
-wino
 wipeout
 wiry
 wisely
@@ -5399,13 +5298,10 @@ wrote
 wrung
 wry
 wryly
-wuss
 xenial
 xenon
-xerox
 xray
 yack
-yahoo
 yak
 yam
 yank
@@ -5426,13 +5322,10 @@ yin
 yip
 yippee
 yippy
-yob
-yobbo
 yoghurt
 yogi
 yogurt
 yoke
-yokel
 yon
 yore
 you
@@ -5465,7 +5358,6 @@ zine
 zing
 zingy
 zip
-zippo
 zit
 ziti
 zombi

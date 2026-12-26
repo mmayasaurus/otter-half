@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { LABEL, useNames } from '@/core/copy';
-import { useConnection, usePartner } from '@/core/sdk';
+import { now, useConnection, usePartner } from '@/core/sdk';
 import { back, go } from '@/core/nav';
 import { Button } from '@/core/ui';
 import { DAY_MS, longDate } from '../platform/time';
@@ -29,7 +29,7 @@ export default function LeaveScreen(): ReactElement {
       </LockerPage>
     );
   }
-  const date = longDate(Date.now() + NOTICE_DAYS * DAY_MS);
+  const date = longDate(now() + NOTICE_DAYS * DAY_MS);
   const confirm = async () => {
     setBusy(true);
     setProblem(null);
@@ -40,7 +40,7 @@ export default function LeaveScreen(): ReactElement {
         return;
       }
       if (ok) setStep(1); // the panel above takes over; should the notice be called off, the steps start afresh
-      else setProblem(lineFor(reason));
+      else setProblem(reason === 'changed' ? str('leave.calm.joined') : lineFor(reason));
     } catch (err) {
       console.warn('[meta-settings] giving notice', err);
       setProblem(lineFor(undefined));

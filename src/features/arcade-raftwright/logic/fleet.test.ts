@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { FAMILIES } from './bundles';
 import { catchUpLine, didWhat, HOW_TO, line, LINES, RAFT_NAMES, type LineKey } from '../content';
-import { fleetView, raftLook, raftName, roman, unclaimedMilestones } from './fleet';
+import { fleetView, hasOpenLash, raftLook, raftName, roman, unclaimedMilestones } from './fleet';
+import { newRun } from './rules';
 
 describe('fleet', () => {
   test('five sections make a raft', () => {
@@ -24,6 +25,19 @@ describe('fleet', () => {
     expect(unclaimedMilestones(6, [])).toEqual([1, 5]);
     expect(unclaimedMilestones(6, [1])).toEqual([5]);
     expect(unclaimedMilestones(60, [1, 5, 10, 25, 50])).toEqual([]);
+  });
+
+  test('a section is open only while its placement can still be taken back', () => {
+    const before = newRun({ seed: 3, recipe: 'standard', rotation: false, limit: null });
+    const lashed = { ...before, lashes: 1 };
+    expect(hasOpenLash({ core: lashed, undo: before })).toBe(true);
+    expect(hasOpenLash({ core: { ...lashed, status: 'stuck' }, undo: before })).toBe(true);
+    expect(hasOpenLash({ core: { ...lashed, status: 'over' }, undo: before })).toBe(false);
+    expect(hasOpenLash({ core: lashed, undo: null })).toBe(false);
+    expect(hasOpenLash({ core: lashed, undo: lashed })).toBe(false);
+    // The Shared Deck keeps more than the core in its undo step.
+    expect(hasOpenLash({ core: lashed, undo: { core: before } })).toBe(true);
+    expect(hasOpenLash({ core: { ...lashed, status: 'finished' }, undo: { core: before } })).toBe(false);
   });
 });
 

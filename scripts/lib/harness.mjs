@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createExpect } from './expect.mjs';
-import { PHONE, appPath, capture, composite, createPair, ensureServers, gotoApp, neighbourNoise, launchBrowser, loadPlaywright, openPhone, reloadApp, waitForApp } from './pw.mjs';
+import { PHONE, appPath, capture, composite, createPair, ensureServers, gotoApp, neighbourNoise, launchBrowser, loadPlaywright, openPhone, reloadApp, settledPrefs, waitForApp } from './pw.mjs';
 import { BROWSER_LOCK_DIR, acquireMachineSlot, slotsFromEnv } from './semaphore.mjs';
 import { openSite, scenarioTexts, siteEntries, usePrivateSite } from './site.mjs';
 import { ROOT, VITE_URL, c, formatMs, patience, plural, rel, resolveTarget, slug, stripAnsi, toPosix, writeFileAtomic } from './util.mjs';
@@ -245,7 +245,7 @@ export async function runPlay(opts) {
       })();
     }, timeoutSec * 1000);
 
-    const phoneOpts = { width, height, hd, theme: opts.theme ?? null, reducedMotion: Boolean(opts.reducedMotion) };
+    const phoneOpts = { width, height, hd, theme: opts.theme ?? null, reducedMotion: Boolean(opts.reducedMotion), prefs: settledPrefs(pair) };
     const a = await openPhone(browser, { name: 'a', ...phoneOpts });
     a.who = pair.a.name;
     phones = [a];

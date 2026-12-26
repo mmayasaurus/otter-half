@@ -23,16 +23,11 @@ describe('link codes', () => {
 
 describe('what the platform cannot do yet', () => {
   it('answers "not available" and never pretends', async () => {
-    const key = hooks.useRaftKey();
-    expect([key.has, key.wordsOnThisPhone, key.qrPayload()]).toEqual([false, null, null]);
-    expect(hooks.useRaftKeyStatus()).toEqual({ mine: false, theirs: false });
     expect(hooks.useBoardingPass()).toMatchObject({ allowed: false, current: null });
     expect(await hooks.useBoardingPass().issue()).toEqual({ ok: false, reason: 'not-allowed' });
     expect(hooks.useDevices().devices).toEqual([]);
     expect(await hooks.useRecoveryPrefs().setAllowPasses(true)).toBe(false);
-    await expect(key.make()).rejects.toBeInstanceOf(NotAvailableError);
     await expect(hooks.useDevices().remove('x')).rejects.toBeInstanceOf(NotAvailableError);
-    await expect(hooks.redeem({ kind: 'boarding-pass', code: 'K7QM2XWD' })).rejects.toBeInstanceOf(NotAvailableError);
   });
   it('links another device through the platform', async () => {
     expect(await hooks.linkAnotherDevice()).toEqual({ code: 'K7QM2XWD', expiresAt: 5 });

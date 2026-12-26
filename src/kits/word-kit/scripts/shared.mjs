@@ -11,6 +11,7 @@ export const ROOT = path.resolve(KIT_DIR, '../../..');
 /** The authored files, in the fixed order LISTS_SHA is computed in. */
 export const AUTHORED = [
   'common-4.txt', 'common-5.txt', 'common-6.txt', 'common-7.txt', 'common-8.txt', 'familiar.txt', 'deny.txt', 'extra.txt',
+  'quiet.txt',
 ];
 
 export const dataPath = (name) => path.join(DATA_DIR, name);

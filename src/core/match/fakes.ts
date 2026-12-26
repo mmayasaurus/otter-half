@@ -115,6 +115,10 @@ export class FakePhone implements MatchDb {
       if (doc) this.cache.set(k, doc);
     }
   }
+  async refresh(coll: string): Promise<boolean> {
+    await this.load(coll);
+    return this.online;
+  }
   async set(coll: string, id: string, data: unknown, opts: { ifRev?: number; sealed?: string } = {}): Promise<DbDocLike> {
     if (!this.online) {
       if (opts.ifRev !== undefined) throw new FakeOffline('offline');

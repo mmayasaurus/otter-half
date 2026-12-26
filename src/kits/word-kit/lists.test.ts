@@ -9,7 +9,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 // The hygiene rules, written out a second time on purpose: this test does not trust scripts/lint-lists.mjs.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const NAMES = ['common-4', 'common-5', 'common-6', 'common-7', 'common-8', 'familiar', 'deny', 'extra', 'dict-5', 'dict-core', 'dict-long'];
+const NAMES = ['common-4', 'common-5', 'common-6', 'common-7', 'common-8', 'familiar', 'deny', 'extra', 'quiet', 'dict-5', 'dict-core', 'dict-long'];
 const raw = Object.fromEntries(NAMES.map((name) => [name, fs.readFileSync(path.join(HERE, 'data', `${name}.txt`), 'utf8')]));
 const list = (name: string): string[] => raw[name].split('\n').slice(0, -1);
 const core = new Set(list('dict-core'));
@@ -18,6 +18,7 @@ const common = new Set(LENGTHS.flatMap((n) => list(`common-${n}`)));
 const familiar = new Set(list('familiar'));
 const deny = new Set(list('deny'));
 const extra = new Set(list('extra'));
+const quiet = new Set(list('quiet'));
 const both = (a: ReadonlySet<string>, b: ReadonlySet<string>): string[] => [...a].filter((word) => b.has(word));
 
 describe('every file', () => {
@@ -90,6 +91,13 @@ describe('the lists together', () => {
     expect(both(extra, deny)).toEqual([]);
     expect(both(extra, common)).toEqual([]);
     expect(both(extra, familiar)).toEqual([]);
+    for (const other of [common, familiar, deny, extra]) expect(both(quiet, other)).toEqual([]);
+  });
+  it('neither expect nor celebrate names and unkind words, but let them be played', () => {
+    const dict = loadTestDictionary('core');
+    expect(quiet.size).toBeGreaterThanOrEqual(40);
+    for (const word of quiet) expect([dict.tierOf(word), dict.isDeepFind(word)], word).toEqual(['all', false]);
+    for (const word of ['googled', 'dorkier', 'idiots']) expect(dict.isDeepFind(word), word).toBe(false);
   });
   it('have the agreed sizes', () => {
     expect(deny.size).toBeGreaterThanOrEqual(150);

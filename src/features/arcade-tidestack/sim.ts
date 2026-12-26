@@ -416,6 +416,13 @@ export function receiveSwell(s: SimState, rows: number): void {
   s.swellQueue.push({ rows: Math.min(8, rows), armed: false });
 }
 
+/** The rival has gone: what was on its way in or out no longer lands. */
+export function dropSwells(s: SimState): void {
+  s.swellQueue.length = 0;
+  s.swellCarry = 0;
+  s.outbox = 0;
+}
+
 /** Where the falling piece would rest, for the ripple outline (its own y when nothing falls). */
 export function landingY(s: SimState): number {
   return s.piece ? dropY(s.cells, s.piece) : 0;

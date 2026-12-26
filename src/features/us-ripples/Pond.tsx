@@ -6,12 +6,13 @@ import { haptics, pulse, sfx, shake, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { getPref, usePref } from '@/core/prefs';
 import { useChannel, useConnection, usePresence } from '@/core/sdk';
+import { useSpaceSetting } from '@/core/services';
 import { Button, IconButton, PartnerGate, Screen, Sheet, Skeleton, toast } from '@/core/ui';
 import { SkyGlyph, SyncWave, useSky } from '@/kits/us-common-kit';
 import { noteKey, pruneOnce, sendRipple, takeBack, waveAtBundle, type SendWhat } from './actions';
 import { answerScene, cheerScene, pokeScene, sendScene, soloScene, type Scene } from './anims';
 import { ANSWERS, COPY, RIPPLES, fill } from './catalog';
-import { COLL, LIVE_CHANNEL, POKE_MIN_GAP_MS, PREF_ARRIVAL_SOUND, PREF_VISITED, TAKE_BACK_TOAST_MS } from './constants';
+import { COLL, LIVE_CHANNEL, POKE_MIN_GAP_MS, PREF_ARRIVAL_SOUND, PREF_VISITED, TAKE_BACK_TOAST_MS, hoursSettingKey } from './constants';
 import { CustomSheet } from './CustomSheet';
 import { ForYou, type Note } from './ForYou';
 import { useArrivals, useInboxSweep, useRaft, useRows, useWater, useWaterClock } from './hooks';
@@ -26,7 +27,7 @@ import { asksForQuiet, awayActive } from './sky';
 import { SkySheet } from './SkySheet';
 import { inTheWater } from './squeeze';
 import { useStage } from './Stage';
-import type { CustomRipple, LiveMsg, Ripple, Row } from './types';
+import type { CustomRipple, Hours, LiveMsg, Ripple, Row } from './types';
 
 export type PondSheet = { name: 'look' } | { name: 'sky' } | { name: 'settings' } | { name: 'custom'; slot: 1 | 2 } | null;
 
@@ -43,6 +44,8 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
   const customRows = useRows<CustomRipple>(COLL.custom);
   const mySky = useSky(me.id);
   const partnerSky = useSky(partner?.id ?? '');
+  // Live, so a good morning is always planned with the hours they chose.
+  const [partnerHours] = useSpaceSetting<Hours | null>(hoursSettingKey(partner?.id ?? me.id), null);
   const stage = useStage();
   const { perform } = stage;
   const [said, setSaid] = useState('');
@@ -150,7 +153,7 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
   }, []);
 
   const release = (what: SendWhat, el?: HTMLElement): boolean => {
-    const result = sendRipple(raft, what, { partnerSky, partnerTz: partner ? profile.places[partner.id]?.tz : undefined });
+    const result = sendRipple(raft, what, { partnerSky, partnerTz: partner ? profile.places[partner.id]?.tz : undefined, partnerHours });
     if (!result.ok) {
       if (result.reason === 'no-partner') {
         setGate(true);

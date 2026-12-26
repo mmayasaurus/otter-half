@@ -11,8 +11,10 @@ nothing. Look at all of it at `http://127.0.0.1:5173/src/kits/table-dice-kit/dev
 
 1. Create values only in `apply` or `setup`, with `rollDice` / `rerollUnheld` and the cursor from game state.
    **Store the returned cursor in the next state.** One roll is one commit.
-2. Give `DiceTray` only committed values (the session view, or the events being played). Until the commit is
-   confirmed, set `shaking`.
+2. Show committed values only. **The table session does not do this for you:** `session.view` and `playing` include
+   my own roll from the moment I tap, before the server has accepted it. While `session.busy`, pass `shaking` and
+   not `rolling`: the tray then keeps its old faces whatever `dice` says. Write no die value anywhere else on the
+   screen (a total, a caption, a glow) while `session.busy`.
 3. A roll is never undoable: `reveals(state, move)` returns true for it.
 4. Nothing looks at scores or seats when making or showing a value. The Tide rolls through the same functions.
 5. Emit every roll as a `rollEvent`, so the roll list and the luck report are complete.
@@ -83,20 +85,26 @@ Use `describeRoll` in the game's `describe`: the shell's move log announces it, 
 <DiceSkinPicker />
 ```
 
-A tray with holds:
+A tray with holds, in a table game's View:
 
 ```tsx
 const roll = playing?.find((e): e is DiceRollEvent => e.t === 'roll') ?? null;
+const waiting = session.busy;                      // my move is on its way and may still be refused
+const rolling = roll !== null && !waiting;
 <DiceTray
   dice={roll ? roll.dice : view.dice}
-  held={roll ? roll.kept : held}
-  rolling={roll !== null} rollId={view.commitNo} shaking={busy}
+  held={rolling ? roll.kept : held}
+  rolling={rolling} rollId={session.commitNo} shaking={waiting}
   selectable={view.dice.map(() => canHold)}
   onToggle={(i) => setHeld(held.map((h, k) => (k === i ? !h : h)))}
   onSettled={onPlayed}
 />
-<RollButton left={view.rollsLeft} busy={busy} disabled={!interactive} onRoll={onRoll} />
+<RollButton left={view.rollsLeft} busy={waiting} disabled={!interactive} onRoll={() => propose({ t: 'roll', held }, { direct: true })} />
 ```
+
+A refused roll needs no code: `playing` goes back to null, `busy` to false, and the tray rests as it was. Other
+moves of mine make `busy` true as well; if a wobble then looks wrong, remember that the move in flight is a roll and
+pass `shaking` only for that.
 
 - **`rollId` is the commit number.** A tumble starts when `rolling` turns true or `rollId` changes, and never
   restarts on a re-render. The same `rollId` also gives both phones the same resting tilt.
@@ -180,9 +188,13 @@ Both belong to the viewer: a partner's dice never change.
   counts are the spec's; the gain is that a short second row is centred.
 - The numeral disc hangs over the die's bottom-right corner so it never covers a pip. In the 22 px dice of
   `RollHistory` the numeral replaces the pips, since both would not be readable.
+- While `shaking`, the tray ignores new `dice` instead of trusting the game not to pass them. The spec assumed a
+  session's view holds only committed rolls, but it includes my own move before the server answers.
+- A busy `RollButton` shows the UI kit's three loading dots in place of its text. The accessible name keeps the text.
 - `sound={false}` also silences the hold clicks and the flip.
 - Empty slots wobble too while `shaking`, so the first roll of a turn has the same feedback as the others.
-- The ring of a held or set-aside die sits 2 px outside the body, so it never crosses the numeral disc.
+- The rings sit just outside the body and behind it, so they never cross the numeral disc. Numerals are left off
+  while a die is in the air.
 - Kept dice in `RollHistory` are at 60 % opacity, not 45 %: at 22 px their pips were hard to read. The
   "luckiest" tag sits under the dice, so five dice stay on one line at 360 px.
 - The slot outline of an empty die uses `line-strong` instead of `line`, which was too faint on the page.
@@ -194,6 +206,8 @@ Per-seat filter and replay jumps in the history, more skins, a cup-lift reveal, 
 own skin, mixed dice sizes in one match.
 
 ## Tests
+
+`dice.test.ts` also pins the dice streams that the deciders and shut-the-box specs were written against.
 
 `./node_modules/.bin/vitest run src/kits/table-dice-kit` · `node scripts/play.mjs table-dice-kit` runs the
 two-phone bench (`dev/bench.tsx`, one document in `table-dice-kit.bench`, development only).

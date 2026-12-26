@@ -54,7 +54,7 @@ What each partner sees in a partner match:
 | Path complete, apart | Ghost on the last landing, a line along the route, a warning tint under each piece that would go, **Play**. | If the match is open and core carries the considered move (`ghost`): a ghost on the last landing. Decoration only. |
 | Commit | The piece hops, each captured piece leaves as it is passed. | Open: the same hops within about a second, with the mover's paw. Closed: one notification. |
 | A compulsory reply (4.8) | The reply plays straight after my move, and it is my turn again. | Open: "Only one move there, so it's played for you." Closed: no notification; Catch-up shows both moves. |
-| Coming back later | — | Catch-up plays every unseen commit in order, then "Your turn". |
+| Coming back later | — | Catch-up plays every unseen commit in order, then the shell says "Your go". |
 | End | Result card, same words on both phones. | Same. |
 
 **Conflicts.** Only one seat can ever move, so a clash needs a double tap, two devices of one member, or an undo
@@ -134,6 +134,7 @@ In `team` the last row reads "You two are dark"; in `tabletop`, "{name} is dark"
 | Final or current landing | `ghost`, `side: me`, `token: { kind: 'checker', crowned }` (`crowned` also when it would be crowned) | same |
 | Pieces that would be taken | `threat` | same |
 | Partner's considered move | `ghost` on the last square of `p.ghost.path`, partner's side | `p.ghost && !p.proposed` |
+| The Tide's suggestion | `hint` on the first and last squares of `p.hint.path` | `p.hint && !p.proposed` (solo, the shell's "What would the Tide do?") |
 
 The real token stays on its starting square while a route is being built. Nothing moves until the commit animates.
 
@@ -156,6 +157,9 @@ Two pure helpers in `rules.ts` do the thinking:
 - `onMove(from, to)`: `r = extendPath(p.legal, [...(chain.length ? chain : [from]), to])`. If `r.complete`: clear
   `chain`, call `p.propose({ path: r.path })`. Otherwise `chain = r.path`, which stops at the fork, with one
   `haptics.tap()`.
+- Drag works today (`BOARD_CAPS.drag`, squares are 41 px): pass `onDrag`, `onDragStart` and `canDrag` from
+  `useSelectMove` to `Board`, with `canDrag` false while a fork is open or `p.comfort.drag` is off. Tap-tap is always
+  enough.
 - `why(c, from)`: the lines of 4.7, with `pulse` set to the pieces that must jump when that is the reason.
 
 | Input | Result |
@@ -278,11 +282,11 @@ export interface CkState {
       | { kind: 'draw'; reason: 'repeat' | 'quiet' } | null;
 }
 
-export type CkEvent =
+export type CkEvent = TableEvent & (
   | { t: 'step'; seat: Seat; from: Sq; to: Sq }
   | { t: 'jump'; seat: Seat; path: Sq[]; took: { at: Sq; king: boolean }[] }
   | { t: 'crown'; seat: Seat; at: Sq }
-  | { t: 'end'; seat: Seat; over: NonNullable<CkState['over']> };   // seat = who made the last move
+  | { t: 'end'; seat: Seat; over: NonNullable<CkState['over']> });  // seat = who made the last move
 ```
 
 `setup(rules, seed, ctx)`: `cells = 'aaaaaaaaaaaa........bbbbbbbbbbbb'`, `first = turn = ctx.firstSeat`, counters 0,
@@ -543,7 +547,10 @@ their move when speed is not off and motion is not reduced.
    position comes round three times, or after forty moves each with nothing taken and only crowned pieces moving. You can
    also shake on a draw." Demo: position E1.
 
-### 6.2 Coach lines (seven; the shell shows the first when I hesitate)
+### 6.2 Coach lines (seven)
+
+`def.coach(view, me)`, pure: line 1 when a jump is a must; line 2 at `ply < 4`; line 7 when I am ahead by 2 or more; else
+lines 3 to 6 in turn by `ply`. The shell decides when to ask and only while hints are on.
 
 "Rings mean a jump is a must." · "Tap a piece to see where it can go." · "Pieces on the edge can't be jumped." · "Moving in
 pairs leaves fewer gaps." · "Your back row keeps crowns away. Leave it late." · "Giving one to take two is a good trade." ·
@@ -580,7 +587,7 @@ Everything goes through core's result pipeline. This module never calls rewards,
 - **Passport stamp:** owned by `table-nook`.
 - **Stats (core, from the result record):** games, wins, draws, best margin, by who started and by preset; Head Start
   matches counted apart; solo by level.
-- **`scoreLines`:** one row, `Pieces taken [a, b]`; in Giveaway, `Pieces given away`.
+- **No `scoreLines`:** the card already shows the pieces taken as the big score, and a row would only repeat it.
 
 ---
 
@@ -613,7 +620,7 @@ own board and pieces. Swell, then Surge, give each of you something to train aga
 
 - **Not by colour alone:** dark pieces carry rings and light ones dots; crowned pieces are taller and wear a crown; steps
   are dots and landings are broken rings; compulsory pieces have a double ring and a spoken "has to move".
-- **Targets:** 41 px squares at 360 px. No drag needed. **Start over** has a 44 px hit area.
+- **Targets:** 41 px squares at 360 px. Drag is never needed. **Start over** has a 44 px hit area.
 - **Keyboard and screen reader:** the kit gives one tab stop and arrow keys; Enter selects, then plays. A fork is announced
   by the status text, a polite live region that is ours alone. Moves are announced by the shell's log, not again here.
 - **Reduced motion:** the kit cross-fades to the final position. Rings hold still. The end pause stays.
@@ -695,8 +702,8 @@ export default defineFeature({
 ```
 
 `def.ts` follows Four §11.2 with: `ruleSpecs: []`; `presets` = Classic only in v1; no `headStarts` in v1;
-`bot: { connect, levels: ['ripple', 'swell', 'surge'] }`; `scoreLines` (section 7); `feats: (final) => featsOf(final)`;
-`layout: { flipForSeat1: true, multiStep: false, cellPx: 41, minViewPx: 392, primaryLabel: 'Play' }`;
+`bot: { connect, levels: [...BOT_LEVELS], card: (l) => levelCard(botSpec, l), lines: TIDE_LINES }`; `coach` (6.2); `feats: (final) => featsOf(final)`;
+`layout: { flipForSeat1: true, multiStep: false, cellPx: 41, minViewPx: 392, ownSounds: true }`;
 `comfort: { looks: BOARD_LOOKS }`. If the shell and board kit's `flip` both act on `flipForSeat1`, flip once: the board
 must end up with my side at the bottom.
 
@@ -817,7 +824,7 @@ before plies 4 and 16.
 ### 11.6 v1 and later
 
 **v1:** Classic, partner (apart and together) and solo with three levels; complete jump enumeration with forks; compulsory
-capture with rings and why-lines; crowns; all four endings; compulsory replies; captured rows; route preview; feats; six rules
+capture with rings and why-lines; crowns; all four endings; compulsory replies; captured rows; route preview; drag; the shell's hint drawn on the board; feats; six rules
 pages; every test in 11.3, including engine support for both twists and Head Start, which costs a few lines and keeps the state at
 version 1.
 
@@ -825,9 +832,7 @@ version 1.
 
 1. Relaxed jumps and Giveaway: add the presets; check that status text and rows read well in Giveaway.
 2. Head Start: add the two options to `def.headStarts`.
-3. Drag, when `BOARD_CAPS.drag` is true: wire `onDrag`, `onDragStart` and `canDrag` from `useSelectMove`.
-4. Us vs the Tide and one-phone, when core and shell switch them on; only the status text differs.
-5. A hint button in solo, from the bot kit's `hint`.
+3. Us vs the Tide and one-phone, when core and shell switch them on; only the status text differs.
 
 `e2e.play.mjs` outline: A starts a partner match while B stays on the home screen → on the starting phone tap c3's cell (42), then
 d4's cell (35), assert one ghost, `shot('preview')`, Play → B opens it, sees Catch-up, has the turn → new match, both open: play G1
@@ -835,3 +840,11 @@ from whichever phone has the turn (mirror each square to `33 − s` if seat 1 st
 sides and crowns on both phones after every ply, `shot('double-jump')` after ply 9, go on to ply 25 and assert the same card on both,
 `shot('result')` → on A, practise at Ripple, one move, expect a reply within 3 s, `shot('solo')`. Use the board kit's `data-tb-cell`
 buttons and `data-tb-token` pieces as selectors.
+
+---
+
+## Changes (after the kits were built)
+
+1. `def`: `coach`, `bot.card`, `bot.lines` and `layout.ownSounds` added; `scoreLines` and `primaryLabel` removed.
+2. `p.hint` is drawn and drag is wired in v1 (both were later).
+3. `CkEvent` extends core's `TableEvent`.

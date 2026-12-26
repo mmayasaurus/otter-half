@@ -54,6 +54,19 @@ describe('createTileLexicon', () => {
     expect(lex.version).toBe('wk-test+tiles1');
   });
 
+  it('counts every form of a denied word as denied, unless an authored list holds it', () => {
+    // Made-up base forms, so the rule is tested and not word-kit's list of the day.
+    const words = ['grim', 'dolty', 'blore', 'zot', 'grimy', 'blot', 'zots'];
+    const strict = createTileLexicon(dictionary([...words], new Set(), 'core', ['grim', 'dolty', 'blore', 'zot']));
+    const denied = `grim grims grimmed grimmer grimmest grimming grimly grimman dolties doltier doltied doltyish
+      blores blored bloring blorer blorish zots zotted zotters zotting`.split(/\s+/);
+    expect(denied.filter((w) => !strict.isDenied!(w) && !strict.isFamiliar!(w))).toEqual([]);
+    // Not forms: the word merely starts the same way, or only a dropped e would make it one.
+    expect(['blot', 'blors', 'grimoire', 'grimalkin', 'zotland', 'zo', 'tide'].filter((w) => strict.isDenied!(w))).toEqual([]);
+    // `grimy` is on an authored list here, so a person has judged it.
+    expect([strict.isCommon('grimy'), strict.isDenied!('grimy')]).toEqual([true, false]);
+  });
+
   it('is memoised per dictionary pair', () => {
     const long = dictionary(['seaweedier', 'zq'], new Set(), 'long');
     expect(createTileLexicon(core)).toBe(lex);
@@ -76,6 +89,21 @@ describe('createTileLexicon', () => {
 });
 
 describe('with the real dictionaries', () => {
+  it('leaves out plurals and tenses of what word-kit denies, and nothing a list calls everyday', () => {
+    const core = realDictionary();
+    const lex = createTileLexicon(core);
+    const all = [3, 4, 5, 6, 7, 8].flatMap((n) => core.words(n));
+    const curated = [4, 5, 6, 7, 8].flatMap((n) => core.common(n));
+    expect(curated.filter((w) => lex.isDenied!(w))).toEqual([]);
+    expect(COMMON_THREES.filter((w) => lex.isDenied!(w))).toEqual([]);
+    const plain = all.filter((w) => /[^s]s$/.test(w) && core.isDenied(w.slice(0, -1)) && !lex.isFamiliar!(w));
+    expect(plain.length).toBeGreaterThan(20);
+    expect(plain.filter((w) => !lex.isDenied!(w))).toEqual([]);
+    // Suggestions lose only a sliver of the dictionary, and `has` is untouched: people may play them all.
+    expect(all.filter((w) => lex.isDenied!(w)).length).toBeLessThan(all.length / 100);
+    expect(all.filter((w) => !lex.has(w))).toEqual([]);
+  });
+
   it('searches the same, budget cuts included, whichever scope word-kit hands out', { timeout: 30_000 }, () => {
     const narrow = createTileLexicon(realDictionary());
     const wide = createTileLexicon(realDictionary('long'));

@@ -37,6 +37,9 @@ Things worth knowing before a change:
 - Notices use keys that end in the recipient's id: clearing a key clears it in both inboxes.
 - In development builds `window.__tidepool.words(n)` returns common words of the board on screen. It is for
   `e2e.play.mjs` and is not in production builds.
+- Two scenarios: `e2e.play.mjs` (practice offline, ghost race, live race, shared pool) and `e2e-extras.play.mjs` (best
+  of three, a clock that ran out unseen, banking, vouching, a dropped phone, offline and calm shared pool). Run the
+  second with `node scripts/play.mjs word-tidepool --keep --file src/features/word-tidepool/e2e-extras.play.mjs`.
 
 ## Where it differs from the spec, and why
 
@@ -51,7 +54,10 @@ Things worth knowing before a change:
 - **The letters being traced** appear below the grid, where the kit draws its confirm button.
 - **Calm mode and "how-to seen"** use the word kits' shared settings, so they hold across all word games.
 - **Live**: the otters do not peek over the rock during the countdown; that moment belongs to the Live kit's overlay.
-- `seenAt` on run documents is an addition: it is how the lobby knows a result has been watched.
+- **Result pages** draw the longest missed word in place; any other word you tap is drawn on a small board held at the
+  bottom of the screen until you put it away. One grid for both would hide half of a 360 px phone.
+- **The empty lobby** also introduces the three styles, and `/new?style=clash|echo|coop` opens Setup with one picked.
+- **A closing pool** sends no notice to a partner who is looking at that pool or at its result.
 
 ## Later
 

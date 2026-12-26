@@ -1,6 +1,6 @@
 // Typing dots over the realtime channel. Never written to a document (spec 4.10).
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { now, setPresence, useChannel, usePartner, usePresence } from '@/core/sdk';
+import { now, setPresence, useChannel, useDoc, usePartner, usePresence } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
 import { sfx } from '@/core/fx';
 import type { SfxName, SfxOptions } from '@/core/fx';
@@ -16,10 +16,27 @@ export const SETTING = {
 
 const IN_THREAD = 'usChat';
 
-/** Tell their phone the thread is open in front of me, and learn the same about theirs (spec 4.10). */
-export function usePartnerInThread(): boolean {
-  const { online, state } = usePresence();
-  return online && state?.[IN_THREAD] === true;
+/** What the shell publishes as the place of someone who chose not to be seen (docs/api/shell.md). */
+const UNSEEN = 'unseen';
+
+export interface PartnerHere {
+  /** their phone is connected: for deciding what is worth sending, never for showing */
+  online: boolean;
+  /** the thread is open, unlocked, in front of them (spec 4.10): for deciding what is worth announcing */
+  inThread: boolean;
+  /** as far as they want me to know: nothing on the screen may say more than this */
+  shown: boolean;
+}
+
+/** Where the partner is. Someone on a quiet tide, or who hides their presence, is never shown as here. */
+export function usePartnerHere(): PartnerHere {
+  const partner = usePartner();
+  const { online, at, state } = usePresence();
+  const float = useDoc<{ veil?: boolean }>('meta-home.float', partner?.id ?? null);
+  const hidden = at === UNSEEN || float.data?.veil === true || float.loading;
+  const inThread = online && state?.[IN_THREAD] === true;
+  const shown = online && !hidden;
+  return useMemo(() => ({ online, inThread, shown }), [online, inThread, shown]);
 }
 
 export function usePublishInThread(active: boolean): void {
@@ -44,9 +61,8 @@ export interface Typing {
   arrived(): void;
 }
 
-export function useTyping(): Typing {
+export function useTyping({ online, shown }: PartnerHere): Typing {
   const partner = usePartner();
-  const { online } = usePresence();
   const [on] = useMySetting<boolean>(SETTING.typing, true);
   const [state, dispatch] = useReducer((s: TypingState, e: TypingEvent) => typingReducer(s, e, now()), TYPING_IDLE);
   const [, tick] = useState(0);
@@ -78,7 +94,7 @@ export function useTyping(): Typing {
     }
   }, [active, send]);
   const arrived = useCallback(() => dispatch({ t: 'message' }), []);
-  return { theirs: active && isTyping(state, now()), mine, arrived };
+  return { theirs: active && shown && isTyping(state, now()), mine, arrived };
 }
 
 export interface ChatSound {

@@ -4,6 +4,8 @@ import { act, useState, type ReactElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+// Whole boards in a simulated DOM: quick alone, slow while the shared machine is busy.
+vi.setConfig({ testTimeout: 60_000 });
 vi.mock('@/core/fx', () => ({ sfx: { play: vi.fn() }, haptics: { tap: vi.fn() }, useReducedMotion: () => false }));
 vi.mock('@/core/ui', () => ({ cx: (...c: unknown[]) => c.filter(Boolean).join(' ') }));
 vi.mock('@/kits/table-core-kit', () => ({ useComfort: () => [{ boardTheme: 'driftwood', pieceStyle: 'seaglass', speed: 1 }, () => {}] }));

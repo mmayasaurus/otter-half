@@ -6,7 +6,7 @@ import { Waves } from 'lucide-react';
 import { sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { newId, useMe, usePartner } from '@/core/sdk';
-import { Skeleton, toast } from '@/core/ui';
+import { Button, Skeleton, toast } from '@/core/ui';
 import { otterColors, useCalmEffects } from '@/kits/arcade-board-kit';
 import {
   ArcadeShell, GhostBadge, Hud, ResultsScreen, formatScore, getVariant, newSeed, retryRun, submitRun, useBests, useChallenge,
@@ -16,7 +16,7 @@ import { BAIL_LINES, COPY, SPRINT_LINES, WASHED_LINES, pick } from '../content';
 import { simDriver } from '../driver';
 import { challengePlan, dailyPlan, echoPlan, expectsEcho, freePlan, nextPlan, type RunPlan, type Variant } from '../plan';
 import { createEcho, createRecorder } from '../record';
-import { COMFORT, GAME_ID, READY_STEPS, RESUME_STEPS, RULES_VERSION, SPRINT_STEPS, STEPS_PER_SECOND } from '../rules';
+import { COMFORT, GAME_ID, READY_STEPS, RULES_VERSION, SPRINT_STEPS, STEPS_PER_SECOND } from '../rules';
 import { ControlRows } from '../settings';
 import { createSim, durationOf, type SimEvent } from '../sim';
 import { HOW_TO_STEPS } from '../sketch';
@@ -24,10 +24,17 @@ import { PlaySurface } from '../surface';
 import { useExit } from '../useExit';
 
 const LINE_MS = 600;
+const AGAIN_GUARD_MS = 250;
 const LAST_SECONDS = 10;
 /** How long an echo may take to arrive before the run starts without it. */
 const ECHO_WAIT_MS = 900;
 const PLAN_WAIT_MS = 3000;
+
+/** Straight into another dip from the closing line. The tap that was still playing the last run must not press it. */
+function Again({ onAgain }: { onAgain: () => void }) {
+  const ready = useLate(AGAIN_GUARD_MS);
+  return <Button size="sm" className="pointer-events-auto" disabled={!ready} onClick={onAgain} data-testid="ts-again">{COPY.dipAgain}</Button>;
+}
 
 // ---------------------------------------------------------------- one run
 
@@ -95,7 +102,8 @@ function Run({ plan, runId, onOver, onAgain, onQuit }: RunProps) {
           gameId: GAME_ID, variantId: plan.variant, seed: plan.seed, rulesVersion: RULES_VERSION, score: sim.score,
           durationMs: durationOf(sim.step), comfort: sim.comfort, context: plan.context, runId,
           detail: {
-            rows: sim.rows, bestChain: sim.bestChain, tideMax: sim.tideMax, ...(sprint ? { bails: sim.bails } : {}),
+            [COPY.detail.rows]: sim.rows, [COPY.detail.chain]: sim.bestChain, [COPY.detail.tide]: sim.tideMax,
+            ...(sprint ? { [COPY.detail.bails]: sim.bails } : {}),
           },
           ghost: recorder?.finish(sim.score),
         });
@@ -111,7 +119,7 @@ function Run({ plan, runId, onOver, onAgain, onQuit }: RunProps) {
   return (
     <ArcadeShell
       gameId={GAME_ID} paused={paused} onPausedChange={(p) => setPaused(p && !over)} onQuit={onQuit} howTo={HOW_TO_STEPS}
-      settings={<ControlRows />} wakeLock context={plan.context} onRestart={free ? onAgain : undefined}
+      settings={<ControlRows />} wakeLock resumeCountdown context={plan.context} onRestart={free ? onAgain : undefined}
       hud={(
         <Hud
           score={hud.score} timerMs={sprint ? hud.left * 1000 : undefined} timerMode="down" spec={spec} objective={objective}
@@ -120,7 +128,7 @@ function Run({ plan, runId, onOver, onAgain, onQuit }: RunProps) {
       )}
     >
       <PlaySurface
-        driver={driver} running={!paused && !over} covered={paused} countIn={READY_STEPS} resumeCount={RESUME_STEPS}
+        driver={driver} running={!paused && !over} covered={paused} countIn={READY_STEPS}
         previews={COMFORT[sim.comfort].previews} bag gauge echo={!!echo} otters={otters} dimmed={over}
         onStep={onStep} onEvents={onEvents}
         overlay={over ? (
@@ -130,6 +138,7 @@ function Run({ plan, runId, onOver, onAgain, onQuit }: RunProps) {
           >
             {sprint && <p className="font-display text-3xl text-tone">{COPY.time}</p>}
             <p className="text-balance font-bold">{pick(sprint ? SPRINT_LINES : WASHED_LINES, sim.seed, 'over')}</p>
+            {free && <Again onAgain={onAgain} />}
           </motion.div>
         ) : bail ? (
           <p className="text-balance rounded-card bg-surface p-4 font-bold shadow-pop" data-testid="ts-bail">{bail}</p>

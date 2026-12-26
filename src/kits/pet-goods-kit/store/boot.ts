@@ -66,6 +66,19 @@ export function makeBoot(d: GoodsDeps, cache: Cache, isBuying: () => boolean): B
     });
   }
 
+  /** Lifts my hold for good. Compare-and-set, because a late merge would bring back a claim that was undone elsewhere. */
+  async function finish(id: string, me: string): Promise<void> {
+    try {
+      await d.db.update<OwnedDoc>(COLL.owned, id, (cur) => {
+        if (cur?.hold?.by !== me) throw new NotHeld();
+        const { hold: _lifted, ...home } = cur;
+        return home;
+      });
+    } catch (error) {
+      if (!(error instanceof NotHeld)) throw error;
+    }
+  }
+
   /**
    * Gives back whatever a claim cost and removes it. The hold is renewed on the server first: another device of mine
    * may have finished this purchase since, and a thing that is home already is never touched.
@@ -99,8 +112,7 @@ export function makeBoot(d: GoodsDeps, cache: Cache, isBuying: () => boolean): B
           whenBack('unfinished purchase', recover);
           return false;
         }
-        const ids = mineHeld().map((r) => r.id).filter((id) => mine.ids.includes(id));
-        if (ids.length) await d.db.batch(releaseHolds(ids));
+        for (const id of mine.ids) await finish(id, me);
       } else if (mine) {
         const rows = mineHeld().filter((r) => mine.ids.includes(r.id));
         if (rows.length) await undo(rows, mine.payKey, me);

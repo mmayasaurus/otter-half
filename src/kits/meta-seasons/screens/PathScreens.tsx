@@ -64,9 +64,9 @@ function Hero({ path, children }: { path: PathDef; children?: ReactNode }): Reac
           <h2 className="font-display text-2xl font-bold text-ink">{path.title}</h2>
           <p className="mt-1 text-ink">{state === 'finished' ? path.finishLine : path.blurb}</p>
         </div>
-        <div className="flex items-center gap-3 rounded-2xl bg-tone-soft p-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-tone-soft p-3">
           <span className="grid size-12 flex-none place-items-center rounded-full bg-surface text-2xl" aria-hidden>{big.icon}</span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-[1_1_7rem]">
             <p className="text-sm text-ink-2">{t('paths.headline')}</p>
             <p className="font-semibold text-ink">{big.name}</p>
           </div>

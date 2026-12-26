@@ -14,11 +14,11 @@ session, `?view=live` drives the real engine when the tab is signed in, `&theme=
 ## Quick start
 
 ```tsx
-// An activity finished.
+// An activity finished. The calm kit has already decided whether it counts and how many minutes it was.
 const { toastNode, show } = useCareToast();
-async function onDone(seconds: number) {
-  show(await logCare({ kind: 'breath', source: 'pet-calm', refId: pattern.id, label: pattern.name,
-    minutes: Math.floor(seconds / 60), share }));
+async function onDone(s: { counted: boolean; minutes: number }) {
+  if (!s.counted) return; // too short to be an entry: say something kind, log nothing
+  show(await logCare({ kind: 'breath', source: 'pet-calm', refId: pattern.id, label: pattern.name, minutes: s.minutes, share }));
 }
 return <Screen title="Even Tide">{/* ... */}{toastNode}</Screen>;
 
@@ -48,8 +48,8 @@ Types are in `types.ts` and are all exported from `index.ts`.
 | Export | Notes |
 |---|---|
 | `logCare(input): Promise<CareResult>` | Never waits for the network. Rejects `CoveError('invalid')` for bad input. |
-| `undoCare(entryId): Promise<boolean>` | Within 10 minutes, my own entries. `false` = too late or not mine. |
-| `setCareShare(entryId, level, label?): Promise<void>` | Changes who sees an entry. Opening a private entry needs the server (`OfflineError`). `'sky'` drops the label for good. |
+| `undoCare(entryId): Promise<boolean>` | Within 10 minutes, my own entries. `false` = too late or not mine. Takes the entry's own Shells, Bond XP and feed line back; Pearls and Tide Pool marks stay. |
+| `setCareShare(entryId, level, label?): Promise<void>` | Changes who sees an entry. Opening a private entry needs the server (`OfflineError`). `'sky'` drops the label for good. Anything below `'full'` also removes the feed line. |
 | `useCareToday(): CareEntry[]` | Mine, today, oldest first. |
 | `useCareRange(from, to): CareEntry[]` | Mine, plus the partner's `'full'` entries. Loads older months itself. |
 | `useGlints(day?): { by, at }[]` | Partner entries at `'sky'`: who and when, nothing else. |
@@ -92,7 +92,7 @@ Types are in `types.ts` and are all exported from `index.ts`.
 | `setSheltering(on, { share?, wish? }?)`, `useSheltering(memberId?)` | Until my local midnight. |
 | `setSky(icon \| null)`, `useSky(memberId)` | Until my local midnight. |
 | `useWhereabouts(memberId)`, `setWhereabouts(w)`, `whereaboutsLine(w, name, seed)` | `setWhereabouts` takes `home`, `voyage`, `asleep`; the rest is derived (`derived-state`). |
-| `useCovePresence()`, `usePartnerInCove(): boolean` | Never a "last seen". |
+| `useCovePresence()`, `usePartnerInCove(): boolean` | Never a "last seen". `false` for a partner who hid their presence or is on a quiet tide. |
 | `nightKey(at)`, `useRaftUp(night?)`, `raftUp()`, `PawHold` | A night runs from 05:00 to 05:00 on the member's own clock. |
 
 ### Scene, settings, engine
@@ -122,6 +122,11 @@ repaired whenever it differs from the votes. A missing vote counts as `'open'`. 
 
 Channel: `pet-cove-kit.paw` (the heartbeat while both hold).
 
+Presence: `shell.ts` loads `blocks/CoveArea` with the app. From then on every `/f/pet-…` route is published as `'cove'`, so
+`usePresence().at` never names the self-care screen a partner has open. `useCovePresence` asks
+`shapePresence` of `@/core/consent` first and publishes nothing for someone who shares less than the area. Read only:
+`meta-settings.privacy` (my levels) and `meta-home.float` (is my partner on a quiet tide?).
+
 ## Do and don't
 
 - Do report care through `logCare`, `completeCareItem` or `squeeze`. Don't grant Warmth, Shells or Pearls for it.
@@ -142,8 +147,9 @@ day earn Shells and Bond XP. Three entries a day add a drop to the Tide Pool.
 
 `useRipples()` returns `[]`, `noteRippleEvent()` resolves `[]`, `attachCheer()` resolves `false`, and
 `CareResult.cheer` / `ripplesDone` stay empty. `generateRipples` and the templates are final and tested, but nothing
-uses them yet. Also not in v1: play warmth, carry-over tuning, yearly roll-up, the welcome-back bonus, taking a
-reward back on undo.
+uses them yet. Also not in v1: play warmth, carry-over tuning, yearly roll-up, the welcome-back bonus.
+Asked for by siblings and not built: a voyage tally per member (`pet-wardrobe`), a ripple for a shared breath
+(`pet-rituals`). Both requests are in `docs/requests/`.
 
 ## Differences from the spec
 
@@ -153,8 +159,10 @@ reward back on undo.
 - **Sealing a week** uses a compare-and-set update rather than "create only", because sparkle may have created the
   document first. If last week has no document, nothing is carried over.
 - **Adding a paw** to a side-by-side item is allowed even when the daily target is reached.
-- **Undo** gives Shells back with `rewards.spend`. Pearls, Bond XP and feed lines stay (see
-  `docs/requests/pet-cove-kit--reward-revoke.md`). Raft Up has no Undo in its toast.
+- **Undo** takes back what the entry itself was paid (`rewards.revoke`) and its feed line. It needs a connection for
+  that, and never takes more Shells than are left. Pearls and Tide Pool marks stay. Raft Up has no Undo in its toast.
+- **Two toasts**: the app shell also announces the Shells of an entry, next to this kit's own toast. A way to switch
+  that off is asked for in `docs/requests/pet-cove-kit--quiet-rewards.md`.
 - **`raftUp()`** rejects only when nobody is signed in.
 - **The home card** offers "Raft up" by opening `onOpen`; the pad itself is in the hero.
 - **The dev page** is `dev/demo.html` + `demo.tsx` instead of `dev/harness.tsx`; `e2e.play.mjs` runs against it.

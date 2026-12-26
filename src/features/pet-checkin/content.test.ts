@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as insightCopy from './content/insightCopy';
+import { INTENTS } from './content/intents';
 import { SAVED_LINES, savedLine } from './content/lines';
 import {
   GESTURES, LINES, OFFERS_DISTRACT, OFFERS_HELP, PROMPTS_GENERAL, PROMPTS_STATE, PROMPTS_TAG, allContentIds, contentText,
@@ -23,6 +24,7 @@ describe('content banks', () => {
     for (const g of TAG_GROUPS) expect(TAGS.filter((t) => t.group === g)).toHaveLength(6);
     expect(new Set(TAGS.map((t) => t.id)).size).toBe(24);
     expect(WISHES).toHaveLength(7);
+    expect(new Set(INTENTS.map((i) => i.id)).size).toBe(12);
     expect([LINES.listen.length, LINES.cheer.length, LINES.hug.length]).toEqual([6, 6, 4]);
     expect([PROMPTS_GENERAL.length, PROMPTS_STATE.sparkling?.length, PROMPTS_STATE.still?.length]).toEqual([8, 6, 6]);
     expect(Object.values(PROMPTS_TAG).map((l) => l.length)).toEqual([2, 2, 2, 2, 2]);
@@ -30,6 +32,7 @@ describe('content banks', () => {
   });
   it('keep their lengths', () => {
     for (const t of TAGS) expect(t.label.length).toBeLessThanOrEqual(16);
+    for (const i of INTENTS) expect(i.label.length, i.label).toBeLessThanOrEqual(18);
     for (const id of allContentIds()) expect(contentText(id).length, id).toBeLessThanOrEqual(60);
     for (const l of Object.values(SAVED_LINES).flat()) expect(l.length, l).toBeLessThanOrEqual(80);
   });
@@ -41,7 +44,7 @@ describe('content banks', () => {
     for (const l of LINES.listen) expect(l.text).not.toContain('?');
   });
   it('contain no banned or clinical word', () => {
-    const all = [...strings([WORDS, SAVED_LINES, LINES, GESTURES, STATES, WISHES, insightCopy]), ...TAGS.map((t) => t.label), ...allContentIds().map(contentText)];
+    const all = [...strings([WORDS, SAVED_LINES, LINES, GESTURES, STATES, WISHES, INTENTS, insightCopy]), ...TAGS.map((t) => t.label), ...allContentIds().map(contentText)];
     for (const s of all) expect(s).not.toMatch(BANNED);
   });
 });

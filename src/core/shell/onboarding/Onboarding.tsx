@@ -34,7 +34,7 @@ function Water({ className }: { className?: string }) {
       />
       <motion.path
         d={wave(44, 12)}
-        className="fill-primary dark:fill-primary/50"
+        className="fill-primary dark:fill-[color-mix(in_oklab,var(--color-primary)_50%,var(--color-bg))]"
         animate={{ x: [-80, 0] }}
         transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
       />

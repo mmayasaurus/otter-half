@@ -18,12 +18,17 @@ function screenOf(f: Feature): ComponentType {
   return Found;
 }
 
+/** `lazy` remembers a failed download for good; after this the section is fetched afresh. */
+export const forgetScreen = (id: string): boolean => screens.delete(id);
+
 /** Features share the band 100–899, after the Locker's own sections. */
 export function fromManifest(f: Feature): SettingsSection {
-  const Block = screenOf(f);
   return {
     id: f.id, title: f.title, icon: f.icon, order: Math.min(899, Math.max(100, f.order + 100)),
-    render: () => <Suspense fallback={<Skeleton variant="card" height={96} />}><Block /></Suspense>,
+    render: () => {
+      const Block = screenOf(f);
+      return <Suspense fallback={<Skeleton variant="card" height={96} />}><Block /></Suspense>;
+    },
   };
 }
 

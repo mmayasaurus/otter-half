@@ -29,7 +29,7 @@ export default async function ({ a, b, shot, step, expect, open }) {
   await shot('first-day');
 
   await step('both on the Float: the presence glow lights', async () => {
-    await expect(a.getByTestId('presence-glow')).toBeVisible({ timeout: 20_000 });
+    await expect(a.getByTestId('presence-glow')).toBeVisible({ timeout: 45_000 });
   });
   await step('a coo lands live, without a bottle or an inbox item', async () => {
     await touch(a, 'coo').click();
@@ -45,15 +45,15 @@ export default async function ({ a, b, shot, step, expect, open }) {
     await b.goto('about:blank');
     await expect(a.getByTestId('presence-glow')).toHaveCount(0, { timeout: 60_000 });
     await touch(a, 'chirp').click();
-    await expect(a.getByText(new RegExp(`(Bottled for|floating over to) ${nameB}`)).first()).toBeVisible({ timeout: 10_000 });
+    await expect(a.getByText(new RegExp(`(Bottled for|floating over to) ${nameB}`)).first()).toBeVisible({ timeout: 45_000 });
     await a.waitForTimeout(700);
     await touch(a, 'chirp').click();
     await expect.poll(async () => (await docsOf(a, 'meta-home.touchdays')).find((d) => d.id.startsWith(idA))?.data.bottled).toBe(2);
   });
   await step('B comes back: one caption for both, then never again', async () => {
     await open(b);
-    await expect(b.getByText(`2 chirps from ${nameA}, bottled earlier`).first()).toBeVisible({ timeout: 20_000 });
-    await expect.poll(async () => (await docsOf(b, 'meta-home.me'))[0]?.data?.touchCursor ?? null, { timeout: 20_000 }).not.toBeNull();
+    await expect(b.getByText(`2 chirps from ${nameA}, bottled earlier`).first()).toBeVisible({ timeout: 45_000 });
+    await expect.poll(async () => (await docsOf(b, 'meta-home.me'))[0]?.data?.touchCursor ?? null, { timeout: 45_000 }).not.toBeNull();
     const day = (await docsOf(b, 'meta-home.touchdays')).find((d) => d.id.startsWith(idA)).data;
     expect(Object.keys(day).sort()).toEqual(['bottled', 'day', 'from', 'live', 'seq', 'updatedAt']);
     await open(b);
@@ -67,9 +67,9 @@ export default async function ({ a, b, shot, step, expect, open }) {
     await a.context().setOffline(true);
     await a.waitForTimeout(1500);
     await touch(a, 'whistle').click();
-    await expect(a.getByText("sets sail when signal's back").first()).toBeVisible({ timeout: 10_000 });
+    await expect(a.getByText("sets sail when signal's back").first()).toBeVisible({ timeout: 45_000 });
     await a.context().setOffline(false);
-    await expect.poll(async () => (await docsOf(b, 'meta-home.touchdays')).find((d) => d.id.startsWith(idA))?.data.bottled, { timeout: 40_000 }).toBe(3);
+    await expect.poll(async () => (await docsOf(b, 'meta-home.touchdays')).find((d) => d.id.startsWith(idA))?.data.bottled, { timeout: 60_000 }).toBe(3);
   });
 
   await step('my private document stays mine', async () => {
@@ -95,7 +95,7 @@ export default async function ({ a, b, shot, step, expect, open }) {
     await a.getByText("That's me for today").click();
     await a.getByRole('dialog').getByRole('button', { name: 'Yes', exact: true }).click();
     await expect(a.getByTestId('tucked-strip')).toBeVisible();
-    await expect(b.getByTestId('partner-otter')).toHaveAccessibleName(new RegExp(`${nameA}, napping`), { timeout: 20_000 });
+    await expect(b.getByTestId('partner-otter')).toHaveAccessibleName(new RegExp(`${nameA}, napping`), { timeout: 45_000 });
   });
   await shot('tucked-and-napping');
 }

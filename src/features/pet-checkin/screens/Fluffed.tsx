@@ -18,6 +18,7 @@ import type { EntryRow, SeaState } from '../types';
 import { HardDayCard } from '../ui/HardDayCard';
 import { SeaGlyph } from '../ui/SeaGlyph';
 import { NothingHere } from '../ui/NothingHere';
+import { Waves } from '../ui/Waves';
 import { confirmTakeDown } from '../ui/sky';
 import { useLaunch } from '../useLaunch';
 import '../ui/fluff.css';
@@ -66,7 +67,8 @@ function FluffingOtter({ entry, who }: { entry: EntryRow; who: Who }): ReactNode
   return (
     <div className="flex flex-col items-center">
       <div className={cx('relative grid size-56 place-items-center rounded-pill', s.soft)}>
-        <div className={grooming ? 'fu-fluff' : undefined}>
+        <span aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-pill"><Waves height={78} className={s.text} /></span>
+        <div className={cx('relative', grooming && 'fu-fluff')}>
           <Otter memberId={who.me.id} size={212} pose={grooming ? 'groom' : 'float'} face={grooming ? 'content' : mood.face} loft={grooming ? 0.7 : 1} animate label="Your otter, fluffing up" />
         </div>
         {entry.state === 'foggy' && !grooming && <Blanket still={reduced || !just} />}
@@ -123,6 +125,7 @@ export default function Fluffed({ id, who }: { id: string; who: Who }): ReactNod
   const { query, done } = useLaunch();
   const { entry, loading } = useMyEntry(id);
   const { entries } = useMyEntries();
+  const outcome = useCareOutcome(id);
   const [undoing, setUndoing] = useState(false);
   const undoEnds = entry ? undoUntil(entry) : 0;
   useWakeAt(undoEnds);
@@ -141,6 +144,7 @@ export default function Fluffed({ id, who }: { id: string; who: Who }): ReactNod
     await deleteEntry(who, entry);
     done();
   };
+  const toastHasUndo = outcome?.status === 'done' && !isRough(entry.state);
   const more = todayCount(entries, entry.day) < LIMITS.perDay;
   return (
     <Screen title="Fluffed" back={done}
@@ -155,7 +159,7 @@ export default function Fluffed({ id, who }: { id: string; who: Who }): ReactNod
         <CareNews entry={entry} onUndone={() => void undoneByToast()} />
         <WhoSees entry={entry} who={who} />
         {isRough(entry.state) && <HardDayCard who={who} />}
-        {now() < undoEnds && <Button variant="ghost" size="sm" className="mx-auto" loading={undoing} onClick={() => void undo()}>Undo</Button>}
+        {now() < undoEnds && !toastHasUndo && <Button variant="ghost" size="sm" className="mx-auto" loading={undoing} onClick={() => void undo()}>Undo</Button>}
       </Stack>
     </Screen>
   );

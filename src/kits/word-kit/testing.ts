@@ -28,7 +28,7 @@ export function loadTestDictionary(scope: DictScope = 'core'): Dictionary {
       common: [4, 5, 6, 7, 8].map((n) => read(`common-${n}.txt`)).join('\n'),
       familiar: read('familiar.txt'),
       deny: read('deny.txt'),
-      extra: read('extra.txt'),
+      extra: `${read('extra.txt')}\n${read('quiet.txt')}`,
     });
     cache.set(scope, dict);
   }

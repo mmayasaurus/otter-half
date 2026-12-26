@@ -5,7 +5,7 @@ const DAY = 86_400_000;
 const START = 1_800_000_000_000;
 
 const world = vi.hoisted(() => ({
-  doc: undefined as Record<string, unknown> | undefined,
+  doc: undefined as Record<string, unknown> | undefined, joins: null as string | null,
   me: 'sam', partner: 'kit' as string | null, now: 0, online: true, deleted: 0, sent: [] as { kind: string; tag: string }[],
 }));
 
@@ -20,6 +20,10 @@ vi.mock('@/core/sdk', () => {
     useDoc: () => ({ data: world.doc }),
     session: {
       get: () => ({ me: { id: world.me, name: 'Sam' }, partner: world.partner ? { id: world.partner, name: 'Kit' } : null }),
+      updateMe: async () => {
+        reach();
+        world.partner ??= world.joins;
+      },
       deleteSpace: async () => {
         reach();
         world.deleted += 1;
@@ -27,9 +31,9 @@ vi.mock('@/core/sdk', () => {
     },
     db: {
       get: () => (world.doc ? { data: world.doc } : undefined),
-      update: async (_coll: string, _id: string, fn: (cur?: Record<string, unknown>) => Record<string, unknown>) => {
+      update: async (_coll: string, _id: string, fn: (cur?: Record<string, unknown>) => Record<string, unknown> | undefined) => {
         reach();
-        world.doc = fn(world.doc);
+        world.doc = fn(world.doc) ?? world.doc;
         return { data: world.doc };
       },
     },
@@ -46,7 +50,7 @@ const leave = () => leaveRaft({ erasePrivateNow: false });
 const as = (me: 'sam' | 'kit') => Object.assign(world, { me, partner: me === 'sam' ? 'kit' : 'sam' });
 
 beforeEach(() => {
-  Object.assign(world, { doc: undefined, me: 'sam', partner: 'kit', now: START, online: true, deleted: 0, sent: [] });
+  Object.assign(world, { doc: undefined, me: 'sam', partner: 'kit', now: START, online: true, deleted: 0, sent: [], joins: null });
 });
 
 describe('giving notice', () => {
@@ -79,6 +83,13 @@ describe('giving notice', () => {
     expect(await leave()).toEqual({ ok: true });
     expect(world.deleted).toBe(1);
   });
+
+  it('removes nothing when a partner has joined that this phone has not heard of yet', async () => {
+    Object.assign(world, { partner: null, joins: 'kit' });
+    expect(await leave()).toEqual({ ok: false, reason: 'changed' });
+    expect(world.deleted).toBe(0);
+    expect(world.doc).toBeUndefined();
+  });
 });
 
 describe('keeping the Raft', () => {
@@ -94,6 +105,7 @@ describe('keeping the Raft', () => {
   it('says nothing to the partner when there was no notice', async () => {
     expect(await keepRaft()).toEqual({ ok: true });
     expect(world.sent).toEqual([]);
+    expect(world.doc).toBeUndefined();
   });
 
   it('says so without a connection', async () => {

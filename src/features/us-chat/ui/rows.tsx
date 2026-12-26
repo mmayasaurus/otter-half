@@ -85,8 +85,8 @@ export function TypingRow({ partner }: { partner: Member }): ReactElement {
         {[0, 1, 2].map((i) => (
           <motion.span
             key={i} className="block rounded-pill border-2 border-primary bg-primary-soft" style={{ width: 8 + i, height: 8 + i }}
-            animate={reduced ? { opacity: [0.4, 1, 0.4] } : { y: [2, -9, -12], scale: [0.5, 1, 1.35], opacity: [0, 1, 0] }}
-            transition={{ duration: 1.3, repeat: Infinity, delay: i * 0.24, ease: 'easeOut' }}
+            animate={reduced ? { opacity: [0.4, 1, 0.4] } : { y: [0, -8, 0], scale: [0.85, 1.15, 0.85], opacity: [0.6, 1, 0.6] }}
+            transition={{ duration: 1.3, repeat: Infinity, delay: i * 0.24, ease: 'easeInOut' }}
           />
         ))}
       </span>

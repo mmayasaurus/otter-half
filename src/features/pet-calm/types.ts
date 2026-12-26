@@ -119,8 +119,8 @@ export interface UiPrefs {
 export interface OutboxRecord {
   tryId: string;
   input: CareInput;
-  /** The tool's own `refId`, for when the care item in `input.refId` turns out to be done for the day. */
-  plainRef: string;
+  /** The same session without its care item, for when that item turns out to be done for the day. */
+  plain: CareInput;
   at: number;
   day: string;
 }

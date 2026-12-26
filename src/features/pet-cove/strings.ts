@@ -19,6 +19,7 @@ export const S = {
   spareSheetTitle: 'A spare float ring',
   firstPaddleLabel: 'a first paddle round the point',
   atHome: 'Home on the Float.',
+  arrived: (name: string, label: string) => `${name} is back from ${label}.`,
 
   // ---- today panel (3.1) ---------------------------------------------------------------------------------
   cardBack: 'Back from a first paddle',
@@ -253,6 +254,10 @@ export const S = {
   // ---- activity feed (7) ---------------------------------------------------------------------------------
   feedFounded: 'found a patch of kelp to call home',
   feedArrived: 'arrived in the Cove',
+  // Shown on the Shells toast and in the couple's purse.
+  rewardFirstPaddle: 'A first paddle',
+  rewardFirstFind: 'Found on a first paddle',
+  rewardBothHome: 'Both home in the Cove',
   feedPaddle: (item: string) => `is back from a first paddle with ${item}`,
 } as const;
 

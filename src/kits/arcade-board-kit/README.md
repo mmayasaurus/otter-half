@@ -178,10 +178,12 @@ const pose: OtterPose = won ? 'cheer' : 'ouch';
 - `bubble` tokens have a tinted underlay so glyphs keep their contrast on dark boards. The wave, branch, leaf, sun
   and fish glyphs were made bolder than the first sketch.
 - `ShapeIcon` without `tone` uses the shape's own `SHAPE_TONE`, and `honey` for custom shapes.
+- There is no `gallery-mount.tsx`: the scenario starts on `dev/demo.html`, as `docs/api/tooling.md` asks of kits, so a
+  problem on the Home screen cannot fail this kit's run.
 - `CalmEffectsRow` and `BoardKitGallery` load lazily so the entry stays importable in Node; they render a moment later.
 
 ## Checks
 
 `node scripts/check.mjs arcade-board-kit` runs the types and unit tests. `node scripts/play.mjs arcade-board-kit`
-opens the gallery on two phones through `gallery-mount.tsx` (a kit has no route). The pinned vectors in the tests are
+opens the demo page on two phones: signed in, it draws the couple's own otters. The pinned vectors in the tests are
 a wire format: never change one to make a test pass.

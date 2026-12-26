@@ -214,6 +214,13 @@ const db = {
     return list;
   },
   async load(_coll: string): Promise<void> {},
+  /** Asks the server now: everything it has in this collection reaches this phone. False while offline. */
+  async refresh(coll: string): Promise<boolean> {
+    if (!online) return false;
+    for (const name of [...unseen]) if (name.startsWith(`${coll}/`)) unseen.delete(name);
+    changed(coll);
+    return true;
+  },
   isLoading: (_coll: string): boolean => false,
   async fetch(coll: string) {
     return db.list(coll);
@@ -349,6 +356,11 @@ export const fake = {
       private: false,
     });
     unseen.add(`${coll}/${id}`);
+  },
+  /** This phone never heard about these documents: the server applied the write but its answer got lost. */
+  forget(coll: string): void {
+    for (const id of server.get(coll)?.keys() ?? []) unseen.add(`${coll}/${id}`);
+    changed(coll);
   },
   /** Everything on the server reaches this phone. */
   sync(): void {

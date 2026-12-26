@@ -12,12 +12,11 @@ import type { Word } from '@/kits/word-kit';
 import { LetterKeyboard, WordRow, useWordToast } from '@/kits/word-play-kit';
 import { METER, PROMPTS, fill, owns, t } from './copy';
 import { lengthOf } from './practice';
-import { DictNote, OfflineChip } from './parts';
+import { DictNote, KelpStrands, OfflineChip } from './parts';
 import { LENGTHS, commonness, hasDoubleLetter } from './rules';
 import type { Commonness, DuelCfg, Len } from './rules';
 import { acceptInvite, passInvite, sendInvite } from './store';
 import type { InviteDoc, Shore } from './store';
-import { useQuery } from './useQuery';
 
 const WRAP_MS = 1400;
 
@@ -49,13 +48,15 @@ function Wrapped({ word, me }: { word: Word; me: Member }) {
     <div className="flex flex-col items-center gap-4 py-10" role="status" aria-label="Hidden">
       <div className={cx('relative w-full max-w-72', !still && 'kc-bundle')}>
         <WordRow length={word.length} letters={[...word]} label="Your word, wrapped in kelp" />
-        <svg viewBox="0 0 280 60" preserveAspectRatio="none" className="absolute -inset-2 h-[calc(100%+1rem)] w-[calc(100%+1rem)] text-good" aria-hidden="true">
-          {['M4 10C60 60 110-4 160 34S250 8 276 50', 'M4 48C50 4 120 62 170 22S240 50 276 12', 'M20 4C40 40 90 20 140 52S230 24 262 58'].map((d) => (
-            <path key={d} d={d} pathLength={1} className={still ? undefined : 'kc-strand'} fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" />
-          ))}
+        <KelpStrands still={still} />
+      </div>
+      <div className="relative flex items-end justify-center">
+        <OtterAvatar look={me.otter} size={104} mood="happy" animated={!still} />
+        <svg viewBox="0 0 200 60" className="absolute -bottom-6 w-48" aria-hidden="true">
+          <path d="M8 58C4 34 26 24 52 20 82 6 124 4 150 18 180 24 198 38 192 58Z" className="fill-surface-2 stroke-ink-3" strokeWidth="3" strokeLinejoin="round" />
+          <path d="M44 32c14-6 28-7 40-6M128 28c10 2 18 5 24 10" className="stroke-ink-3" fill="none" strokeWidth="3" strokeLinecap="round" />
         </svg>
       </div>
-      <OtterAvatar look={me.otter} size={96} mood="happy" animated={!still} />
     </div>
   );
 }
@@ -63,7 +64,7 @@ function Wrapped({ word, me }: { word: Word; me: Member }) {
 type Phase = 'typing' | 'confirm' | 'busy' | 'wrapped' | 'gone';
 
 export function NewWord({ shore }: { shore: Shore }) {
-  const query = useQuery();
+  const { query } = useNav();
   const partner = usePartner();
   const [usualLength] = useMySetting<Len>(LEN_SETTING, 5);
   const [usualHold] = useMySetting(HOLD_SETTING, false);

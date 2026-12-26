@@ -43,9 +43,11 @@ export function scanPhotoRefs(value: unknown, out: Set<string> = new Set()): Set
 function redactKeys(collections: Record<string, ExportDoc[]>, me: MemberId): Record<string, ExportDoc[]> {
   const mine = new Map<string, boolean>();
   const theirs = new Map<string, boolean>();
+  const turnedAt = new Map<string, number>();
   for (const doc of collections[OPTINS] ?? []) {
     if (!isRecord(doc.data) || typeof doc.data.key !== 'string') continue;
     (doc.data.member === me ? mine : theirs).set(doc.data.key, doc.data.on === true);
+    if (doc.data.member === me) turnedAt.set(doc.data.key, doc.updatedAt);
   }
   const out = { ...collections };
   if (out[OPTINS]) {
@@ -57,9 +59,13 @@ function redactKeys(collections: Record<string, ExportDoc[]>, me: MemberId): Rec
     });
   }
   if (out[CONSENT]) {
-    out[CONSENT] = out[CONSENT].map((doc) => {
-      const on = mine.get(doc.id) === true;
-      return { ...doc, data: { mine: on, active: on && theirs.get(doc.id) === true } };
+    // Who made this shared document, and when, would give the other key away: only my own turning of mine is told, and
+    // a switch I never touched is left out.
+    out[CONSENT] = out[CONSENT].flatMap(({ id }) => {
+      const at = turnedAt.get(id);
+      if (at === undefined) return [];
+      const on = mine.get(id) === true;
+      return [{ id, by: me, at, updatedAt: at, data: { mine: on, active: on && theirs.get(id) === true } }];
     });
   }
   return out;

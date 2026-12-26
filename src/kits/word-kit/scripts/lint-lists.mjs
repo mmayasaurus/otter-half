@@ -21,6 +21,7 @@ export const FAMILIAR_LIMITS = [
 ];
 export const DENY_RANGE = [150, 300];
 export const EXTRA_RANGE = [40, 120];
+export const QUIET_RANGE = [40, 300];
 export const MAX_PLURAL_SHARE = 0.04;
 export const MIN_BLOOMS = 250;
 /** Words with a US/UK twin: valid plays, never answers. */
@@ -93,6 +94,11 @@ export function wordProblems(lists, core) {
     if (deny.has(word)) bad('extra.txt', word, 'on the deny list');
     if (common.has(word) || familiar.has(word)) bad('extra.txt', word, 'extras are never answers or familiar');
   }
+  for (const word of lists['quiet.txt']) {
+    if (!core.has(word)) bad('quiet.txt', word, 'not in the dictionary');
+    else if (deny.has(word)) bad('quiet.txt', word, 'on the deny list');
+    else if (common.has(word) || familiar.has(word)) bad('quiet.txt', word, 'quiet words are never answers or familiar');
+  }
   return problems;
 }
 
@@ -114,6 +120,7 @@ export function listProblems(lists) {
   }
   within('deny.txt', lists['deny.txt'].length, DENY_RANGE);
   within('extra.txt', lists['extra.txt'].length, EXTRA_RANGE);
+  within('quiet.txt', lists['quiet.txt'].length, QUIET_RANGE);
   const blooms = lists['common-7.txt'].filter(isBloom).length;
   if (blooms < MIN_BLOOMS) problems.push(`common-7.txt: ${blooms} words with seven different letters and no s, floor ${MIN_BLOOMS}`);
   return problems;
@@ -165,6 +172,7 @@ function main() {
   }
   row('deny', lists['deny.txt'], ...DENY_RANGE);
   row('extra', lists['extra.txt'], ...EXTRA_RANGE);
+  row('quiet', lists['quiet.txt'], ...QUIET_RANGE);
   console.log(`common-7 full blooms (seven different letters, no s): ${lists['common-7.txt'].filter(isBloom).length}, floor ${MIN_BLOOMS}`);
 
   if (problems.length) {

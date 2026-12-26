@@ -77,7 +77,7 @@ is done.
 ### 2.2 Solo
 
 Turns alternate (`pace: 'turns'`), starting with core's `firstSeat`, so the Tide plays one turn after each of mine and
-not all thirteen at once (4.2 explains how the engine is told). Solo is private, works offline, and records a personal
+not all thirteen at once (4.2: the Tide itself asks for it with its very first move). Solo is private, works offline, and records a personal
 best (5.2).
 
 ### 2.3 Duet (rider)
@@ -98,17 +98,17 @@ result card. This module supplies the `View`, `def.ts` and a small personal-best
 ```tsx
 // App.tsx
 export default function App() {
-  const { link } = useTableRoute();
-  return <TableGameScreen def={link.kind === 'practice' ? soloDef : def} />;
+  return <TableGameScreen def={def} />;
 }
 ```
 
-`def` and `soloDef` are module-level constants; they differ only in `game.setup` (4.2). No routes of our own.
+One `def` for every mode. (Practice games are created from the lobby and the new-match sheet too, so a second `def` chosen by
+route would miss them.) No routes of our own.
 
 ### 3.2 New-match sheet
 
 Shell-owned. It shows the preset card "Classic: thirteen drawers", Head Start "20 points", and a note field. "Who
-starts" has no meaning in a Duel; see ask A2. There are no Our Rules switches in v1 (`ruleSpecs: []`).
+starts" has no meaning in a Duel, so `layout.hideWhoStarts` hides it; Solo uses the shell's default. There are no Our Rules switches in v1 (`ruleSpecs: []`).
 
 ### 3.3 The match View at 360 × 640
 
@@ -226,26 +226,34 @@ interface Local {
 }
 ```
 
-- **No value before it is final.** The shell plays moves optimistically and `session.view` includes my unsent move.
-  For a roll that would show values that may never be committed, and since held dice do not influence the stream
-  (4.3), a player could then change their holds with knowledge of the next dice. So: when I press Roll, set `pending`
-  and call `propose(move, { direct: true })`. While `session.busy`, pass `shaking` to the tray with the **old** dice.
-  When `busy` turns false and my hand in `session.view` has `rolls === pending.rolls + 1`, start the tumble to the new
-  dice; on `onSettled`, set `shown`, clear `pending`, call `onPlayed`. If `busy` turns false and `rolls` has not grown,
-  the roll did not happen: stop shaking, keep dice and holds. New values must not be in the DOM before that point.
-- The shell's watchdog may finish the batch before a slow write does. That is fine: `pending` lives on until one of the
-  two endings above. `onPlayed` is called at most once per batch.
+- **No value before it is final.** `session.view` includes my unsent move, and since held dice do not influence the stream
+  (4.3), a player who saw it could change their holds with knowledge of the next dice. The shell therefore holds back a
+  revealing move of mine: the `view` prop stays old and `playing` stays null until the server has accepted it. Use only the
+  `view` prop, **never `session.view`**. When I press Roll, set `pending` and call `propose(move, { direct: true })`. While
+  `pending` and `session.busy`, pass `shaking` to the tray with the **old** dice. When my roll arrives in `playing`, tumble to
+  the dice of its event; on `onSettled`, set `shown`, clear `pending`, call `onPlayed`. If `busy` turns false, nothing is
+  playing and `rolls` in `view` has not grown, the roll did not happen: stop shaking, clear `pending`, keep dice and holds.
+  In Solo the write is local, so the tumble starts at once.
+- The shell's watchdog may end the batch early. Then `shown` simply follows `view`. `onPlayed` is called at most once per batch.
 - **Offline.** In a partner match, when `session.online` is false, Roll is disabled and the status line shows
-  `DICE_COPY.offline`. If the connection drops during the write, the shell holds the roll and sends it on reconnect;
-  the tray stops shaking and shows the old dice until then. Solo rolls never depend on the connection.
+  `DICE_COPY.offline`. If the connection drops during the write, the shell puts the roll back into `proposed` and would send it
+  by itself later, unseen. The View calls `cancel()` when it finds a roll there: the tray stops shaking, the holds stay, and
+  pressing Roll again gives the same dice. Solo rolls never depend on the connection.
 - Scoring offline follows the shell's normal held-move behaviour.
-- **Partner events** (`seat !== me`): in a Duel they always play in the strip, live and in Catch-up. A roll takes
-  450 ms, a score 500 ms, divided by the comfort speed. My dice, holds and choice are untouched. In Duet and Solo the
+- **Partner events** (`seat !== me`): in a Duel they always play in the strip. While my own card is open the shell **absorbs**
+  live partner commits: `view` changes at once and `playing` stays null. So the strip animates from the difference between
+  its last shown hand and `view.hands[other]` / new `log` entries, and only uses `playing` (and calls `onPlayed`) in Catch-up
+  and after my card is full. A roll takes 450 ms, a score 500 ms, divided by the comfort speed; if a newer commit arrives
+  meanwhile, jump to it. My dice, holds and choice are untouched. In Duet and Solo the
   other side's turn plays in the main tray; the Tide's tumbles run at double speed when the comfort speed is 0.5 or 1.
 - **Reconcile.** When nothing is playing and nothing is pending, `shown` follows `view.hands`. If my `rolls` or `dice`
   changed that way (undo, second device, reload), set `held` from the last roll's `kept` and clear `chosen`.
-- When `proposed` turns `null` and my log has not grown (Undo in the bar, or a refused move), clear `chosen` and keep
-  the holds.
+- `proposed` turns `null` as soon as **Score it** is pressed, before the server answers. Decide when `session.busy` is false and
+  `interactive` is true: my log has not grown and `proposed` is still null (Undo in the bar, or a refused move) → clear `chosen`
+  and keep the holds; `proposed` is back as a score (held offline) → set `chosen` to its box.
+- **Hint** (`hint` prop, from the shell's Solo lamp): a roll sets `DiceTray`'s `glow` on the dice to keep and puts a soft
+  glow on Roll; a score makes that drawer glow. It never changes holds or choice. Ignore a `turns` hint.
+- A `turns` event (4.2) has no motion: call `onPlayed` at once.
 - With comfort speed `'off'` or reduced motion the dice kit cross-fades; the same rules hold.
 
 ### 3.7 End of a match
@@ -295,7 +303,7 @@ export interface YachtState {
   log: Entry[];                                    // in order of scoring
   extra: [number, number];                         // Head Start points
 }
-export type YachtMove = { t: 'roll'; keep: Keep } | { t: 'score'; box: Box };
+export type YachtMove = { t: 'roll'; keep: Keep } | { t: 'score'; box: Box } | { t: 'turns' };   // 'turns': see Solo pace
 ```
 
 | Box | Label | Box | Label |
@@ -311,9 +319,11 @@ and are never open); `extra` is `[0, 0]`, plus 20 for `ctx.headStart.forSeat` wh
 game is a duel; `first = ctx.firstSeat`; `pace: 'free'`.
 
 **Solo pace.** Core's bot pump plays whenever the Tide may move, so with `'both'` the Tide would run through its whole
-card. The engine cannot see the mode. `soloDef.game` is `{ ...game, setup: (r, s, c) => ({ ...game.setup(r, s, c), pace: 'turns' }) }`;
-everything else reads `state.pace`, so a stored solo match behaves the same whichever `def` loads it. Ask A3 would make
-this unnecessary.
+card. `setup` cannot see the mode, so the Tide says it itself: the move `{ t: 'turns' }` changes `pace` from `'free'` to
+`'turns'`. It is legal in a Duel while `pace` is `'free'` and the mover has `rolls === 0`; it touches no dice, card or cursor.
+The Tide's policy returns it whenever it is legal, which is its first decision of every Solo match, before I can finish a turn.
+If I have already rolled when it lands and the Tide starts, my dice wait for me. The View never offers or proposes it, so partner
+matches keep the free pace. If core one day adds `mode` to `SetupContext` (ask A3), `setup` can choose instead.
 
 ### 4.3 Dice
 
@@ -371,7 +381,7 @@ Let `done(i)` be the number of `log` entries of seat `i`, and `need` 13 or 7.
 
 `legalMoves(s, seat)` is `[]` when the seat is not to move. Otherwise, in this order:
 
-- `rolls === 0`: exactly `{ t: 'roll', keep: '00000' }`.
+- `rolls === 0`: `{ t: 'roll', keep: '00000' }`, then `{ t: 'turns' }` in a Duel with `pace: 'free'`.
 - `rolls` 1 or 2: the 31 rolls from `'00000'` to `'11110'` in binary order, then `{ t: 'score', box }` for each open
   box in ascending order.
 - `rolls === 3`: the scores only.
@@ -382,11 +392,12 @@ Let `done(i)` be the number of `log` entries of seat `i`, and `need` 13 or 7.
 |---|---|---|
 | roll | new dice, `kept = keep`, `rolls + 1`, cursor advanced | `rollEvent(seat, dice, kept)` from the dice kit; `kept` omitted on the first roll |
 | score | card entry set, entry logged, hand reset to blank | `{ t: 'score', seat, box, dice, points, bonus?: true }`; `bonus` when this entry brings `upper` from below 63 to 63 or more. If the card is now full also `{ t: 'full', seat, total }` |
+| turns | `pace` becomes `'turns'`, nothing else | `{ t: 'turns', seat }` |
 
 - `reveals(s, m)` is `m.t === 'roll'`.
-- `forced` is **not** implemented. The first roll of a turn is the only legal move, but pressing the button is the fun,
+- `forced` is **not** implemented. The first roll of a turn is the only real move, but pressing the button is the fun,
   and automatic moves would not count towards core's commit floor.
-- `encode`: roll → `r` + keep (`r01101`); score → `s` + box (`s8`, `s12`). `decode` reverses it and throws on anything else.
+- `encode`: roll → `r` + keep (`r01101`); score → `s` + box (`s8`, `s12`); turns → `t`. `decode` reverses it and throws on anything else.
 - `scores(s)`: both totals; in a Duet the shared total twice.
 - `apply` throws `IllegalMoveError` with these lines, and `explainIllegal` returns the same ones (`null` for a legal move):
 
@@ -398,11 +409,12 @@ Let `done(i)` be the number of `log` entries of seat `i`, and `need` 13 or 7.
 | score before rolling | "Roll first, then choose." |
 | score in a filled drawer | "That drawer is already full." |
 | upper drawer on Lower Deck | "Only the lower drawers are in play." |
+| `turns` when it is not legal | "You're already taking turns." |
 | seat not to move, card full | "Your card is full. Lovely work." |
 | seat not to move otherwise | "Not your go just yet." |
 
 `describe(e, names)`: roll → `describeRoll(name, dice, kept)`; score → "Sam put 25 in Full house." / "Sam gave up Long
-run." for 0 / with `bonus`: "Sam put 24 in Sixes and landed the bonus."; full → "Sam's card is full: 188." In a Duet:
+run." for 0 / with `bonus`: "Sam put 24 in Sixes and landed the bonus."; turns → "The Tide suggests taking turns, one each."; full → "Sam's card is full: 188." In a Duet:
 "The card is full: 197."
 
 ### 4.7 Outcome
@@ -428,7 +440,7 @@ points show as their own row and in the total from the start.
 `maxLeft(card)` = the best possible points of the open boxes (upper `5 × face`; 30, 30, 25, 30, 40, 50, 30 for boxes
 6–12) plus 35 if the bonus is not yet earned and `upper + Σ 5 × face of open upper boxes ≥ 63`.
 
-Only in a Duel or Solo match with `pace: 'free'`, when the partner's card is full and mine is not:
+Only in a Duel with `pace: 'free'`, when the partner's card is full and mine is not:
 
 | Case | Line |
 |---|---|
@@ -477,7 +489,7 @@ keep2[k] = Σ probability(k → d) × V1[d]          // two rolls left
 
 The policy returns a scored list for `ruleBased`: every open box with `20 × worth`, and, while rolls are left, every
 **distinct** collection that can be kept (the first mask in binary order stands for it, never all five) with
-`20 × keep`. The first roll is a single legal move and needs no thought.
+`20 × keep`. Before the first roll it returns a bare move (no slips): `{ t: 'turns' }` when that is legal, else the roll.
 
 | Level | Rules | Tuning over the kit defaults | Mean total, full card (measured) | Lower Deck |
 |---|---|---|---|---|
@@ -625,8 +637,8 @@ gives no feats.
 
 ### 7.5 Luck and stats
 
-`luck: (turns) => luckReport(collectRolls(turns), { lines: ['mean', 'best', 'hot'] })`; no names, because `def.luck`
-does not receive them, so the kit's nameless headlines are used. Stats are core's: played, wins, draws, own score, solo
+`luck: (turns, _final, names) => luckReport(collectRolls(turns), { lines: ['mean', 'best', 'hot'], names })`; the shell passes
+the names. Stats are core's: played, wins, draws, own score, solo
 per level apart. Core also files "first" and "second" seats, which mean nothing in a Duel; our screens never show them.
 
 ---
@@ -718,7 +730,7 @@ About 1,000 lines of module code, 330 of tests and 90 of e2e.
 ```
 src/features/table-yacht/
   feature.ts        manifest                                                            20
-  App.tsx           picks def or soloDef (3.1)                                          12
+  App.tsx           <TableGameScreen def={def} />                                        6
   def.ts            wiring; the only file that knows every other file                   70
   rules.ts          TableGame: setup, toMove, legalMoves, apply, outcome, text codes   200
   points.ts         points, upper, bonus, total, openBoxes, maxLeft                     70
@@ -745,11 +757,16 @@ export const def: TableGameDef<YachtState, YachtMove, YachtEvent, YachtRules> = 
   rulesPages, View, scoreLines, luck, feats: (final) => featsOf(final),
   bot: { connect: () => connectBot(
            () => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), botSpec),
-         levels: ['ripple', 'swell', 'surge'] },
-  layout: { multiStep: true, primaryLabel: 'Score it', cellPx: 52, minViewPx: 436 },
+         levels: ['ripple', 'swell', 'surge'], card: (level) => levelCard(botSpec, level), lines: TIDE_LINES },
+  coach,
+  layout: { multiStep: true, primaryLabel: 'Score it', cellPx: 52, minViewPx: 436, ownSounds: true,
+            hideWhoStarts: true, bothStatus: 'Your go. {name} can play too.' },
+  comfort: { extra: DiceSkinPicker },
 };
-export const soloDef = { ...def, game: soloGame };
 ```
+
+`coach(view, me)` returns the matching line of 6.5 or null: after a first roll "Tap a die to hold it…"; after a second "The faint
+numbers…"; no rolls left and every open drawer worth 0 except Ones to Threes "Stuck with nothing?…".
 
 `multiStep: true` gives the wanted confirm policy in every mode: a chosen drawer is a proposal with **Score it** beside
 it, and rolls commit directly because they are proposed with `{ direct: true }`. The shell then skips its own legality
@@ -820,11 +837,14 @@ Expected boxes 6–12: `25,0,0,30,0,0,25` and `18,28,25,30,0,0,21`; totals **80 
 - Golden games, plus D1's moves in 50 random interleavings that keep each seat's order: same cards, totals and cursors
   (only the order of `log` differs).
 - `toMove` for `free`, `turns` and Duet at every stage; `null` exactly when `outcome` is set.
-- `legalMoves` counts: 1 before the first roll; 31 + open boxes after one or two rolls; open boxes after three.
+- `legalMoves` counts before the first roll: 2 in a free Duel, 1 with `pace: 'turns'` and in Duet; 31 + open boxes after one or two rolls; open boxes after three.
 - Every line of the illegal table; purity on a deep-frozen state; `encode`/`decode` round trip for all 32 keeps and 13
-  boxes, throwing on `''`, `'r0110'`, `'r11112'`, `'s13'` and `'x'`; `describe` non-empty for every event.
+  boxes and `t`, throwing on `''`, `'r0110'`, `'r11112'`, `'s13'` and `'x'`; `describe` non-empty for every event.
 - `reveals` is true for rolls only.
-- `fuzzSelfPlay`, 200 games each: Classic Duel `maxCommits: 104`, Lower Deck 56, Duet 52, and Classic with `pace: 'turns'`.
+- `turns`: changes only `pace`; refused with `rolls > 0`, in Duet, and twice; legal for either seat. The bot answers a fresh Duel
+  with it. A Solo match driven through core's solo session: after it, `toMove` is never `'both'`, with either first seat.
+- `fuzzSelfPlay`, 200 games each: Classic Duel `maxCommits: 105`, Lower Deck 57, Duet 52, and Classic with `turns` removed from
+  `legalMoves`, so that a whole match at free pace is covered (random play soon picks `turns` otherwise).
   Invariant: number of filled boxes = `log.length`; every total equals the sum over the log plus bonus and extra.
 - `story`: `chase` in all four cases and `maxLeft` (empty full card 375, empty Lower Deck 235); `moment` rules 1–5;
   pace words; `scoreLines` of D1; feats of a constructed 300-point card; `mergeBest`.
@@ -840,19 +860,17 @@ The builder files the asks as `docs/requests/table-yacht--<topic>.md`.
 
 | # | Assumption or ask | Fallback |
 |---|---|---|
-| A1 | **Ask, shell:** do not play revealing moves (`game.reveals`) optimistically and do not hold them offline. | 3.6 already hides the values until the write is confirmed. |
-| A2 | **Ask, shell:** the `layout.simultaneous` flag that Code Breaker also asks for: hides "Who starts" and words the status "Your go. Robin can play too." | The choice is shown and ignored in a Duel. |
-| A3 | **Ask, core:** `mode` in `SetupContext`. | `soloDef` (4.2). |
+| A1 | The shell holds my revealing moves back until the server has accepted them. **Built.** A roll whose write lost the connection is still held for later. | `cancel()` it (3.6). |
+| A2 | `layout.hideWhoStarts` and `layout.bothStatus`. **Built.** | – |
+| A3 | **Ask, core (optional):** `mode` in `SetupContext`. | The `turns` move (4.2). |
 | A4 | **Ask, core:** catalog `minCommitsEach: 12` for this game before Duet ships. | Duet ships without the change only if core accepts that a very quick six-turn half is unpaid. |
-| A5 | `session.busy` is true from `play` until the server answered, also in Solo. | Watch `session.commitNo` growing instead. |
-| A6 | `useTableRoute()` works outside `TableGameScreen`, and `link.kind` is `'practice'` when a solo match is created. | Read the practice parameter from the route in `App.tsx`. |
-| A7 | With `multiStep` and no proposal the disabled primary reads `primaryLabel`. | Cosmetic; note it in the README. |
+| A5 | `session.busy` is true from `play` until the server answered. In Solo it may never be seen as true. | Nothing depends on it in Solo. |
+| A7 | With `multiStep` and no proposal the disabled primary reads `primaryLabel`. **Built.** | – |
 | A8 | Core retries simultaneous commits. | On a refused roll the View keeps dice and holds; the player presses Roll again and gets the same values. |
 | A9 | `DiceTray` exposes attributes the e2e script can read. | Wrap the tray and mirror `shown` in a hidden test element without new values while pending. |
 | A10 | The catalog lists only presets the def ships; an unknown preset opens Classic. | Note in the README. |
 
-When this was written, the core, dice and bot kits were partly built and the shell kit existed as a spec only. If the
-shell is still missing, build and test `points`, `rules`, `story` and `bot` first and report what could not be verified.
+All four kits exist in code now; where this file and a kit disagree, the kit's `index.ts` wins.
 
 ### 11.6 Risks
 
@@ -879,7 +897,17 @@ Duet with their tests; the two-phone script.
 
 **Later:** the joker rule as one Our Rules switch (after 50 in Five alike, each further five alike earns 100 extra and
 must go in its upper drawer if open, else any open lower drawer at full value, else a zero in an open upper drawer);
-other traditional cards with 12 or 15 boxes; one-phone mode once core defines who acts first in a `'both'` phase; a
-Tide hint in Solo.
+other traditional cards with 12 or 15 boxes; one-phone mode once core defines who acts first in a `'both'` phase.
 
 Never: a turn timer, wagers of Shells, hidden help from the dice, streaks, or a public ranking of your two cards over time.
+
+### 11.8 Changes (review of 26 December 2026)
+
+Points, dice streams, cards, codes for `r…` and `s…`, bot tables and golden game D1 are unchanged; D1 and the points table were
+recomputed with core's seed code and hold. Changed after reading the kits' code:
+
+1. **`soloDef` and `soloGame` are gone.** They only covered one of three ways to start practice, so the Tide would have played
+   thirteen turns in a row. New move `{ t: 'turns' }` (code `t`), its event, bot rule and tests: 2.2, 3.1, 4.2, 4.5, 4.6, 4.11, 11.4.
+2. 3.6: my rolls come from `playing`; live partner commits are absorbed, so the strip animates from `view`; when `proposed` turns
+   null or comes back; a held roll is cancelled; the practice hint is drawn in v1.
+3. `def`: `ownSounds`, `hideWhoStarts`, `bothStatus`, `coach`, `comfort.extra`, bot `card` and `lines`, names in `luck`.

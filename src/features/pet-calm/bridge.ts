@@ -1,6 +1,6 @@
 // The seams to other modules and to the parts of the Cove engine whose behaviour this module depends on.
 import { useMemo } from 'react';
-import { useSearch } from 'wouter';
+import { useNav } from '@/core/nav';
 import { useFeature } from '@/core/registry';
 import { useMe } from '@/core/sdk';
 import { CoveError, logCare, useCareItems } from '@/kits/pet-cove-kit';
@@ -8,10 +8,10 @@ import type { CareResult, ShareLevel } from '@/kits/pet-cove-kit';
 import { parseQuery } from './logic/params';
 import type { CareInput, Query } from './types';
 
-/** The query of the current screen. `useNav()` speaks about paths only, so this is the one place that asks the router. */
+/** The query of the current screen as a plain record, which is what the pure helpers work with. */
 export function useQuery(): Query {
-  const search = useSearch();
-  return useMemo(() => parseQuery(search), [search]);
+  const { query } = useNav();
+  return useMemo(() => parseQuery(query.toString()), [query]);
 }
 
 /** Hand-off rows show only for modules that exist in this build. */
@@ -39,13 +39,14 @@ export function useItemShare(itemId: string | undefined): ShareLevel | undefined
 
 /**
  * `logCare`, for a session that really happened. A care item that is already done for the day refuses another
- * entry; the session still counts, just not toward that item.
+ * entry; the session still counts, just not toward that item, and `plain` is then seen by whoever sees my calm time,
+ * not by whoever sees that item.
  */
-export async function logSession(input: CareInput, plainRef: string): Promise<CareResult> {
+export async function logSession(input: CareInput, plain: CareInput): Promise<CareResult> {
   try {
     return await logCare(input);
   } catch (error) {
-    if (error instanceof CoveError && error.code === 'done-for-today' && input.refId !== plainRef) return logCare({ ...input, refId: plainRef });
+    if (error instanceof CoveError && error.code === 'done-for-today' && input.refId !== plain.refId) return logCare(plain);
     throw error;
   }
 }

@@ -1,0 +1,39 @@
+/* Motion of the Table Shell. Everything here stops under reduced motion or with [data-still] on an ancestor. */
+@keyframes ts-rise { from { opacity: 0; transform: translateY(24px); } }
+@keyframes ts-card { from { transform: translateY(100%); } }
+@keyframes ts-seat-l { from { opacity: 0; transform: translateX(-18px); } }
+@keyframes ts-seat-r { from { opacity: 0; transform: translateX(18px); } }
+@keyframes ts-fade { from { opacity: 0.25; } }
+@keyframes ts-hop { 0% { opacity: 0; transform: translateY(0) scale(0.6); } 55% { opacity: 1; transform: translateY(-7px) scale(1.1); } }
+@keyframes ts-grow { from { transform: scale(0.96); } }
+@keyframes ts-nudge { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-4px); } 70% { transform: translateX(4px); } }
+@keyframes ts-post { from { opacity: 0; transform: translateY(16px) rotate(0deg); } }
+@keyframes ts-ring { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 100; } }
+@keyframes ts-roll { 0%, 100% { transform: translateX(-1.5px); } 50% { transform: translateX(1.5px); } }
+@keyframes ts-flip { 0% { opacity: 0; transform: translateY(-14px) rotateY(0); } 25% { opacity: 1; } 80% { opacity: 1; transform: translateY(0) rotateY(720deg); } 100% { opacity: 0; transform: translateY(0) rotateY(720deg) scale(0.7); } }
+
+.ts-rise { animation: ts-rise 260ms var(--ease-glide); }
+.ts-card { animation: ts-card 320ms var(--ease-glide); }
+.ts-card[data-slow] { animation-duration: 620ms; }
+.ts-seat-l { animation: ts-seat-l 180ms var(--ease-glide) both; }
+.ts-seat-r { animation: ts-seat-r 180ms 60ms var(--ease-glide) both; }
+.ts-fade { animation: ts-fade 200ms ease-out; }
+.ts-hop { animation: ts-hop 240ms var(--ease-glide); }
+.ts-grow { animation: ts-grow 140ms var(--ease-squish); }
+.ts-nudge { animation: ts-nudge 180ms ease-in-out; }
+.ts-post { transform: rotate(-2deg); animation: ts-post 220ms var(--ease-glide); }
+.ts-ring { animation: ts-ring linear forwards; }
+.ts-flip { animation: ts-flip 900ms ease-in-out both; }
+.ts-lean { transform: rotate(-3deg); }
+.ts-roll > * { animation: ts-roll 2s ease-in-out infinite; }
+.ts-roll > :nth-child(2) { animation-delay: -0.7s; }
+.ts-roll > :nth-child(3) { animation-delay: -1.3s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-rise, .ts-card, .ts-seat-l, .ts-seat-r, .ts-hop, .ts-grow, .ts-nudge, .ts-post { animation: ts-fade 160ms ease-out; }
+  .ts-roll > *, .ts-flip { animation: none; }
+  .ts-flip { opacity: 0; }
+}
+[data-still] :is(.ts-rise, .ts-card, .ts-seat-l, .ts-seat-r, .ts-hop, .ts-grow, .ts-nudge, .ts-post) { animation: ts-fade 160ms ease-out; }
+[data-still] .ts-roll > * { animation: none; }
+[data-still] .ts-flip { animation: none; opacity: 0; }

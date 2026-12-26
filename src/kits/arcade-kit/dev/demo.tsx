@@ -167,6 +167,7 @@ const SCENES: Record<string, () => ReactNode> = {
   'results-daily': () => <LateResults run={result(9000, { context: { kind: 'daily', raftDay: '2020-01-01' } })} late={outcome({ countedAs: 'daily', daily: daily({ mine: entry(9000), canPlay: false }) })} />,
   reveal: () => shell(<ChallengeReveal view={revealed(MARA.id, 12400, 11900)} onDone={noop} />),
   'reveal-them': () => shell(<ChallengeReveal view={revealed(JO.id, 7000, 12400)} onDone={noop} />),
+  'reveal-seen': () => shell(<ChallengeReveal view={{ ...revealed(MARA.id, 12400, 11900), seen: true }} onDone={noop} />),
   'reveal-tie': () => shell(<ChallengeReveal view={revealed('tie', 7000, 7000)} onDone={noop} />),
   drift: () => shell(<ChallengeReveal view={challenge({ status: 'drifted', closeReason: 'expired', theirs: entry(12400), attemptsLeft: 0, canPlay: false })} onDone={noop} />),
   'daily-result': () => shell(<DailyResult view={daily({ mine: entry(12400), theirs: entry(7000), theirsIn: true, revealed: true, pairScore: 80, canPlay: false })} />),

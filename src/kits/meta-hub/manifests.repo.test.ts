@@ -20,4 +20,4 @@ it('the manifests in this repository', async () => {
   }
   for (const i of issues) console.info(`${i.id} · ${i.rule} · ${i.message}`);
   expect(issues.filter((i) => FATAL.includes(i.rule))).toEqual([]);
-});
+}, 60_000); // reads every feature in the repository, so it grows with it

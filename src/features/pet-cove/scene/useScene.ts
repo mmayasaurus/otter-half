@@ -6,6 +6,7 @@ import { usePearlHalf, useRaftUp, useSky, useTides, useWhereabouts } from '@/kit
 import type { RaftUpView, Whereabouts } from '@/kits/pet-cove-kit';
 import { backdropTide, coveClock, timeOfDayForHour } from '@/kits/pet-world-kit';
 import { pickCaption } from '../content';
+import { NIGHT_END_HOUR } from '../night';
 import { paddlePhase } from '../quick';
 import { useCove } from '../state';
 import { kelpHeight, sceneModel, weatherFor } from './sceneModel';
@@ -36,16 +37,18 @@ export function useScene(own: { pocketCount?: number; waving?: boolean; surfacin
   const { waiting } = usePearlHalf();
   const { pocketCount = 0, waving = false, surfacing = false } = own;
 
+  // Once I have held a paw, the water goes to its night colours, however light the evening still is.
+  const turnedIn = raft.mine && mine.state === 'asleep' && (clock.hour >= 16 || clock.hour < NIGHT_END_HOUR);
   const backdrop = useMemo<Backdrop>(() => {
     const world = coveClock(clock.shown, settings.hemisphere);
-    const timeOfDay = timeOfDayForHour(clock.hour);
+    const timeOfDay = turnedIn ? 'night' : timeOfDayForHour(clock.hour);
     return {
       timeOfDay,
       tide: backdropTide(world.tide.level),
       weather: weatherFor(clock.day, space.id, world.season, timeOfDay, world.moon.name, settings.seasonsOn),
       kelp: kelpHeight(together),
     };
-  }, [clock, settings.hemisphere, settings.seasonsOn, space.id, together]);
+  }, [clock, settings.hemisphere, settings.seasonsOn, space.id, together, turnedIn]);
 
   const model = useMemo(() => sceneModel({
     me: { id: me.id, name: myName, where: mine },

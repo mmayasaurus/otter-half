@@ -12,6 +12,9 @@ interface StringsModule {
 // Loaded one by one, so a module that does not import reports on itself and not on everyone.
 const modules = import.meta.glob<StringsModule>('/src/**/strings{,.spicy}.ts');
 
+/** Each case imports a module's file, and what it pulls in; on a busy machine the first can pass vitest's 5 seconds. */
+const LOAD_MS = 30_000;
+
 describe('copy lint', () => {
   it('finds the strings files', () => expect(Object.keys(modules).length).toBeGreaterThan(0));
 
@@ -22,5 +25,5 @@ describe('copy lint', () => {
     const problems = lintStrings(STRINGS!, COPY_ALLOW).map((problem) => `${module} › ${problem}`);
     // One printable line per problem, once; toEqual([]) would print the whole list a second time as a diff.
     if (problems.length > 0) expect.fail(`${problems.length} to fix\n${problems.join('\n')}\n`);
-  });
+  }, LOAD_MS);
 });

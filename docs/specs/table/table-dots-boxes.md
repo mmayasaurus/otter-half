@@ -162,13 +162,17 @@ The View renders no scores, names, turn text, Play or Undo; those are the shell'
 | Tap another open line while one is proposed | The ghost moves there. |
 | Tap a drawn line | `why("That line is already drawn.")`. No buzz, no penalty. |
 | Tap within 10 units of a pool's centre or 8 of a dot | Nothing: nobody can say which line was meant (kit rule). |
-| Tap **Scoop** | `propose({ t: 'scoop' }, { direct: true })`. Preview policy: every line it would draw is shown dashed at 45 % in the overlay, then **Play**. Live, solo: scoops at once. |
+| Tap **Scoop** | `propose({ t: 'scoop' })`, never with `direct` (that commits at once, even apart). A second tap on the button commits, like Play. Preview policy: every line it would draw is shown dashed at 45 % in the overlay, then **Play**. Live, solo: scoops at once. |
 | Tap the grid off-turn | Call `propose` anyway; the shell answers "It's Robin's go at the moment." |
 | Tap when over or shelved | Nothing: pass no `onEdge`, so the grid is a picture. |
 
 Props while something is considered: my line proposal gives `ghost={proposed.line} ghostSide={me}`. Otherwise, if the
 shell passes `ghost` (the partner's idea, live only), use `ghostSide={other}`. A partner's considered Scoop uses the same
 dashed overlay. My own proposal always wins the space.
+
+`p.hint` (solo, the shell's "What would the Tide do?"): a line is drawn dashed in the overlay in the theme's `mark` colour
+with a small star at its midpoint; a Scoop puts the star on the Scoop button. It is a mark, never my proposal, and goes
+when `p.hint` is null.
 
 ### 3.3 Display state
 
@@ -334,7 +338,7 @@ Checks for seed `{ seed: 'otter', n: 0 }`: 3×3 gives `[0,5,0,0,5,3,0,1,3]`; 5×
 ### 4.9 The Tide (`bot.ts`)
 
 `ruleBased(pick)` returning a **scored list**, 100 points per pool, so slips and noise come from the kit's humanizer.
-Levels are the kit's defaults: `levels: DEFAULT_LEVELS` (or `tuneLevels({})`, whichever the kit's README prescribes).
+Levels are the kit's defaults: `levels: DEFAULT_LEVELS` (exported by the bot kit).
 
 | Situation | Ripple | Swell | Surge |
 |---|---|---|---|
@@ -438,10 +442,13 @@ without `onEdge`, 180 px wide, stepping through a fixed move list every 1.2 s; u
 | Match over | "Every line's been drawn. This one's done." |
 | Scoop with fewer than two lines | "Nothing to scoop just now." |
 
-Coach lines go to the shell through `why`, only while `hints` is true, each at most once per match on this phone (component
-state): first claim, "Yours! Go again."; first time I leave no safe line, "Every line gives something away now. Pick the
-shortest run."; first time Scoop appears, "Scoop takes them all in one go." The "Yours! Go again." line also shows once
-for everyone the first time a claim keeps the turn, because the compulsory move surprises people.
+`def.coach(view, me)`, pure, the first that applies: a claim just kept my turn (`run > 0`) and Scoop is legal, "Scoop takes
+them all in one go."; `run > 0`, "Yours! Go again."; no pool is free and no safe line is left, "Every line gives something
+away now. Pick the shortest run."; otherwise "A pool with two sides drawn is a trap. Try not to add the third." The shell
+decides when to ask and only while hints are on.
+
+Besides that, the View calls `p.say("Yours! Go again.")` for everyone, hints or not, the first time in a match on this
+phone that a claim keeps my turn (component state), because the compulsory move surprises people.
 
 ### 6.4 `describe` (move log and screen readers)
 
@@ -468,7 +475,7 @@ clear of the kit's paw stamp, stroked so that it reads on both piece tones.
 | 3 | Sea star | 7 | Anemone | 11 | Seahorse with a scarf |
 | 4 | Hermit crab, new house | 8 | Small flat fish | 12 | A pearl, winking |
 
-When a rare one appears in a pool either of you claims, the move log gains nothing, but the caption shows once: "Oh! A tiny
+When a rare one appears in a pool either of you claims, the move log gains nothing, but `p.say` shows once: "Oh! A tiny
 octopus in a teacup." with the matching name.
 
 ---
@@ -485,7 +492,8 @@ Everything goes through core's result pipeline. The module calls no reward, noti
 - **Feed**: core's one line per finished partner match, plus the best feed-worthy feat. Solo posts nothing.
 - **Stats**: core's played, won, drawn and head-to-head.
 
-`scoreLines`: "Pools" `score`, "Lines drawn" `made`, "Longest run" `bestRun`, "Two at once" `doubles` (omit when both 0).
+No `scoreLines`: the result card already shows the pools large, and it adds a totals row under any lines, which would be
+wrong for lines drawn or runs. `made`, `bestRun` and `doubles` stay in the state for feats and tests.
 
 **Feats** (`featsOf(final)`, pure, in `rules.ts`):
 
@@ -598,7 +606,9 @@ export default defineFeature({
 });
 ```
 
-`def.layout = { cellPx: 42, minViewPx: 388 }`; `cellPx` is `edgeHitPx(5)`. No `headStarts`, no `luck`.
+`def.layout = { cellPx: 42, minViewPx: 388, ownSounds: true }`; `cellPx` is `edgeHitPx(5)`. `def.bot` also has
+`card: (l) => levelCard(botSpec, l), lines: TIDE_LINES`. `def.coach` as in 6.3. No `headStarts`, no `luck`,
+no `scoreLines`.
 
 Build order: `rules.ts` with tests → `content.ts` → `View` with lines only → scoop row and overlay → `bot.ts` → residents →
 two-phone script. If time runs short, cut the residents' drawings first (keep `life` in the state) and then the demos.
@@ -652,8 +662,8 @@ seat; screenshots `new-match`, `ghost`, `scoop-preview`, `mid-game`, `result`; t
 | A1 | `EdgeGrid` as in `table-board-kit.md` 3.7 and 4.9: `ghostSide`, `reserve`, `names`, `onSettled`, `'neutral'`. | Follow the kit's README. Without `onSettled` use the 600 ms timer; without `reserve` constrain the wrapper only. |
 | A2 | The grid fills its wrapper edge to edge, so the overlay lines up. | Measure two line buttons once on mount and inset the overlay. |
 | A3 | Changing `edges` and `boxes` while an earlier change is still drawing starts the new one at once. | Lengthen `step` to 140 ms and split nothing; if fills still queue, apply the Scoop in one change. |
-| A4 | A Scoop under the preview policy is held as `proposed`, although `direct` is true. | If the shell commits it at once, that is acceptable: the button says exactly what it does. |
-| A5 | `why` may be used for the few coach lines of 6.3. It also makes a light tap sound. | If the shell adds a silent caption call, use that. |
+| A4 | A Scoop proposed without `direct` is held under the preview policy (true in the shell's code). | Nothing to do. |
+| A5 | `say` shows a neutral caption without a tap sound (true). | Nothing to do. |
 | A6 | The caption strip, watchdog and Catch-up limit (last 8 commits or 24 events) as in the shell spec. | A longer unseen run starts part-way in; the View must accept any `view` as its starting picture. |
 
 Do not add files to a kit's folder. File requests under `docs/requests/`.
@@ -667,7 +677,7 @@ Do not add files to a kit's folder. File requests under `docs/requests/`.
 
 ### 11.6 v1 and later
 
-**v1:** Classic and Small pool; partner mode, async and live; solo at three levels, offline; compulsory extra move and double
+**v1:** Classic and Small pool; partner mode, async and live; solo at three levels, offline, with the shell's hint; compulsory extra move and double
 closure; Scoop; residents; four rules pages; three feats; all tests above; the two-phone script. The engine and its tests
 cover `border` and size 6, but no preset or rule offers them.
 
@@ -682,3 +692,12 @@ cover `border` and size 6, but no preset or rule offers them.
 5. **A pool notebook** of residents you have both met, and a finished-match replay.
 
 Never: clocks, passing instead of the extra move, points for residents, or any hint about the best move in a partner match.
+
+---
+
+## Changes (after the kits were built)
+
+1. Scoop is proposed **without** `direct`, so apart it previews first.
+2. Coach lines moved to `def.coach`; "Yours! Go again." and rare residents use `p.say`, not `why`.
+3. `scoreLines` removed; `layout.ownSounds`, `bot.card`, `bot.lines` added; `levels: DEFAULT_LEVELS`.
+4. `p.hint` is drawn in v1.

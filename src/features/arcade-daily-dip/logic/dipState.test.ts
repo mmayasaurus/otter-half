@@ -14,7 +14,7 @@ describe('dipState — the table of spec 4.2, in priority order', () => {
       expect(dipState(f({ age, mineIn: true, theirsIn: true, theirsVisible: true, playable: false }))).toBe('pair-ready');
     }
   });
-  it('rule 1: a late pair reveal — I saw my solo reveal, then the partner's result came in', () => {
+  it('rule 1: a late pair reveal — I saw my solo reveal, then theirs came in', () => {
     expect(dipState(f({ age: 1, mineIn: true, theirsIn: true, theirsVisible: true, seen: 'solo' }))).toBe('pair-ready');
     expect(dipState(f({ age: 3, mineIn: true, theirsIn: true, theirsVisible: true, seen: 'solo' }))).toBe('pair-ready');
   });

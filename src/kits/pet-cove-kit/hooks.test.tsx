@@ -7,13 +7,24 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/core/sdk', () => import('./testing/fakeSdk'));
+// The Locker's rule, with its real signature: 'full' shares the area, 'summary' only that someone is here.
+vi.mock('@/core/consent', async () => {
+  const { db, session } = await import('./testing/fakeSdk');
+  return {
+    shapePresence: ({ area }: { area?: string }) => {
+      const me = (session.get() as { me: { id: string } }).me.id;
+      const levels = (db.get('meta-settings.privacy', me)?.data as { levels?: { presence?: string } } | undefined)?.levels;
+      return (levels?.presence ?? 'full') === 'full' ? { here: true, area } : { here: levels?.presence === 'summary' };
+    },
+  };
+});
 
 import {
   CovePeek, PawHold, RhythmString, TidePoolMeter, TodayList, WarmthMeter, completeCareItem, joinCareItem, logCare, raftUp, saveCareItem, setLowTide,
   setSheltering, setSky, useCareRange, useCoveSettings, useGlints, useLowTide, useRhythm, useSheltering, useSky, useTidePool, useToday,
-  useVisibleRestDays, useWarmth, useWhereabouts,
+  useCovePresence, useVisibleRestDays, useWarmth, useWhereabouts,
 } from '.';
-import { reset, use, world } from './testing/fakeSdk';
+import { db, reset, use, world } from './testing/fakeSdk';
 
 // Whole scenarios over the real services: slow only because of a busy machine, never because of a timer.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -62,6 +73,18 @@ describe('what a partner can see', () => {
     expect((await read('b', () => useCareRange(DAY, DAY))).map((e) => e.label)).toEqual(['Open page']);
     expect(await read('a', () => useCareRange(DAY, DAY))).toHaveLength(3);
     expect(await read('a', () => useGlints())).toEqual([]);
+  });
+  it('that I am in the Cove only as far as my privacy settings allow', async () => {
+    const level = (presence: string) => on('a', async () => { await db.set('meta-settings.privacy', A, { v: 1, levels: { presence } }, { private: true }); });
+    const Here = (): ReactNode => { useCovePresence(); return null; };
+    await render(<Here />);
+    expect(world.presence.cove ?? null).toBeNull(); // not known yet
+    await level('full');
+    await render(<Here />);
+    await vi.waitFor(() => expect(world.presence.cove).toBe(true));
+    await level('summary');
+    await render(<Here />);
+    await vi.waitFor(() => expect(world.presence.cove).toBeNull());
   });
   it('not that a Low Tide is on, until it is shared', async () => {
     await on('a', () => setLowTide({ on: true, wish: 'space' }));

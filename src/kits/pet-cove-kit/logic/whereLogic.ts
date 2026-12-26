@@ -1,4 +1,5 @@
 // Whereabouts: what an otter is up to, derived from timestamps and declared states (spec 4.16). Pure.
+import { COVE_AREA } from '../constants';
 import { WHERE_LINES, fill } from '../content/copy';
 import type { ServerTime, Whereabouts } from '../types';
 import { wallClock } from './dates';
@@ -39,4 +40,12 @@ export function whereaboutsLine(w: Whereabouts, otterName: string, seed: string,
     label: w.state === 'voyage' ? w.label : undefined,
     time: w.state === 'voyage' ? roundedTime(w.until, zone) : undefined,
   });
+}
+
+/** What the shell publishes for someone who chose not to be seen (docs/api/shell.md, "Presence and privacy"). */
+const UNSEEN = 'unseen';
+/** May this phone say that my partner is in the Cove? Not when they hid themselves or are on a quiet tide. */
+export function inCoveNow(p: { online: boolean; at: string | null; state?: Record<string, unknown> }, veiled: boolean): boolean {
+  if (!p.online || veiled || p.at === UNSEEN) return false;
+  return p.state?.cove === true || p.at === COVE_AREA || (p.at ?? '').startsWith('/f/pet-');
 }

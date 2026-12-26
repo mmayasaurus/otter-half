@@ -84,6 +84,7 @@ await feed.post({
 
 - Names in `{actors}` are filled when shown, so renames are safe. `'raft'` reads "We".
 - `repair.*`, `conflict.*`, `journal.*`, `raft-check.*` and `us-raft-check` never reach the Wake.
+- A post with `share` comes back as `FeedItem.gated: true`, for good. Recaps and anything else that retells the Wake leave it out.
 - Small posts (weight 1) stop at 6 per module and 24 in all a day. Merges and weights 2 and 3 always land.
 
 ## Screens and hooks
@@ -106,7 +107,7 @@ The kit mounts itself through `shell.ts`: `/inbox`, `/wake` (also `/activity`), 
 |---|---|
 | `useInbox()` | `{ items, waiting, bottle, unread, loading, markRead(id), markAllRead(), hide(id) }` |
 | `useNoticeDelivery(id)` | `DeliveryState \| null`: the only thing a sender can ask |
-| `useQuietTide()` | `{ on, until, set(1 \| 4 \| 24 \| null) }` |
+| `useQuietTide()` | `{ until, set(1 \| 4 \| 24 \| null) }`; `until` is `null` when it is off |
 | `useNotifyPrefs()` | `[prefs, patch]` |
 | `useFeed({ days?, limit? })`, `useFeedDays({ days? })` | items · `{ days, hasEarlier, loadEarlier(), loading }` |
 | `useWakeTotals()` | `{ moments, reactions }` for the Raft, never per person |
@@ -182,14 +183,20 @@ Wake lines:
 1. The fake platform is `createFakeRaft()` (one Raft, two phones) rather than `createFakePlatform()`.
 2. The settings footer reads "These are yours alone. Nobody is told what you choose here." The spec's wording names the
    partner beside a "not", which the shared copy lint refuses.
-3. A sealed bottle stays sealed after merely scrolling past it; only a tap (or resolving it) breaks the wax.
+3. A sealed bottle stays sealed after merely looking round the inbox; only a tap (or resolving it) breaks the wax. The
+   private mark `r` records the tap, so it is kept even when `seenThrough` covers the bottle.
 4. `SEALED_LINES`, `toastsHeld`, `registerPushActive`, `useWakeTotals` and `DeliveryStampProps` are extra exports that
-   dependents asked for in their specs.
+   dependents asked for in their specs, and so is `FeedItem.gated`.
+5. Leaving the inbox sets `seenThrough` to the newest bottle on this phone, not to the clock, and "Cork it" does the same
+   with `bottleCorkedAt`. A bottle that was still on its way would otherwise arrive as already read, without a toast.
+6. On the inbox itself, "+n more" opens the daily bottle further instead of linking to the inbox.
 
-**Open.** The shell still shows its own toast for each inbox item, so a bottle toasts twice until
-`docs/requests/meta-notify--inbox-toasts.md` is done. Until then the pill sits below the shell's toast.
+**Known limit.** A bottle written at sea keeps the time it was written. If a newer one was looked at before it lands, it
+arrives without a dot; one that waits for an answer is still in "Waiting for you".
 
 ## Working on the kit
+
+Every word on screen is in `strings.ts` (`STRINGS`), which the repository-wide copy lint reads.
 
 ```bash
 node scripts/check.mjs meta-notify

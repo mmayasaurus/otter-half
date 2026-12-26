@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BookOpen, SlidersHorizontal } from 'lucide-react';
-import { useSearch } from 'wouter';
 import { useNav } from '@/core/nav';
 import { useConnection, useMe } from '@/core/sdk';
 import { Button, Card, Chip, EmptyState, IconButton, Screen, Section, Skeleton, formatTime } from '@/core/ui';
@@ -25,7 +24,6 @@ import { SettingsSheet } from './Settings';
 
 export function Lookout(): ReactNode {
   const nav = useNav();
-  const search = useSearch();
   const { online } = useConnection();
   const me = useMe()?.id;
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -39,7 +37,7 @@ export function Lookout(): ReactNode {
   const clock = useCoveClock(ctx.hemisphere);
   const found = useDiscoveries();
   const { busy, ride } = useBoarding();
-  useState(() => readFastFlag(search)); // before the first render reads it
+  useState(() => readFastFlag(nav.query)); // before the first render reads it
 
   const soonest = Math.min(mine.away?.data.returnsAt ?? Infinity, mine.partnerAway?.data.returnsAt ?? Infinity, out?.until ?? Infinity);
   useEffect(() => { setWake(Number.isFinite(soonest) ? soonest : undefined); }, [soonest]);
@@ -54,7 +52,7 @@ export function Lookout(): ReactNode {
   const closed = useMemo(() => DESTINATIONS.map((d) => destinationStatus(d, ctx)).filter((s) => !s.open), [ctx]);
   const finds = (ids: readonly string[]): number => found.filter((f) => ids.includes(f.id)).length;
 
-  const wanted = new URLSearchParams(search).get('dest');
+  const wanted = nav.query.get('dest');
   const target = useRef<HTMLDivElement>(null);
   const loaded = !mine.loading;
   useEffect(() => { if (wanted && loaded) target.current?.scrollIntoView({ block: 'center' }); }, [wanted, loaded]);

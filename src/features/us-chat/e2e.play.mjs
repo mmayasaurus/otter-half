@@ -5,20 +5,7 @@ export const timeout = 900;
 const SDK = '/src/core/sdk/index.ts';
 const KIT = '/src/kits/us-common-kit/index.ts';
 
-export default async function ({ a, b, pair, shot, step: strict, expect, open, goto, reload, allowErrors, log }) {
-  // DEBUG-ONLY
-  const step = async (title, fn) => {
-    try {
-      await strict(title, fn);
-    } catch (error) {
-      if (!process.env.KEEP_GOING) throw error;
-      await shot(`failed ${title}`);
-      for (const p of [a, b]) {
-        await p.context().setOffline(false);
-        await goto(p, '/f/us-chat').catch((e) => log('could not recover', e.message));
-      }
-    }
-  };
+export default async function ({ a, b, pair, shot, step, expect, open, goto, reload, allowErrors, log }) {
   const nameA = pair.a.name;
   const nameB = pair.b.name;
   const month = await a.evaluate(() => new Date().toISOString().slice(0, 7));
@@ -40,7 +27,9 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, g
   };
   /** The keyboard path to the menu: focus the message, press Enter. */
   const menu = async (p, text) => {
-    await row(p, text).last().focus();
+    await expect(sheet(p)).toHaveCount(0);
+    // by its own words: a reply that quotes it holds them too
+    await p.getByRole('article', { name: `: ${text}` }).last().focus();
     await p.keyboard.press('Enter');
     await expect(sheet(p)).toBeVisible();
   };
@@ -183,6 +172,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, g
 
   await step('offline: writing goes on, and lands in order as one kind note', async () => {
     await goto(b, '/');
+    await docs(a, MESSAGES); // a page that is offline cannot import the SDK for the checks below
     allowErrors(/ERR_INTERNET_DISCONNECTED|Failed to fetch|Load failed|WebSocket|net::/i);
     await a.context().setOffline(true);
     await expect(a.getByText("You're offline. Keep writing, it all goes when you surface.")).toBeVisible({ timeout: 40_000 });
@@ -266,6 +256,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, g
     await b.keyboard.press('Escape');
     await expect(b.getByRole('dialog')).toHaveCount(0);
     await expect(row(b, 'the view from up here')).toBeVisible();
+    await expect(b.getByRole('button', { name: /new\. Go to the newest/ })).toHaveCount(0);
   });
 
   await step('photos picked offline wait, survive a reload, and go', async () => {
@@ -286,6 +277,8 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, g
     await a.context().unroute(/\/blob/);
     await expect(row(b, 'from the ferry')).toBeVisible({ timeout: 40_000 });
     await expect(a.getByRole('article', { name: /waiting to send/ })).toHaveCount(0);
+    // Thumbs that could not load come by themselves.
+    await expect(a.getByRole('img', { name: "This photo isn't available right now" })).toHaveCount(0, { timeout: 40_000 });
   });
 
   await step('Ear Mode: asked, answered, closed', async () => {
@@ -299,7 +292,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, g
     await expect(a.getByText('You asked for: just listen')).toBeVisible();
     await say(a, 'It went sideways');
     await expect.poll(async () => (await docs(b, 'core.inbox')).filter((d) => d.data.title === `${nameA} would like your ear`).length).toBe(1);
-    await expect.poll(async () => (await docs(b, 'core.inbox')).filter((d) => /left you a message/.test(d.data.title) && d.data.body == null).length).toBe(1);
+    await expect.poll(async () => (await docs(b, 'core.inbox')).filter((d) => /left you /.test(d.data.title) && d.data.body == null).length).toBe(1);
     await open(b, '/');
     await expect(b.getByText(`${nameA} would like: just listen`, { exact: false })).toBeVisible();
     await expect(b.getByText('Your job: listen. No fixing, no silver linings.')).toBeVisible();
@@ -323,7 +316,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, g
     await shot('keep-sheet');
     await sheet(b).getByRole('button', { name: 'Keep it' }).click();
     await expect(b.getByText('Kept in Driftwood')).toBeVisible();
-    await choose(b, 'blue mug', 'Save for later');
+    await choose(b, 'Did you find the blue mug?', 'Save for later');
     expect((await docs(a, 'us-chat.marks')).length).toBe(0);
     await open(b, '/saved');
     await expect(b.getByText('Behind the kettle')).toBeVisible();
@@ -342,6 +335,24 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, g
     await shot('search');
     await hit.click();
     await expect(row(b, 'blue mug')).toBeInViewport();
+    await b.waitForTimeout(1200);
+    await expect(row(b, 'blue mug')).toBeInViewport();
+  });
+
+  await step('the gallery opens a photo and leads back to its message; settings are switches', async () => {
+    await open(b, '/photos');
+    const thumbs = b.getByRole('main').or(b.locator('section')).getByRole('button', { name: /the view from up here|from the ferry/ });
+    await expect(thumbs.first()).toBeVisible();
+    await b.waitForTimeout(500);
+    await open(a, '/settings');
+    await expect(a.getByRole('switch', { name: /Typing dots/ })).toBeVisible();
+    await fits(a);
+    await fits(b);
+    await shot('gallery-and-settings');
+    await thumbs.first().click();
+    await btn(b, 'Go to message').click();
+    await expect(row(b, 'from the ferry')).toBeInViewport();
+    await open(a, '/');
   });
 
   await step('something handed over from another module is attached, sent and can be opened', async () => {
@@ -405,13 +416,9 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, g
     const totals = (await docs(a, 'us-chat.meta')).find((d) => d.id === 'totals').data;
     expect(totals.photos).toBe(5);
     expect(totals.lastExchangeDay).toBe(new Date().toISOString().slice(0, 10));
-    const mine = await a.evaluate(async ([sdk]) => {
-      const { db } = await import(sdk);
-      const coll = 'core.activity';
-      await db.load(coll);
-      return db.list(coll).filter((d) => JSON.stringify(d.data).includes('us-chat')).length;
-    }, [SDK]);
-    log('feed lines that mention chat', mine);
+    const feed = await docs(a, `core.activity.${month}`);
+    // A keepsake may have a line of its own; the thread never has, and nothing written in it is quoted.
+    for (const line of feed) expect(line.data.feature, JSON.stringify(line.data)).not.toBe('us-chat');
   });
   await fits(a);
   await fits(b);

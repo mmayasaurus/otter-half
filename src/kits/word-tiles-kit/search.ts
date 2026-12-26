@@ -18,7 +18,7 @@ const LETTER = Array.from({ length: 26 }, (_, i) => String.fromCharCode(A + i));
 /** A play in search form: one packed number per tile, `cell << 6 | blank << 5 | letter`. */
 interface Candidate {
   score: number;
-  tiles: number[];
+  tiles: readonly number[];
   down: boolean;
 }
 
@@ -38,6 +38,25 @@ function compare(a: Candidate, b: Candidate): number {
   const x = spell(a);
   const y = spell(b);
   return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/**
+ * Every way to give the blanks of a play to its letters. The search hands them to the last copies of a letter; when a
+ * word needs a letter more often than the rack holds it, any of the copies may be the blank, and premiums decide which
+ * is best. A blank never replaces a letter that would then stay on the rack: that is legal, but never worth suggesting.
+ */
+function blankVariants(tiles: readonly number[]): (readonly number[])[] {
+  const sameLetter = (a: number, b: number): boolean => (a & 31) === (b & 31);
+  const hasChoice = tiles.some((t) => isBlankTile(t) && tiles.some((other) => !isBlankTile(other) && sameLetter(t, other)));
+  if (!hasChoice) return [tiles];
+  const blanksFor = (list: readonly number[], tile: number): number =>
+    list.filter((t) => isBlankTile(t) && sameLetter(t, tile)).length;
+  const variants: number[][] = [];
+  for (let mask = 1; mask < 1 << tiles.length; mask++) {
+    const variant = tiles.map((t, i) => (mask & (1 << i) ? t | 32 : t & ~32));
+    if (tiles.every((t) => blanksFor(variant, t) === blanksFor(tiles, t))) variants.push(variant);
+  }
+  return variants;
 }
 
 /** What the tiles across the line allow in one empty cell. */
@@ -175,41 +194,43 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
           } else if (length < 2 || !lex.isComplete(range)) return;
 
           const tiles: number[] = [];
-          let base = 0;
-          let multiplier = 1;
-          let crossTotal = 0;
-          let usedBlank = false;
+          let laid = 0;
+          let blanksUsed = 0;
           let text = '';
           for (let i = 0; i < length; i++) {
             const packed = word[i]!;
-            const letter = packed & 31;
             const cell = cellAt(start + i);
-            text += LETTER[letter]!;
+            text += LETTER[packed & 31]!;
             const there = board[cell];
-            if (there) {
-              base += there.blank ? 0 : values[letter]!;
-              continue;
+            if (there) laid += there.blank ? 0 : values[packed & 31]!;
+            else {
+              tiles.push((cell << 6) | packed);
+              if (packed & 32) blanksUsed += 1;
             }
-            tiles.push((cell << 6) | packed);
-            const isBlank = (packed & 32) !== 0;
-            if (isBlank) {
-              // Spending a blank on a letter that is still on the rack is legal, but never worth suggesting.
-              if (counts[letter]! > 0) return;
-              usedBlank = true;
-            }
-            const face = isBlank ? 0 : values[letter]! * letterBonus[cell]!;
-            base += face;
-            multiplier *= wordBonus[cell]!;
-            if (cross.sums[cell]! >= 0) crossTotal += (cross.sums[cell]! + face) * wordBonus[cell]!;
           }
           // The blank-free stage has already reported plays without a blank.
-          if (blanksAllowed > 0 && !usedBlank) return;
+          if (blanksAllowed > 0 && blanksUsed === 0) return;
           if (length > 2 && !allowed(text)) return;
+          if (blanksUsed === 0) report(tiles, laid);
+          else for (const variant of blankVariants(tiles)) report(variant, laid);
+        };
 
+        /** `laid` is the face value of the tiles of the main word that were already on the raft. */
+        const report = (tiles: readonly number[], laid: number): void => {
           const lone = tiles.length === 1 ? tiles[0]! : -1;
           if (lone >= 0) {
             if (loneSeen.has(lone)) return;
             loneSeen.add(lone);
+          }
+          let base = laid;
+          let multiplier = 1;
+          let crossTotal = 0;
+          for (const tile of tiles) {
+            const cell = cellOfTile(tile);
+            const face = isBlankTile(tile) ? 0 : values[tile & 31]! * letterBonus[cell]!;
+            base += face;
+            multiplier *= wordBonus[cell]!;
+            if (cross.sums[cell]! >= 0) crossTotal += (cross.sums[cell]! + face) * wordBonus[cell]!;
           }
           const bonus = tiles.length === rules.rackSize ? rules.fullRackBonus : 0;
           // A lone tile reads across whenever it forms an across word (same rule as the scorer).
@@ -217,7 +238,10 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
           found.push({ score: base * multiplier + crossTotal + bonus, tiles, down });
         };
 
-        /** Lay `letter` from the rack (or a blank standing for it) and carry on from there. */
+        /**
+         * Lay each letter the mask allows and carry on from there. A blank steps in only once the rack has run out of
+         * that letter, so every word is walked once; `blankVariants` then moves the blanks around within it.
+         */
         const tryLetters = (mask: number, range: Range, next: (range: Range) => void): void => {
           const depth = word.length + 1;
           for (let letter = 0; letter < 26; letter++) {
@@ -228,20 +252,13 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
             if (!deeper) return;
             if (!alive(deeper, depth) && !(depth === 2 && pairs[word[0]! & 31]! & (1 << letter))) continue;
             onRack -= 1;
-            if (real) {
-              counts[letter]! -= 1;
-              word.push(letter);
-              next(deeper);
-              word.pop();
-              counts[letter]! += 1;
-            }
-            if (blanks > 0 && !stopped) {
-              blanks -= 1;
-              word.push(letter | 32);
-              next(deeper);
-              word.pop();
-              blanks += 1;
-            }
+            if (real) counts[letter]! -= 1;
+            else blanks -= 1;
+            word.push(real ? letter : letter | 32);
+            next(deeper);
+            word.pop();
+            if (real) counts[letter]! += 1;
+            else blanks += 1;
             onRack += 1;
             if (stopped) return;
           }

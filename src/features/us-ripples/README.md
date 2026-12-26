@@ -42,6 +42,8 @@ node scripts/play.mjs us-ripples
 - **Opening Squeeze clears paw taps and paw print notes only**, instead of marking everything of this feature read. A
   win nobody has opened yet should keep its note.
 - **The Home card does not mark a ripple as landed.** It still plays its arrival on the next visit to the Pond.
+- **The Home card's quick answer is "Squeeze" for a hug, a miss-you or a proud-of-you, and "Wave back" for the rest.**
+  Kinds whose first answer is "Tell me more" would leave Home for Chat; the full row of answers is one tap away.
 - **A win's celebration replays once on the sharer's phone** using one extra private key, `wo:<winId>`.
 
 ## Known gaps

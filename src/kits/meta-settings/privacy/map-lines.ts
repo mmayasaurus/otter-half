@@ -1,4 +1,4 @@
-// The "what they see" map (spec 6.2): 35 sentences. Second person, present tense, says what is seen and never judges
+// The "what they see" map (spec 6.2): 36 sentences. Second person, present tense, says what is seen and never judges
 // a choice. Kept apart from strings.ts so the whole map can be read in one go; the same lint runs over both.
 import { defineStrings } from '@/core/copy';
 import type { PrivacyTopic, ShareLevel } from '../types';
@@ -51,7 +51,8 @@ export const MAP_STRINGS = {
   'only.3': 'Drafts, and sealed answers until they open.',
   'only.4': 'What you searched for and opened lately.',
   'only.5': 'Which phones you use and when you last opened the app.',
-  'only.6': 'The codes you make to link another device.',
+  'only.6': 'Your Raft key, and the codes you make to link another device.',
+  'only.7': 'Your personal Keystones, unless you tap Show on one.',
 
   'nobody.1': 'No ads and nothing sold.',
   'nobody.2': 'Nothing about how you use the app leaves your phones.',
@@ -69,5 +70,5 @@ const run = (prefix: 'always' | 'only' | 'nobody', count: number): readonly stri
   Object.freeze(Array.from({ length: count }, (_, i) => MAP_STRINGS[`${prefix}.${i + 1}` as keyof typeof MAP_STRINGS]));
 
 export const ALWAYS_SHARED = run('always', 8);
-export const NEVER_SHARED = run('only', 6);
+export const NEVER_SHARED = run('only', 7);
 export const NOBODY_ELSE = run('nobody', 3);

@@ -91,6 +91,14 @@ try {
     await Promise.all([a.page.evaluate(run), b.page.evaluate(run)]);
     await until('10', async () => (await a.page.evaluate(() => window.sdk.db.get('core.bench-cas', 'x')?.data.n)) === 10);
   });
+  await step('a hundred collections load with a handful of requests', async () => {
+    const reads = [];
+    const note = (r) => r.url().includes('/api/docs') && reads.push(r.url());
+    a.page.on('request', note);
+    await a.page.evaluate(() => Promise.all(Array.from({ length: 100 }, (_, i) => window.sdk.db.load(`core.bench-many-${i}`))));
+    a.page.off('request', note);
+    assert.ok(reads.length <= 2, `${reads.length} requests`);
+  });
   await step('photo: scaled down, shown', async () => {
     const data = await a.page.evaluate(async () => {
       const c = document.createElement('canvas');
@@ -142,6 +150,11 @@ try {
   await step('create, join and link through the session API, in one page after another', async () => {
     const me = { name: 'Kit', color: '#0f766e', otter: { fur: '#8a5a3c', belly: '#f1dfc4' } };
     const code = await b.page.evaluate(async (m) => (await window.sdk.session.createSpace(m), (await window.sdk.session.invite()).code), me);
+    const { inviter } = await b.page.evaluate((x) => window.sdk.session.peek(x), code);
+    assert.equal(inviter.name, 'Kit');
+    const key = 'ab'.repeat(32).slice(0, 48) + Date.now().toString(16).padStart(16, '0');
+    await b.page.evaluate((k) => window.sdk.session.setRecoveryKey(k), key);
+    assert.equal(await b.page.evaluate(() => window.sdk.session.get().recoveryKey), true);
     await b.page.getByText('Kit & nobody yet').waitFor();
     const context = await browser.newContext();
     await quiet(context);
@@ -156,6 +169,12 @@ try {
       await window.sdk.session.signOut();
       await window.sdk.session.claimDevice(x);
     }, link);
+    await b.page.getByText('Kit & Lou').waitFor();
+    // and once more with the Raft key
+    await b.page.evaluate(async (k) => {
+      await window.sdk.session.signOut();
+      await window.sdk.session.redeemRecoveryKey(k);
+    }, key);
     await b.page.getByText('Kit & Lou').waitFor();
     await b.page.getByRole('button', { name: 'Add' }).click();
     await until('Lou sees it', async () => (await list(c)).length === 1);

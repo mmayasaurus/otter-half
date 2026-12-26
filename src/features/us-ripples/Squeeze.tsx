@@ -161,13 +161,13 @@ function Pads({ partner, printId }: { partner: Member; printId?: string }): Reac
 
   return (
     <div className="flex min-h-full flex-col">
-      <Water className="h-36 w-full shrink-0" glow={linked ? ours : undefined}>
-        <div className="flex h-full items-end justify-center gap-8 pb-2">
+      <Water className="h-[clamp(9rem,28dvh,16rem)] w-full shrink-0" glow={linked ? ours : undefined}>
+        <div className="absolute inset-0 flex items-end justify-center gap-8 pb-3">
           <motion.div animate={{ x: together && !reduced ? 20 : 0, rotate: together && !reduced ? 6 : 0 }} transition={{ type: 'spring', stiffness: 120, damping: 14 }}>
-            <Performer member={me} side="left" size={92} playing={null} mood={linked ? 'love' : hold.mine ? 'happy' : 'calm'} />
+            <Performer member={me} side="left" size={108} playing={null} mood={linked ? 'love' : hold.mine ? 'happy' : 'calm'} />
           </motion.div>
           <motion.div animate={{ x: together && !reduced ? -20 : 0, rotate: together && !reduced ? -6 : 0 }} transition={{ type: 'spring', stiffness: 120, damping: 14 }}>
-            <Performer member={partner} side="right" size={92} playing={null} mood={linked ? 'love' : ghostOn ? 'happy' : 'calm'} faded={onPrint} />
+            <Performer member={partner} side="right" size={108} playing={null} mood={linked ? 'love' : ghostOn ? 'happy' : 'calm'} faded={onPrint} />
           </motion.div>
         </div>
         <AnimatePresence>
@@ -175,7 +175,7 @@ function Pads({ partner, printId }: { partner: Member; printId?: string }): Reac
         </AnimatePresence>
       </Water>
 
-      <div className="flex flex-1 flex-col items-center gap-3 px-4 pb-7 pt-3">
+      <div className="flex flex-1 flex-col items-center gap-3 px-4 pb-7 pt-5">
         <div className="relative flex h-[17.5rem] w-full max-w-80 items-end justify-center">
           <div role="img" className="absolute left-0 top-3 flex items-center gap-2" aria-label={`${pips} of 3 beats`}>
             {[0, 1, 2].map((i) => (

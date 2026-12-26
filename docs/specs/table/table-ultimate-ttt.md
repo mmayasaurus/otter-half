@@ -165,7 +165,8 @@ Seams are 14-unit gaps filled with theme `alt` and a running stitch in `line`.
 - **This move ends the match:** no outline. The three boards get a thread through them.
 
 **Marks** passed to `Board`: `last-to` on the newest mark; `ghost` with `side: me` and the token on the considered
-square; `ghost` with the partner's side for `p.ghost` when I have no proposal; `legal` on playable squares only when
+square; `ghost` with the partner's side for `p.ghost` when I have no proposal; `hint` on the square of `p.hint` (the shell's lamp in
+practice; draw no send line for it); `legal` on playable squares only when
 `p.hints && p.interactive && !p.proposed` and there are at most 9 of them (dots on 81 squares are noise). Pass
 `loupe={BOARD_CAPS.loupe}` so a finger does not cover a 35 px square.
 
@@ -507,7 +508,11 @@ Demos are small components in `demos.tsx`, 328 × 200 px or less.
    partner first. Sending them somewhere closed is generous, because then they choose. The dotted line shows you before
    you play." Demo: a winning square whose dotted line leads to a board with two Loops in a row.
 
-### 6.2 Coach lines (six; the shell shows the first when I hesitate)
+### 6.2 Coach lines (six)
+
+The shell calls `def.coach(view, me)` when I hesitate, so it needs a rule. First match: over → null; I have won no board, the partner
+has none, and `ply < 2` → line 1; `ply < 4` → line 2; `target` is null and `ply > 0` → line 5; one of my legal squares takes a board →
+line 4; otherwise line 3 when `ply % 4 < 2`, else line 6.
 
 "The dotted line shows where you'd send them." · "Try a few squares before you press Play. Looking is free." · "The
 middle board touches four lines of boards." · "Before you take a board, check where it sends them." · "A closed board is
@@ -687,8 +692,10 @@ export default defineFeature({
 ```
 
 `def.ts` follows Four §11.2 with: `ruleSpecs` = the one toggle; the two presets of 6.3; no `headStarts`;
-`bot: { connect, levels: ['ripple', 'swell', 'surge'] }`; `scoreLines` and `feats` from sections 7 and 4.9;
-`layout: { flipForSeat1: false, multiStep: false, cellPx: 34, primaryLabel: 'Play' }`; `comfort: { looks: BOARD_LOOKS }`.
+`bot: { connect, levels: ['ripple', 'swell', 'surge'], card: (level) => levelCard(spec, level), lines: TIDE_LINES }`; `coach` (6.2);
+`scoreLines` and `feats` from sections 7 and 4.9;
+`layout: { flipForSeat1: false, multiStep: false, cellPx: 34, minViewPx: 368, ownSounds: true }`; `comfort: { looks: BOARD_LOOKS }`.
+Leave `primaryLabel` out: "Play" is the shell's default, and setting it keeps a disabled button on screen between moves.
 
 `rules.ts` imports only `nextInt`, `IllegalMoveError`, types and `content.ts`, because the bot's worker loads it.
 
@@ -764,8 +771,7 @@ Seat 0 starts unless stated. All vectors were produced by the reference engine. 
 | A9 | The bot kit has no `monteCarlo`. | If it ships later, compare it with 4.8 by `selfPlay` before switching. |
 | A10 | The catalog lists `classic` and `most-boards` for this game. | Same ids here; report a mismatch, do not edit core. |
 
-`table-shell-kit.md` ends after its section 4, so copy limits and coach behaviour here follow its sections 3 and 4 and
-the sibling specs. If the finished shell says otherwise, the shell wins.
+The shell exists in code now; if it differs from this file, the shell wins.
 
 ### 11.5 Risks
 
@@ -798,3 +804,9 @@ blankets, the mini blanket in the strip.
 
 Never: letting marks go on in a won board (it makes the first player's win trivial), clocks, ratings, or a hidden bot
 handicap.
+
+### 11.7 Changes (review of 26 December 2026)
+
+Rules, state and codes are unchanged; vectors U1 to U14 were replayed by a separate small engine and hold (feats and event lists were not
+part of that run). Changed: `def.layout` (`ownSounds`, `minViewPx`, no `primaryLabel`), bot `card` and `lines`, `coach` as a rule instead
+of a list (6.2), and a `hint` mark for practice.

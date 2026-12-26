@@ -4,7 +4,7 @@ import type { ComponentType, ReactNode } from 'react';
 
 export type OtterKitLike = {
   OtterAvatar: ComponentType<{ memberId: string; size?: 24 | 32 | 40 | 56 | 72; badge?: ReactNode }>;
-  OtterReaction?: ComponentType<{ memberId: string; call: string; onDone?: () => void }>;
+  OtterReaction?: ComponentType<{ memberId: string; call: string; onDone?: () => void; size?: number }>;
 };
 
 type Loader = () => Promise<unknown>;

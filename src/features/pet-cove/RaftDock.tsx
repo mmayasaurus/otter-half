@@ -28,7 +28,7 @@ export function RaftDock({ onRafted, onNotYet }: { onRafted(r: RaftUpResult, tap
     }
   };
   return (
-    <section aria-label={S.raftUpNow} data-dock="open" className={cx('relative z-10 mx-4 -mt-10 mb-8 rounded-card bg-surface px-4 pt-4 pb-1 text-center shadow-pop', !reduced && 'pc-rise')}>
+    <section aria-label={S.raftUpNow} data-dock="open" className={cx('relative z-10 mx-4 -mt-5 mb-8 rounded-card bg-surface px-4 pt-4 pb-1 text-center shadow-pop', !reduced && 'pc-rise')}>
       <p className="m-0 mb-2 font-display text-lg leading-snug text-ink">{away ? S.dockAnchor : S.dockHold(partnerName)}</p>
       <PawHold holdMs={2500} onComplete={(r) => onRafted(r, false)} disabled={busy} />
       <div className="flex justify-center gap-2">

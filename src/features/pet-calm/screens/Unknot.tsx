@@ -15,6 +15,7 @@ import { RESUME, useRunner, useUnknotPrefs } from '../store';
 import type { UnknotStops, UnknotStyle } from '../types';
 import { FavouriteBanner } from '../ui/FavouriteBanner';
 import { MoreMenu, useHandOffs } from '../ui/HandOffRows';
+import { Pool } from '../ui/Pool';
 
 export function Unknot() {
   const nav = useNav();
@@ -33,7 +34,7 @@ export function Unknot() {
   if (begun) {
     return (
       <Screen title="Unknot">
-        <div className="flex min-h-full flex-col">
+        <div className="pcl-unknot flex min-h-full flex-col">
           <StepDeck
             steps={steps}
             safety="stretch"
@@ -58,9 +59,9 @@ export function Unknot() {
     <Screen title="Unknot" actions={<MoreMenu handOffs={handOffs} />} footer={<Button block size="lg" onClick={begin}>Begin</Button>}>
       <div className="flex flex-col gap-4 pb-4">
         <FavouriteBanner query={query} />
-        <div className="flex justify-center">
-          <Otter memberId={me.id} pose="paws-up" face="calm" size={120} />
-        </div>
+        <Pool>
+          <Otter memberId={me.id} pose="paws-up" face="calm" size={148} />
+        </Pool>
         <SegmentedControl<UnknotStops>
           label="How many stops"
           options={[

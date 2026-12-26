@@ -9,7 +9,7 @@ import { copy } from '../content/copy';
 import { COLL, BoardSaver, cancelRescue, rescueStatus, saveBoard, useCaughtUp, useGrants, voyageId, type Voyage } from '../data/store';
 import { GAME_ID } from '../logic/constants';
 import { newAttempt, replaceNeedsConfirm, unpackAttempt, type AttemptRun } from '../logic/attempt';
-import { campaignLen, chapterOf, isOpenSea, lastLevelOf, levelFor } from '../logic/levels';
+import { campaignLen, chapterOf, chartLevel, isOpenSea, lastLevelOf, levelNow } from '../logic/levels';
 import { isOpen } from '../logic/rescue';
 import type { AttemptDoc } from '../logic/types';
 import type { LevelDef } from '@/kits/arcade-seaglass-kit';
@@ -21,6 +21,14 @@ import { Play, clearRun, type Cleared } from './level/Play';
 
 function Waiting({ title }: { title: string }) {
   return <Screen title={title} back tone="play"><div className="flex flex-col gap-4 pt-3"><Skeleton variant="card" height={150} /><Skeleton variant="card" height={120} /></div></Screen>;
+}
+
+function Charting({ n }: { n: number }) {
+  return (
+    <Screen title={`Level ${n}`} back tone="play">
+      <div role="status"><EmptyState icon="🧭" title="Charting…" body="Nobody has sailed this stretch before. Sounding the depths." /></div>
+    </Screen>
+  );
 }
 
 export function LevelScreen({ voyage, param }: { voyage: Voyage; param: string }) {
@@ -42,23 +50,33 @@ export function LevelScreen({ voyage, param }: { voyage: Voyage; param: string }
     nav.go(`/map?focus=${unlocked}`, { replace: true });
   }, [locked, n, unlocked, hasPartner, nav]);
 
+  // Bundled levels are at hand; an Open Sea level may still have to be charted.
   const [tries, setTries] = useState(0);
-  const { level, broken } = useMemo<{ level: LevelDef | null; broken: boolean }>(() => {
-    if (!open) return { level: null, broken: false };
-    try { return { level: levelFor(n), broken: false }; } catch (err) {
-      console.warn(`${GAME_ID}: chart a level (try ${tries})`, err);
-      return { level: null, broken: true };
-    }
+  const [charted, setCharted] = useState<{ n: number; level: LevelDef | null } | null>(null);
+  const level = open ? levelNow(n) ?? (charted?.n === n ? charted.level : null) : null;
+  const broken = open && !level && charted?.n === n;
+  useEffect(() => {
+    if (!open || levelNow(n)) return undefined;
+    let here = true;
+    chartLevel(n).then(
+      (l) => { if (here) setCharted({ n, level: l }); },
+      (err: unknown) => {
+        console.warn(`${GAME_ID}: chart a level (try ${tries})`, err);
+        if (here) setCharted({ n, level: null });
+      },
+    );
+    return () => { here = false; };
   }, [open, n, tries]);
 
   if (broken) {
     return (
       <Screen title={`Level ${n}`} back tone="play">
         <EmptyState icon="🌊" title="Choppy chart" body="This stretch of sea would not hold still. Give it another go."
-          action={<Button onClick={() => setTries((t) => t + 1)}>Try again</Button>} />
+          action={<Button onClick={() => { setCharted(null); setTries((t) => t + 1); }}>Try again</Button>} />
       </Screen>
     );
   }
+  if (open && !level) return <Charting n={n} />;
   if (!open || !level || attempt.loading) return <Waiting title={n > 0 ? `Level ${n}` : 'Level'} />;
   return <LevelRoom key={n} n={n} level={level} voyage={voyage} doc={attempt.data} />;
 }

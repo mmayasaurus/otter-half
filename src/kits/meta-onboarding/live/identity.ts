@@ -1,5 +1,5 @@
-// IdentityPort on today's session API. What the server cannot do yet (look at a code before joining, remove one
-// member, tell failures apart) is bridged here and nowhere else; docs/requests/meta-onboarding--identity.md
+// IdentityPort on today's session API. What the server cannot do yet (remove one member, hand out the current code
+// again, say why a phone was signed out) is bridged here and nowhere else; docs/requests/meta-onboarding--identity.md
 // asks for the real thing, and testing/contract.ts is what a replacement must pass.
 import { useMemo, useSyncExternalStore } from 'react';
 import { ApiError, db, now, session, useCollection, useSession } from '@/core/sdk';
@@ -7,8 +7,8 @@ import { getPref, setPref, usePref } from '@/core/prefs';
 import { RAFT_SHAPE, parseCode } from '../codes';
 import { COLL, CONFIRM_ID, JOURNEY_ID, PREFS, type ConfirmDoc, type JourneyDoc } from '../docs';
 import { no, ok, type CodeTicket, type IdentityPort, type MemberSetup, type RaftInfo, type Res } from '../ports';
-import type { MemberId } from '../types';
-import { isServerTrouble, joinFailure } from './errors';
+import type { JoinFailure, MemberId } from '../types';
+import { isServerTrouble, joinFailure, retryTime } from './errors';
 import { keepOtter, saveKeptOtter, sendable } from './otter';
 import { trialMark, raftOf, type JourneyFacts } from './raft';
 
@@ -79,6 +79,13 @@ async function restart(memberId: MemberId): Promise<Res<void, 'already-confirmed
   }
 }
 
+/** After too many tries the server says when it will listen again; looking and joining share that pause. */
+let pausedUntil: number | undefined;
+function refused(err: unknown): { ok: false; reason: JoinFailure } {
+  pausedUntil = retryTime(err, now());
+  return no(joinFailure(err));
+}
+
 export const identity: IdentityPort = {
   useRaft,
   raft: raftNow,
@@ -116,7 +123,15 @@ export const identity: IdentityPort = {
       throw err;
     }
   },
-  peekCode: async () => ok(null), // the server has no way to look first
+  async peekCode(code) {
+    try {
+      return ok(await session.peek(code));
+    } catch (err) {
+      // A Worker from before codes could be looked at: the join itself will tell.
+      if (err instanceof ApiError && err.status === 404) return ok(null);
+      return refused(err);
+    }
+  },
   async joinByCode({ code, me }) {
     try {
       const space = await session.joinSpace(code, toInit(me));
@@ -125,10 +140,10 @@ export const identity: IdentityPort = {
       setPref(PREFS.unconfirmed, space.id); // cleared by watchTrial() if nobody needs to say yes
       return ok(undefined);
     } catch (err) {
-      return no(joinFailure(err));
+      return refused(err);
     }
   },
-  retryAt: () => undefined,
+  retryAt: () => pausedUntil,
   async confirmPartner(memberId) {
     const raft = raftNow();
     if (!raft || !raft.members.some((m) => m.id === memberId)) return no('gone');

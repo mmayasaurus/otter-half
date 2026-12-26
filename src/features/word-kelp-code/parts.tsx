@@ -7,8 +7,8 @@ import { useConnection } from '@/core/sdk';
 import { Badge, Button, Card, cx } from '@/core/ui';
 import { matchesSealed, useDictionary } from '@/kits/word-kit';
 import type { SealedWord, Word } from '@/kits/word-kit';
-import { HowToSheet, LetterKeyboard, WordRow, mergeKeyMarks, useWordEntry, useWordToast } from '@/kits/word-play-kit';
-import { HOW_TO, fill, rowQuip, t } from './copy';
+import { LetterKeyboard, WordRow, mergeKeyMarks, useWordEntry, useWordToast } from '@/kits/word-play-kit';
+import { rowQuip, t } from './copy';
 import { MODULE_ID } from './game';
 import { MAX_GUESSES, holdCourseBreak } from './rules';
 import type { BoardView, Row } from './rules';
@@ -33,15 +33,33 @@ export function DictNote({ status, retry }: { status: 'loading' | 'ready' | 'err
   );
 }
 
+/** Ten dots, one filled per guess used. */
+export function PipDots({ used }: { used: number }) {
+  return (
+    <span className="flex gap-1" aria-hidden="true">
+      {Array.from({ length: MAX_GUESSES }, (_, i) => (
+        <span key={i} className={cx('size-2.5 rounded-full border-2 transition-colors', i < used ? 'border-primary bg-primary' : 'border-ink-3')} />
+      ))}
+    </span>
+  );
+}
+
+/** Three strands of kelp across whatever they are laid over. They draw themselves unless `still`. */
+export function KelpStrands({ still }: { still: boolean }) {
+  return (
+    <svg viewBox="0 0 280 60" preserveAspectRatio="none" className="absolute -inset-2 h-[calc(100%+1rem)] w-[calc(100%+1rem)] text-good" aria-hidden="true">
+      {['M4 10C60 60 110-4 160 34S250 8 276 50', 'M4 48C50 4 120 62 170 22S240 50 276 12', 'M20 4C40 40 90 20 140 52S230 24 262 58'].map((d) => (
+        <path key={d} d={d} pathLength={1} className={still ? undefined : 'kc-strand'} fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" />
+      ))}
+    </svg>
+  );
+}
+
 export function Pips({ used, holdCourse }: { used: number; holdCourse: boolean }) {
   const left = MAX_GUESSES - used;
   return (
     <div className="flex min-h-8 flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3">
-      <span className="flex gap-1" aria-hidden="true">
-        {Array.from({ length: MAX_GUESSES }, (_, i) => (
-          <span key={i} className={cx('size-2.5 rounded-full border-2 transition-colors', i < used ? 'border-primary bg-primary' : 'border-ink-3')} />
-        ))}
-      </span>
+      <PipDots used={used} />
       <span className="nums text-sm font-bold text-ink-2">{left === 1 ? t('lastOne') : t('left', { n: left })}</span>
       {holdCourse && <Badge icon="⚓">{t('holdCourse')}</Badge>}
     </div>
@@ -185,11 +203,6 @@ export function StaticBoard({ board, length, size = 'sm' }: { board: BoardView; 
       {board.rows.map((row, i) => <WordRow key={i} length={length} letters={[...row.word]} marks={row.marks} reveal={false} size={size} />)}
     </div>
   );
-}
-
-export function HowTo({ open, onClose, partnerName }: { open: boolean; onClose: () => void; partnerName: string | null }) {
-  const steps = HOW_TO.map((text) => ({ text: fill(text, { partner: partnerName ?? 'your partner' }) }));
-  return <HowToSheet title={t('howTo')} steps={steps} open={open} onClose={onClose} legend />;
 }
 
 /** A caption with room to breathe, used under finished boards. */

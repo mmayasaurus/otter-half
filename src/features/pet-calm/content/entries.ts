@@ -8,9 +8,9 @@ export const BREATH_ICON = '🌊';
 export const BREATH_PINS: Record<BreathPatternId, PinInfo> = {
   'even-tide': { title: 'Even Tide, {length}', icon: BREATH_ICON, tiny: 'Three slow breaths', launch: 'breath-even' },
   'long-ebb': { title: 'Long Ebb, {length}', icon: BREATH_ICON, tiny: 'Three slow breaths', launch: 'breath-ebb' },
-  'four-corners': { title: 'Four Corners', icon: BREATH_ICON, tiny: 'Three slow breaths' },
-  'lullaby-count': { title: 'Lullaby Count', icon: BREATH_ICON, tiny: 'Three slow breaths' },
-  'double-sip': { title: 'Double Sip', icon: BREATH_ICON, tiny: 'Three slow breaths' },
+  'four-corners': { title: 'Four Corners', icon: BREATH_ICON, tiny: 'Three slow breaths', launch: 'breath-corners' },
+  'lullaby-count': { title: 'Lullaby Count', icon: BREATH_ICON, tiny: 'Three slow breaths', launch: 'breath-lullaby' },
+  'double-sip': { title: 'Double Sip', icon: BREATH_ICON, tiny: 'Three slow breaths', launch: 'breath-sip' },
 };
 
 export const OTHER_ENTRIES: MenuEntry[] = [

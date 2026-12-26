@@ -1,0 +1,161 @@
+import type { SceneDef } from '@/kits/rpg-engine';
+import { banter, barnaby, choice, crossroads, give, goto, is, line, nameStar, opt, pick, pull, say, scene, spotlight, toast } from '../shared/build';
+
+const regionId = 'emberglass-springs';
+
+export const inserts = [
+  ...barnaby('short-towels', 'barnaby-towels', 'tumbled-glass',
+    'You look damp. I have no towels. I have some glass that used to be near a towel.', 'Take it. It is dry, which is more than either of us can say.'),
+  ...barnaby('short-kindling', 'barnaby-kindling', 'tumbled-glass',
+    'Burned all your kindling on somebody else\'s boiler, I hear. Very noble. Very cold.', 'Here. Glass holds the heat. You bring the heat.'),
+];
+
+export const beats: SceneDef[] = [
+  scene('ch5-b1', 'Tepid Welcome', { regionId, kind: 'beat', est: 110,
+    alt: 'Two bathhouses facing each other across a wide pool that is barely steaming.',
+    yarn: 'The famous hot springs are the temperature of a polite handshake. I have put "refreshing".' }, {
+    start: [
+      say('The Ropewalk, early. The two new mugs have letters chalked underneath. They are your initials.'),
+      line('marigold-bilge', 'For the inventory. Turn them back over.'),
+      line('marigold-bilge', 'Emberglass Springs. The hot baths have gone lukewarm. People are being nice about it, which is how you know it is serious.'),
+      banter('ch5-banter'),
+      say('Black sand, low steam. Two bathhouses stand on either side of one long pool, with every window turned slightly away.'),
+      line('ch5-saffron', 'Welcome to the Simmer! Arrival, eight out of ten. You lost two for looking at the other building.'),
+      line('ch5-juniper', 'Welcome to the Steep. I see you have already been spoken to by the establishment opposite.'),
+      say('A towel is put round {a} from the left and a towel is put round {b} from the right, at exactly the same moment.'),
+      line('sorrel-quay', 'Tenders. In towels. How festive. My leaflet: one vent each, no sharing, no upkeep. I find it saves a great deal of talk.'),
+      spotlight('heart', 3, '{hero} notices that both houses have put out two cups for one owner.'),
+      choice('dip', 'alternate', [opt('toe', 'Try the water', 'toe'), opt('ask', 'Ask what happened', 'ask')]),
+    ],
+    toe: [say('It is not cold. It is not warm. It is like being told "no, it is fine" by a pool.'), goto('join')],
+    ask: [line('ch5-saffron', 'Nothing happened.'), line('ch5-juniper', 'Nothing whatever. Ask anyone. Ask them over there.'), goto('join')],
+    join: [
+      say('Here, everybody starts a little cool. It takes one of you warming to the other\'s idea to get going.'),
+      line('fray', '(Fray lowers one end into the pool, waits, and slowly begins to steam. It is the only thing here that does.)'),
+      give({ flags: { arrived: 1 } }),
+    ],
+  }),
+
+  scene('ch5-b2', 'Two Towels', { regionId, kind: 'beat', est: 120, together: true,
+    alt: 'Two back rooms, exactly alike, with one Tender sitting in each.',
+    yarn: 'The heroes stayed in two different houses and heard one story. The names were in different places.' }, {
+    start: [
+      say('{a} is swept off to the Simmer. {b} is swept off to the Steep. Nobody was asked. There are slippers.'),
+      line('ch5-saffron', 'We started it together. Then somebody got ideas, and it went off the boil. I do not say who. Three out of ten.'),
+      line('ch5-juniper', 'We started it together. Then somebody got ideas, and it went off the boil. I do not say who. One would know.'),
+      line('ch5-saffron', 'I wake up every day and I light the fire anyway.'),
+      line('ch5-juniper', 'I wake up every day and I light the fire anyway.'),
+      say('You meet on the bridge over the pool, in two kinds of slippers.'),
+      line('hero-a', 'Mine said it went off the boil.'),
+      line('hero-b', 'Mine said it went off the boil.'),
+      banter('ch5-banter'),
+      line('fray', '(Fray puts one end in each slipper, to mediate.)'),
+      line('sorrel-quay', 'I could not help overhearing. Twice. May I offer to separate the plumbing? Two pipes, two pools, no more notes under doors.'),
+      say('It is kindly meant. You could sit down and hear all of it. Or you could say thank you, and no.'),
+      crossroads('ch5-c1', [
+        opt('a', 'Hear Sorrel out', 'hear', { way: 'a', set: [['heard-sorrel', 1]] }),
+        opt('b', 'Decline, kindly', 'decline', { way: 'b', set: [['heard-sorrel', 2]] }),
+        opt('heart', 'Ask how they are', 'kind', { way: 'a', needs: { trait: 'heart', atLeast: 2 }, set: [['heard-sorrel', 1]] }),
+        opt('wits', 'Query the leaflet', 'query', { way: 'b', needs: { trait: 'wits', atLeast: 2 }, set: [['heard-sorrel', 2]] }),
+      ]),
+    ],
+    kind: [line('sorrel-quay', 'How am I? I beg your pardon. People do not usually turn the leaflet over. I am quite well. Do sit.'), goto('hear')],
+    query: [line('sorrel-quay', '"No upkeep, ever." Ever is a strong word, yes. I will have a word with whoever wrote it. That was me.'), goto('decline')],
+    hear: [say('It is a good plan. It is neat, and fair, and at the bottom of the drawing are two very small pools.'), goto('end')],
+    decline: [line('sorrel-quay', 'Of course. The offer keeps. I will leave a leaflet on the bridge, under something, in case of wind.'), goto('end')],
+    end: [say('Across the water, two lamps go out at the same time. Then two curtains move.')],
+  }),
+
+  scene('ch5-v3', 'Small Wet Footprints', { regionId, kind: 'vignette', est: 20,
+    alt: 'A path of black sand climbing toward steam, marked with two sets of footprints.',
+    yarn: 'Two people went up to the vents by night, separately, together.' }, {
+    start: [
+      ...inserts,
+      say('The path to the vents goes up through black sand. There are two sets of small wet footprints on it, one from each house.'),
+      say('Both sets go on tiptoe. Both keep to the edge. At the top they stop, a yard apart, on either side of a rock.'),
+      line('fray', '(Fray measures one footprint, then the other, then holds up the same length twice.)'),
+      line('both', 'They were both here.'),
+    ],
+  }),
+
+  scene('ch5-b3', 'The Dam and the Other Dam', { regionId, kind: 'beat', est: 120, together: true,
+    alt: 'Two small dams of blue glass, side by side, with hot water held up in between.',
+    yarn: 'There were two dams, each a secret. They matched.' }, {
+    start: [
+      ...inserts,
+      say('At the top there is a dam across the left vent. It is made of blue glass, very neatly.'),
+      say('There is one across the right, too. The broken edges would fit together.'),
+      line('hero-a', 'So each of them dammed a vent, to get ahead.'),
+      line('hero-b', 'And both pools went lukewarm.'),
+      banter('ch5-banter'),
+      line('fray', '(Fray lies across the gap, is an inch too short, and stays there.)'),
+      say('A valve is knocking loose. Sorrel, passing, ties it off without looking. It is a perfect Tender\'s hitch.'),
+      // Sorrel's history: plain, short, and nobody draws anything from it (spec 6.5).
+      line('sorrel-quay', 'Yes. I was one. Half of a pair. Mine retired.'),
+      line('sorrel-quay', 'You heard me out, so. It was a good pair.', is('heard-sorrel', 1)),
+      line('sorrel-quay', 'I held it for a year, after. One end. You would be surprised how long a person can.'),
+      line('sorrel-quay', 'I used to talk to the other end. You get into the habit.', is('heard-sorrel', 1)),
+      line('sorrel-quay', 'And then you start to think the weight is the line\'s doing. So. Leaflets.'),
+      say('Sorrel looks at the knot for a moment, and goes back down the path.'),
+      say('The owners will have to know. You could each tell your own house. Or you could bring them both up here to look.'),
+      crossroads('ch5-c2', [
+        opt('a', 'Tell our own house', 'own', { way: 'a', set: [['told', 1]] }),
+        opt('b', 'Bring them both up', 'up', { way: 'b', set: [['told', 2]] }),
+        opt('finesse', 'Show the glass', 'glass', { way: 'a', needs: { trait: 'finesse', atLeast: 2 }, set: [['told', 1]] }),
+        opt('brawn', 'Lift them both up', 'lift', { way: 'b', needs: { trait: 'brawn', atLeast: 2 }, set: [['told', 2]] }),
+      ]),
+    ],
+    glass: [say('A splinter from each dam. They click together in your paw.'), goto('own')],
+    lift: [say('One newt under each arm, both objecting, in unison.'), goto('up')],
+    own: [say('In two kitchens at once, somebody says: "That was the good jug."'), goto('end')],
+    up: [say('It takes them a while to notice they are holding hands. They stop, at once.'), goto('end')],
+    end: [say('Down in the pool, something cold turns over in its sleep.')],
+  }),
+
+  scene('ch5-b4', 'Warm Regards', { regionId, kind: 'tieup', est: 120, together: true,
+    alt: 'Two brass valves on opposite banks, with a newt and a Tender at each.',
+    yarn: 'Nobody apologized. I was watching for it. The water went up nine degrees.' }, {
+    start: [
+      say('They have both come down to the water. Each was told at home, and each has practiced not looking surprised.', is('told', 1)),
+      say('They have both come down from the vents. Not together. One after the other, very close.', is('told', 2)),
+      say('Where the Cold Shoulder was, there is a blanket. Nobody claims it. It has been knitted from both ends.'),
+      line('ch5-saffron', 'Your side iced first.'),
+      line('ch5-juniper', 'The establishment opposite is entitled to its view.'),
+      line('ch5-saffron', 'You could say my name. It is only two syllables.'),
+      say('Juniper opens a mouth, and shuts it, and goes to stand by a valve.'),
+      line('hero-a', 'I will take the one by whoever is still talking.'),
+      line('hero-b', 'Neither of them is.'),
+      pull('pull', 'ch5-pull'),
+      say('The Mooring draws tight. The line from Emberglass Springs lights, and the steam goes gold all the way up.'),
+      line('ch5-saffron', 'A little, a little, wait, then the lot. That is what I told them to tell you.'),
+      line('ch5-juniper', 'That is what I told them to tell you.'),
+      banter('ch5-banter'),
+      line('ch5-saffron', 'Water: nine out of ten.'),
+      line('ch5-juniper', 'The establishment opposite has a point.'),
+      line('fray', '(Fray gets in up to its frayed end, and sighs, and goes completely straight.)'),
+      give({ codex: [{ kind: 'legend', id: 'ch5-hh-4' }, { kind: 'legend', id: 'ch5-hh-5' }] }),
+    ],
+  }),
+
+  scene('ch5-fest', 'Opening Night, Again', { regionId, kind: 'festival', est: 100, together: true,
+    alt: 'A festival held in a wide steaming pool, exactly halfway between two bathhouses.',
+    yarn: 'The festival was in the pool, in the middle, so nobody had to pick. I wore my hat in.' }, {
+    start: [
+      say('Both houses are holding the festival. There was a dispute about where. It is in the pool, in the exact middle, up to the neck.'),
+      line('ch5-basil', 'Forty years I have done alternate days. Tonight I am in both. I do not know what to do with tomorrow.'),
+      line('ch5-juniper', 'A Tender came and told me at my own table. I gave them the good biscuits. I do not regret it.', is('told', 1)),
+      line('ch5-saffron', 'They marched us both up that hill. No warning. Ten out of ten.', is('told', 2)),
+      line('oona-tack', 'Captain Oona Tack has not been this warm since the summer of the soup! Captain Oona Tack is not getting out!'),
+      line('ch5-ash', 'I made a glass for everyone. They are bottles. I made a bottle for everyone.'),
+      line('fray', '(Fray is floating on its back with a very small slice of lemon.)'),
+      line('sorrel-quay', 'I will not stay. It looks very well, though. The two pipes. One would not have thought it.'),
+      toast('toast'),
+      say('Through the steam there is one star that will not blur. Both owners point at it and say, together, that they saw it first.'),
+      nameStar('star'),
+      line('ch5-saffron', 'Good name. I would have gone higher. No. No, that is a ten.'),
+      say('Toward the end, three of the party mention the Ropewalk, and whether it is drafty, and whether that is a spare bunk.'),
+      pick('lodger', 'ch5-bunk'),
+      line('dabble', 'I am writing this underwater, a bit. If it runs, the last word was "warm".'),
+    ],
+  }),
+];

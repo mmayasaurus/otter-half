@@ -1,6 +1,6 @@
 // The live facts the plain send functions need but cannot read from hooks: connection and partner presence.
 // App.tsx keeps them current. Who is signed in comes straight from the session.
-import { session } from '@/core/sdk';
+import { db, session } from '@/core/sdk';
 import type { Member, Space } from '@/core/sdk';
 import { STICKERS } from '@/kits/us-common-kit';
 import { tapLabel } from '../content/quickTaps';
@@ -26,6 +26,11 @@ export function people(): People {
 
 const STICKER_LABEL = new Map(STICKERS.map((s) => [s.id, s.label]));
 export const labels: Labels = { sticker: (id) => STICKER_LABEL.get(id), tap: tapLabel };
+
+/** Make sure a small collection has been read once. Inside the thread it already has; the home widget opens cold. */
+export async function warm(coll: string): Promise<void> {
+  if (db.isLoading(coll)) await db.load(coll);
+}
 
 /** Fire-and-forget work: a failure is logged, never silently lost and never an unhandled rejection. */
 export function background(what: string, work: Promise<unknown>): void {

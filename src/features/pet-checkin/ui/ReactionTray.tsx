@@ -60,18 +60,18 @@ export function ReactionTray({ who, shared, sent, name }: { who: Who; shared: Sh
 
   return (
     <div className="grid gap-6">
-      <Section title="Send something back">
+      <Section className="mt-0" title="Send something back">
         {playing && <div className="mb-3"><GestureStage key={playing.n} gesture={playing.gesture} from={who.me.id} name={who.me.name} onDone={() => setPlaying(null)} /></div>}
         <div role="group" aria-label="Gestures" className="grid gap-2">
           {tray.gestures.map((id) => <Pick key={id} on={sent.some((r) => r.gesture === id)} icon={GESTURES[id].icon} onClick={() => gesture(id)}>{GESTURES[id].label}</Pick>)}
         </div>
       </Section>
 
-      {tray.offers.length > 0 && <Section title={shared.wish === 'one-thing' ? 'Lend a paw' : 'Offer a distraction'}><div role="group" aria-label="Offers" className="grid gap-2">{list('offer', tray.offers)}</div></Section>}
-      {tray.asks.length > 0 && <Section title="Tell me more"><div role="group" aria-label="Questions" className="grid gap-2">{list('ask', tray.asks)}</div></Section>}
+      {tray.offers.length > 0 && <Section className="mt-0" title={shared.wish === 'one-thing' ? 'Lend a paw' : 'Offer a distraction'}><div role="group" aria-label="Offers" className="grid gap-2">{list('offer', tray.offers)}</div></Section>}
+      {tray.asks.length > 0 && <Section className="mt-0" title="Tell me more"><div role="group" aria-label="Questions" className="grid gap-2">{list('ask', tray.asks)}</div></Section>}
 
       {(tray.lineBank || tray.ownWords) && (
-        <Section title="A line">
+        <Section className="mt-0" title="A line">
           {tray.lineBank && <div role="group" aria-label="Lines" className="grid gap-2">{list('line', LINES[tray.lineBank].map((l) => l.id))}</div>}
           {tray.ownWords && (
             <form className="mt-3 flex items-end gap-2" onSubmit={(e) => {
@@ -88,7 +88,7 @@ export function ReactionTray({ who, shared, sent, name }: { who: Who; shared: Sh
       )}
 
       {sent.length > 0 && (
-        <Section title="You sent">
+        <Section className="mt-0" title="You sent">
           <Card padded={false}>
             <ul aria-label="You sent" className="divide-y divide-line">
               {sent.map((r) => (

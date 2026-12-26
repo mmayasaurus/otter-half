@@ -256,7 +256,8 @@ export function useBoard(input: BoardInput): Board {
       shown.current.rank = reached;
       setRankUp((r) => ({ rank: reached, key: (r?.key ?? 0) + 1 }));
       sfx.play(reached === 7 ? 'win' : 'levelup');
-      haptics.success();
+      // This can be the first thing a cold-opened page does, and browsers refuse to vibrate before a touch.
+      if (navigator.userActivation?.hasBeenActive !== false) haptics.success();
       if (reached === 7) celebrate('confetti');
       else if (reached >= 4) celebrate('stars', { count: 14, power: 0.6 });
     }

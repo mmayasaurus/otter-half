@@ -66,7 +66,8 @@ export default async function ({ a, b, shot, step, expect, reload, goto }) {
     await cell(a, 7).click();
     await cell(b, 27).click();
     await cell(b, 21).click();
-    await Promise.all([a, b].map((phone) => play(phone).click()));
+    // `force`: the slower phone may already have heard of the other move and put its own away.
+    await Promise.all([a, b].map((phone) => play(phone).click({ force: true })));
     for (const phone of [a, b]) await expect(onStep(phone, 2)).toBeVisible();
     await expect.poll(async () => (await Promise.all([a, b].map((phone) => phone.getByText('The other phone was quicker.').count()))).join('')).toMatch(/^(10|01)$/);
     await a.waitForTimeout(1000);

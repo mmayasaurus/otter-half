@@ -101,21 +101,37 @@ anything both phones show.
 `http://127.0.0.1:5173/src/kits/meta-voice/dev/demo.html` (dev only): try a line against the lint, browse the bank by
 tone, look up a word. `node scripts/play.mjs meta-voice` runs it on two phones.
 
+## Checks
+
+| Command | What it covers |
+|---|---|
+| `node scripts/check.mjs meta-voice -- --exclude '**/copy.lint.test.ts'` | this kit alone |
+| `node scripts/check.mjs meta-voice` | the kit, plus the strings files of every module in the app |
+| `./node_modules/.bin/vitest run src/kits/meta-voice/copy.lint.test.ts` | the strings files alone |
+
+The second is red while any module's strings file is (spec 4.15). The failing test names the file, and the fix belongs to
+its owner; do not loosen the lint or skip the file here.
+
 ## Differences from the spec
 
-- **Facade.** `src/core/copy/index.ts`, a folder as PLATFORM.md section 16 asks, not `src/core/copy.ts`.
-- **Solo lines.** The spec picks `solo` only when the line contains `{partner}`, but also expects
-  `empty.feed.body` ("Things you two do…") to go solo. So `solo` is also used when the caller passes
-  `partner: null`, as `useSay` does.
+- **"Your partner"** counts as the partner in `blame-partner` and in nudges, so "Your partner is waiting" fails.
+- **Short names.** The lint knows a name both in full and as `shortName` gives it. A first word that is an ordinary
+  English one ("The", "My") is not treated as a name on its own.
+- **Plurals.** `feed.bothIn`, `milestone.days.*` and `notice.turn.bundle.title` use `{n|one|many}`, so one is "1 Together
+  Day".
+- **More `calm` and `solo` wording** than the spec's bank, so "Plain words" and a Raft of one are served beyond the
+  greetings. Three kinds of line have no calm wording: `toast.turn` (it would lose whose turn it is), lines that name
+  Shells or Pearls (calm lines may not), and `notice.*` and `feed.*`.
+- **Stored lines have one wording.** `notice.*` and `feed.*` are read on the other phone, so this phone's private
+  preference must not change them.
 - **`stored-pov`** skips keys whose first segment is an on-screen family, or the spec's own `empty.feed.body` would fail.
-- **Two names in a nudge.** After "{a} and {b}", the second name is checked like the first; the literal rule let
-  anything follow "and".
 - **`glossary`** also catches a half-capitalised pair such as "Tide chart".
 - **`assertCopy`** leaves out glossary casing, because a composed line can carry the couple's own words.
-- **`copy.lint.test.ts`** loads each strings file on its own, so one that does not import fails alone.
 - **Glossary.** `partner` and `otter` have no everyday word in the spec, so `plain` repeats the term; Lantern Coast
   reads "a place to spend Shells".
-- **Added:** `lintStrings`, `useTerm`, `CopyError`, `PLAIN_WORDS_PREF`, `usePlainWords`, and `.*` groups in `COPY_ALLOW`.
+- **Added:** `useTerm`, `CopyError`.
+
+"Plain words" has no switch in the app yet: `docs/requests/meta-voice--plain-words-toggle.md`.
 
 Not built, as planned for later: other languages, nicknames, seasonal lines, name tokens in stored lines, more shape
 rules, the on-screen lint overlay, and the allow-entry report.

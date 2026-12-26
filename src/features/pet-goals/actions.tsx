@@ -2,6 +2,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { haptics, sfx } from '@/core/fx';
+import { OfflineError } from '@/core/sdk';
 import { useToday as useDayKey } from '@/core/services';
 import { confirmDialog, promptDialog, toast } from '@/core/ui';
 import { CoveError, archiveCareItem, completeCareItem, saveCareItem, undoCare, useCareToast } from '@/kits/pet-cove-kit';
@@ -11,6 +12,13 @@ import { GOAL_LIMITS, tidy } from './logic/schedule';
 import { keepRibbon } from './ribbons';
 
 export const NOT_SAVED = "That didn't save. It's still here when you have signal.";
+/** What to say when a goal could not be saved: signal, room, or simply once more. */
+export function saveProblem(error: unknown, fallback: string): string {
+  if (error instanceof OfflineError) return 'Showing a goal to your partner needs signal. Try again when you have some.';
+  // Forage only sends goals the kit accepts, so the one thing left to refuse is a full list (shared goals count too).
+  if (error instanceof CoveError && error.code === 'invalid') return 'Your list is full, shared goals included. Tuck one away to plant another.';
+  return fallback;
+}
 const ALREADY = 'That one is already gathered for today.';
 /** After a tick the same row ignores taps for this long, so a double tap is one dive. */
 const COOL_MS = 600;

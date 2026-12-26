@@ -8,6 +8,7 @@ import type { CareEntryInput, CareResult } from '@/kits/pet-cove-kit';
 
 const logCare = vi.fn<(input: CareEntryInput) => Promise<CareResult>>();
 const items = vi.hoisted(() => ({ list: [] as unknown[] }));
+const share = vi.hoisted(() => ({ level: 'full' }));
 vi.mock('@/kits/pet-cove-kit', () => {
   class CoveError extends Error {
     code: string;
@@ -16,7 +17,7 @@ vi.mock('@/kits/pet-cove-kit', () => {
       this.code = code;
     }
   }
-  return { CoveError, logCare: (input: CareEntryInput) => logCare(input), useCareItems: () => items.list, useShareDefault: () => ['full', vi.fn()] };
+  return { CoveError, logCare: (input: CareEntryInput) => logCare(input), useCareItems: () => items.list, useShareDefault: () => [share.level, vi.fn()] };
 });
 vi.mock('@/core/sdk', async (original) => ({
   ...(await original<object>()),
@@ -51,6 +52,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   logCare.mockReset().mockImplementation(accept);
   items.list = [];
+  share.level = 'full';
   setPref(OUTBOX, []);
   setPref('pet-calm.recents', []);
 });
@@ -86,6 +88,16 @@ describe('finishing', () => {
     await settle();
     expect(logCare.mock.calls.map(([input]) => input.refId)).toEqual(['goal1', 'even-tide']);
     expect(outbox()).toEqual([]);
+  });
+
+  it('shows that session to whoever sees my calm time, not to whoever sees the goal', async () => {
+    share.level = 'me';
+    items.list = [{ id: 'goal1', owner: 'me', mode: 'mine-flagged', share: 'full' }];
+    logCare.mockImplementationOnce(() => Promise.reject(failure('done-for-today')));
+    mountRunner({ item: 'goal1' }).finish(minute, { variant: {}, stay: true });
+    await settle();
+    expect(logCare.mock.calls.map(([input]) => [input.refId, input.share])).toEqual([['goal1', 'full'], ['even-tide', 'me']]);
+    expect(logCare.mock.calls[1][0].label).toBeUndefined();
   });
 
   it('keeps a sheltered session private even when its goal is shown to my partner', async () => {

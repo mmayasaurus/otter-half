@@ -56,10 +56,10 @@ Sam is seat 0, Robin is seat 1. The game is Four in a Row.
 | Step | Sam's phone | Robin's phone | Documents |
 |---|---|---|---|
 | 1. Sam starts a match | New-match sheet, then the board. `myTurn` is true if Sam moves first. | Inbox: "Your turn in Four in a Row" only if Robin moves first; otherwise nothing yet. | Batch with create-if-absent: match doc + index doc. |
-| 2. Sam plays column 4 | The disc drops at once (optimistic), a spinner dot on the turn bar until the server confirms (typically under 300 ms). `canUndo` is `'free'`. | Inbox item "Your turn in Four in a Row · Sam made a move." | Batch with `ifRev`: match doc (commit 1, `back` snapshot, `lastRun`), turn doc `…​.0001`, index doc. |
+| 2. Sam plays column 4 | The disc drops at once (optimistic), a spinner dot on the turn bar until the server confirms (typically under 300 ms). `canUndo` is `'free'`. (A move that reveals something waits for the server instead: 4.5 step 8.) | Inbox item "Your turn in Four in a Row · Sam made a move." | Batch with `ifRev`: match doc (commit 1, `back` snapshot, `lastRun`), turn doc `…​.0001`, index doc. |
 | 3. Sam changes their mind before Robin looks | Taps Undo: the disc lifts out. Plays column 3 instead. | The inbox item is removed, then re-sent. Robin never learns about column 4. | Undo batch: match doc restored from `back`, turn doc 1 deleted. New commit is number 2 (numbers are never reused). |
 | 4. Robin opens the match that evening | Nothing changes yet. | `catchUp` holds Sam's events; the shell replays them (Sam's otter drops the disc). The shell calls `markSeen()`. | Merge write `table.seen.<robin> = 2`. |
-| 5. Sam looks again | `canUndo` is now `'ask'` (or `'no'` until Oops requests ship). | | |
+| 5. Sam looks again | `canUndo` is now `'ask'`. | | |
 | 6. Robin replies | Inbox: "Your turn". | Disc drops, `canUndo: 'free'`. | Commit 3. |
 | 7. Both are in the match | `partnerHere` true. Sam's move commits instantly; a 3-second undo chip (`canUndo: 'live'`). | The move animates as it arrives (`catchUp.live` true, no interstitial). The seen marker is written 3.5 s after the commit, which is what keeps Sam's chip valid. | Same documents; optional ghost messages on channel `table-core-kit.live.<matchId>`. |
 | 8. Robin connects four | Result: "This one goes to Robin." Sam's phone settles Sam's Shells. | Result card. Robin's phone settles Robin's Shells and posts the feed line. | Final batch also creates `table-core-kit.results/{matchId}` (create-if-absent, so exactly one record). |
@@ -217,7 +217,7 @@ export interface TableSession<S, M, E> {
   tags: Record<string, string>;
   seats: [SeatInfo, SeatInfo];
   me: Seat;                                             // team: the couple's seat; tabletop: the seat acting now
-  view: S;                                              // already viewFor(me); includes my optimistic move while it is in flight
+  view: S;                                              // already viewFor(me); includes my move while it is in flight, unless it reveals (4.5 step 8)
   toMove: ToMove; myTurn: boolean; legal: M[];          // legal is [] unless myTurn
   commitNo: number; scores?: [number, number];
   outcome: Outcome | null; calledOff: boolean;          // calledOff: ended below the commit floor, no result
@@ -296,11 +296,14 @@ export interface CatalogEntry {
   minutes: [number, number]; asyncFit: 'A' | 'B' | 'C' | 'live';
   weight: 1 | 2 | 3; minCommitsEach: number;
   modes: TableMode[]; hidden: boolean;
-  presets: { id: string; title: string; kind: 'classic' | 'quick' | 'twist' }[];
+  presets: { id: string; title: string; kind: 'classic' | 'quick' | 'twist';           // only presets the game ships
+             weight?: 1 | 2 | 3; minCommitsEach?: number; blurb?: string }[];           // (added) override the row for this preset
+  best?: 'high' | 'low';                                // (added) which score is better; default 'high'
 }
 export const TABLE_CATALOG: readonly CatalogEntry[];                                  // 28 entries, section 6.1
 export function catalogEntry(id: ModuleId): CatalogEntry;                             // throws for an unknown id
 export function availableModes(id: ModuleId): TableMode[];                            // (added) entry.modes ∩ TABLE_CAPS
+export function payFor(id: ModuleId, presetId?: string): { weight: 1 | 2 | 3; minCommitsEach: number };   // (added) preset, else row
 
 export interface ResultRecord {
   matchId: string; game: ModuleId; mode: 'partner' | 'team'; finishedAt: ServerTime;
@@ -313,7 +316,16 @@ export interface ResultRecord {
   passport?: boolean;                                   // (added) first rewarded partner result of this game
   featLines?: string[]; featsDone?: boolean;            // (added) lines of feed-worthy feats; set by the finishing phone
   settled?: Record<MemberId, ServerTime>;               // (added) each member's phone marks its own payout done
+  botLevel?: BotLevel;                                  // (added) team matches
+  live?: true;                                          // (added) written by recordLiveResult: no moves and no first seat
 }
+/** (added) Lowest or highest score by the row's `best`; versus results that were rewarded, not called, without a head start. */
+export function personalBest(results: ResultRecord[], o: { game: ModuleId; member: MemberId; presetId?: string }): number | null;
+/** (added) For live games that do not run on a table session (Speed). Section 4.18. */
+export function recordLiveResult(r: {
+  matchId: string; game: ModuleId; finishedAt: ServerTime; winner: MemberId | null; scores: Record<MemberId, number>;
+  presetId?: string; tags?: Record<string, string>; stake?: string; feats?: Feat[] }): Promise<'recorded' | 'already'>;
+export function recordPractice(r: { game: ModuleId; key: string; result: 'win' | 'loss' | 'draw'; level: BotLevel }): Promise<void>;
 export function useResults(filter?: { game?: ModuleId; tag?: [string, string]; limit?: number }): ResultRecord[];   // newest first
 export function headToHead(results: ResultRecord[], members?: [MemberId, MemberId]): {
   played: number; wins: Record<MemberId, number>; draws: number;
@@ -502,7 +514,7 @@ nothing was stored; tapping Roll again computes the same dice from the same `(se
   and `back.game` as `Sealed` values; for open games it stores them as plain JSON.
 - `seal(value, key)`: `bytes = UTF-8(JSON.stringify(value))`; byte `i` is XORed with
   `(u32(key + '/seal', i >>> 2) >>> ((i & 3) * 8)) & 0xff`; the result is `{ $sealed: 'a' + base64url(bytes) }`
-  without padding. `unseal` reverses it and throws `TableError('conflict')`-free plain `Error('unseal')` on bad
+  without padding. `unseal` reverses it and throws a plain `Error('unseal')`, not a `TableError`, on bad
   input (the session then goes to `phase: 'error', errorKind: 'corrupt'`). The key is the match id.
   Golden vector: `seal({ hand: [3, 17, 42], name: 'Zoë' }, 'm1')` is
   `{ $sealed: 'aP9dNOR5jMFi9m5l2tI9Qck6jdLmZwG0gNm0ZgII4bug' }`.
@@ -573,11 +585,18 @@ state lives in the `table` payload (section 5.1).
    request with "no"); `toMove`, envelope `turn`, `scores` (when the game has `scores`), `updatedAt`,
    `moveCount = commitNo`. If the game now has no outcome and `toMove` is null, treat it as
    `{ kind: 'draw', reason: 'no-moves' }` and log an error (engine bug, but the match must not hang).
-8. **Optimistic overlay.** The session shows the planned document at once (`view`, `toMove`, `justPlayed`
-   with the mover-masked events) and sets `busy`.
+8. **Optimistic overlay, only for moves that reveal nothing.** The session sets `busy` in either case.
+   - *Nothing revealed:* it shows the planned document at once (`view`, `toMove`, `justPlayed` with the
+     mover-masked events).
+   - *The plan reveals* (its own move or any follow-up): `view`, `toMove`, `scores`, `outcome` and `justPlayed` stay as
+     they were and `legal` is `[]` until the batch is accepted. Step 10 then publishes the new view, `justPlayed` and
+     `busy: false` in **one** snapshot. On a conflict, a refusal or a lost connection nothing hidden was ever shown.
+     Otherwise a player could look at a card or a roll, lose signal, and choose again knowing it; and in a `'both'`
+     phase or after a retry the value itself could change in front of them.
+   Solo writes are local, so solo sessions show every move at once.
 9. **Write** one `db.batch`: match document `set` with `ifRev: doc.rev`; one `set` per turn document; the index
    document when `awaiting`, status, scores or shelf state changed; the result record when finished.
-10. **On success** drop the overlay (the cache now holds the same document), run 4.6, resolve
+10. **On success** drop the overlay (the cache now holds the same document), publish what step 8 held back, run 4.6, resolve
     `{ ok: true, commitNo, events, finished }`, and start the result pipeline if finished.
 11. **On `ConflictError`:** `db.load` the collection and compare the fresh document with the one the plan was
     built on. Retry from step 2 on the fresh document, at most 3 times, when either
@@ -613,11 +632,12 @@ Failures of these side effects are logged and ignored; they never fail a move.
 
 - **Building `lastRun`.** A plan by member X produces `events` (all steps, in order, including auto-forced and
   Tide steps). If `lastRun` exists and `lastRun.by === X` and X was already the last mover, append the events
-  and set `to`; otherwise start a new run `{ seat, by: X, from, to, events, note }`. `note` is the newest
+  and set `to`; otherwise start a new run `{ seat, by: X, from, to, steps, events, note }`. `steps` holds `[n, number of
+  events]` per commit, so a partner who watched the first half of a run is later given only the rest. `note` is the newest
   postcard in the run. The run keeps at most 60 events: older ones are dropped and `truncated` is set.
 - **`catchUp`** on my phone is non-null exactly when `lastRun.by !== me` and `seen[me] < lastRun.to`, and the
-  phase is not `loading`. It carries the events masked for me, `lines` (one `describe` line per event), the
-  note, `key = matchId + ':' + lastRun.from + '-' + lastRun.to`, and `live` (true when the run arrived while
+  phase is not `loading`. It carries the events of the commits I have not seen, masked for me, `lines` (one `describe` line per event), the
+  note, `key = matchId + ':' + <first unseen commit> + '-' + lastRun.to`, and `live` (true when the run arrived while
   this session was already mounted and showing the match).
 - **`markSeen()`** merges `{ table: { seen: { [me]: lastRun.to } } }` into the match document (a plain,
   offline-safe merge). When `catchUp.live` is true the write is delayed until `lastRun.at + 3500 ms` so the
@@ -790,9 +810,12 @@ because 4.5 step 4 reads the partner's `autoForced`.
 
 ### 4.18 Result pipeline (`results.ts`)
 
-**Commit floor.** `floor = catalogEntry(game).minCommitsEach`. A match is `rewarded` when, in `partner` mode,
+**Commit floor.** `floor = payFor(game, presetId).minCommitsEach`: the preset's own value when it has one, else the
+row's. The same call gives `weight`. A match without a `presetId` (tweaked rules) uses the row. A match is `rewarded` when, in `partner` mode,
 `liveBy[m] ≥ floor` for both members; in `team` mode, `liveBy[m] ≥ ceil(floor / 2)` for both. Auto-forced and
-Tide steps do not count.
+Tide steps do not count. "Call it" (4.9), solo results and `buildResult` all go through `payFor`; so does the shell's text.
+A match that is **played to its end** below the floor is still a result (`rewarded: false`: in the history, not in stats, no
+pay); only "Call it" below the floor leaves no record.
 
 **Writing the record.** `buildResult(doc, outcome, entry, earlierResults)` (pure) produces the record:
 `seats` are member ids (or `'tide'`), `commits` is the sum of `liveBy`, `passport` is true when `rewarded`,
@@ -816,7 +839,9 @@ batch with `ifRev: 0`, so two phones cannot write two. Then the finishing phone 
 | `passport` | `10`, key `table:passport:<game>:<me>`, `uncapped: true` | 1 Pearl + Bond XP `20`, key `table:passport:<game>`, `uncapped: true` |
 | Series decided (later) | `6`, key `table:series:<id>:<me>` | 1 Pearl + Bond XP `15`, key `table:series:<id>` |
 
-`dayKey` is `day.key(record.finishedAt)` on the granting phone, which makes the Pearl "first of the day". The
+`dayKey` in the two shared Pearl keys is the **UTC date** of `record.finishedAt` (`new Date(finishedAt).toISOString()
+.slice(0, 10)`), never the phone's own day: two partners in different time zones would otherwise ask with two keys and
+be paid two Pearls for one match. The solo key below is personal and keeps `day.today()`. The
 winner earns nothing extra. Reason strings for the ledger are in 6.4. `feature` is always the game id, so the
 platform's per-feature daily cap applies per game.
 
@@ -824,7 +849,10 @@ platform's per-feature daily cap applies per game.
 'table:' + matchId })` where `result` is `'win' | 'loss' | 'draw'` (`'done'` for `together` and team results,
 with `mode: 'duet'`, `'team-win'` or `'team-loss'`), `score` is my seat's score when the game has scores, and
 `mode` for versus results is `'first'` or `'second'` (did I move first), with `'-hs'` appended when a head
-start was used. Records that are not `rewarded` are not sent to stats. Domain counters go to feature
+start was used. Records that are not `rewarded` are not sent to stats. For a game whose row says `best: 'low'` (Golf) **no `score` is
+sent**: the platform keeps one best per feature, which would mix one hole with nine. Screens that want a best call
+`personalBest(useResults({ game }), { game, member, presetId })`, which reads the permanent records and compares only
+results with exactly that `presetId`; without one (or with none that count) it returns null. Domain counters go to feature
 `'table-core-kit'`: `{ result: 'done', mode: 'finished' }` for every rewarded result, `mode: 'team-win'`,
 `mode: 'passport'`, each with a key.
 
@@ -837,6 +865,20 @@ start was used. Records that are not `rewarded` are not sent to stats. Domain co
 **Solo.** When a solo game ends and I made at least `floor` moves: `stats.record(game, { result, vs: 'ai',
 mode: botLevel, key: 'solo:' + seed })`; and if my private counter `table-core-kit.solo-day/{me}` shows fewer
 than 5 for `day.today()`, increment it and grant 1 Shell with key `table:solo:<me>:<dayKey>:<i>`.
+
+**Live games (`recordLiveResult`).** Speed plays on the Live kit and has no match document. When a set closes, both
+phones call this with the set's id. It throws `TableError('unavailable')` unless the row's `asyncFit` is `'live'`,
+`'setup'` when `winner` or the keys of `scores` are not the couple's two members, and `'offline'` without a connection
+(the caller tries again on its next visit). It builds one `ResultRecord`: `mode: 'partner'`, the stable seats of 4.4, scores in seat order,
+`outcome` a win or `{ kind: 'draw', reason: 'live' }`, `firstSeat: 0` with `live: true`, `commits: 0`, `rewarded: true`
+(the caller closes only sets that were really played), `weight` from `payFor`, `passport` by the usual rule, feats filled
+in and `featsDone: true`. One write to `table-core-kit.results/{matchId}` with `ifRev: 0`; on a conflict the other
+phone was first and the promise resolves `'already'`. Then `settleResults()` pays exactly as for any other match. No
+index row and no inbox item: both players are there. For `live` records the stats `mode` is `'live'` and
+`headToHead` leaves `byFirstSeat` alone.
+
+**Live practice (`recordPractice`).** The same two effects as **Solo** above with key `'solo:' + key` and `mode: level`;
+safe to call twice with one key (the Shell is granted only when `stats.record` answers true). Works offline.
 
 ### 4.19 Head-to-head maths (`headToHead`, pure)
 
@@ -993,46 +1035,54 @@ section 3 and never read these collections directly. Only this kit writes them.
 
 ### 6.1 `TABLE_CATALOG` (authored once here from Overview §2 and §6; 28 entries, in this order)
 
+**Only shipped presets are listed.** Presets marked † are designs that are not in their game's v1. They stay in
+`catalog.ts` with `later: true`, and `entry.presets` leaves them out, so Twist of the Week never offers a rule that opens
+as Classic. The game's owner asks for the mark to be removed when the preset ships. A value in brackets after a preset
+is its own `weight / floor`.
+
 `id` is `table-` plus the first column. Modes: **P** partner, **S** solo, **T** team, **1** tabletop. Every
-entry's first preset is `{ id: 'classic', title: 'Classic', kind: 'classic' }`; a quick preset always has id
-`quick` and kind `quick`; the rest are twists. `hidden` must equal "the game defines `viewFor`"; a unit test in
+entry's first preset has id and kind `classic` and the title "Classic" (The Decider's is "Pig to 50"). The id `quick`
+always has kind `quick`; a game may have a second preset of that kind (`one-hand`, `single`). The rest are twists. `hidden` must equal "the game defines `viewFor`"; a unit test in
 each hidden game asserts it.
 
 | id | title | family | flavour | min | async | w | floor | modes | hidden | quick title | twists (`id` "Title") |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| four-in-a-row | Four in a Row | board | skill | 3–8 | A | 1 | 4 | P S T 1 | no | — | `pop-out` "Pop Out"; `five-wide` "Five in a Row" |
-| reversi | Reversi | board | skill | 10–20 | A | 2 | 8 | P S T 1 | no | Small board | `open-centre` "Open centre" |
-| mancala | Mancala | board | skill | 5–10 | A | 1 | 5 | P S T 1 | no | Three seeds | `six-seeds` "Six seeds"; `empty-capture` "Empty capture"; `swap-first` "Swap after the first move" |
-| dots-boxes | Dots and Boxes | board | skill | 5–10 | A | 1 | 8 | P S T 1 | no | Small pool | `border` "Border drawn"; `big` "Big pool" |
-| checkers | Checkers | board | skill | 10–20 | A | 2 | 8 | P S T 1 | no | — | `relaxed` "Relaxed jumps"; `giveaway` "Giveaway" |
+| four-in-a-row | Four in a Row | board | skill | 3–8 | A | 1 | 3 | P S T 1 | no | — | `pop-out`† "Pop Out"; `five-wide`† "Five in a Row" |
+| reversi | Reversi | board | skill | 10–20 | A | 2 | 8 | P S T 1 | no | Small board† | `open-centre`† "Open centre" |
+| mancala | Mancala | board | skill | 5–10 | A | 1 | 5 | P S T 1 | no | Three pebbles | `six-seeds`† "Six seeds"; `empty-capture`† "Empty capture"; `swap-first`† "Swap after the first move" |
+| dots-boxes | Dots and Boxes | board | skill | 5–10 | A | 1 | 8 | P S T 1 | no | Small pool | `border`† "Border drawn"; `big`† "Big pool" |
+| checkers | Checkers | board | skill | 10–20 | A | 2 | 8 | P S T 1 | no | — | `relaxed`† "Relaxed jumps"; `giveaway`† "Giveaway" |
 | chess | Chess | board | skill | 20–60 | A | 3 | 8 | P S T 1 | no | — | — |
-| sea-battle | Sea Battle | board | mix | 10–15 | A | 2 | 4 | P S 1 | yes | — | `single-shots` "Big chart, single shots"; `salvo` "Salvo"; `no-touching` "No touching" |
-| code-breaker | Code Breaker | board | skill | 5–10 | A | 1 | 1 | P S 1 | yes | Single round | `easy` "No repeats"; `hard` "Five of eight" |
-| yacht | Yacht Dice | dice | mix | 8–12 | A | 2 | 13 | P S 1 | no | Lower deck | `duet` "Duet" |
-| ten-thousand | Ten Thousand | dice | luck | 10–15 | A | 2 | 4 | P S 1 | no | To 2,500 | `long` "To 10,000" |
-| gin-rummy | Gin Rummy | hands | mix | 15–30 | B | 3 | 6 | P S 1 | yes | To 50 | `oklahoma` "Oklahoma"; `straight` "Straight gin" |
-| golf | Golf | hands | mix | 8–25 | A | 2 | 6 | P S 1 | yes | Single hole | `full-nine` "Full nine"; `jokers` "Jokers" |
+| sea-battle | Sea Battle | board | mix | 10–15 | A | 2 | 4 | P S 1 | yes | — | `single-shots`† "Big chart, single shots"; `salvo`† "Salvo"; `no-touching`† "No touching" |
+| code-breaker | Code Breaker | board | skill | 5–10 | A | 1 | 2 | P (S 1 later) | yes | Single round | `easy`† "No repeats"; `hard`† "Five of eight" |
+| yacht | Yacht Dice | dice | mix | 8–12 | A | 2 | 13 | P S 1 | no | Lower deck† | `duet`† "Duet" (2 / 12) |
+| ten-thousand | Ten Thousand | dice | luck | 10–15 | A | 2 | 4 | P S 1 | no | To 2,500 | `long`† "To 10,000" |
+| gin-rummy | Gin Rummy | hands | mix | 5–30 | B | 3 | 6 | P S 1 | yes | To 50; `one-hand` "One hand" | `oklahoma`† "Oklahoma"; `straight`† "Straight gin" |
+| golf | Golf (`best: 'low'`) | hands | mix | 8–25 | A | 2 | 5 | P S 1 | yes | Single hole | `full-nine` "Full nine"; `jokers` "Jokers" |
 | backgammon | Backgammon | board | mix | 10–25 | B | 3 | 8 | P S 1 | no | Hyper | — |
 | cribbage | Cribbage | hands | mix | 15–30 | C | 3 | 10 | P S 1 | yes | To 61 | `count-it` "Count it yourself" |
-| crazy-eights | Crazy Eights | hands | luck | 5–20 | B | 2 | 6 | P S 1 | yes | Single hand | `action` "Action cards" |
-| dominoes | Dominoes | hands | mix | 15–25 | B | 2 | 6 | P S 1 | yes | To 50 | `block` "Block game" |
-| liars-dice | Liar's Dice | dice | bluff | 5–10 | B | 2 | 6 | P S 1 | yes | Three dice each | `spot-on` "Spot-on calls"; `no-wilds` "No wilds" |
-| gomoku | Gomoku | board | skill | 5–15 | A | 1 | 6 | P S T 1 | no | Small grid | `exactly-five` "Exactly five" |
+| crazy-eights | Crazy Eights | hands | luck | 5–20 | B | 2 | 6 | P S 1 | yes | Single hand | `action`† "Action cards" (2 / 2) |
+| dominoes | Dominoes | hands | mix | 15–25 | B | 2 | 6 | P S 1 | yes | To 50; `single` "Just one round" | `block` "Block game" |
+| liars-dice | Liar's Dice | dice | bluff | 5–10 | B | 2 | 2 | P S 1 | yes | Three dice each | `spot-on`† "Spot-on calls"; `no-wilds`† "No wilds" |
+| gomoku | Gomoku | board | skill | 5–15 | A | 1 | 4 | P S T 1 | no | Small grid | `exactly-five` "Exactly five" |
 | ultimate-ttt | Ultimate Tic-Tac-Toe | board | skill | 5–10 | A | 1 | 8 | P S T 1 | no | — | `most-boards` "Most boards breaks a tie" |
-| morris | Nine Men's Morris | board | skill | 10–20 | A | 2 | 10 | P S T 1 | no | Six men | `no-flying` "No flying" |
-| shut-the-box | Shut the Box | dice | luck | 3–6 | A | 1 | 3 | P S 1 | no | Best of three | `long-box` "Long box"; `duet` "Duet" |
-| deciders | The Decider | dice | luck | 1–3 | A | 1 | 1 | P S 1 | yes | — | `war` "One-pass War"; `pig-100` "Pig to 100"; `two-dice` "Two-dice Pig" |
-| go | Go 9×9 | board | skill | 10–20 | A | 3 | 10 | P S T 1 | no | First Catch | `first-three` "First to three captures" |
-| hex | Hex | board | skill | 5–15 | A | 1 | 6 | P S T 1 | no | Small field | `big` "Big field" |
-| race | Lagoon Lap | board | luck | 10–20 | B | 2 | 8 | P S 1 | no | — | `four-tokens` "Four tokens, long lap" |
-| go-fish | Go Fish | hands | luck | 5–10 | B | 1 | 4 | P S 1 | yes | — | `books` "Books of four" |
+| morris | Nine Men's Morris | board | skill | 10–20 | A | 2 | 10 | P S T 1 | no | Six men† (2 / 6) | `no-flying`† "No flying" |
+| shut-the-box | Shut the Box | dice | luck | 3–6 | A | 1 | 3 | P S 1 | no | Best of three | `long-box`† "Long box"; `duet`† "Duet" |
+| deciders | The Decider | dice | luck | 1–3 | A | 1 | 1 | P S 1 | no | — | `war`† "One-pass War"; `pig-100` "Pig to 100"; `two-dice`† "Two-dice Pig" |
+| go | Go 9×9 | board | skill | 10–20 | A | 3 | 10 | P S T 1 | no | First Catch (1 / 2) | `first-three` "First to three captures" (1 / 5) |
+| hex | Hex | board | skill | 5–15 | A | 1 | 6 | P S T 1 | no | Small field | `big`† "Big field" |
+| race | Lagoon Lap | board | luck | 10–20 | B | 2 | 4 | P S 1 | no | — | `four-tokens`† "Four tokens, long lap" |
+| go-fish | Go Fish | hands | luck | 5–10 | B | 1 | 4 | P S 1 | yes | — | `books`† "Books of four" |
 | speed | Speed | hands | reflex | 1–3 | live | 1 | 0 | P S | yes | — | `same-rank` "Same rank also plays" |
-| rummy | Rummy | hands | mix | 10–20 | B | 2 | 6 | P S 1 | yes | Seven cards | `rummy-doubles` "Going rummy doubles" |
+| rummy | Rummy | hands | mix | 5–30 | B | 2 | 6 | P S 1 | yes | Seven cards; `one-hand` "One hand" | `rummy-doubles` "Going rummy doubles" |
 
 `blurb` is the one-line pitch from the Overview §2 lineup table, copied once (for example four-in-a-row: "Drop
-sea-glass discs into a driftwood rack; four in a line wins."). A catalog test asserts: 28 unique ids, every id
+sea-glass discs into a driftwood rack; four in a line wins."). While War is not shipped, The Decider's is "A one-minute
+dice duel for settling who cooks." A preset's optional `blurb` copies the game spec's preset line, for the hub's twist
+card. A catalog test asserts: 28 unique ids, every id
 starts with `table-`, exactly one classic preset first, preset ids unique per game, `weight` ∈ {1,2,3},
-`minutes[0] ≤ minutes[1]`, team mode only where `hidden` is false. Game specs may correct their own row; the
+`minutes[0] ≤ minutes[1]`, no preset with `later` in `entry.presets`, `payFor` for Go's three presets and for an unknown
+preset id (the row's values), team mode only where `hidden` is false. Game specs may correct their own row; the
 row is edited only in `catalog.ts`.
 
 ### 6.2 `SEED_WORDS` — 256 sea words
@@ -1111,8 +1161,8 @@ Never written anywhere: "you lost", "forfeit", "waiting for you", counts of days
   reactions, postcards alone, shelving, quiet matches or solo play. The kit never sends a nudge.
 - **Feed:** one line per finished, rewarded, not-called partner match; duet results; team wins at Surge;
   passport stamps; decided series. Solo games, call-its, called-off and shelved matches never post.
-- **Stats:** per game for each member: plays, wins, losses, draws, best and total score, split by mode
-  (`first`, `second`, `first-hs`, `second-hs`, `duet`, `team-win`, `team-loss`, and bot level for solo).
+- **Stats:** per game for each member: plays, wins, losses, draws, best and total score (no score where the row says `best: 'low'`), split by mode
+  (`live`, `first`, `second`, `first-hs`, `second-hs`, `duet`, `team-win`, `team-loss`, and bot level for solo).
   Domain counters under `table-core-kit`: `finished`, `team-win`, `passport`. Head-to-head for screens comes
   from `headToHead(useResults({ game }))`, which is richer than the platform's counter and is the source of
   truth for the hub's records and trophies.
@@ -1126,7 +1176,8 @@ right things at the right moment.
 
 - **`catchUp`** gives the partner's events one unit at a time with a ready-made line each and the postcard, so
   the shell can let the partner's otter "make" the move. `catchUp.live` tells it to skip the interstitial.
-- **`justPlayed`** fires the moment I tap (optimistic), so my piece lands with no network wait; `by: 'tide'`
+- **`justPlayed`** fires the moment I tap when the move reveals nothing, so my piece lands with no network wait. A roll or
+  a draw fires it when the server has the move; the short `busy` before it is the dice rattling in the cup. `by: 'tide'`
   and `by: 'auto'` let the shell use a different paw and a toast.
 - **`notice`** carries the small human moments: a move taken back, a forced move played for you, a declined
   draw. Each has a `key` so it animates once.
@@ -1179,7 +1230,7 @@ right things at the right moment.
    exactly one "partner newly awaiting" flip; `lastRun` appends within a run and restarts on a flip; a
    revealing plan removes `back`; the 61st event truncates.
 6. Undo eligibility returns each value of the table in 4.8 for a constructed document, including: unseen →
-   `'free'`; unseen, both present, under 3 s → `'live'`; seen → `'no'` (v1) ; after the partner's reply →
+   `'free'`; unseen, both present, under 3 s → `'live'`; seen → `'ask'` (`'no'` with `oops` off); after the partner's reply →
    `'no'`; reveal move → `'no'`. Undo leaves `commitNo` unchanged and the next commit takes the next number.
 7. Conflict handling with the fake two-phone server: both phones commit in a `'both'` phase in the same tick;
    one batch wins, the other retries automatically, both parts are in the final state, and neither `play`
@@ -1196,9 +1247,11 @@ right things at the right moment.
     inbox holds exactly one "your turn" item.
 11. Finishing a partner match writes exactly one result record even when both phones observe the finish at
     once; each phone grants its own member `4 × w` Shells once (a second settle run on a second device or
-    after a reload grants nothing); the Bond XP grant and the feed line exist exactly once; the winner's and
+    after a reload grants nothing), also when the two phones sit in different time zones and the match is a top-tier
+    duet (one Pearl, not two); the Bond XP grant and the feed line exist exactly once; the winner's and
     the loser's Shells are equal.
-12. Floor rules: "Call it" below `minCommitsEach` gives status `abandoned`, no record, no grants, no feed;
+12. Floor rules, with `payFor` (a Go First Catch won after 3 commits each is paid at weight 1; the same count on the full
+    board is not paid): "Call it" below the floor gives status `abandoned`, no record, no grants, no feed;
     at or above the floor it gives a record with `called: true`, equal Shells and no feed line.
 13. The first rewarded partner result of a game sets `passport`, pays the stamp grants once and posts the
     stamp line; the second result of the same game does not.
@@ -1217,6 +1270,13 @@ right things at the right moment.
 19. Catalog: 28 entries; every assertion in 6.1 passes; `availableModes` hides modes whose capability is off.
 20. Shelving on A makes the session `shelved` on both phones and clears the turn item; unshelving on B re-sends
     "your turn" to whoever is to move. A match untouched for 15 days is still active and is flagged `quiet`.
+21. **Nothing is shown before it is certain.** In the draw-a-card fixture with a slowed connection, `play(draw)` sets
+    `busy` while `view`, `justPlayed` and `toMove` stay unchanged; after the answer all change in one snapshot. With the
+    connection cut during the write no snapshot ever contained the card. A `'both'`-phase retry shows only the final
+    values. A move that reveals nothing still appears at once, and so does every solo move.
+22. `recordLiveResult` called by both phones in the same second creates one record, pays each partner once and answers
+    `'recorded'` and `'already'`; it refuses a game that is not live. `recordPractice` twice with one key counts once.
+23. `personalBest` returns the lowest Golf total for one preset and ignores called, head-start and other-preset results.
 
 ---
 
@@ -1308,21 +1368,21 @@ rematch with loser-starts, stake text; the index and `useTableMatches`; solo ses
 Rules; comfort and `confirmPolicy`; the catalog; the result pipeline with rewards, feed, stats, passport flag
 and `headToHead`; `fuzzSelfPlay` and `replay`; housekeeping. `TABLE_CAPS` in v1:
 `{ partner: true, solo: true, notes: true, reactions: true, headStart: true, team: false, tabletop: false,
-ghost: false, oops: false, series: false, verify: false }`. Postcards (`extra.note`, trimmed to 80 characters,
+ghost: true, oops: true, series: false, verify: true }`. Postcards (`extra.note`, trimmed to 80 characters,
 stored on the turn document and in `lastRun.note`), reactions (a merge on a turn document) and passing
 `headStart` through to `setup` and the record are a few lines each and are in v1.
 
-**Riders, in this order if the session allows** (each flips its capability flag): `verify` (4.21), `ghost`
-(4.11), `oops` (4.9), `series` (4.20).
+**Riders** (each has its capability flag): `verify` (4.21), `ghost` (4.11) and `oops` (4.9) are built and on. `series`
+(4.20) is next.
 
 **Later:** team mode (4.13), one-phone mode (4.14), queued offline moves that send themselves on reconnect,
 pointer and emote channel messages, per-match move-list archive beyond 60 days, a platform sealed-set or
 server-stamped rolls behind `seal` and `u32`, two-party seed shaking.
 
 Capability-gated members exist in the types from day one. Until built, `createTableMatch` with a mode whose
-flag is off throws `TableError('unavailable')`, `askTakeback` / `startSeries` reject the same way, `canUndo`
-never returns `'ask'`, `sendGhost` is a no-op and `fair.verify` is absent from the shell's menu because the
-shell reads `TABLE_CAPS`. Nothing pretends to work.
+flag is off throws `TableError('unavailable')` and `startSeries` rejects the same way. With `oops`, `ghost` or `verify`
+off, `canUndo` never returns `'ask'`, `sendGhost` does nothing and the shell's menu hides the check, because the shell
+reads `TABLE_CAPS`. Nothing pretends to work.
 
 ### 11.6 Additions and decisions beyond the Overview §4.1 sketch (for the sibling specs)
 
@@ -1352,3 +1412,27 @@ shell reads `TABLE_CAPS`. Nothing pretends to work.
 13. Passport stamp rewards are granted by this pipeline (the hub still draws the passport from results);
     trophy hand-overs and Tonight's Table rewards remain the hub's.
 14. Finished matches keep their move list for 60 days; result records are permanent.
+
+### 11.7 Changes
+
+**26 December 2026 (review).** The kit was already built when this was written. Items 1 to 5 need code; the others only bring
+this text in line with it.
+
+1. **Moves that reveal are no longer shown early** (4.5 steps 8 and 10, checklist 21). Today `session.ts` sets the overlay
+   and `justPlayed` for every move. Asked by the lead and by `table-dice-kit`, `table-yacht` A1 and `table-deciders` A1. Views
+   that wait for `session.busy` to clear stay correct and need no change.
+2. **Weight and floor per preset** (`payFor`, 3.7, 4.18): use it in `commitFloor`, `buildResult` and the two places in
+   `solo.ts`. `commitFloor` therefore takes the preset id.
+3. **Catalog rows** (6.1). Floors: Four in a Row 3, Code Breaker 2, Golf 5, Liar's Dice 2, Gomoku 4, Lagoon Lap 4; Go per
+   preset. New presets `one-hand` (Gin Rummy, Rummy) and `single` (Dominoes). Minutes [5, 30] for both rummies.
+   Code Breaker is partner only for now; The Decider is not hidden. Unshipped presets are marked `later`, and the row
+   test that allows only the id `quick` for the kind `quick` changes with them.
+4. **`recordLiveResult`, `recordPractice`, `personalBest`, `best: 'low'`** (3.7, 4.18). Speed no longer needs its
+   `scoreCard` fallback once these land.
+5. **Shared Pearl keys use the UTC date** instead of each phone's own day (4.18).
+6. `TABLE_CAPS` has `verify`, `ghost` and `oops` on; `lastRun.steps` and the `catchUp` key are as built (4.7).
+7. Also built and exported: `shelveMatch`, `unshelveMatch`, `offerMatchDraw`, `answerMatchDraw` (each `(game, matchId)`),
+   `canonicalJson`, `maskFor`, `maskEvents`, `ERROR_TEXT`; `MatchSummary.commitNo` and `.ask`; `TableSession.rematchId`;
+   `SoloDoc.calledOff` and `.ack`. `TurnRecord.move` is null for the other seat's moves while a hidden game runs.
+8. Not added: `mode` in `SetupContext` (`table-yacht` A3). Replays would have to carry it too; Yacht's separate solo
+   definition does the job.

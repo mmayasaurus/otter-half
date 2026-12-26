@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PRONOUN_PRESETS } from '@/kits/pet-otter-kit';
 import { VOYAGE } from '../logic/config';
-import { COPY, fill, pickLine } from './copy';
+import { COPY, REWARD_REASON, fill, pickLine } from './copy';
 import * as L from './lines';
 import { STANDIN_FILLERS } from './standins';
 
@@ -11,7 +11,7 @@ const vars = {
   place: 'the Tall Green', partner: 'Sam', clock: '4:40', item: 'the reed whistle', n: 3, cost: 10, length: 'Drift', a: 'Pip', b: 'Moss',
   season: 'Longlight', stage: 'Paddler', list: 'x', line: 'x',
 };
-const all = [...lines, ...fillers, ...Object.values(COPY)];
+const all = [...lines, ...fillers, ...Object.values(COPY), ...Object.values(REWARD_REASON)];
 
 describe('content', () => {
   it('has the amounts the spec asks for', () => {

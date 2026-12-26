@@ -1,7 +1,7 @@
 // Kelp Code on two phones: a whole duel, the hand-over in both directions, reloads, guessing offline, a rematch.
 export const timeout = 300;
 
-export default async function ({ a, b, pair, shot, step, expect, reload, open }) {
+export default async function ({ a, b, pair, shot, step, expect, reload, open, goto }) {
   const nameA = pair.a.name;
   const nameB = pair.b.name;
   const id = (page) => page.url().match(/\/m\/([^/?]+)/)?.[1];
@@ -78,6 +78,12 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open })
   let first;
   await step('both watch the same reveal, each from their own side', async () => {
     await expect(a.getByText('The reveal is ready').first()).toBeVisible({ timeout: 40_000 });
+    // The inbox says that it is ready, never who won.
+    await goto(a, '/inbox');
+    await expect(a.getByText('The reveal is ready').first()).toBeVisible({ timeout: 10_000 });
+    await expect(a.getByText(/won Kelp Code/)).toHaveCount(0);
+    await shot('inbox', { only: 'a' });
+    await open(a, '/');
     await a.getByText('Both boards are in.').tap();
     await a.waitForTimeout(1500);
     await shot('curtain');

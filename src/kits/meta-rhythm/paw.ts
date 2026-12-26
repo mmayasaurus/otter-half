@@ -106,11 +106,14 @@ export function pawCaption(view: PadView, ctx: {
   solo: boolean;
   /** My hold is still only on this phone after a moment. */
   saved: boolean;
+  /** My hold is on its way to the waiting print. */
+  joining?: boolean;
 }): PawCaption {
   if (ctx.phase !== 'idle') return ctx.live ? 'paw.together' : ctx.phase === 'filling' ? 'paw.filling.tap' : 'paw.filling';
   if (ctx.saved) return 'paw.saved';
   if (view.state === 'complete') return view.liveHold ? 'paw.held.live' : 'paw.held';
   if (ctx.almost && view.canPress) return 'paw.almost';
+  if (view.state === 'theirs-waiting' && ctx.joining) return 'paw.mine';
   if (view.state === 'theirs-waiting') return !view.canPress ? 'paw.theirs.used' : ctx.tapMode ? 'paw.theirs.tap' : 'paw.theirs';
   if (view.state === 'mine-waiting') {
     if (ctx.solo) return 'paw.floating';

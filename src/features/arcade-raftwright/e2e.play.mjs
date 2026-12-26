@@ -2,7 +2,11 @@
 // then a Deck of 20 with taps, a drag, the pile sheet, undo, a resume and a challenge the partner answers offline-safe.
 export const timeout = 900;
 
-const LOGIC = '/src/features/arcade-raftwright/logic';
+// The game's own rules, so the scenario can pick moves and find the cells to tap on the canvas.
+const DECK = '/src/features/arcade-raftwright/logic/deck.ts';
+const SNAP = '/src/features/arcade-raftwright/logic/snap.ts';
+const BUNDLES = '/src/features/arcade-raftwright/logic/bundles.ts';
+const RUNS = '/src/features/arcade-raftwright/logic/runs.ts';
 
 export default async function ({ a, b, pair, shot, step, expect, open, reload, allowErrors }) {
   const A = pair.a.name;
@@ -22,10 +26,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     return [p.x, p.y];
   };
   /** The move that scores best among the bundles this phone may lay: where to tap, and where it would land. */
-  const best = (page) => page.evaluate(async (base) => {
-    const [{ unpackBoard, canPlace, wouldComplete }, { anchorCell }, { bundle }] = await Promise.all([
-      import(`${base}/deck.ts`), import(`${base}/snap.ts`), import(`${base}/bundles.ts`),
-    ]);
+  const best = (page) => page.evaluate(async (files) => {
+    const [{ unpackBoard, canPlace, wouldComplete }, { anchorCell }, { bundle }] = await Promise.all(files.map((file) => import(file)));
     const core = window.__raftwright.state();
     const cells = unpackBoard(core.board);
     let found = null;
@@ -52,7 +54,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
       }
     }
     return found;
-  }, LOGIC);
+  }, [DECK, SNAP, BUNDLES]);
   /** Lay the best bundle with taps only: bundle, cell, "Place here". */
   const lay = async (page) => {
     const move = await best(page);
@@ -64,17 +66,18 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await expect.poll(async () => (await state(page)).placed).toBe(placed + 1);
     return move;
   };
-  const emptyCell = (page) => page.evaluate(async (base) => {
-    const { unpackBoard } = await import(`${base}/deck.ts`);
-    const i = unpackBoard(window.__raftwright.state().board).findIndex((v) => v === 0);
-    return [i % 7, Math.floor(i / 7)];
-  }, LOGIC);
   const docs = (page, coll) => page.evaluate(async (c) => {
     const { db } = await import('/src/core/sdk/index.ts');
     await db.load(c);
     return db.list(c).map((d) => ({ id: d.id, data: d.data }));
   }, coll);
   const turnNotices = async (page) => (await docs(page, 'core.inbox')).filter((d) => JSON.stringify(d.data).includes('Your bundle on the Shared Deck'));
+  const fleet = async (page) => (await docs(page, 'arcade-raftwright.fleet'));
+  const sections = async (page) => (await fleet(page)).find((d) => d.id === 'total')?.data.sections ?? 0;
+  const claimed = async (page) => (await fleet(page)).find((d) => d.id === 'milestones')?.data.claimed ?? [];
+  /** How often this partner has been paid for launching a Shared Deck. */
+  const launchShare = async (page, who) => (await docs(page, 'core.grants'))
+    .filter((d) => /^ak:coop:.*:deck:1:/.test(d.data?.key ?? '') && d.data.key.endsWith(who.memberId)).length;
   const yes = (page, name) => page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
 
   await step('the lobby offers the three ways to build', async () => {
@@ -99,9 +102,9 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   });
 
   await step('B cannot move while it is A\'s turn, nor touch what A holds', async () => {
-    await tid(b, 'rw-slot-2').click();
+    await tid(b, 'rw-slot-2').click({ force: true }); // marked disabled, but it explains itself
     await expect(tid(b, 'rw-caption').last()).toContainText(A);
-    await tid(b, 'rw-slot-0').click();
+    await tid(b, 'rw-slot-0').click({ force: true });
     await expect(tid(b, 'rw-caption').last()).toContainText(A);
     expect((await state(b)).placed).toBe(0);
   });
@@ -181,20 +184,35 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await expect.poll(async () => (await docs(a, 'arcade-raftwright.decks'))[0].data.moveNo).toBeLessThan(999);
   });
 
-  await step('A launches the deck from the pause sheet; both see the summary', async () => {
+  await step('A launches the deck from the pause sheet while B is elsewhere', async () => {
+    await open(b, '/play/endless');
+    await board(b);
     const { score } = await state(a);
     await tid(a, 'ak-pause').click();
     await shot('pause-sheet', { only: 'a' });
     await tid(a, 'rw-danger').click();
     await yes(a, 'Launch it');
-    for (const page of [a, b]) {
-      await expect(tid(page, 'rw-summary')).toBeVisible();
-      await expect(tid(page, 'rw-joint-score')).toHaveText(score.toLocaleString('en-US'));
-    }
+    await expect(tid(a, 'rw-summary')).toBeVisible();
+    await expect(tid(a, 'rw-joint-score')).toHaveText(score.toLocaleString('en-US'));
     const feed = async () => (await docs(b, 'core.activity')).filter((d) => JSON.stringify(d.data).includes('launched a Shared Deck'));
     await expect.poll(async () => (await feed()).length).toBe(1);
+    await expect.poll(async () => launchShare(a, pair.a)).toBe(1);
+    expect(await launchShare(a, pair.b)).toBe(0);
   });
-  await shot('launched');
+  await shot('launched', { only: 'a', settle: 1500 });
+
+  await step('A begins the next deck before B has looked: B still gets a share of the launch, once', async () => {
+    await tid(a, 'rw-start').click();
+    await board(a);
+    await expect(turn(a)).toHaveText('Your turn');
+    await open(b, '/');
+    await expect(tid(b, 'ak-mode-shared')).toContainText(`${A}'s turn`);
+    await expect.poll(async () => launchShare(b, pair.b)).toBe(1);
+    await reload(b);
+    await expect(tid(b, 'ak-mode-shared')).toContainText(`${A}'s turn`);
+    expect(await launchShare(b, pair.b)).toBe(1);
+    await lay(a);
+  });
 
   await step('A plays Deck of 20: three bundles with taps, one with a drag', async () => {
     await open(a, '/play/deck20');
@@ -203,12 +221,12 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     const move = await best(a);
     const from = await tid(a, `rw-slot-${move.slot}`).boundingBox();
     const [x, y] = await cell(a, move.col, move.row);
-    const { w, h, size } = await a.evaluate(async ([base, code]) => {
-      const { bundle } = await import(`${base}/bundles.ts`);
+    const { w, h, size } = await a.evaluate(async ([file, code]) => {
+      const { bundle } = await import(file);
       const p = window.__raftwright.cellPoint(0, 0);
       const q = window.__raftwright.cellPoint(1, 0);
       return { w: bundle(code).w, h: bundle(code).h, size: q.x - p.x };
-    }, [LOGIC, move.code]);
+    }, [BUNDLES, move.code]);
     // A mouse carries the bundle right on the pointer: bottom edge at the pointer, centred.
     const to = [x + ((w - 1) * size) / 2, y + (h - 0.5) * size];
     await a.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -308,9 +326,9 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   await step('offline, Endless goes on and the Shared Deck says no kindly', async () => {
     allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to load resource/);
     await open(b, '/shared');
-    await tid(b, 'rw-start').click();
     await board(b);
     await expect(turn(b)).toHaveText('Your turn');
+    const { placed } = await state(b);
     await b.context().setOffline(true);
     await expect(tid(b, 'rw-offline')).toBeVisible({ timeout: 60000 });
     const move = await best(b);
@@ -318,33 +336,81 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await b.mouse.click(...await cell(b, ...move.tap));
     await tid(b, 'rw-place').click();
     await expect(b.getByText("You're offline.").first()).toBeVisible();
-    expect((await state(b)).placed).toBe(0);
+    expect((await state(b)).placed).toBe(placed);
     await shot('offline', { only: 'b' });
+    await tid(b, 'ak-pause').click();
+    await b.getByRole('button', { name: 'Leave', exact: true }).click();
+    await tid(b, 'ak-mode-endless').click();
+    await board(b);
+    const solo = (await state(b)).placed;
+    await lay(b);
+    await lay(b);
+    expect((await state(b)).placed).toBe(solo + 2);
     await b.context().setOffline(false);
+    await reload(b);
+    await board(b);
+    expect((await state(b)).placed).toBe(solo + 2);
+    await open(b, '/shared');
+    await board(b);
     await expect(tid(b, 'rw-offline')).toBeHidden({ timeout: 60000 });
     await lay(b);
     await expect(turn(b)).toHaveText(`${A}'s turn`);
   });
   await shot('while-waiting', { only: 'b' });
 
-  await step('the fleet shows what was lashed', async () => {
-    const lashed = (await docs(a, 'arcade-raftwright.fleet')).find((d) => d.id === 'total')?.data.sections ?? 0;
-    // Make sure there is something to see: five sections, counted the way the game counts them.
-    await a.evaluate(async (n) => {
-      const { db, session } = await import('/src/core/sdk/index.ts');
+  await step('a cross-lash launches a section, undo brings it back, and the milestone waits until it is settled', async () => {
+    // A deck one peg away from a full row and a full column, and a fleet one section short of its next raft.
+    const before = await sections(a);
+    const short = Math.ceil((before + 1) / 5) * 5 - 1;
+    await a.evaluate(async ([files, more]) => {
+      const [{ db, session }, { packBoard }, { freshRun }] = await Promise.all(files.map((file) => import(file)));
       const me = session.get().me.id;
-      await db.batch([
-        { op: 'inc', coll: 'arcade-raftwright.fleet', id: 'total', field: 'sections', by: n },
-        { op: 'inc', coll: 'arcade-raftwright.fleet', id: 'total', field: `by.${me}`, by: n },
-      ]);
-    }, Math.max(0, 13 - lashed));
+      const cells = Array.from({ length: 63 }, (_, i) => (i === 0 ? 0 : i < 7 ? 2 : i % 7 === 0 ? 4 : i % 7 === 2 && i > 40 ? 5 : 0));
+      const run = freshRun({ variant: 'endless', context: { kind: 'free' }, comfort: 'rolling' }, { seed: 7, runId: 'rw-e2e-lash', at: 1 });
+      run.core.board = packBoard(cells);
+      run.core.tray[0] = { code: 1 };
+      await db.set('arcade-raftwright.runs', `${me}.endless`, run, { private: true });
+      if (more > 0) {
+        await db.batch([
+          { op: 'inc', coll: 'arcade-raftwright.fleet', id: 'total', field: 'sections', by: more },
+          { op: 'inc', coll: 'arcade-raftwright.fleet', id: 'total', field: `by.${me}`, by: more },
+        ]);
+      }
+    }, [['/src/core/sdk/index.ts', DECK, RUNS], short - before]);
+    await open(a, '/play/endless');
+    await board(a);
+    await tid(a, 'rw-slot-0').click();
+    await a.mouse.click(...await cell(a, 0, 0));
+    await shot('lash-glow', { only: 'a' });
+    await tid(a, 'rw-place').click();
+    await shot('lash', { only: 'a', settle: 250 });
+    await expect.poll(async () => sections(a)).toBe(short + 1);
+    expect((await state(a)).score).toBe(1 + ((70 + 120) * 3) / 2 + 150);
+    await tid(a, 'rw-undo').click();
+    await expect.poll(async () => sections(a)).toBe(short);
+    await tid(a, 'rw-slot-0').click();
+    await a.mouse.click(...await cell(a, 0, 0));
+    await tid(a, 'rw-place').click();
+    await expect.poll(async () => sections(a)).toBe(short + 1);
+    expect(await claimed(a)).toEqual([]);
+    await tid(a, 'rw-slot-1').click(); // the next pick-up closes undo
+    await expect.poll(async () => claimed(a)).toEqual([1]);
+  });
+
+  await step('the fleet shows what was lashed', async () => {
+    const rafts = Math.floor((await sections(a)) / 5);
     await open(a, '/fleet');
-    await expect(tid(a, 'rw-raft')).toHaveCount(2);
+    await expect(tid(a, 'rw-raft')).toHaveCount(rafts);
     await expect(tid(a, 'rw-lashed-by')).toContainText(`${A} lashed`);
-    await expect.poll(async () => (await docs(a, 'arcade-raftwright.fleet')).find((d) => d.id === 'milestones')?.data.claimed ?? []).toEqual([1]);
     await shot('fleet', { only: 'a', settle: 1200 });
     await open(a, '/');
-    await expect(tid(a, 'rw-fleet-strip')).toContainText('2 rafts');
+    await expect(tid(a, 'rw-fleet-strip')).toContainText(rafts === 1 ? '1 raft ' : `${rafts} rafts`);
   });
   await shot('lobby-later', { only: 'a' });
+
+  await step('a challenge nobody can find says so', async () => {
+    await open(a, '/?challenge=nothing-here');
+    await expect(tid(a, 'ak-notice')).toBeVisible({ timeout: 20000 });
+  });
+  await shot('no-challenge', { only: 'a' });
 }

@@ -43,7 +43,7 @@ export function SeasonBadge({ size = 'sm', showMoon = true, onPress }: { size?: 
       )}
     </>
   );
-  const shared = 'inline-flex max-w-full items-center gap-2';
+  const shared = 'inline-flex max-w-full flex-wrap items-center gap-2';
   return onPress ? (
     <button type="button" data-tone={SEASON_TONE[now.season]} className={cx(shared, 'min-h-11 rounded-full pe-2')} onClick={onPress}>{body}</button>
   ) : (

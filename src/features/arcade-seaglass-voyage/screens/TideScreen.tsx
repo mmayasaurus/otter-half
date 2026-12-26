@@ -1,6 +1,6 @@
 // Tide 15: fifteen moves on a free board, as a free dip, today's dip, or the answer to a challenge.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, Sailboat } from 'lucide-react';
 import { useSearch } from 'wouter';
 import { newId, useDoc, useMe } from '@/core/sdk';
 import { haptics, sfx } from '@/core/fx';
@@ -15,6 +15,7 @@ import { HOW_TO, copy } from '../content/copy';
 import { BoardSaver, COLL, useVoyageSettings } from '../data/store';
 import { COMFORT_HINT_MS, GAME_ID, KEEP_ASK_MOVES, RULES_VERSION, TIDE_VARIANT } from '../logic/constants';
 import { tideAttemptKey, unpackAttempt, type AttemptRun } from '../logic/attempt';
+import { movesLeftText } from '../logic/levels';
 import { isTideOver, newTideRun, tideDetail, tideMove } from '../logic/tide';
 import type { AttemptDoc, TideContext } from '../logic/types';
 import { BoardFit } from './level/Play';
@@ -132,14 +133,14 @@ function TideTable({ id, initial, context, onNext }: { id: string; initial: Atte
         <div className="-m-1 flex flex-col">
           <Switch label="Idle hint" description="A gentle nudge when you have been looking for a while." value={hint} onChange={setHint} />
           {context.kind === 'free' && <ListRow leading={<RotateCcw size={20} />} title="Start over" subtitle="A new board and fifteen fresh moves" onClick={() => void startOver()} />}
-          <ListRow leading="⛵" title="Save for later" subtitle="Your board will keep." onClick={exit} />
+          <ListRow leading={<Sailboat size={20} />} title="Save for later" subtitle="Your board will keep." onClick={exit} />
         </div>
       )}
     >
-      <div className="mx-auto flex h-full max-w-md flex-col gap-2 px-3 pb-3 pt-1" data-testid="sgv-tide">
+      <div className="mx-auto flex h-full w-full max-w-md flex-col gap-2 px-3 pb-3 pt-1" data-testid="sgv-tide">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-bold text-ink-2">{context.kind === 'free' ? 'Fifteen moves, all yours' : 'Fifteen moves, same board for you both'}</span>
-          <MovesPill movesLeft={run.state.movesLeft} />
+          <MovesPill movesLeft={run.state.movesLeft} label={movesLeftText(run.state.movesLeft)} />
         </div>
         <div className="min-h-0 flex-1">
           <BoardFit>

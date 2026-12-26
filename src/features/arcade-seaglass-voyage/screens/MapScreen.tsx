@@ -12,7 +12,7 @@ import { copy } from '../content/copy';
 import { useCaughtUp, useClaims, useGrants, useSeen, type Voyage } from '../data/store';
 import { FOG_AHEAD, GAME_ID, OPEN_SEA } from '../logic/constants';
 import { NODE_ROW, SEG_BANNER, SEG_HEIGHT, nodeXY, nodeYUp } from '../logic/chart';
-import { campaignLen, chapterOf, isOpenSea, lastLevelOf, levelFor } from '../logic/levels';
+import { campaignLen, chapterOf, chartLevel, isOpenSea, lastLevelOf } from '../logic/levels';
 import { ChapterCard, cardShown, showCard } from './ChapterCard';
 import { VoyageLog } from './VoyageLog';
 import { placeName } from './level/Intro';
@@ -122,7 +122,7 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
   useEffect(() => {
     if (!isOpenSea(chart.unlocked + 1, len)) return undefined;
     const warm = (): void => {
-      try { levelFor(chart.unlocked); levelFor(chart.unlocked + 1); } catch (err) { console.warn(`${GAME_ID}: chart ahead`, err); }
+      chartLevel(chart.unlocked).then(() => chartLevel(chart.unlocked + 1)).catch((err: unknown) => { console.warn(`${GAME_ID}: chart ahead`, err); });
     };
     const timer = setTimeout(warm, 800);
     return () => clearTimeout(timer);
@@ -170,34 +170,37 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
         </div>
       )}
     >
-      <div className={cx('sgv-water relative mx-auto max-w-xl overflow-hidden', calm && 'sgv-still')} ref={setCanvas} style={{ height }} data-testid="sgv-chart">
-        {loading ? (
-          <div className="absolute inset-x-0 bottom-8 flex flex-col-reverse items-center gap-3">
-            {Array.from({ length: 12 }, (_, i) => <Skeleton key={i} variant="circle" width={52} height={52} />)}
-          </div>
-        ) : width > 0 && (
-          <>
-            {segments.map((c) => (
-              <Segment
-                key={c} chapter={c} width={width} top={top} chart={chart} me={me} partner={partner} stamps={stamps} onPick={pick}
-                height={c === chapterOf(top) ? height - c * SEG_HEIGHT : SEG_HEIGHT}
-              />
-            ))}
-            {sail && (
-              <>
-                {together && <Rope level={chart.boat.me} width={width} />}
-                <SailingBoat key={sail.to} from={sail.from} to={sail.to} width={width} side={-1} member={me} mood="happy" label="My boat" onTap={() => toast(`You are at Level ${chart.boat.me}`, { key: 'sgv-boat' })} />
-                {partner && chart.boat.partner !== null && (
-                  <SailingBoat
-                    key={`p${chart.boat.partner}`} from={chart.boat.partner} to={chart.boat.partner} width={width} side={1} member={partner} mood={presence.online ? 'happy' : 'sleepy'} lively={here}
-                    label={`${partner.name}’s boat`} onTap={() => toast(`${partner.name} is at Level ${chart.boat.partner}`, { key: 'sgv-boat' })}
-                  />
-                )}
-              </>
-            )}
-          </>
-        )}
+      <div className={cx('sgv-water mx-auto max-w-xl overflow-hidden border-b-4 border-surface bg-primary-soft pb-5', calm && 'sgv-still')}>
+        <div className="relative" ref={setCanvas} style={{ height }} data-testid="sgv-chart">
+          {loading ? (
+            <div className="absolute inset-x-0 bottom-8 flex flex-col-reverse items-center gap-3">
+              {Array.from({ length: 12 }, (_, i) => <Skeleton key={i} variant="circle" width={52} height={52} />)}
+            </div>
+          ) : width > 0 && (
+            <>
+              {segments.map((c) => (
+                <Segment
+                  key={c} chapter={c} width={width} top={top} chart={chart} me={me} partner={partner} stamps={stamps} onPick={pick}
+                  height={c === chapterOf(top) ? height - c * SEG_HEIGHT : SEG_HEIGHT}
+                />
+              ))}
+              {sail && (
+                <>
+                  {together && <Rope level={chart.boat.me} width={width} />}
+                  <SailingBoat key={sail.to} from={sail.from} to={sail.to} width={width} side={-1} member={me} mood="happy" label="My boat" onTap={() => toast(`You are at Level ${chart.boat.me}`, { key: 'sgv-boat' })} />
+                  {partner && chart.boat.partner !== null && (
+                    <SailingBoat
+                      key={`p${chart.boat.partner}`} from={chart.boat.partner} to={chart.boat.partner} width={width} side={1} member={partner} mood={presence.online ? 'happy' : 'sleepy'} lively={here}
+                      label={`${partner.name}’s boat`} onTap={() => toast(`${partner.name} is at Level ${chart.boat.partner}`, { key: 'sgv-boat' })}
+                    />
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
       </div>
+      <div className="h-4" aria-hidden="true" />
       <VoyageLog open={log} onClose={() => setLog(false)} voyage={voyage} />
       <Sheet open={card !== null} onClose={() => setCard(null)} label="Island charted" tone="play">
         {card !== null && <div className="pb-4"><ChapterCard chapter={card} voyage={voyage} onOnward={() => setCard(null)} /></div>}

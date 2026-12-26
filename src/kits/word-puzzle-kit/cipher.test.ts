@@ -4,6 +4,7 @@ import {
   makeCipherPuzzle, pickStarters,
 } from './cipher';
 import { forgeRng } from './stream';
+import { GEN_VERSION } from './version';
 
 const KEY = 'brnetvximphzjakdusyclqgofw';
 const NOTE = 'Meet me by the tide pools at seven.';
@@ -81,7 +82,7 @@ describe('solving without the plaintext', () => {
     expect(key).toBe(KEY);
     expect(gate.sendable).toBe(true);
     expect(puzzle).toEqual({
-      gen: 1, cipherText: 'Jttc jt rf cit cmet dkkzy bc ytqta.', digest: cipherDigest(NOTE),
+      gen: GEN_VERSION, cipherText: 'Jttc jt rf cit cmet dkkzy bc ytqta.', digest: cipherDigest(NOTE),
       starters: { t: 'e', c: 't', j: 'm', k: 'o' },
     });
     expect(JSON.stringify(puzzle).toLowerCase()).not.toContain('seven');

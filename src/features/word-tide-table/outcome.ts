@@ -6,7 +6,7 @@ import type { MemberId } from '@/kits/word-kit';
 import { DuoError, raftDayClose, raftDayKey, useBothPlayedTally, useSealedRound, wordMoment } from '@/kits/word-duo-kit';
 import type { SealedHandle } from '@/kits/word-duo-kit';
 import {
-  allEnded, allSolved, closingResult, dayMember, didNothing, MODULE, syncMoments, TALLY_MARKS, tideFor, weekdayName,
+  allEnded, allSolved, closingResult, dayMember, didNothing, MODULE, storedResult, syncMoments, TALLY_MARKS, tideFor, weekdayName,
 } from './rules';
 import { COLL, keep, progressId, readProgress, saveProgress, useDayRecords, useProgress, useStoredTable } from './store';
 import type { DayProgress, DayRecord, DayResult, OpenTable, SyncMoment, TideId } from './types';
@@ -108,14 +108,14 @@ export function useDayRound(dayKey: string, table: OpenTable | null): SealedHand
  * Settles a both-played day exactly once across both phones: whoever's compare-and-set lands makes the calls.
  * `count` is the tally with this day in it, or null when the day does not move it.
  */
-async function settleDay(mine: DayResult, theirs: DayResult, count: number | null): Promise<void> {
+export async function settleDay(mine: DayResult, theirs: DayResult, count: number | null): Promise<void> {
   const { dayKey } = mine;
   const combined = mine.total + theirs.total;
   let won = false;
   await db.load(COLL.days);
   await db.update<DayRecord>(COLL.days, dayKey, (current) => {
     won = current?.settled !== true;
-    if (!won) return current;
+    if (!won) return undefined; // the other phone was first: nothing changes
     const line = (r: DayResult) => ({ ...current?.members?.[r.member], ...dayMember(r) });
     return {
       ...current,
@@ -161,9 +161,14 @@ function useResults(dayKey: string, round: SealedHandle<DayResult>['round']): { 
   const me = useMe();
   const partner = usePartner();
   const { records } = useDayRecords();
-  const members = round.closed ? records.get(dayKey)?.members : undefined;
-  const mine = round.mine ?? members?.[me.id]?.late ?? null;
-  const theirs = round.theirs ?? (partner ? members?.[partner.id]?.late : undefined) ?? null;
+  const record = round.closed ? records.get(dayKey) : undefined;
+  const { mine: sealed, theirs: revealed } = round;
+  // One identity per stored result: effects and the reveal's timers hang on it.
+  const mine = useMemo(() => sealed ?? storedResult(record?.members?.[me.id]?.late), [sealed, record, me.id]);
+  const theirs = useMemo(
+    () => revealed ?? (partner ? storedResult(record?.members?.[partner.id]?.late) : null),
+    [revealed, record, partner],
+  );
   return { mine, theirs };
 }
 
@@ -200,7 +205,7 @@ export function useDayOutcome(dayKey: string, table: OpenTable | null): DayOutco
  * compare-and-set on my own progress went through: that proves this phone holds the newest version, so a day played
  * on another device (or not yet downloaded) is never overwritten with an empty one.
  */
-async function closeDay(dayKey: string, me: MemberId, table: OpenTable, handle: () => SealedHandle<DayResult>): Promise<void> {
+export async function closeDay(dayKey: string, me: MemberId, table: OpenTable, handle: () => SealedHandle<DayResult>): Promise<void> {
   await Promise.all([db.load(COLL.progress), db.load(COLL.sealed), db.load(COLL.days)]);
   if (handle().round.mine) return void (await fileDay(handle().round.mine!, false));
 

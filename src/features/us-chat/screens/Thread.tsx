@@ -18,11 +18,12 @@ import { advance, flushCursor, readSoFar, useCursorReady, useMyCursor } from '..
 import { useEar, useNow } from '../data/ear';
 import { background } from '../data/env';
 import { useChatSound, usePublishInThread, useTyping } from '../data/live';
+import type { PartnerHere } from '../data/live';
 import { dropMark, toggleMark, useMarks } from '../data/marks';
 import { useOutbox } from '../data/outbox';
 import { healUnsent, replyRef, sendTap, setReaction, unsend, wasSentHere } from '../data/send';
 import { useThread } from '../data/useThread';
-import { detectLate, latestSent, newTailIds, showSeen, snapshotOf } from '../logic/cursor';
+import { detectLate, newTailIds, showSeen, snapshotOf } from '../logic/cursor';
 import type { Snapshot } from '../logic/cursor';
 import { needsHeal } from '../logic/edit';
 import type { MenuAction } from '../logic/edit';
@@ -76,13 +77,12 @@ function useAway(online: boolean): boolean {
 
 interface Track { messages: Msg[]; snap: Snapshot; tail: Msg[]; late: string[]; fresh: ReadonlySet<string>; primed: boolean }
 
-export function Thread({ me, partner, space, online, partnerOnline, here, apart, target, active, draftReady, pickPhotos, onPicked, onPhoto }: {
+export function Thread({ me, partner, space, online, here, apart, target, active, draftReady, pickPhotos, onPicked, onPhoto }: {
   me: Member;
   partner: Member | null;
   space: Space;
   online: boolean;
-  partnerOnline: boolean;
-  here: boolean;
+  here: PartnerHere;
   apart: boolean;
   target: Target | null;
   /** nothing covers the thread (the photo viewer does) */
@@ -100,7 +100,7 @@ export function Thread({ me, partner, space, online, partnerOnline, here, apart,
   const today = useToday();
   const visible = usePageVisible() && active;
   const away = useAway(online);
-  const typing = useTyping();
+  const typing = useTyping(here);
   const sound = useChatSound();
   const clock = useNow(30_000);
   const myEar = useEar(me.id, clock);
@@ -151,16 +151,19 @@ export function Thread({ me, partner, space, online, partnerOnline, here, apart,
 
   const flashRow = useCallback((id: string) => setFlash((f) => ({ id, n: (f?.n ?? 0) + 1 })), []);
 
-  // Live arrivals.
+  // Live arrivals. Each picture of the thread is greeted once: opening a photo or switching the sounds must not
+  // count the same message again, so what else matters is read through a ref.
   const { arrived } = typing;
+  const ambient = useRef({ visible, sound });
+  ambient.current = { visible, sound };
   useEffect(() => {
     const { tail, late } = track;
     if (tail.some((x) => x.by === me.id)) list.current?.toBottom();
     const theirs = tail.filter((x) => x.by !== me.id && !isUnsent(x.d));
     if (theirs.length) {
       arrived();
-      if (visible && list.current?.atBottom()) {
-        sound.play('notify', { volume: 0.3 });
+      if (ambient.current.visible && list.current?.atBottom()) {
+        ambient.current.sound.play('notify', { volume: 0.3 });
         haptics.light();
       } else {
         setBelow((n) => n + theirs.length);
@@ -174,7 +177,11 @@ export function Thread({ me, partner, space, online, partnerOnline, here, apart,
       }, 250);
       return () => clearTimeout(timer);
     }
-  }, [track, me.id, arrived, sound, visible]);
+  }, [track, me.id, arrived]);
+  // What came in at the bottom while a photo or another app covered it is in front of me now.
+  useEffect(() => {
+    if (visible && list.current?.atBottom()) setBelow(0);
+  }, [visible]);
   useEffect(() => {
     if (!surfaced) return;
     const timer = setTimeout(() => setSurfaced(null), SURFACED_MS);
@@ -267,8 +274,6 @@ export function Thread({ me, partner, space, online, partnerOnline, here, apart,
 
   const onPhotoRef = useRef(onPhoto);
   onPhotoRef.current = onPhoto;
-  const soundNow = useRef(sound);
-  soundNow.current = sound;
   const react = useCallback((msg: Msg, emoji: string) => {
     const now = db.get<ChatMessage>(COLL.messages(msg.m), msg.id)?.data ?? msg.d;
     background('reacting', setReaction(msg, toggle(now.rx, me.id, emoji)));
@@ -280,7 +285,7 @@ export function Thread({ me, partner, space, online, partnerOnline, here, apart,
   }, []);
   const actions = useMemo<RowActions>(() => ({
     menu: setMenuFor, reply, react, jump: (to) => background('finding a message', jump(to)),
-    photo: (msg, n) => onPhotoRef.current(msg, n), sound: (name, options) => soundNow.current.play(name, options), chime: () => soundNow.current.chime(),
+    photo: (msg, n) => onPhotoRef.current(msg, n), sound: (name, options) => ambient.current.sound.play(name, options), chime: () => ambient.current.sound.chime(),
   }), [reply, react, jump]);
 
   const act = async (action: Exclude<MenuAction, 'react'>, msg: Msg): Promise<void> => {
@@ -305,9 +310,7 @@ export function Thread({ me, partner, space, online, partnerOnline, here, apart,
   };
 
   const name = partner?.name ?? 'Your partner';
-  const last = latestSent(messages, me.id);
   const seenId = partner ? showSeen(messages, me.id, myCursor.shareSeen, theirCursor) : null;
-  const lastWaiting = last?.pending === true;
   const render = (row: Row): ReactElement | null => {
     if (row.type === 'day') return <DayRow dayKey={row.day} today={today} />;
     if (row.type === 'divider') return <LeftForYou />;
@@ -320,7 +323,7 @@ export function Thread({ me, partner, space, online, partnerOnline, here, apart,
     return (
       <MessageRow
         msg={msg} mine={row.mine} pos={row.pos} showAvatar={row.showAvatar} showTime={row.showTime} me={me} partner={partner} apart={apart}
-        seen={!lastWaiting && seenId === msg.id} starred={marks.stars.has(msg.id)} flash={flash?.id === msg.id ? flash.n : 0} fresh={track.fresh.has(msg.id)}
+        seen={seenId === msg.id} starred={marks.stars.has(msg.id)} flash={flash?.id === msg.id ? flash.n : 0} fresh={track.fresh.has(msg.id)}
         original={msg.d.replyTo ? store.get(msg.d.replyTo.id) : undefined}
       />
     );
@@ -354,7 +357,7 @@ export function Thread({ me, partner, space, online, partnerOnline, here, apart,
   return (
     <Screen
       scroll={false} padded={false}
-      title={<HeaderTitle partner={partner} online={partnerOnline} here={here} typing={typing.theirs} apart={apart} />}
+      title={<HeaderTitle partner={partner} online={here.shown} here={here.shown && here.inThread} typing={typing.theirs} apart={apart} />}
       actions={<HeaderActions paired={partner !== null} onEar={() => setEarOpen(true)} />}
       footer={(
         <>

@@ -48,6 +48,8 @@ export interface TestGameReport {
 }
 
 const PLAYERS: Players = ['member-a', 'member-b'];
+/** A little below the SDK's 64 KB, which counts bytes: leaves room for longer ids and accents. */
+const MAX_DOC = 56 * 1024;
 
 function describe(value: unknown): string {
   try {
@@ -102,6 +104,7 @@ function same(a: unknown, b: unknown): boolean {
  * Plays random legal games through the same code path the kit uses on phones and asserts, on every position:
  *
  * - `setup` and `move` are deterministic for a seed, never change their input, and return plain JSON;
+ * - the match document stays small enough to be stored;
  * - `turn` is 0, 1, 'both' or null, the seat to move always has a move, and `turn` is null exactly when
  *   `result` is set;
  * - the seat that is not to move gets an IllegalMove from the game's own `move` (unless `strictTurns: false`);
@@ -176,6 +179,10 @@ export function testGame<S, M, C>(game: Game<S, M, C>, options: TestGameOptions<
       if (game.summary) {
         const line = game.summary(m.state);
         if (typeof line !== 'string') throw new Error(`${where(m)} summary() must return a string`);
+      }
+      const size = JSON.stringify(m).length;
+      if (size > MAX_DOC) {
+        throw new Error(`${where(m)} the match document has grown to ${Math.round(size / 1024)} KB; documents hold at most 64 KB. Store less in the state or lower historyLimit`);
       }
       options.check?.(m.state, m);
     };

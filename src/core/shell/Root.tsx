@@ -2,7 +2,7 @@
 // loading splash → onboarding while signed out → the main frame once ready.
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { MotionConfig } from 'motion/react';
-import { UiRoot } from '@/core/ui';
+import { UiRoot, toast } from '@/core/ui';
 import { useSession } from '@/core/sdk';
 import { sfx } from '@/core/fx';
 import { PREF, usePref } from '@/core/prefs';
@@ -64,6 +64,8 @@ function Gate() {
       wasReady.current = false;
       forgetDevice();
       if (!isPublicPath(path)) go('/', { replace: true });
+      // Often it was the other phone that did it: never leave someone on the welcome page wondering why.
+      toast('This phone is no longer on the Raft', { icon: '⚓' });
     } else if (ready) {
       wasReady.current = true;
       wasSignedOut.current = false;

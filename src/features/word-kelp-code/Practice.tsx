@@ -12,13 +12,13 @@ import { useMySetting } from '@/core/services';
 import { t } from './copy';
 import { MODULE_ID } from './game';
 import { HOLD_SETTING, LEN_SETTING } from './HideWord';
-import { DictNote, HowTo, OfflineChip, PlayBoard, StaticBoard, useLinger } from './parts';
+import { HowTo } from './HowTo';
+import { DictNote, OfflineChip, PlayBoard, StaticBoard, useLinger } from './parts';
 import { addPracticeGuess, averageOf, emptyPractice, lengthOf, letGoPractice, markReported, runBoard, startRun, totalsOf } from './practice';
 import type { PracticeDoc, PracticeRun, PracticeTotals } from './practice';
 import { LENGTHS } from './rules';
 import type { BoardView, Len } from './rules';
 import { COLL, useAsked } from './store';
-import { useQuery } from './useQuery';
 
 function Distribution({ totals, last }: { totals: PracticeTotals; last: number | null }) {
   const top = Math.max(1, ...totals.dist);
@@ -53,7 +53,7 @@ function Result({ run, board, totals, length }: { run: PracticeRun; board: Board
       </Card>
       <Card className="flex flex-col gap-3">
         <p className="nums text-center font-bold text-ink">{t('totals', { played: totals.played, cracked: totals.cracked, average: average === null ? '–' : average.toFixed(1) })}</p>
-        <Distribution totals={totals} last={cracked ? board.rows.length - 1 : null} />
+        {totals.cracked > 0 && <Distribution totals={totals} last={cracked ? board.rows.length - 1 : null} />}
       </Card>
     </div>
   );
@@ -63,7 +63,7 @@ export function Practice() {
   const nav = useNav();
   const me = useMe();
   const partner = usePartner();
-  const query = useQuery();
+  const { query } = nav;
   const howTo = useHowTo(MODULE_ID);
   const asked = useAsked(COLL.practice);
   const { dict, status, retry } = useDictionary();

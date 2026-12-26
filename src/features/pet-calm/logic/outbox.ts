@@ -27,6 +27,7 @@ export function cleanOutbox(raw: unknown): OutboxRecord[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(
     (r): r is OutboxRecord =>
-      typeof r === 'object' && r !== null && typeof (r as OutboxRecord).tryId === 'string' && Number.isFinite((r as OutboxRecord).at) && typeof (r as OutboxRecord).input?.kind === 'string',
+      typeof r === 'object' && r !== null && typeof (r as OutboxRecord).tryId === 'string' && Number.isFinite((r as OutboxRecord).at) && 
+      typeof (r as OutboxRecord).input?.kind === 'string' && typeof (r as OutboxRecord).plain?.kind === 'string',
   );
 }

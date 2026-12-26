@@ -1,17 +1,17 @@
 // One island of the chart: its banner, the route through its twelve levels, and their nodes.
 import { memo, useMemo } from 'react';
 import type { Member } from '@/core/sdk';
-import { campaignLen, chapterOf, firstLevelOf, isOpenSea, lastLevelOf, leagueOf, levelFor } from '../../logic/levels';
+import { bandOf, campaignLen, chapterOf, firstLevelOf, isOpenSea, lastLevelOf, leagueOf } from '../../logic/levels';
 import { NODE_ROW, SEG_BANNER, nodeXY, nodeYUp, type Chart } from '../../logic/chart';
 import { FOG_AHEAD } from '../../logic/constants';
 import { OPEN_SEA_INFO, chapterInfo } from '../../content/chapters';
 import { Landmark } from './Landmarks';
 import { LevelNode } from './LevelNode';
 
-/** Open Sea levels beyond the frontier are not generated just to look at them: only bundled ones know their water. */
+/** Open Sea levels beyond the frontier are not drawn just to look at them: only bundled ones know their water. */
 function isChoppy(n: number, unlocked: number): boolean {
   if (isOpenSea(n) && n > unlocked) return false;
-  try { return levelFor(n)?.band === 'choppy'; } catch { return false; }
+  try { return bandOf(n) === 'choppy'; } catch { return false; }
 }
 
 function route(from: number, to: number, base: number, height: number, width: number): string {
@@ -48,7 +48,7 @@ export const Segment = memo(function Segment({ chapter, width, height, top, char
   return (
     <section aria-label={open ? `Open Sea, League ${leagueOf(first, len)}` : info.name} className="absolute inset-x-0" style={{ bottom: base, height }}>
       {showBanner && (
-        <div className="absolute inset-x-3 top-2 flex items-center gap-3 rounded-card px-3" style={{ height: SEG_BANNER - 28, background: `var(--oh-${info.tint})` }}>
+        <div className="absolute inset-x-3 top-2 flex items-center gap-3 rounded-card border-2 border-surface px-3 shadow-card" style={{ height: SEG_BANNER - 28, background: `var(--oh-${info.tint})` }}>
           <Landmark id={info.landmark} size={84} flag={!open && unlocked > last} />
           <div className="min-w-0">
             <h2 className="font-display text-lg leading-tight">{open ? `Open Sea · League ${leagueOf(first, len)}` : info.name}</h2>

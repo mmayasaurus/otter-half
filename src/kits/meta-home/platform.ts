@@ -1,7 +1,8 @@
 // The live platform behind port.ts. The only file of the kit that names the SDK, the facades and the services.
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearch } from 'wouter';
 import { useAlmanac } from '@/core/almanac';
+import { presenceDetail, shareLevelsReady, useMutualSwitch, useShareLevel } from '@/core/consent';
 import { dateLabel, useNames } from '@/core/copy';
 import {
   addDays, diffDays, localDay, PawHoldPad, stampDay, TideChart, TogetherDays, useAshore, useLocalDay, usePace, usePawHold, useTuckedIn,
@@ -14,10 +15,10 @@ import { findShellRoute, getFeature, ShellBlocks, useFeatures, useShellBlocks } 
 import type { ShellSlot } from '@/core/registry';
 import { BondRing, rewards, useBond, useWallet, WalletChip } from '@/core/rewards';
 import { channel, db, newId, now, session, useCollection, useConnection, usePresence, useSession } from '@/core/sdk';
-import type { Member } from '@/core/sdk';
-import { useMutualOptIn } from '@/core/services';
+import type { Json, Member } from '@/core/sdk';
 import { coveArt } from './art/coveArt';
 import { TOUCH_CHANNEL } from './config';
+import { seenPresence } from './logic';
 import { installPort } from './port';
 import type { HomePort, Person, PortDoc } from './port';
 import type { TouchMsg } from './types';
@@ -62,7 +63,11 @@ const live: HomePort = {
     list: <T,>(coll: string) => readable(db.list<T>(coll)),
     load: (coll) => db.load(coll),
     merge: (coll, id, patch, opts) => db.merge(coll, id, patch, opts),
-    inc: (coll, id, field, by) => db.inc(coll, id, field, by),
+    count: (coll, id, field, patch) =>
+      db.batch([
+        { op: 'inc', coll, id, field, by: 1 },
+        { op: 'merge', coll, id, patch: patch as Json },
+      ]),
     del: (coll, id) => db.del(coll, id),
     useDocs: <T,>(coll: string) => {
       const { docs, loading } = useCollection<T>(coll);
@@ -77,9 +82,9 @@ const live: HomePort = {
   online: () => online,
 
   usePresence() {
-    const p = usePresence();
+    const p = seenPresence(usePresence());
     partnerOnline = p.online;
-    return { online: p.online, route: p.at };
+    return p;
   },
   partnerOnline: () => partnerOnline,
   channel: {
@@ -127,7 +132,7 @@ const live: HomePort = {
 
   useFeatures() {
     const { features, loading } = useFeatures();
-    const spicy = useMutualOptIn('tier.spicy').active;
+    const spicy = useMutualSwitch('tier.spicy').active;
     return useMemo(() => ({ features: spicy ? features : features.filter((f) => f.contentTier !== 'spicy'), loading }), [features, loading, spicy]);
   },
   hasFeature: (id) => getFeature(id) !== undefined,
@@ -152,5 +157,23 @@ const live: HomePort = {
   },
 };
 
+/** My "Being here" level from the Locker; null until this phone knows it (it reads as private before that). */
+function usePresenceShared(): boolean | null {
+  const me = useSession().me?.id ?? null;
+  const [known, setKnown] = useState<string | null>(null);
+  useShareLevel('presence'); // draws again when the level changes
+  useEffect(() => {
+    if (!me) return undefined;
+    let alive = true;
+    void shareLevelsReady().then(() => {
+      if (alive) setKnown(me);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [me]);
+  return me !== null && known === me ? presenceDetail() !== 'napping' : null;
+}
+
 installPort(live);
-configureHome({ otterArt: coveArt, useSeason: () => useAlmanac().season });
+configureHome({ otterArt: coveArt, useSeason: () => useAlmanac().season, usePresenceShared });

@@ -9,7 +9,7 @@ import { AvatarPair, Button, toast } from '@/core/ui';
 import { useUs } from '@/kits/us-common-kit';
 import { t } from './content/copy';
 import { background, setLive } from './data/env';
-import { usePartnerInThread } from './data/live';
+import { usePartnerHere } from './data/live';
 import { newKey } from './data/notify';
 import { sendTap } from './data/send';
 import { FEATURE, TAP_COOLDOWN_MS } from './model';
@@ -18,8 +18,8 @@ export default function Widget(): ReactElement {
   const { me, partner } = useUs();
   const { items } = useInbox();
   const { online } = useConnection();
-  const here = usePartnerInThread();
-  useLayoutEffect(() => setLive({ online, partnerInThread: here }), [online, here]);
+  const { inThread } = usePartnerHere();
+  useLayoutEffect(() => setLive({ online, partnerInThread: inThread }), [online, inThread]);
   const [waved, setWaved] = useState(false);
   const waiting = items.find((i) => i.key === newKey(me.id) && i.readAt == null);
   if (waiting) {

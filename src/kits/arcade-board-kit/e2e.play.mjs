@@ -97,7 +97,7 @@ export default async function ({ a, b, shot, step, expect, reload, pair, baseUrl
     });
     expect(pops.length).toBe(2);
     expect(pops.every((text) => text.startsWith('+'))).toBe(true);
-    await shot('offline-pops', { only: 'b', settle: 0 });
+    await shot('offline', { only: 'b' });
     expect(await isMoving(b, 'water-band')).toBe(true);
     await b.context().setOffline(false);
   });

@@ -117,7 +117,8 @@ const bm = useBlindMatch('us-dates.votes', 'main', cards.map((c) => c.id));
 
 A match is recorded for good: taking a yes back later does not remove it. `SwipeStack` works with a list that shrinks
 as you vote (like `queue`) and with a fixed one. A `later` card comes round again at the end of `queue`; pass
-`allowLater={false}` to leave that choice out. Always give `describe` (default: the key); it is what a screen reader hears. The card face fills a 3:4 box, so let `renderCard` use `h-full`.
+`allowLater={false}` to leave that choice out. Always give `describe` (default: the key); it is what a screen reader
+hears. The card face fills a 3:4 box, so let `renderCard` use `h-full`.
 
 ## Replies and talk later
 
@@ -170,7 +171,7 @@ unreleased `author` envelopes, noes, quiet open stamps): private documents that 
 4. `editEnvelope` replaces the whole document (compare-and-set) instead of merging, for the same reason.
 5. `unsendEnvelope` on an unannounced strict envelope deletes it without leaving a tombstone the partner could notice.
 6. The tray picks its lines with a small local generator rather than `rng` from `@/core/gamekit`.
-7. The perched otters are 46 px, not 28, and clock times follow the phone's own style ("7:30 PM" or "19:30").
+7. The otters are 46 px, not 28, and move down behind the rim once a clam is open. Clock times follow the phone's own style ("7:30 PM" or "19:30").
 8. `SwipeStack` calls `onVote` at once and `onEmpty` when the last card has left (220 ms).
 
 ## Tests

@@ -11,14 +11,14 @@ import { ArcadeShell, useComfort, useCoopRecord, usePartnerComfort } from '@/kit
 import { useCalmEffects } from '@/kits/arcade-board-kit';
 import { COMFORT_HEADER, catchUpLine, copy, line } from '../content';
 import {
-  GAME_ID, checkMilestones, launchSharedDeck, placeOnShared, recordSharedStats, saveMarks, startSharedDeck, undoOnShared,
+  GAME_ID, checkMilestones, launchSharedDeck, placeOnShared, saveMarks, settleLaunches, startSharedDeck, undoOnShared,
   useMarks, useSharedDeck, type SharedView, type WriteResult,
 } from '../data/store';
 import { bundle, turnCode } from '../logic/bundles';
 import { cellsAt, unpackBoard } from '../logic/deck';
 import { liveMarks, tapMark } from '../logic/marks';
 import { RULES_VERSION } from '../logic/rules';
-import { canUndoShared, mergeComfort, seatOf, traySplit, whyNot } from '../logic/shared';
+import { canUndoShared, mergeComfort, seatOf, traySplit, unsettledLaunches, whyNot } from '../logic/shared';
 import { otherSeat, type EmoteId, type Seat, type SharedDeckDoc } from '../logic/types';
 import { HOW_TO_STEPS, HeroStrip } from '../view/art';
 import { EmoteBar } from '../view/EmoteBar';
@@ -27,16 +27,19 @@ import { Playfield, type LandedMove, type PlayfieldHandle } from '../view/Playfi
 import { Pill, PlaySettings, useOffline } from '../view/bits';
 import { DeckSkeleton } from './PlayScreen';
 
-/** Counts each launched deck in my own statistics, once, whichever phone launched it. */
-export function useSharedStats(deck: SharedDeckDoc | undefined): void {
-  const me = useMe();
-  const [counted, setCounted] = useMySetting<number>('arcade-raftwright.statsDeck', 0);
-  const deckNo = deck?.core.status === 'finished' && seatOf(deck, me?.id) !== null ? deck.deckNo : 0;
+/**
+ * Gives me my share of every launched deck, once, whichever phone launched it: also of one I never saw because my
+ * partner has already begun the next.
+ */
+export function useLaunchShare(deck: SharedDeckDoc | undefined): void {
+  const [settled, setSettled] = useMySetting<number>('arcade-raftwright.statsDeck', 0);
+  const asked = useRef(0);
   useEffect(() => {
-    if (!deck || deckNo <= counted) return;
-    recordSharedStats(deck);
-    setCounted(deckNo);
-  }, [deck, deckNo, counted, setCounted]);
+    const owed = unsettledLaunches(deck, Math.max(settled, asked.current));
+    if (owed.length === 0) return;
+    asked.current = owed.at(-1)!.deckNo;
+    settleLaunches(owed, setSettled);
+  }, [deck, settled, setSettled]);
 }
 
 /** Tells the player how a refused write went; true when it went through. */
@@ -51,7 +54,7 @@ export function SharedScreen() {
   const me = useMe();
   const partner = usePartner();
   const view = useSharedDeck();
-  useSharedStats(view.deck);
+  useLaunchShare(view.deck);
   if (!me || (view.loading && !view.deck)) return <DeckSkeleton />;
   const leave = (): void => nav.go('/', { replace: true });
   if (!partner) {
@@ -285,8 +288,8 @@ function Building({ view, deck, seat, me, partner, onLeave }: {
 
   return (
     <ArcadeShell
-      gameId={GAME_ID} paused={paused} onPausedChange={setPaused} onQuit={onLeave} howTo={HOW_TO_STEPS}
-      settings={<PlaySettings note={copy.settings.sharedComfortNote} onLeave={onLeave} danger={{ label: copy.settings.launchNow, onClick: () => void launchNow() }} />}
+      saved gameId={GAME_ID} paused={paused} onPausedChange={setPaused} onQuit={onLeave} howTo={HOW_TO_STEPS}
+      settings={<PlaySettings note={copy.settings.sharedComfortNote} danger={{ label: copy.settings.launchNow, onClick: () => void launchNow() }} />}
       hud={(
         <div className="flex h-12 min-w-0 items-center gap-2">
           <span className="flex flex-none items-center gap-1">

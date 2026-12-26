@@ -80,7 +80,7 @@ if (pick) await grantItem(pick, { to: 'raft', via: 'voyage', key: `voyage:${voya
 
 | Collection | Id | Shape |
 | --- | --- | --- |
-| `pet-goods-kit.owned` | `g.<owner>.<item>…` granted or one of a kind · `p.<id>` bought copies · `k.…` keyed one-offs | `{ itemId, owner, acquiredAt, via, variant?, key?, meta?, inUse?, stash?, pair?, paid?, hold?, giftedBy?, note?, wrappedIn?, origVia? }` |
+| `pet-goods-kit.owned` | `g.<owner>.<item>…` granted or one of a kind · `p.<id>` bought copies · `k.…` keyed one-offs | `{ itemId, owner, acquiredAt, via, variant?, key?, meta?, inUse?, stash?, pair?, paid?, payKey?, hold?, giftedBy?, note?, wrappedIn?, origVia? }` |
 | `pet-goods-kit.gifts` | new id | `{ from, to, ownedIds, wrap, deliver, sentAt, note?, ref?, thanks? }` |
 | `pet-goods-kit.pocket` | gift id, **private to the receiver** | `{ arrivedAt, openedAt?, trigger }` |
 | `pet-goods-kit.wishes` | `<member>.<item>` | `{ by, itemId, at, grantedBy?, grantedAt? }` |
@@ -105,7 +105,11 @@ the hooks hide both.
 app, `testkit.ts` to an in-memory server with two phones, which is what `tests/flows.test.ts` drives.
 
 A purchase claims the document first (held, invisible), then spends, then lifts the hold, with a marker in
-`localStorage`. `goodsReady()` finishes a paid purchase, undoes an unpaid one, and sweeps my own holds after ten minutes.
+`localStorage`. Every attempt pays under its own key (in the marker and on the document as `payKey`), so an attempt that
+was cut short can be settled exactly: `goodsReady()` finishes one that was noted down as paid, and undoes any other,
+asking the wallet for that key's money back before the claim goes. The same happens when the till gives no answer. It
+needs a signal; until then the claim stays held and the next purchase says `offline`. My own holds are swept the same
+way after ten minutes, from any of my devices.
 
 ## Deviations from the spec
 
@@ -123,8 +127,8 @@ A purchase claims the document first (held, invisible), then spends, then lifts 
 
 ## Known gaps
 
-- `rewards.spend` has no idempotency key. If the app dies in the instant between paying and noting it down, the thing is
-  removed again and the Shells stay spent. See `docs/requests/pet-goods-kit--spend-key.md`.
+- `rewards.refund` answers from a cache that can be behind, so `store/live.ts` refreshes `core.spends` first. See
+  `docs/requests/pet-goods-kit--refund-fresh.md`.
 
 Bristle Flats is written but not in the catalog (`later/bristleFlats.ts`): everything in `CATALOG` can be had today.
 

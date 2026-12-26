@@ -5,7 +5,7 @@ import { unpackBoard, type Board } from './deck';
 import { deal } from './pile';
 import { RULES_VERSION, RuleError, blankCore, layBundle, trayFits, type PlaceInfo } from './rules';
 import { coveredMarkKeys, type MarkOwner } from './marks';
-import { otherSeat, type CoreState, type Seat, type SharedDeckDoc } from './types';
+import { otherSeat, type CoreState, type LaunchedDeck, type Seat, type SharedDeckDoc } from './types';
 
 /** Each partner needs this many bundles on a deck before its launch counts as a joint win. */
 export const COUNTS_FROM = 5;
@@ -17,7 +17,7 @@ export function mergeComfort(a: ComfortLevel, b: ComfortLevel): ComfortLevel {
 }
 
 export function newSharedDeck(opts: {
-  deckNo: number; seed: number; seats: [string, string]; comfort: ComfortLevel; at: number;
+  deckNo: number; seed: number; seats: [string, string]; comfort: ComfortLevel; at: number; prev?: LaunchedDeck;
 }): SharedDeckDoc {
   const core = blankCore({
     seed: opts.seed, recipe: opts.comfort === 'choppy' ? 'choppy' : 'standard',
@@ -27,6 +27,7 @@ export function newSharedDeck(opts: {
   return {
     v: 1, rulesVersion: RULES_VERSION, deckNo: opts.deckNo, comfort: opts.comfort, seats: opts.seats, turn: 0, core,
     placedBy: [0, 0], lashesBy: [0, 0], moveNo: 0, last: null, undo: null, startedAt: opts.at,
+    ...(opts.prev ? { prev: opts.prev } : {}),
   };
 }
 
@@ -142,4 +143,16 @@ export function launchShared(doc: SharedDeckDoc, at: number, record: boolean): S
 
 export function countsAsJointWin(doc: SharedDeckDoc): boolean {
   return doc.placedBy[0] >= COUNTS_FROM && doc.placedBy[1] >= COUNTS_FROM;
+}
+
+/** The short record a new deck keeps of the launched one it replaces. */
+export function launchedDeck(doc: SharedDeckDoc): LaunchedDeck {
+  return { deckNo: doc.deckNo, score: doc.core.score, counts: countsAsJointWin(doc) };
+}
+
+/** Launched decks this member has not had their share of yet (`settled`: the last deck number they have), oldest first. */
+export function unsettledLaunches(doc: SharedDeckDoc | undefined, settled: number): LaunchedDeck[] {
+  if (!doc) return [];
+  const launched = [...(doc.prev ? [doc.prev] : []), ...(doc.core.status === 'finished' ? [launchedDeck(doc)] : [])];
+  return launched.filter((d) => d.deckNo > settled);
 }

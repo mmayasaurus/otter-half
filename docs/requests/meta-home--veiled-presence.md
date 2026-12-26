@@ -1,5 +1,8 @@
 # Request to the shell owner (src/core/shell) — from meta-home
 
+**Status: done.** The shell publishes through `shapePresence` and reads `veil` (`docs/api/shell.md`). The Float treats
+`at: 'unseen'` as not here as well. Nothing is left to do.
+
 **What.** The shell's own "partner is here" lines should respect a member who chose not to be seen.
 
 **Why.** While my quiet tide runs, or my presence level in the Locker is the private one, the Float hides my glow
@@ -14,4 +17,3 @@ says "Sam is in the Cove right now" gives it away.
 2. Treat a partner as not here while their shared document `meta-home.float/{memberId}` has `veil: true`:
    `useDoc<{ veil?: boolean }>('meta-home.float', partnerId).data?.veil === true`
 
-Until then only the Float itself is honest about it.

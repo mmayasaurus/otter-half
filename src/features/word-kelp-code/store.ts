@@ -1,7 +1,7 @@
 // Everything Kelp Code stores and sends (spec 5). The only file that touches the Match kit's actions and the documents.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { link } from '@/core/nav';
-import { matchActions, turnKey, useMatch, useMatches } from '@/core/match';
+import { matchActions, overKey, turnKey, useMatch, useMatches } from '@/core/match';
 import type { MatchDoc } from '@/core/match';
 import { ConflictError, OfflineError, db, newId, now, session, useCollection, useConnection, useMe } from '@/core/sdk';
 import type { BatchOp, Doc, Member } from '@/core/sdk';
@@ -31,10 +31,6 @@ const actions = matchActions(game);
 
 const inviteKey = (id: string) => `${MODULE_ID}:inv:${id}`;
 const nudgeKey = (id: string) => `${MODULE_ID}:nudge:${id}`;
-/** The Match kit's own key for its "game over" item (not exported there). */
-const overKey = (matchId: string) => `over:${matchId}`;
-/** Long enough for the kit's own notice to be in the outbox, so that ours, with the same key, takes its place. */
-const REPLACE_NOTICE_MS = 300;
 
 const report = (what: string) => (error: unknown) => console.warn(`${MODULE_ID}: ${what}`, error);
 
@@ -292,12 +288,6 @@ async function createDuel(inviteId: string, invite: Invite): Promise<string | nu
     const res = await actions.create({ vs: 'partner', first: 'me', config });
     if (!res.ok) return null;
     matchId = res.id;
-    const { me } = two();
-    const notice = {
-      feature: MODULE_ID, kind: 'turn' as const, key: turnKey(matchId), link: link(MODULE_ID, `/m/${matchId}`),
-      title: t('noticeReady', { mes: owns(me.name) }), body: t('noticeReadyBody', { n: cfg.length }),
-    };
-    setTimeout(() => notify.partner(notice).catch(report('ready notice not sent')), REPLACE_NOTICE_MS);
   }
   await db.del(COLL.invites, inviteId);
   notify.clear(inviteKey(inviteId)).catch(report('invite notice not cleared'));
@@ -390,15 +380,13 @@ const RETRY_MS = 4000;
 
 /**
  * One per live duel, mounted by App.tsx so it also works from the lobby. Hands my finished board to the match (the kit
- * keeps it sealed until both are in) and tells the first finisher when the reveal opens. The kit delivers a board that
- * was finished offline by itself once the connection is back.
+ * keeps it sealed until both are in, then tells the first finisher that the reveal is ready). A board that was finished
+ * offline is delivered as soon as the connection is back.
  */
 export function Settler({ duel }: { duel: Duel }): null {
-  const me = useMe();
   const { online } = useConnection();
-  const match = useMatch(game, duel.id);
-  const { play, sealedMove, status } = match;
-  const done = duel.live && duel.mine.status !== 'open' && match.match !== undefined && sealedMove === undefined;
+  const { match, play, sealedMove } = useMatch(game, duel.id);
+  const done = duel.live && duel.mine.status !== 'open' && match !== undefined && sealedMove === undefined;
   const [attempt, setAttempt] = useState(0);
   const board = useRef(duel.mine);
   useEffect(() => {
@@ -413,19 +401,6 @@ export function Settler({ duel }: { duel: Duel }): null {
     });
     return () => clearTimeout(timer);
   }, [done, online, attempt, play]);
-
-  const was = useRef(status);
-  useEffect(() => {
-    const ended = was.current === 'active' && status === 'finished';
-    was.current = status;
-    if (!ended || match.result?.reason === 'resign' || db.get(COLL.matches, duel.id)?.updatedBy !== me.id) return;
-    // Replaces the kit's item, whose title would give the winner away before the curtain opens.
-    const notice = {
-      feature: MODULE_ID, kind: 'info' as const, key: overKey(duel.id), link: link(MODULE_ID, `/m/${duel.id}`),
-      title: t('revealReady'), body: t('revealSub'),
-    };
-    setTimeout(() => notify.partner(notice).catch(report('reveal notice not sent')), REPLACE_NOTICE_MS);
-  }, [status, match.result, duel.id, me.id]);
   return null;
 }
 

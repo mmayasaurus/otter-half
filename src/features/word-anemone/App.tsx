@@ -1,6 +1,7 @@
 // Anemone: routes. /words and /soundings are Today with a sheet open.
 import { useNav } from '@/core/nav';
 import { useDayClose } from './hooks/useDayClose';
+import { useBloomNews } from './hooks/useMoments';
 import { Archive } from './screens/Archive';
 import { DayCard } from './screens/DayCard';
 import { GiftRing } from './screens/GiftRing';
@@ -12,6 +13,7 @@ import './anemone.css';
 export default function App() {
   const nav = useNav();
   useDayClose();
+  useBloomNews();
   const day = nav.match('/day/:dayKey');
   const replay = nav.match('/replay/:dayKey');
   const gift = nav.match('/ring/:mailId');

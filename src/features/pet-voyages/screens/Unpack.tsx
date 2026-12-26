@@ -23,6 +23,7 @@ import { passengers } from '../parts/Crew';
 import { DiscoveryCard } from '../parts/DiscoveryCard';
 import { LootList } from '../parts/LootList';
 import { PlaceArt } from '../parts/PlaceArt';
+import { SatchelArt } from '../parts/SatchelArt';
 import { ReplyChooser } from '../parts/ReplyChooser';
 import { StoryBeats } from '../parts/StoryBeats';
 
@@ -153,9 +154,16 @@ export function Unpack({ voyage, startAtQuestion, onSent, onLater }: {
             </p>
           </>
         )}
-        {card === 1 && <StoryBeats voyage={v} otters={otters} upTo={shown} />}
+        {card === 1 && (
+          <>
+            <PlaceArt id={v.destinationId} height={168} timeOfDay={v.sky.timeOfDay} tide={v.sky.tide} className="-mx-4 -mt-4">
+              <div className="absolute inset-x-0 bottom-3 flex justify-center"><Boat crew={passengers(v)} named={otters.named} size={128} still={reduced} /></div>
+            </PlaceArt>
+            <StoryBeats voyage={v} otters={otters} upTo={shown} />
+          </>
+        )}
         {card === 2 && (found ? <DiscoveryCard voyage={v} otters={otters} /> : <div className="grid place-items-center py-16"><Spinner /></div>)}
-        {card === 3 && <LootList voyage={v} lively />}
+        {card === 3 && <><SatchelArt width={220} className="mx-auto mt-2 -mb-2" /><LootList voyage={v} lively /></>}
         {card === LAST && story && me && (found
           ? <ReplyChooser found={found} blank={blankFor(story, me.id)} note={note} otter={otters.named(me.id)} duo={crewIds(v).length > 1} busy={busy} onSend={(r, l) => void send(r, l)} onLater={onLater} />
           : <div className="grid place-items-center py-16"><Spinner /></div>)}

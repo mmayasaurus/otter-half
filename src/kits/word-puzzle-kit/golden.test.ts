@@ -8,7 +8,7 @@ import {
 import { countingRng, FIXTURE_GRID_BAND, FIXTURE_RACK_BAND, fixtureDictionary } from './testing/fixture';
 import type { Rng } from './types';
 
-const GOLDEN_FOR_GEN = 1;
+const GOLDEN_FOR_GEN = 2;
 const dict = fixtureDictionary();
 const isDenied = (w: string) => dict.isDenied(w);
 const SEED = 12345;
@@ -38,19 +38,19 @@ const GENERATORS: Record<string, (rng: Rng) => unknown> = {
 const GOLDEN: Record<string, string> = {
   pickAnswer: 'towel',
   pickAnswerAvoid: 'creek',
-  grid4: 'gen:1,size:4,cells:e,x,l,r,t,m,a,t,d,e,n,i,i,m,d,c,stats:common:20,all:78',
-  grid5: 'gen:1,size:5,cells:h,e,p,l,b,o,t,l,n,a,d,m,s,r,e,a,e,k,e,u,s,t,o,l,i,stats:common:19,all:53',
-  grid4planted: 'gen:1,size:4,cells:i,n,a,p,v,d,n,l,w,e,i,t,n,d,e,a,stats:common:12,all:63',
-  ring: 'gen:1,heart:e,petals:a,c,i,l,p,r',
-  rack6: 'gen:1,letters:r,c,e,t,a,p,stats:common:9,all:43',
-  rack7: 'gen:1,letters:o,t,b,l,e,u,r,stats:common:4,all:36',
+  grid4: 'gen:2,size:4,cells:e,x,l,r,t,m,a,t,d,e,n,i,i,m,d,c,stats:common:20,all:78',
+  grid5: 'gen:2,size:5,cells:h,e,p,l,b,o,t,l,n,a,d,m,s,r,e,a,e,k,e,u,s,t,o,l,i,stats:common:19,all:53',
+  grid4planted: 'gen:2,size:4,cells:i,n,a,p,v,d,n,l,w,e,i,t,n,d,e,a,stats:common:12,all:63',
+  ring: 'gen:2,heart:e,petals:a,c,i,l,p,r',
+  rack6: 'gen:2,letters:r,c,e,t,a,p,stats:common:9,all:43',
+  rack7: 'gen:2,letters:o,t,b,l,e,u,r,stats:common:4,all:36',
   scramble: 'nktaelb',
-  ladder4: 'gen:1,start:ward,target:bake,par:3,commonPath:ward,card,care,cake,bake',
-  ladder5: 'gen:1,start:store,target:shale,par:3,commonPath:store,shore,share,shale',
+  ladder4: 'gen:2,start:ward,target:bake,par:3,commonPath:ward,card,care,cake,bake',
+  ladder5: 'gen:2,start:store,target:shale,par:3,commonPath:store,shore,share,shale',
   cipherKey: 'brnetvximphzjakdusyclqgofw',
-  cipherPuzzle: 'gen:1,cipherText:Jttc jt rf cit cmet dkkzy bc ytqta.,digest:1159073747,starters:t:e,c:t,j:m,k:o',
+  cipherPuzzle: 'gen:2,cipherText:Jttc jt rf cit cmet dkkzy bc ytqta.,digest:1159073747,starters:t:e,c:t,j:m,k:o',
   wordSearch:
-    'ok:true,grid:gen:1,size:8,cells:s,k,a,i,t,m,k,n,p,e,p,i,t,n,a,r,e,i,i,l,m,r,y,c,b,e,p,c,n,e,a,b,b,b,'
+    'ok:true,grid:gen:2,size:8,cells:s,k,a,i,t,m,k,n,p,e,p,i,t,n,a,r,e,i,i,l,m,r,y,c,b,e,p,c,n,e,a,b,b,b,'
     + 'e,p,x,t,k,e,l,c,p,i,c,n,i,c,e,t,c,y,a,a,b,e,e,a,l,k,r,l,n,l,messageCells:0,2,5,9,12,17,20,25,28,34,3'
     + '6,49,51,55,57,60,placements:word:kayak,start:6,dir:1,word:lantern,start:61,dir:5,word:picnic,start:4'
     + '2,dir:0,word:pebble,start:8,dir:1',

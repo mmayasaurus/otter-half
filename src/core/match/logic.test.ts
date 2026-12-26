@@ -15,7 +15,9 @@ import {
   fitId,
   hasAi,
   isMatchDoc,
+  isSealedTurn,
   isStale,
+  lockedIn,
   markId,
   mayMove,
   outcomeFor,
@@ -436,5 +438,25 @@ describe('derived ids', () => {
     expect(long).toMatch(/^[A-Za-z0-9._-]+$/);
     expect(fitId('a b/c')).toBe('a_b_c');
     expect(fitId(`${'x'.repeat(70)}.${'y'.repeat(40)}`)).toBe(long);
+  });
+});
+
+describe('a locked-in half of a simultaneous turn', () => {
+  const start = (players: Players, game = tideToss) =>
+    createMatch(game, { players, config: {}, seed: 's', now: 1, by: 'ana', aiLevel: null, seriesId: 'm1' }) as MatchDoc;
+  const view = (data: MatchDoc) => toView({ id: 'm1', rev: 1, data }, 'ana');
+
+  it('ends my turn, for this step only', () => {
+    const v = view(start(['ana', 'bo']));
+    expect(v.myTurn).toBe(true);
+    expect(lockedIn(v, new Set([sealedId('m1', 0, 0)])).myTurn).toBe(false);
+    expect(lockedIn(v, new Set([sealedId('m1', 0, 1)]))).toBe(v); // the partner's half
+    expect(lockedIn(v, new Set([sealedId('m1', 1, 0)]))).toBe(v); // another step
+  });
+
+  it('exists only in running matches between partners', () => {
+    expect(isSealedTurn(start(['ana', 'bo']))).toBe(true);
+    expect(isSealedTurn(start(['ana', 'ai']))).toBe(false);
+    expect(isSealedTurn(abandonMatch(start(['ana', 'bo']), 5))).toBe(false);
   });
 });

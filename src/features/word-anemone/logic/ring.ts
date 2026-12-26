@@ -2,7 +2,7 @@
 import { rng } from '@/core/gamekit';
 import { hashSeed } from '@/kits/word-kit';
 import type { Dictionary } from '@/kits/word-kit';
-import { RING_PACK, ringFromPack, seededIndex, solveRing } from '@/kits/word-puzzle-kit';
+import { ringFromPack, ringIndexAt, solveRing } from '@/kits/word-puzzle-kit';
 import type { RingPuzzle } from '@/kits/word-puzzle-kit';
 import { DRIFT_TRIES, EPOCH_DAY, MIN_REQUIRED, MODULE } from '../config';
 import type { DayKey, RingPayload } from '../types';
@@ -22,11 +22,11 @@ export function addDays(dayKey: DayKey, n: number): DayKey {
 }
 
 /**
- * Pack index for a day: no repeat within a cycle of `size` days, a new order for each cycle and each Raft.
- * `skip` steps over rings the dictionary has drifted away from.
+ * Pack index for a day, in an order of each Raft's own. The kit walks sets of seven letters, so the same letters
+ * (and the full bloom they spell) are more than a year apart. `skip` steps over rings the dictionary has drifted from.
  */
-export function ringIndexForDay(spaceId: string, dayKey: DayKey, skip = 0, size = RING_PACK.length): number {
-  return seededIndex(size, hashSeed(MODULE, 'ring-cycle', spaceId), dayNumber(dayKey) + skip);
+export function ringIndexForDay(spaceId: string, dayKey: DayKey, skip = 0): number {
+  return ringIndexAt(hashSeed(MODULE, 'ring-cycle', spaceId), dayNumber(dayKey) + skip);
 }
 
 export const ringLetters = (puzzle: Pick<RingPuzzle, 'heart' | 'petals'>): string => puzzle.heart + puzzle.petals.join('');

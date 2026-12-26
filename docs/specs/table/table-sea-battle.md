@@ -113,8 +113,8 @@ height goes above the top row. There is never a page scroll.
   seed, so a fleet can never be worked out from the seed.
 - **Draft.** The arrangement lives in a module-level `Map<matchId, Fleet>`, so leaving the screen and coming back keeps
   it. A full reload deals a new suggestion.
-- **Top row:** "Anchor your fleet. Drag a boat, or tap it and then the water." Once the partner is ready: "Robin's
-  fleet is anchored. Take your time."
+- **Top row:** "This fleet is ready. Drag a boat to move it, or tap it and then the water." Once the partner is ready:
+  "Robin's fleet is anchored. Take your time." (The shell's coach line never shows here, because a fleet is always proposed.)
 - **Bottom row:** **Shuffle** (new random fleet) and **Turn** (enabled when a boat is selected), both 44 px tall.
 - **Turn bar:** primary **Drop anchor**, always enabled because the fleet is always valid.
 
@@ -132,9 +132,11 @@ The View owns this drag. Each boat has one absolutely positioned hit area in `Bo
 The cell buttons underneath give the same abilities to the keyboard and screen readers.
 
 **Proposing.** Whenever `interactive` is true, my side is not placed, and the draft's code differs from the code of
-`proposed` (or `proposed` is null), call `propose({ t: 'place', fleet })`. **Compare codes first:** under the
-`preview` policy, proposing the same move twice commits it. **Undo** in the turn bar clears `proposed`; the View
-answers by restoring the fleet the chart opened with, then proposes that.
+`proposed` (or `proposed` is null), call `propose({ t: 'place', fleet })`. **Compare codes first**, or the effect proposes on
+every render. (With `multiStep` a second identical proposal never commits; only the button does.) **Undo** in the turn bar
+clears `proposed`; the View answers by restoring the fleet the chart opened with, then proposes that. It counts as Undo only
+when `proposed` went from a fleet to null while `interactive` was true before and after and `session.busy` is false. The shell
+also clears `proposed` when a commit starts, when a move is refused and when a Catch-up begins; then keep the draft.
 
 ### 3.3 Waiting for the other fleet
 
@@ -172,8 +174,15 @@ name in the caption: "That's the Damp Biscuit. One plonk so far."
 - When exactly `pebbles(view, me)` cells are chosen, call `propose({ t: 'fire', cells })`, cells sorted ascending. With
   fewer, call `cancel()` if something was proposed. All pebbles must be used: a volley cannot be repeated, so a
   half-empty one by accident would sting.
-- `proposed` turning null normally means "clear local steps". Set a ref before the View's own `cancel()` so that
-  picking up one pebble does not drop the other two.
+- **Pebbles and `proposed`.** The shell sets `proposed` to null the moment **Fire** is pressed, before the server answers, and
+  puts the volley back if the phone turned out to be offline. So:
+  - while `session.busy` or not `interactive`, leave the local pebbles alone; clear them when my own volley
+    count (`view.volleys[me]`) has grown, or when it is no longer my go;
+  - `proposed` null while still `interactive`, and not through the View's own `cancel()` (keep a ref), is **Undo**: clear them.
+    The ref is what lets one pebble be picked up without dropping the other two;
+  - `proposed` is a volley that differs from the local pebbles (offline hold): adopt its cells.
+- **Hint** (practice, the shell's lamp): draw `p.hint`. A `fire` hint puts a `hint` mark on its cells and places no pebble; a
+  `place` hint replaces the draft fleet, exactly like **Shuffle**.
 - **Fleet strip:** five silhouettes of the fleet on the shown chart, at their true relative lengths. Sunk ones are
   tilted, dimmed and struck through; tapping one says "The Damp Biscuit, a sloop. Found." To the right on my go: one dot
   per pebble, filled while still in hand.
@@ -514,7 +523,6 @@ Demos are `<Board>` without `onCell`, 200 px high, from fixed data. The shell ad
 |---|---|
 | Our Rules toggle `lastReply` | "Last reply" · help: "If the starter finds the fleet first, the other player gets one final volley when it could level things." |
 | Preset `classic` | "Classic" · "An 8 by 8 chart, five boats each, three pebbles a go." |
-| Coach, first anchoring | "This fleet is ready to go. Move any boat you like." |
 | Coach, first aim | "Pick three patches of fog, then Fire." |
 | Coach, first loose hit | "Something's there. Try the water next to it." |
 | Coach, last reply (thrower) | "One last volley. Find what's left and it's a draw." |
@@ -630,7 +638,7 @@ splashes beside it and looks `worried` for a second after a hit. In practice a s
 4. A new match can be made ready with one tap on **Drop anchor**; the suggested fleet is always valid.
 5. Boats can be moved and turned by drag, by taps alone, and by keyboard alone. No sequence produces an overlapping or
    overhanging fleet.
-6. Moving a boat away and back does not commit the fleet. Only the button does (or the shell's own preview rule).
+6. Moving a boat away and back does not commit the fleet. Only the button does.
 7. Both phones press **Drop anchor** at the same moment: both fleets are kept and no error appears.
 8. **Fire** is unavailable with fewer than three pebbles, shows "Can't be taken back", and no Undo is offered afterwards.
    Picking up one pebble leaves the other two in place.
@@ -681,12 +689,17 @@ export const def: TableGameDef<SeaState, SeaMove, SeaEvent, SeaRules> = {
                { id: 'light-6', label: 'Two pebbles for six volleys', apply: () => ({}) }],
   rulesPages, View,
   bot: { connect: () => connectBot(() => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), botSpec),
-         levels: ['ripple', 'swell', 'surge'] },
-  scoreLines, feats: (final) => featsOf(final),
-  layout: { multiStep: true, cellPx: 41, minViewPx: 428, primaryLabel: 'All set' },     // see A1
+         levels: ['ripple', 'swell', 'surge'], card: (level) => levelCard(botSpec, level), lines: TIDE_LINES },
+  scoreLines, feats: (final) => featsOf(final), coach,
+  layout: { multiStep: true, cellPx: 41, minViewPx: 428, ownSounds: true,
+            primaryLabel: (view, me) => (view.sides[me].placed ? 'Fire' : 'Drop anchor'),
+            bothStatus: 'Anchor your fleet. {name} can do it at the same time.' },
   comfort: { looks: BOARD_LOOKS },
 };
 ```
+
+`coach(view, me)`: null while my side is not anchored; `reply !== null` → the last-reply line; no volley of mine yet → the first-aim
+line; a hit on the other side that belongs to no found boat → the loose-hit line; else null. It reads the masked view only.
 
 `multiStep: true` makes the shell skip its own legality check, which this game needs because `legalMoves` is a sample.
 
@@ -726,22 +739,24 @@ Test hooks: each of **my own** boats, and any boat visible after it is found, ha
 
 | # | Assumption or ask | Fallback |
 |---|---|---|
-| A1 | **Ask, shell:** `layout.primaryLabel` may also be a function `(view, me) => string`, so that anchoring reads **Drop anchor** and throwing reads **Fire**. File `docs/requests/table-sea-battle--shell-primary-label.md`. | The fixed label "All set", which fits both. Change the texts that say "press Fire" to match, and use that label in the e2e. |
-| A2 | With `multiStep` and no proposal, the disabled primary shows `primaryLabel`, not "End turn" (same as `table-code-breaker` A5). | Cosmetic; note it. |
+| A1 | `layout.primaryLabel` as a function `(view, me) => string`. **Built** in the shell; no request needed. | – |
+| A2 | With `multiStep` and no proposal, the disabled primary shows `primaryLabel`. **Built.** | – |
 | A3 | Views show charts after the end themselves, because `TableGameDef` has no slot for the result or Fair Shake card. | None needed. |
-| A4 | Board-kit drag and loupe are riders that may not exist yet. v1 uses neither. | None needed. |
+| A4 | Board-kit drag and loupe are both built (`BOARD_CAPS`). v1 needs neither: the kit drags a token from cell to cell, a boat spans several cells, so the View's own layer (3.2) stays. | – |
 | A5 | `Board` supports `underlay`, `overlay`, `describeCell` and `reserve` from day one, as its spec says. | Position boats and fog in a sibling `<svg>` with the same viewBox under a transparent board. |
 | A6 | The bot kit compares moves only through `moveKey`, which uses `encode` (4.10). | Hand the shell a small `ShellBotHandle` that calls `pickVolley` on `viewFor(view, seat)` on the main thread and waits 600 ms. |
 | A7 | After a `stale` commit the shell retries once only if `moveKey(m)` is in `session.legal`; our sampled list may not contain the volley. | The pebbles are cleared and the member aims again. Rare, since only one seat can fire. |
 | A8 | "Call it" leaves `view` masked and fills `session.fair.finalState`. | The fog stays; nothing breaks. |
 
-The shell spec available while this was written ends at its section 4.15; re-read it when it is complete.
+Two more facts from the shell's code. My own volley reaches `playing` only after the server has accepted it, so no result can be
+peeked at; between **Fire** and that moment show the pebbles hovering while `session.busy`. While I am still anchoring, my partner's
+`placed` commit arrives without `playing` (the view just changes), so the top row must read `view.sides[other].placed`.
 
 ### 11.5 Risks
 
 - **A leak through the interface**, not the engine: a hit drawn differently at a boat's end, an aria-label, a test attribute, an animation at
   a hidden position. The "swap the hidden fleet" test covers data; check the DOM by hand on two real screens.
-- **Accidental commit while anchoring** by proposing an identical fleet twice (3.2). Guard it and test it.
+- **A propose loop while anchoring** if codes are not compared first (3.2). Guard it and test it.
 - **Lost pebbles** when `cancel()` clears `proposed` (3.4). Use the ref.
 - **Drag against page gestures** on iOS. The tap route must be complete, so drag can be cut without losing anything.
 - **Scope.** Cut in this order: otter peeking, crew with teapot, fog wave, drag. Never cut masking, the Last Reply, or tests.
@@ -755,11 +770,20 @@ in the engine and no new interface); the Tide at three levels, offline; end reve
 **Later, in this order:**
 
 1. **No touching**, then **Salvo** (4.11): small engine branches, no new layout.
-2. **Big chart, single shots**, once the board kit has its loupe.
+2. **Big chart, single shots**, with the board kit's loupe.
 3. **One-phone mode**, when core and the shell enable `tabletop`. Check that nothing hidden is mounted behind the curtain.
-4. **Hint** in practice: the cell with the most `heat`, shown with the `hint` mark.
-5. **Harbour log:** after ten matches together, a shared card with habits both can already see in finished matches ("Robin's ketch likes the
+4. **Harbour log:** after ten matches together, a shared card with habits both can already see in finished matches ("Robin's ketch likes the
    left edge"), and a list of boat names found so far.
-6. **Name your own fleet:** five names per member, used instead of the drawn ones.
+5. **Name your own fleet:** five names per member, used instead of the drawn ones.
 
 Never: a throwing timer, "your partner is waiting" reminders, a sign that shows how long someone took to anchor, or warship styling.
+
+### 11.7 Changes (review of 26 December 2026)
+
+Rules, state, codes, vectors and presets are unchanged. Checked against the kits' code:
+
+1. `def`: `primaryLabel` is now the function form ("Drop anchor" / "Fire"); added `ownSounds`, `bothStatus`, `coach`, and the bot's
+   `card` and `lines`. Drop the request file of the old A1.
+2. 3.2 and 3.4: when `proposed` becomes null, and when the draft or the pebbles are kept, cleared or adopted.
+3. The practice hint is in v1, because the shell always offers its lamp when a bot is connected.
+4. The first-anchoring coach line moved into the top row.

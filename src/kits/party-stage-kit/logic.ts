@@ -112,7 +112,7 @@ export function segmentHighlights(
   const foldSafe = lower.length === text.length;
   for (const h of highlights ?? []) {
     const word = typeof h?.word === 'string' ? h.word : '';
-    if (word === '') continue;
+    if (word.trim() === '') continue;
     const needle = foldSafe ? word.toLowerCase() : word;
     const hay = foldSafe ? lower : text;
     if (foldSafe && needle.length !== word.length) continue;

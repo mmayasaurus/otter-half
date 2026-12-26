@@ -2,6 +2,7 @@
 // README: lobby, launch links, free, daily and challenge runs, results, and a live best-of-three.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newId } from '@/core/sdk';
+import { useWallet } from '@/core/services';
 import { Button, Spinner } from '@/core/ui';
 import {
   ArcadeLobby, ArcadeShell, Hud, LaunchNotice, LiveLobby, PartnerPane, ResultsScreen, SeriesScore, getVariant, newSeed,
@@ -106,6 +107,12 @@ function Live({ onExit }: { onExit: () => void }) {
   );
 }
 
+/** What the kit's rewards really paid: the results list only names credits that were quick to answer. */
+function Purse() {
+  const { shells, pearls } = useWallet();
+  return <p className="text-center text-sm text-ink-2 nums" data-testid="demo-purse">In the shared purse: {shells} Shells, {pearls} Pearls</p>;
+}
+
 export function DemoGame() {
   const launch = useArcadeLaunch(GAME, RULES_VERSION);
   const [screen, setScreen] = useState<Screen>({ at: 'lobby' });
@@ -169,5 +176,5 @@ export function DemoGame() {
   if (launch.kind !== 'lobby' && launch.kind !== 'mode' && !('state' in launch && launch.state === 'play')) {
     return <LaunchNotice launch={launch} onBack={launch.clear} onFreeRun={(seed) => { launch.clear(); start(seed ?? newSeed(), { kind: 'free' }); }} />;
   }
-  return <ArcadeLobby gameId={GAME} modes={modes} howTo={HOW_TO} />;
+  return <ArcadeLobby gameId={GAME} modes={modes} howTo={HOW_TO} extras={<Purse />} />;
 }

@@ -41,8 +41,6 @@ function usePush(): PushView {
   return loaded === undefined ? 'loading' : loaded === null ? null : pushFrom(loaded);
 }
 
-const RAFT_KEYS = false;
-
 export const hooks: HooksPort = {
   usePaw: () => {
     const { mine, theirs, complete, metToday, holds } = usePawHold();
@@ -58,13 +56,13 @@ export const hooks: HooksPort = {
     const { features } = useFeatures();
     return useMemo(() => new Set(features.filter((f) => f.status !== 'hidden').map((f) => f.id)), [features]);
   },
-  // The Raft's server has no keys yet (meta-settings answers "not available"), so there is no plank, no banner and
-  // no key day: nobody is offered something that cannot be saved. The day it has them, this one flag turns them on.
+  // While meta-settings says keys are not available there is no plank, no banner and no key day: nobody is offered
+  // something that cannot be saved.
   useRaftKey: () => {
     const { has, wordsOnThisPhone, make } = useRaftKey();
-    const { theirs } = useRaftKeyStatus();
+    const { available, theirs } = useRaftKeyStatus();
     return {
-      available: RAFT_KEYS, mine: has, theirs, words: wordsOnThisPhone,
+      available, mine: has, theirs, words: wordsOnThisPhone,
       make: async () => {
         try {
           return await make();

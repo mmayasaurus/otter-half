@@ -9,9 +9,9 @@ describe('pinLink', () => {
   const rows: [EntryId, { length?: string; scape?: string }, string][] = [
     ['even-tide', { length: '3 min' }, '/new?title=Even%20Tide%2C%203%20min&icon=%F0%9F%8C%8A&tiny=Three%20slow%20breaths&kind=breath&launch=breath-even'],
     ['long-ebb', { length: '1 min' }, '/new?title=Long%20Ebb%2C%201%20min&icon=%F0%9F%8C%8A&tiny=Three%20slow%20breaths&kind=breath&launch=breath-ebb'],
-    ['four-corners', {}, '/new?title=Four%20Corners&icon=%F0%9F%8C%8A&tiny=Three%20slow%20breaths&kind=breath'],
-    ['lullaby-count', {}, '/new?title=Lullaby%20Count&icon=%F0%9F%8C%8A&tiny=Three%20slow%20breaths&kind=breath'],
-    ['double-sip', {}, '/new?title=Double%20Sip&icon=%F0%9F%8C%8A&tiny=Three%20slow%20breaths&kind=breath'],
+    ['four-corners', {}, '/new?title=Four%20Corners&icon=%F0%9F%8C%8A&tiny=Three%20slow%20breaths&kind=breath&launch=breath-corners'],
+    ['lullaby-count', {}, '/new?title=Lullaby%20Count&icon=%F0%9F%8C%8A&tiny=Three%20slow%20breaths&kind=breath&launch=breath-lullaby'],
+    ['double-sip', {}, '/new?title=Double%20Sip&icon=%F0%9F%8C%8A&tiny=Three%20slow%20breaths&kind=breath&launch=breath-sip'],
     ['sense-sweep', {}, '/new?title=Sense%20Sweep&icon=%F0%9F%90%9A&tiny=Name%20three%20things%20I%20can%20see&kind=grounding&launch=grounding'],
     ['unknot', {}, '/new?title=Unknot&icon=%F0%9F%AA%A2&tiny=Drop%20my%20shoulders%20once&kind=release&launch=release'],
     ['listen', { scape: 'Swell' }, '/new?title=A%20few%20minutes%20of%20Swell&icon=%F0%9F%8E%A7&tiny=One%20minute%20of%20sound&kind=sound&launch=sound'],

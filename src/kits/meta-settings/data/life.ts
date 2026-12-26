@@ -62,7 +62,8 @@ async function online<T extends LeaveResult>(run: () => Promise<T>): Promise<T |
 const TAG = 'raft:life';
 
 /**
- * Gives thirty days' notice; alone aboard, removes the Raft at once instead. `erasePrivateNow` is for a later stage
+ * Gives thirty days' notice; alone aboard, removes the Raft at once instead ('changed': a partner has just joined, so
+ * nothing was removed). `erasePrivateNow` is for a later stage
  * and does nothing yet. Call it only from a confirmed hold.
  */
 export function leaveRaft(_o: { erasePrivateNow: boolean }): Promise<LeaveResult> {
@@ -70,6 +71,9 @@ export function leaveRaft(_o: { erasePrivateNow: boolean }): Promise<LeaveResult
   if (!me) return Promise.resolve({ ok: false });
   return online(async () => {
     if (!partner) {
+      // An empty change answers with the Raft as the server has it now: someone may have come aboard a moment ago.
+      await session.updateMe({});
+      if (session.get().partner) throw new Stopped('changed');
       await session.deleteSpace();
       return { ok: true };
     }
@@ -95,7 +99,7 @@ export async function keepRaft(): Promise<{ ok: boolean; reason?: 'offline' }> {
     let was = false;
     await db.update<LifeDoc>(LIFE, LIFE_ID, (cur) => {
       was = readLife(cur).state === 'winding-down';
-      return { v: 1, state: 'together' };
+      return was ? { v: 1, state: 'together' } : undefined;
     });
     if (was) {
       await sendToPartner({

@@ -54,7 +54,16 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
+vi.setConfig({ testTimeout: 60_000 }); // this suite often shares the machine with a hundred others
+
 const settle = (ms = 30) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+/** Tries again until it stops throwing: on a busy machine no fixed pause is ever long enough. */
+async function until<T>(attempt: () => T): Promise<T> {
+  for (const end = Date.now() + 20_000; ;) {
+    try { return attempt(); } catch (e) { if (Date.now() > end) throw e; }
+    await settle(20);
+  }
+}
 /** Renders one partner's phone and returns its element. Dialogs, sheets and toasts land in the body. */
 async function phone(me: typeof ROBIN, ui: ReactNode): Promise<HTMLElement> {
   const host = document.createElement('div');
@@ -72,7 +81,8 @@ const named = (name: string | RegExp, sel = 'button, [role="menuitem"], [role="s
   if (!el) throw new Error(`nothing named ${String(name)} in: ${document.body.textContent}`);
   return el;
 };
-const click = async (el: Element, ms?: number) => {
+const click = async (target: Element | (() => Element), ms?: number) => {
+  const el = target instanceof Element ? target : await until(target);
   await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
   await settle(ms);
 };
@@ -99,9 +109,9 @@ describe('ComfortPanel', () => {
     raft.set(SAGE.id, 'warm', true);
     const host = await phone(ROBIN, <ComfortPanel />);
     expect(all('[aria-pressed]', host)).toHaveLength(0); // closed until asked for
-    await click(named(/^Topics to leave out/, 'button', host));
-    await click(named(/^Kinds of cards to leave out/, 'button', host));
-    expect(all('[aria-pressed]', host)).toHaveLength(12);
+    await click(() => named(/^Topics to leave out/, 'button', host));
+    await click(() => named(/^Kinds of cards to leave out/, 'button', host));
+    await until(() => expect(all('[aria-pressed]', host)).toHaveLength(12));
     expect(all('[aria-pressed="true"]', host)).toHaveLength(0);
     expect(all('[role="switch"][aria-checked="true"]', host)).toHaveLength(0);
     expect(host.textContent).not.toContain('Sage');
@@ -110,8 +120,8 @@ describe('ComfortPanel', () => {
 
   it('writes my choices privately and never celebrates them', async () => {
     const host = await phone(ROBIN, <ComfortPanel />);
-    await click(named(/^Topics to leave out/, 'button', host));
-    await click(named('Money', 'button', host));
+    await click(() => named(/^Topics to leave out/, 'button', host));
+    await click(() => named('Money', 'button', host));
     expect(all('[aria-pressed="true"]', host).map((e) => e.textContent)).toEqual(['Money']);
     const writes = raft.phones[ROBIN.id].log.filter((op) => op.coll === FENCES);
     expect(writes.length).toBeGreaterThan(0);
@@ -121,11 +131,11 @@ describe('ComfortPanel', () => {
 
   it('says Warm is in play only while both have it on', async () => {
     const host = await phone(ROBIN, <ComfortPanel />);
-    await click(named(/^Warm/, '[role="switch"]', host));
+    await click(() => named(/^Warm/, '[role="switch"]', host));
     expect(raft.switches[ROBIN.id].warm).toBe(true);
     expect(host.textContent).not.toContain('Warm cards are in play.');
     await act(async () => raft.set(SAGE.id, 'warm', true));
-    expect(host.textContent).toContain('Warm cards are in play.');
+    await until(() => expect(host.textContent).toContain('Warm cards are in play.'));
     await act(async () => raft.set(SAGE.id, 'warm', false));
     expect(host.textContent).not.toContain('Warm cards are in play.');
   });
@@ -143,18 +153,18 @@ describe('PackShelf', () => {
 
   it('names every state, and keeps the last pack in play', async () => {
     const host = await phone(ROBIN, <PackShelf deck={shelfDeck()} />);
-    expect(host.textContent).toContain('12 cards · In play');
-    expect(host.textContent).toContain('8 cards · Off');
-    expect(host.textContent).toContain('Opens at Bond level 5');
-    expect(host.textContent).toContain('Opens on day 100');
+    await until(() => expect(host.textContent).toContain('12 cards · In play'));
+    await until(() => expect(host.textContent).toContain('8 cards · Off'));
+    await until(() => expect(host.textContent).toContain('Opens at Bond level 5'));
+    await until(() => expect(host.textContent).toContain('Opens on day 100'));
     const [core, theme] = all('[role="switch"]', host);
     await click(core);
     expect(core.getAttribute('aria-checked')).toBe('true');
-    expect(page()).toContain('Keep at least one pack in play.');
+    await until(() => expect(page()).toContain('Keep at least one pack in play.'));
     await click(theme);
-    expect(theme.getAttribute('aria-checked')).toBe('true');
+    await until(() => expect(theme.getAttribute('aria-checked')).toBe('true'));
     await click(core);
-    expect(core.getAttribute('aria-checked')).toBe('false');
+    await until(() => expect(core.getAttribute('aria-checked')).toBe('false'));
   });
 
   it('rests warm packs until both switches are on, without loading them', async () => {
@@ -162,16 +172,16 @@ describe('PackShelf', () => {
     raft.set(SAGE.id, 'warm', true);
     const host = await phone(ROBIN, <PackShelf deck={deck} />);
     await phone(SAGE, <><PackShelf deck={deck} /><Peek deck={deck} out={{}} /></>);
-    expect(all('button[aria-label="Warm. Resting"]')).toHaveLength(2); // the same on both phones
+    await until(() => expect(all('button[aria-label="Warm. Resting"]')).toHaveLength(2)); // the same on both phones
     expect(warmLoad).not.toHaveBeenCalled();
-    await click(named('Warm. Resting', 'button', host));
-    expect(page()).toContain("Nobody sees the other's choice.");
-    await click(named('Open Comfort'));
-    expect(raft.opened).toEqual(['comfort']);
+    await click(() => named('Warm. Resting', 'button', host));
+    await until(() => expect(page()).toContain("Nobody sees the other's choice."));
+    await click(() => named('Open Comfort'));
+    await until(() => expect(raft.opened).toEqual(['comfort']));
     await act(async () => raft.set(ROBIN.id, 'warm', true));
     await settle();
-    expect(all('button[aria-label="Warm. Resting"]')).toHaveLength(0);
-    expect(warmLoad).toHaveBeenCalled();
+    await until(() => expect(all('button[aria-label="Warm. Resting"]')).toHaveLength(0));
+    await until(() => expect(warmLoad).toHaveBeenCalled());
   });
 });
 
@@ -181,10 +191,11 @@ describe('DeckProgress', () => {
     const out: { handle?: DeckHandle<Line> } = {};
     const host = await phone(ROBIN, <><DeckProgress deck={deck} /><Peek deck={deck} out={out} /></>);
     const bar = () => all('[role="progressbar"]', host)[0];
-    expect(bar().getAttribute('aria-valuetext')).toBe('First tide, fresh deck');
+    await until(() => expect(bar().getAttribute('aria-valuetext')).toBe('First tide, fresh deck'));
+    await until(() => expect(out.handle?.status).toBe('ready'));
     await act(async () => { await out.handle!.deal(6); });
     await settle();
-    expect(host.textContent).toBe('First tide · about halfway');
+    await until(() => expect(host.textContent).toBe('First tide · about halfway'));
     expect(host.textContent).not.toMatch(/\d/);
   });
 });
@@ -201,12 +212,12 @@ describe('CardMenu', () => {
     const mine = await phone(ROBIN, <Row deck={deck} id="tt-0001" />);
     const other = await phone(SAGE, <Row deck={deck} id="tt-0001" />);
     await open(mine);
-    await click(named('Heart'), 300);
+    await click(() => named('Heart'), 300);
     expect(fx.played).toEqual(['pop']);
     await open(other);
-    await click(named('Heart'), 300); // still "Heart": nothing gives my choice away
+    await click(() => named('Heart'), 300); // still "Heart": nothing gives my choice away
     expect(fx.played).toEqual(['pop', 'match']);
-    expect(page()).toContain("That one's in your Ours pile.");
+    await until(() => expect(page()).toContain("That one's in your Ours pile."));
   });
 
   it('retires for both without naming anyone, and Undo brings the card back', async () => {
@@ -215,24 +226,25 @@ describe('CardMenu', () => {
     const mine = await phone(ROBIN, <Row deck={deck} id="tt-0002" onRetired={gone} />);
     const other = await phone(SAGE, <Row deck={deck} id="tt-0002" />);
     await open(mine);
-    await click(named('Not for us'), 300);
-    expect(page()).toContain('No one is told who chose.');
-    await click(named('Retire it'), 300);
-    expect(gone).toHaveBeenCalledOnce();
-    expect(all('[data-source]', other)[0].dataset.source).toBe('resting');
-    expect(page()).toContain('Gone. Plenty more in the sea.');
-    await click(named('Undo'));
-    expect(all('[data-source]', other)[0].dataset.source).toBe('pack');
+    await click(() => named('Not for us'), 300);
+    await until(() => expect(page()).toContain('No one is told who chose.'));
+    await click(() => named('Retire it'), 300);
+    await until(() => expect(gone).toHaveBeenCalledOnce());
+    await until(() => expect(all('[data-source]', other)[0].dataset.source).toBe('resting'));
+    await until(() => expect(page()).toContain('Gone. Plenty more in the sea.'));
+    await click(() => named('Undo'));
+    await until(() => expect(all('[data-source]', other)[0].dataset.source).toBe('pack'));
   });
 
   it('keeps a note on this phone', async () => {
     const mine = await phone(ROBIN, <Row deck={smallDeck()} id="tt-0003" />);
     await open(mine);
-    await click(named("Something's off"), 300);
+    await click(() => named("Something's off"), 300);
     expect((named('Just note it') as HTMLButtonElement).disabled).toBe(true);
-    await click(named('Just dull', 'button, [role="radio"], [role="option"]'));
-    await click(named('Just note it'), 300);
-    expect(page()).toContain('Noted on this phone.');
+    await click(() => named('Just dull', 'button, [role="radio"], [role="option"]'));
+    await click(() => named('Just note it'), 300);
+    await until(() => expect(page()).toContain('Noted on this phone.'));
+    await until(() => expect(device.size).toBe(1));
     expect((await readFlags()).at(-1)).toMatchObject({ cardId: 'tt-0003', why: 'dull' });
     expect(raft.raft.dump().filter(({ row }) => JSON.stringify(row).includes('dull'))).toEqual([]);
   });
@@ -242,7 +254,7 @@ describe('CardMenu', () => {
     const names = () => all('[role="menu"] [role^="menuitem"]').map((e) => e.textContent?.trim());
     const mine = await phone(ROBIN, <Row deck={deck} id="btl_x" authorId={SAGE.id} />);
     await open(mine);
-    expect(names()).toEqual(['Heart', 'Save for later']);
+    await until(() => expect(names()).toEqual(['Heart', 'Save for later']));
   });
 
   it('edits and removes my own bottle', async () => {
@@ -253,17 +265,17 @@ describe('CardMenu', () => {
     const stored = () => raft.raft.dump(CUSTOM).map(({ row }) => row.data);
     const host = await phone(ROBIN, <Row deck={deck} id="btl_mine1" authorId={ROBIN.id} />);
     await open(host);
-    await click(named('Edit'), 300);
-    const box = all<HTMLTextAreaElement>('textarea')[0];
+    await click(() => named('Edit'), 300);
+    const box = await until(() => { const [el] = all<HTMLTextAreaElement>('textarea'); if (!el) throw new Error('no text box yet'); return el; });
     expect(box.value).toBe('First draft of it');
     await type(box, 'Second draft of it');
-    await click(named(/^Keep it a surprise/, '[role="switch"]'));
-    await click(named('Save', 'button'), 300);
+    await click(() => named(/^Keep it a surprise/, '[role="switch"]'));
+    await click(() => named('Save', 'button'), 300);
     expect(stored()).toEqual([expect.objectContaining({ text: 'Second draft of it', sealed: false })]);
     await open(host);
-    await click(named('Remove'), 300);
-    await click(named('Remove it'), 300);
-    expect(stored()).toEqual([]);
+    await click(() => named('Remove'), 300);
+    await click(() => named('Remove it'), 300);
+    await until(() => expect(stored()).toEqual([]));
   });
 });
 
@@ -273,14 +285,14 @@ describe('BottleEditor', () => {
 
   it('checks the length in code points and explains what is wrong', async () => {
     const host = await phone(ROBIN, <BottleEditor slot={slot} />);
-    expect(host.textContent).toContain('0 / 140');
-    await click(named('Cork it', 'button', host));
-    expect(host.textContent).toContain("A few more words and it's a card.");
+    await until(() => expect(host.textContent).toContain('0 / 140'));
+    await click(() => named('Cork it', 'button', host));
+    await until(() => expect(host.textContent).toContain("A few more words and it's a card."));
     await type(box(), '🦦'.repeat(140));
-    expect(host.textContent).toContain('140 / 140');
+    await until(() => expect(host.textContent).toContain('140 / 140'));
     expect((named('Cork it', 'button', host) as HTMLButtonElement).disabled).toBe(false);
     await type(box(), '🦦'.repeat(141));
-    expect(host.textContent).toContain('Too long');
+    await until(() => expect(host.textContent).toContain('Too long'));
     expect((named('Cork it', 'button', host) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -295,10 +307,10 @@ describe('BottleEditor', () => {
     await phone(ROBIN, <BottleEditor slot={slot} />);
     await phone(SAGE, <Look />);
     await type(box(), 'What did we almost name the boat?');
-    await click(named('Cork it'), 200);
-    expect(page()).toContain("Corked. It will wash up when it's ready.");
-    expect(fx.played).toEqual(['tone', 'pop']);
-    expect(seen).toEqual({ waiting: 1, text: '[]' });
+    await click(() => named('Cork it'), 200);
+    await until(() => expect(page()).toContain("Corked. It will wash up when it's ready."));
+    await until(() => expect(fx.played).toEqual(['tone', 'pop']));
+    await until(() => expect(seen).toEqual({ waiting: 1, text: '[]' }));
   });
 
   it('stops at thirty waiting bottles', async () => {
@@ -307,7 +319,7 @@ describe('BottleEditor', () => {
         data: { deckId: slot.deckId, authorId: ROBIN.id, text: `bottle ${i}`, sealed: true, at: i } }]);
     }
     const host = await phone(ROBIN, <BottleEditor slot={slot} />);
-    expect(host.textContent).toContain('Thirty bottles are already drifting. Let a few wash up first.');
+    await until(() => expect(host.textContent).toContain('Thirty bottles are already drifting. Let a few wash up first.'));
     expect((named('Cork it', 'button', host) as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -323,16 +335,17 @@ describe('DeckCompleteCeremony', () => {
     function Stage() { return useDeck(deck).justCompletedCycle ? <DeckCompleteCeremony deck={deck as Deck<unknown>} onClose={closed} /> : null; }
     await phone(ROBIN, <><Peek deck={deck} out={a} /><Total /><Stage /></>);
     await phone(SAGE, <Peek deck={deck} out={b} />);
+    await until(() => expect([a.handle?.status, b.handle?.status]).toEqual(['ready', 'ready']));
     for (let i = 0; i < 9; i++) await act(async () => { await a.handle!.deal(5); });
     await settle(1000);
-    expect(a.handle!.justCompletedCycle).toBe(true);
-    expect(b.handle!.justCompletedCycle).toBe(true);
-    expect(page()).toContain('You finished the deck.');
-    expect(page()).toContain('The second tide is in');
-    expect(fx.parties).toBe(1);
-    await click(named('Bring in the tide'), 750);
-    expect(a.handle!.justCompletedCycle).toBe(false);
-    expect(b.handle!.justCompletedCycle).toBe(true);
+    await until(() => expect(a.handle!.justCompletedCycle).toBe(true));
+    await until(() => expect(b.handle!.justCompletedCycle).toBe(true));
+    await until(() => expect(page()).toContain('You finished the deck.'));
+    await until(() => expect(page()).toContain('The second tide is in'));
+    await until(() => expect(fx.parties).toBe(1));
+    await click(() => named('Bring in the tide'), 750);
+    await until(() => expect(a.handle!.justCompletedCycle).toBe(false));
+    await until(() => expect(b.handle!.justCompletedCycle).toBe(true));
     expect(totals.decksCompleted).toBe(1);
     expect(raft.tides).toHaveLength(1);
   });

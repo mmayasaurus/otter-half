@@ -177,7 +177,8 @@ export class Phone {
         return () => this.whoListeners.delete(cb);
       },
       now: () => raft.clock,
-      dayOf: (ms) => new Date(ms).toISOString().slice(0, 10),
+      // Days turn at 04:00, as in the app.
+      dayOf: (ms) => new Date(ms - 4 * 3_600_000).toISOString().slice(0, 10),
       newId: () => `${this.me}${++this.ids}`,
       pay: (p) => {
         const duplicate = raft.grants.has(p.key);

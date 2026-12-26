@@ -3,14 +3,14 @@
 import { StrictMode, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useSession } from '@/core/sdk';
-import { day, useSpaceSetting } from '@/core/services';
+import { usePresence, useSession } from '@/core/sdk';
+import { day, useSpaceSetting, useWallet } from '@/core/services';
 import { Button, Card, Section, UiRoot } from '@/core/ui';
 import { Otter } from '@/kits/pet-otter-kit';
 import {
   CovePeek, LowTideSheet, PawHold, RhythmString, ShareDial, TidePoolMeter, TodayList, WarmthMeter, completeCareItem, joinCareItem,
   logCare, saveCareItem, setCareShare, setLowTide, setSky, useCareItems, useCareRange, useCareToast, useCoveSettings, useCoveTotals, useGlints, usePearlHalf,
-  useTides, useToday, useWhereabouts,
+  usePartnerInCove, useTides, useToday, useWhereabouts,
 } from '..';
 import type { Bead, CareItem, CareKind, CareResult, ShareLevel, TidePoolView, TodayRow } from '..';
 import { addDays } from '../logic/dates';
@@ -127,6 +127,9 @@ function Live(): ReactNode {
   const [cove, saveCove] = useCoveSettings();
   const [mirrored] = useSpaceSetting<string>('pet.pearlSpending', 'open');
   const theirs = useWhereabouts(partner?.id ?? '');
+  const place = usePresence().at;
+  const both = usePartnerInCove();
+  const wallet = useWallet();
   const run = (task: Promise<unknown>): void => { task.catch((e: unknown) => setNote(e instanceof Error ? `${e.name}: ${e.message}` : String(e))); };
   const log = (kind: CareKind, share?: ShareLevel): void => run(logCare({ kind, source: 'pet-calm', share, label: `Demo ${kind}`, minutes: 3 }).then((r) => { setLast(r); show(r); }));
   const mine = range.filter((e) => e.by === me?.id);
@@ -148,6 +151,9 @@ function Live(): ReactNode {
           <dt>Visible today</dt><dd data-testid="range">{range.map((e) => e.label ?? e.kind).join(', ') || 'nothing'}</dd>
           <dt>Glints</dt><dd data-testid="glints">{glints.length}</dd>
           <dt>Their otter</dt><dd data-testid="theirs">{theirs.state}</dd>
+          <dt>Their place</dt><dd data-testid="place">{place ?? 'not said'}</dd>
+          <dt>In the Cove</dt><dd data-testid="both">{both ? 'both' : 'only me'}</dd>
+          <dt>Purse</dt><dd data-testid="purse">{`${wallet.shells} Shells, ${wallet.xp} XP`}</dd>
           <dt>Tended</dt><dd data-testid="tended">{rows.filter((r) => r.done > 0).map((r) => r.item.title).join(', ') || 'nothing'}</dd>
           <dt>Last</dt><dd data-testid="last">{last ? `${last.pearlHalf}, ${last.warmthGained} Warmth, ${last.pearls} Pearls` : 'nothing'}</dd>
           <dt>Pearl mode</dt><dd data-testid="mode">{cove.pearlSpending}, mirrored {mirrored}</dd>

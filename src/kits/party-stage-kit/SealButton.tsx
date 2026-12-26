@@ -5,7 +5,7 @@ import { Check } from 'lucide-react';
 import { Button } from '@/core/ui';
 import { WaxSeal } from './glyphs';
 import { useStageLabels } from './labels';
-import { cx, useMotion } from './parts';
+import { cx, useMotion, Wrap } from './parts';
 import { partySfx } from './sfx';
 import type { SealButtonProps } from './types';
 
@@ -39,7 +39,7 @@ export function SealButton(p: SealButtonProps): JSX.Element {
         <Button variant={pressable ? 'primary' : 'secondary'} size="lg" block aria-disabled={pressable ? undefined : true} onClick={press}
           icon={p.sealed ? <Check strokeWidth={3} aria-hidden="true" /> : p.ready ? <WaxSeal size={24} /> : undefined}
           className={cx(p.sealed ? 'bg-good-soft text-ink' : !p.ready && 'bg-surface-2 text-ink-2')}>
-          {text}
+          <Wrap>{text}</Wrap>
         </Button>
       </div>
       {p.sealed && p.onUnseal ? (

@@ -216,6 +216,10 @@ export const dropsOf = (r: DayResult): (Drops | null)[] =>
 
 export const dayMember = (r: DayResult): DayMember => ({ drops: dropsOf(r), total: r.total, complete: r.complete });
 
+/** A result read back from a day record. Merge patches drop null keys, so a bite that never started has gone missing. */
+export const storedResult = (r: DayResult | undefined): DayResult | null =>
+  r ? { ...r, code: r.code ?? null, tangle: r.tangle ?? null, stones: r.stones ?? null } : null;
+
 export const didNothing = (r: DayResult): boolean => !r.code && !r.tangle && !r.stones;
 
 export const allSolved = (r: DayResult): boolean =>

@@ -1,5 +1,5 @@
 // The Cove's sky and water. Everything is seeded, so both phones see the same kelp and the same rain.
-import { useId, useMemo } from 'react';
+import { memo, useId, useMemo } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { seeded } from './bib';
@@ -121,16 +121,13 @@ function Weather({ kind, w, line, motion }: { kind: NonNullable<FloatBackdropPro
   );
 }
 
-/** Sky, water, kelp and weather, with its children floating on the waterline. */
-export function FloatBackdrop({ timeOfDay, weather = 'clear', kelp, tide = 'mid', aspect = 4 / 3, animate = true, children }: FloatBackdropProps): ReactNode {
+interface ArtProps { time: FloatBackdropProps['timeOfDay']; weather: NonNullable<FloatBackdropProps['weather']>; kelp: number; tide: NonNullable<FloatBackdropProps['tide']>; w: number; motion: boolean }
+
+/** The picture behind the children. Memoised: a pacer re-renders the scene every frame and none of this changes. */
+const BackdropArt = memo(function BackdropArt({ time, weather, kelp, tide, w, motion }: ArtProps): ReactNode {
   const id = `ok${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const reduced = useReducedMotion();
-  const motion = animate && !reduced;
-  const ref = usePauseOffscreen<HTMLDivElement>(true);
-  const time = BACKDROP[timeOfDay] ? timeOfDay : 'day';
   const { sky, water } = BACKDROP[time];
   const night = time === 'night';
-  const w = Math.round(H * (Number.isFinite(aspect) && aspect > 0 ? aspect : 4 / 3));
   const line = H * waterlineAt(tide);
   const stalks = useMemo(() => kelpStalks(kelp, w, H - line), [kelp, w, line]);
   const stars = useMemo(() => {
@@ -139,31 +136,43 @@ export function FloatBackdrop({ timeOfDay, weather = 'clear', kelp, tide = 'mid'
   }, [w]);
   const rock = night ? '#3B4957' : mix(ART.stoneShade, water[1], 0.15);
   return (
-    <div ref={ref} className="ok-backdrop" style={{ aspectRatio: String(w / H) }} data-ok-dark={night || time === 'dusk' ? '' : undefined} data-ok-bright={night || time === 'dusk' ? undefined : ''}>
-      <svg className="ok-backdrop__art" viewBox={`0 0 ${w} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <defs>
-          <linearGradient id={`${id}s`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={sky[0]} /><stop offset="1" stopColor={sky[1]} /></linearGradient>
-          <linearGradient id={`${id}w`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={water[0]} /><stop offset="1" stopColor={water[1]} /></linearGradient>
-        </defs>
-        <rect width={w} height={line + 4} fill={`url(#${id}s)`} />
-        {night && stars.map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill="#FFF6DA" opacity={0.85} />)}
-        <path d={`M0 ${line} V${line - 9} Q${w * 0.16} ${line - 21} ${w * 0.33} ${line - 8} T${w * 0.62} ${line - 6} Q${w * 0.84} ${line - 24} ${w} ${line - 10} V${line}Z`} fill={mix(sky[1], water[0], 0.45)} />
-        <rect y={line - 1} width={w} height={H - line + 1} fill={`url(#${id}w)`} />
-        <rect y={line - 1} width={w} height={11} fill={mix(water[0], sky[1], 0.35)} opacity={0.6} />
-        <g fill="none" stroke={night ? mix(water[0], ART.waterLine, 0.3) : ART.waterLine} strokeLinecap="round" strokeWidth={2} opacity={night ? 0.6 : 0.7}>
-          <path d={`M${w * 0.08} ${line + 22} q14 5 30 0 M${w * 0.7} ${line + 17} q16 5 34 0 M${w * 0.42} ${line + 13} q10 3 22 0 M${w * 0.84} ${line + 52} q12 4 26 0 M${w * 0.16} ${line + 74} q14 5 30 0`} />
+    <svg className="ok-backdrop__art" viewBox={`0 0 ${w} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={`${id}s`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={sky[0]} /><stop offset="1" stopColor={sky[1]} /></linearGradient>
+        <linearGradient id={`${id}w`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={water[0]} /><stop offset="1" stopColor={water[1]} /></linearGradient>
+      </defs>
+      <rect width={w} height={line + 4} fill={`url(#${id}s)`} />
+      {night && stars.map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill="#FFF6DA" opacity={0.85} />)}
+      <path d={`M0 ${line} V${line - 9} Q${w * 0.16} ${line - 21} ${w * 0.33} ${line - 8} T${w * 0.62} ${line - 6} Q${w * 0.84} ${line - 24} ${w} ${line - 10} V${line}Z`} fill={mix(sky[1], water[0], 0.45)} />
+      <rect y={line - 1} width={w} height={H - line + 1} fill={`url(#${id}w)`} />
+      <rect y={line - 1} width={w} height={11} fill={mix(water[0], sky[1], 0.35)} opacity={0.6} />
+      <g fill="none" stroke={night ? mix(water[0], ART.waterLine, 0.3) : ART.waterLine} strokeLinecap="round" strokeWidth={2} opacity={night ? 0.6 : 0.7}>
+        <path d={`M${w * 0.08} ${line + 22} q14 5 30 0 M${w * 0.7} ${line + 17} q16 5 34 0 M${w * 0.42} ${line + 13} q10 3 22 0 M${w * 0.84} ${line + 52} q12 4 26 0 M${w * 0.16} ${line + 74} q14 5 30 0`} />
+      </g>
+      <g transform={`translate(0 ${H})`}>{stalks.map((s) => <Kelp key={s.x} s={s} night={night} motion={motion} />)}</g>
+      {tide === 'low' && (
+        <g>
+          <path d={`M-6 ${line + 34} Q-2 ${line - 14} 24 ${line - 19} Q46 ${line - 22} 57 ${line - 2} Q66 ${line + 14} 78 ${line + 24} Q36 ${line + 42} -6 ${line + 34}Z`} fill={rock} stroke={darken(rock, 0.3)} strokeWidth={2} />
+          <path d={`M14 ${line - 8} q10 -6 20 -3 M36 ${line + 10} q8 -4 16 1`} stroke={mix(rock, '#FFFFFF', 0.35)} strokeWidth={2.4} strokeLinecap="round" fill="none" />
+          <path d={`M-6 ${line + 30} Q30 ${line + 43} 82 ${line + 24}`} stroke={ART.waterLine} strokeWidth={2.4} strokeLinecap="round" fill="none" opacity={0.75} />
+          <g fill={ART.cream} stroke={darken(rock, 0.3)} strokeWidth={1}><path d={`M20 ${line + 8} l4 -7 l4 7Z M29 ${line + 13} l3.4 -6 l3.4 6Z`} /></g>
         </g>
-        <g transform={`translate(0 ${H})`}>{stalks.map((s) => <Kelp key={s.x} s={s} night={night} motion={motion} />)}</g>
-        {tide === 'low' && (
-          <g>
-            <path d={`M-6 ${line + 34} Q-2 ${line - 14} 24 ${line - 19} Q46 ${line - 22} 57 ${line - 2} Q66 ${line + 14} 78 ${line + 24} Q36 ${line + 42} -6 ${line + 34}Z`} fill={rock} stroke={darken(rock, 0.3)} strokeWidth={2} />
-            <path d={`M14 ${line - 8} q10 -6 20 -3 M36 ${line + 10} q8 -4 16 1`} stroke={mix(rock, '#FFFFFF', 0.35)} strokeWidth={2.4} strokeLinecap="round" fill="none" />
-            <path d={`M-6 ${line + 30} Q30 ${line + 43} 82 ${line + 24}`} stroke={ART.waterLine} strokeWidth={2.4} strokeLinecap="round" fill="none" opacity={0.75} />
-            <g fill={ART.cream} stroke={darken(rock, 0.3)} strokeWidth={1}><path d={`M20 ${line + 8} l4 -7 l4 7Z M29 ${line + 13} l3.4 -6 l3.4 6Z`} /></g>
-          </g>
-        )}
-        <Weather kind={weather} w={w} line={line} motion={motion} />
-      </svg>
+      )}
+      <Weather kind={weather} w={w} line={line} motion={motion} />
+    </svg>
+  );
+});
+
+/** Sky, water, kelp and weather, with its children floating on the waterline. */
+export function FloatBackdrop({ timeOfDay, weather = 'clear', kelp, tide = 'mid', aspect = 4 / 3, animate = true, children }: FloatBackdropProps): ReactNode {
+  const reduced = useReducedMotion();
+  const ref = usePauseOffscreen<HTMLDivElement>(true);
+  const time = BACKDROP[timeOfDay] ? timeOfDay : 'day';
+  const dark = time === 'night' || time === 'dusk';
+  const w = Math.round(H * (Number.isFinite(aspect) && aspect > 0 ? aspect : 4 / 3));
+  return (
+    <div ref={ref} className="ok-backdrop" style={{ aspectRatio: String(w / H) }} data-ok-dark={dark ? '' : undefined} data-ok-bright={dark ? undefined : ''}>
+      <BackdropArt time={time} weather={weather} kelp={kelp} tide={tide} w={w} motion={animate && !reduced} />
       <div className="ok-backdrop__fade" />
       {children !== undefined && children !== null && <div className="ok-backdrop__float" style={{ top: `${waterlineAt(tide) * 100}%` }}>{children}</div>}
     </div>

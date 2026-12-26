@@ -3,7 +3,7 @@ import { emptyBoard, packBoard, unpackBoard } from './deck';
 import { liveMarks, tapMark, type MarkOwner } from './marks';
 import { RuleError } from './rules';
 import {
-  canUndoShared, countsAsJointWin, launchShared, mergeComfort, newSharedDeck, placeShared, seatOf, traySplit, undoShared, whyNot,
+  canUndoShared, countsAsJointWin, launchShared, launchedDeck, mergeComfort, newSharedDeck, placeShared, seatOf, traySplit, undoShared, unsettledLaunches, whyNot,
 } from './shared';
 import type { MarksDoc, Seat, SharedDeckDoc } from './types';
 
@@ -140,6 +140,19 @@ describe('launch', () => {
   test('counts as a joint win from five bundles each', () => {
     expect(countsAsJointWin(fresh({ placedBy: [5, 5] }))).toBe(true);
     expect(countsAsJointWin(fresh({ placedBy: [12, 4] }))).toBe(false);
+  });
+
+  test('every partner gets their share of a launch, also when the next deck has already begun', () => {
+    const finished = launchShared(fresh({ deckNo: 3, placedBy: [5, 6] }), 2000, false);
+    expect(unsettledLaunches(undefined, 0)).toEqual([]);
+    expect(unsettledLaunches(fresh({ deckNo: 3 }), 2)).toEqual([]);
+    expect(unsettledLaunches(finished, 2)).toEqual([{ deckNo: 3, score: finished.core.score, counts: true }]);
+    expect(unsettledLaunches(finished, 3)).toEqual([]);
+    const next = newSharedDeck({ deckNo: 4, seed: 9, seats: ['ben', 'ann'], comfort: 'rolling', at: 3000, prev: launchedDeck(finished) });
+    expect(unsettledLaunches(next, 2).map((d) => d.deckNo)).toEqual([3]);
+    expect(unsettledLaunches(next, 3)).toEqual([]);
+    // Two missed launches: the older one first.
+    expect(unsettledLaunches(launchShared(next, 4000, false), 0).map((d) => [d.deckNo, d.counts])).toEqual([[3, true], [4, false]]);
   });
 
   test('seats and size', () => {

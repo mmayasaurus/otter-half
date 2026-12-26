@@ -24,11 +24,7 @@ function Demo() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <div style={{ height: '100dvh', overflow: 'auto' }} ref={scrollOnce}>
+  <div style={{ height: '100dvh', overflow: 'auto' }} ref={(el) => scrollDown(el)}>
     <Demo />
   </div>,
 );
-
-function scrollOnce(el: HTMLDivElement | null): void {
-  scrollDown(el);
-}

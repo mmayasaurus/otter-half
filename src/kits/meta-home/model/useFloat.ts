@@ -31,7 +31,7 @@ export function napUntil(until: number): void {
 }
 
 /** Keeps my float doc true to my quiet tide, presence level and nap choice; writes only on a change. */
-export function useHonestFloat(presenceShared: boolean): void {
+export function useHonestFloat(presenceShared: boolean | null): void {
   const p = port();
   const quietUntil = p.useQuietTide().until;
   const me = p.useMe()?.id;

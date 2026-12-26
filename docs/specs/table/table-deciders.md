@@ -263,11 +263,19 @@ and `direct: true`, and means neither rolls nor keeps can be undone. This is del
 back would only move the argument. Keep is protected from slips in other ways: it is a separate, smaller button, it is
 absent until there is something to keep, and it ignores taps for 300 ms after it appears or its number changes.
 
-**No early values.** The shell normally animates a move optimistically. For this game that would show the next die
-before the server accepted the roll. Assumption A1 (11.4) asks the shell to skip optimism for reveals. Whatever the
-shell does, the View must protect itself: when a `roll` of mine arrives in `playing` while `session.busy` is true, keep
-wobbling, and start the tumble only when `session.busy` becomes false **and** `session.commitNo` has advanced. If it
-becomes false without advancing, call `onPlayed` and show no value.
+**No early values.** `session.view` holds my unsent roll while the write is in flight, so never read it; use the `view` prop.
+The shell holds a revealing move of mine back: `playing` stays null and `view` stays old until the server has accepted it. So:
+
+- When I press Roll or Keep, remember it as `pending` and wobble the die (Roll only) while `session.busy`.
+- When my batch arrives in `playing`, tumble to the face in its event, then clear `pending`. As a guard, if a batch of mine ever
+  arrives while `session.busy` is still true, keep wobbling until it is false.
+- If `busy` clears, nothing plays and `view` has not changed, the move was refused or held: stop wobbling, show no value.
+- If `proposed` then holds the move (the connection died during the write; the shell would send it by itself later, unseen), call
+  `cancel()`. Rolling again gives the same face, so nobody gains or loses by it.
+
+In practice there is no wait: the batch arrives at once.
+
+**Hint.** In practice the shell shows its lamp. Draw the `hint` prop as a soft glow round Roll or Keep.
 
 ### 3.5 The verdict
 
@@ -889,7 +897,10 @@ src/features/table-deciders/
   README.md         what is built, deviations, requests to kits, later list
 ```
 
-`def.layout = { minViewPx: 352 }`. `headStarts` and `scoreLines` are omitted. The bot is connected as in every table
+`def.layout = { minViewPx: 352, ownSounds: true }`; `def.comfort = { extra: DiceSkinPicker }`; `def.luck = (turns, _final, names) => …`
+(section 7); `def.bot` also gets `card: (level) => levelCard(spec, level)` and `lines: TIDE_LINES`. `def.coach(view, me)` returns the two
+learner lines of section 9: pot above 0 → "One chance in six of losing {pot}."; no turn finished yet → "Tap Roll. Stop whenever you
+like."; else null. `headStarts` and `scoreLines` are omitted. The bot is connected as in every table
 game: `connectBot(() => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), spec)`.
 
 Build order: `rules.ts`, `ask.ts` and `bot.ts` with their tests (they need only core, dice and bot kits), then the View,
@@ -932,8 +943,8 @@ keeps 24 at 0–25 in a game to 100; over 2,000 seeded games per pairing at 50 t
 
 ### 11.4 Kit assumptions and requests
 
-Never edit a kit from here. Put requests in the module README and the final report. `table-shell-kit` was not built, and
-its spec stopped at section 4.15, when this was written; recheck S-rows against its README.
+Never edit a kit from here. Put requests in the module README and the final report. All kits exist in code now; the rows below
+were checked against them.
 
 | # | Assumption or request | If it does not hold |
 |---|---|---|
@@ -941,10 +952,10 @@ its spec stopped at section 4.15, when this was written; recheck S-rows against 
 | C2 | A match that ends by play below the commit floor is finished with `rewarded: false`, not called off. True in core's code today. | The verdict would vanish after a first-turn win. Report it. |
 | C3 | `useTableMatches` and `useResults` return `stake` and `tags`. True today. | Show rows without the question. |
 | C4 | Later, optional: put the question in core's "set up a new game" notice, as an inbox line only. | Nothing. |
-| A1 | Request to the shell: no optimistic animation when `game.reveals(view, move)` is true. | The guard in 3.4 covers it. This is the one correctness issue in the View; test it with a slowed connection. |
-| S1 | `propose(m, { direct: true })` commits at once for reveals. | A second tap on the turn bar's primary would be needed. Raise it; do not call `session.play` directly. |
+| A1 | No optimistic animation when `game.reveals(view, move)` is true. **Built.** | Keep the guard in 3.4. This is the one correctness issue in the View; test it with a slowed connection. |
+| S1 | `propose(m, { direct: true })` commits at once for reveals. **True.** | – |
 | S2 | The result card leaves about the top third of the screen uncovered. | Render the verdict and the post box as the first thing in the stage as well, and ask the shell for a result slot on `TableGameDef`. |
-| S3 | The shell ignores unknown parameters such as `table=1` and shows its lobby. | Use the path `/table`. |
+| S3 | The shell ignores unknown parameters such as `table=1` and shows its lobby. **True.** | Use the path `/table`. |
 | D1 | `Die` can wobble while waiting. | Use `DiceTray dice={[d]} size={96} shaking={waiting}`, which has `shaking`, `rolling` and `onSettled`. |
 
 ### 11.5 Risks
@@ -977,3 +988,13 @@ lines, four rules pages; all tests above; the e2e script.
 
 **Never:** wagered Shells or Pearls, reminders to honour a verdict, a chore tally, weighted dice, or a Tide that decides
 who cooks.
+
+### 11.7 Changes (review of 26 December 2026)
+
+Rules, words, codes and bot are unchanged. All five golden games and both dice streams in 11.3 were recomputed with core's seed code
+and hold. Changed after reading the kits' code:
+
+1. 3.4: the wobble starts from my own press; my roll reaches `playing` only after the server has accepted it; a held roll is
+   cancelled; the practice hint is drawn.
+2. 11.1: `ownSounds`, `comfort.extra: DiceSkinPicker`, `coach`, bot `card` and `lines`.
+3. C1 (catalog row) is still open with core.

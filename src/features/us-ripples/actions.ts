@@ -1,17 +1,17 @@
 // Every write this module makes (spec section 4). Plain optimistic writes everywhere, except the squeeze record.
 import { ConflictError, OfflineError, blobs, db, newId, now, type BatchOp, type Json, type Member } from '@/core/sdk';
-import { day, notify, settings, type InboxItem } from '@/core/services';
+import { day, notify, type InboxItem } from '@/core/services';
 import { getPref, setPref } from '@/core/prefs';
 import { link } from '@/core/nav';
 import { rng } from '@/core/gamekit';
 import { canHandoff, clearSky, handoff, hasMoment, keep, moment, refKey, setSky, unkeep, type Sky, type SkyInput } from '@/kits/us-common-kit';
 import { ANSWERS, CARE, RIPPLES, fill, ordinal } from './catalog';
-import { COLL, FEATURE, NOTE_MAX, PREF_SKY_NOTIFIED, hoursSettingKey } from './constants';
+import { COLL, FEATURE, NOTE_MAX, PREF_SKY_NOTIFIED } from './constants';
 import { cleanHours, deviceTz, minutesOfDay, planDelivery, safeTz, scheduledId } from './delivery';
-import { canAnswer, canTakeBack, coolingDown, laneOf, pruneList, seenKey, seenPatch, staleRippleLinks } from './ripples';
+import { canAnswer, canTakeBack, coolingDown, laneOf, newestNoted, pruneList, seenKey, seenPatch, staleRippleLinks } from './ripples';
 import { printRef, rippleRef, squeezeDayRef, squeezeMilestoneRef, winRef } from './refs';
 import { canNotifySky, hoursUntilReset, isQuietSend, tidy } from './sky';
-import { milestonesCrossed, pressMoment, printsToEvict } from './squeeze';
+import { milestonesCrossed, myOpenPrints, pressMoment, printsToEvict } from './squeeze';
 import type {
   AnimId, AnswerKind, BuiltinKind, CheerKind, CustomRipple, HelpTag, MemberId, PawPrint, Ripple, Row, SeenDoc, SqueezeRecord, Totals, Win, WinSize,
 } from './types';
@@ -76,7 +76,7 @@ function snapshot(what: SendWhat): Pick<Ripple, 'kind' | 'label' | 'emoji' | 'an
   return { kind: what.kind, label: def.label, emoji: def.emoji, anim: def.anim };
 }
 
-export function sendRipple({ me, partner }: Pair, what: SendWhat, ctx: { partnerSky: Sky | null; partnerTz?: string }): SendResult {
+export function sendRipple({ me, partner }: Pair, what: SendWhat, ctx: { partnerSky: Sky | null; partnerTz?: string; partnerHours?: unknown }): SendResult {
   if (!partner) return { ok: false, reason: 'no-partner' };
   const at = now();
   const base = snapshot(what);
@@ -85,8 +85,7 @@ export function sendRipple({ me, partner }: Pair, what: SendWhat, ctx: { partner
   const ripple: Ripple = { from: me.id, to: partner.id, ...base, at };
   let id = newId();
   if (what.kind === 'morning' || what.kind === 'night') {
-    const hours = cleanHours(settings.getSpace(hoursSettingKey(partner.id), null));
-    const plan = planDelivery(what.kind, at, safeTz(ctx.partnerTz, deviceTz()), hours);
+    const plan = planDelivery(what.kind, at, safeTz(ctx.partnerTz, deviceTz()), cleanHours(ctx.partnerHours));
     id = scheduledId(what.kind, me.id, plan.day);
     if (db.get(COLL.ripples, id)) return { ok: false, reason: 'already', kind: what.kind };
     if (plan.deliverAt != null) ripple.deliverAt = plan.deliverAt;
@@ -111,9 +110,10 @@ export function sendRipple({ me, partner }: Pair, what: SendWhat, ctx: { partner
 export function takeBack(row: Row<Ripple>, me: Member): boolean {
   const ripple = db.get<Ripple>(COLL.ripples, row.id)?.data;
   if (!ripple || !canTakeBack(ripple, me.id, now())) return false;
+  const noted = newestNoted(rowsOf<Ripple>(COLL.ripples), me.id) === row.id;
   background('taking a ripple back', db.del(COLL.ripples, row.id));
   if (ripple.photo && !ripple.kept) background('removing its photo', blobs.remove(ripple.photo.id));
-  background('clearing its note', notify.clear(noteKey.ripple(me.id)));
+  if (noted) background('clearing its note', notify.clear(noteKey.ripple(me.id)));
   return true;
 }
 
@@ -180,10 +180,15 @@ let pruned = false;
 export function pruneOnce(): void {
   if (pruned) return;
   pruned = true;
+  background('tidying up', prune());
+}
+async function prune(): Promise<void> {
+  // The Pond draws no squeeze records, so nothing else has loaded them here.
+  await Promise.all([COLL.ripples, COLL.squeezes, COLL.prints].map((coll) => db.load(coll)));
   const list = pruneList({ ripples: rowsOf(COLL.ripples), squeezes: rowsOf(COLL.squeezes), prints: rowsOf(COLL.prints) }, now());
   const del = (coll: string, ids: string[]): BatchOp[] => ids.map((id) => ({ op: 'del', coll, id }));
   const ops = [...del(COLL.ripples, list.ripples), ...del(COLL.squeezes, list.squeezes), ...del(COLL.prints, list.prints)];
-  if (ops.length > 0) background('tidying up', db.batch(ops));
+  if (ops.length > 0) await db.batch(ops);
   for (const id of list.blobs) background('tidying up a photo', blobs.remove(id));
 }
 
@@ -328,8 +333,9 @@ export function pressPrint({ me }: Pair, id: string, today: string): boolean {
   return first;
 }
 export function takeBackPrint(me: Member, id: string): void {
+  const noted = myOpenPrints(rowsOf<PawPrint>(COLL.prints), me.id).at(-1)?.id === id;
   background('taking a print back', db.del(COLL.prints, id));
-  background('clearing its note', notify.clear(noteKey.print(me.id)));
+  if (noted) background('clearing its note', notify.clear(noteKey.print(me.id)));
 }
 
 /** Minutes after midnight on this phone's clock. */

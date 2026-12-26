@@ -7,7 +7,7 @@ import { useStageLabels } from './labels';
 import { choiceLayout } from './logic';
 import type { ChoiceLayout } from './logic';
 import { NoteField } from './NoteField';
-import { cx, useMotion } from './parts';
+import { cx, useLargeText, useMotion } from './parts';
 import type { ChoiceRowProps } from './types';
 import { useRadioGroup } from './useRadioGroup';
 
@@ -20,10 +20,11 @@ const TILE: Record<ChoiceLayout, string> = {
   stack: 'min-h-[3.25rem] flex-row items-center justify-between gap-3 px-4 py-2.5 text-left text-[1rem]',
 };
 
+/** In a corner it straddles the edge, so it never sits on the words. */
 function Tick(p: { corner: boolean }): JSX.Element {
   return (
     <span aria-hidden="true" className={cx('flex h-[1.375rem] w-[1.375rem] flex-none items-center justify-center rounded-full bg-primary text-primary-ink',
-      p.corner && 'absolute right-1.5 top-1.5')}>
+      p.corner && 'absolute -right-2 -top-2 ring-2 ring-bg')}>
       <Check size={14} strokeWidth={3.5} />
     </span>
   );
@@ -33,10 +34,13 @@ export function ChoiceRow<T extends string>(p: ChoiceRowProps<T>): JSX.Element {
   const labels = useStageLabels();
   const motion = useMotion();
   const [squashed, setSquashed] = useState<T | null>(null);
-  const [opened, setOpened] = useState(false);
+  // Open from the start with a restored answer: clearing the text must not take the field away mid-edit.
+  const [opened, setOpened] = useState((p.allowOther?.value ?? '') !== '');
   const focusOther = useRef(false);
 
-  const layout = choiceLayout(p.options.length, p.layout);
+  // Two columns cannot hold words at a very large text size.
+  const large = useLargeText();
+  const layout = large ? 'stack' : choiceLayout(p.options.length, p.layout);
   const other = p.allowOther;
   const otherText = other?.value ?? '';
   const otherActive = other !== undefined && otherText !== '';
@@ -59,7 +63,7 @@ export function ChoiceRow<T extends string>(p: ChoiceRowProps<T>): JSX.Element {
 
   return (
     <div data-stage="ChoiceRow" data-layout={layout} className="flex flex-col gap-2.5">
-      <div role="radiogroup" aria-disabled={p.disabled || undefined} className={GRID[layout]}>
+      <div role="radiogroup" aria-label={p.label ?? labels.choices} aria-disabled={p.disabled || undefined} className={GRID[layout]}>
         {p.options.map((o) => {
           const on = selected === o.id;
           return (
@@ -83,7 +87,7 @@ export function ChoiceRow<T extends string>(p: ChoiceRowProps<T>): JSX.Element {
         <div data-other={otherActive ? 'active' : otherOpen ? 'open' : 'closed'}
           className={cx('rounded-[1.125rem] border-[3px] text-ink', otherActive ? 'border-primary bg-primary-soft' : 'border-dashed border-line-strong bg-surface',
             p.disabled && !otherActive && 'opacity-60')}>
-          <button type="button" aria-expanded={otherOpen} aria-disabled={p.disabled || undefined}
+          <button type="button" aria-expanded={otherOpen} aria-pressed={otherActive} aria-disabled={p.disabled || undefined}
             onClick={() => {
               if (p.disabled) return;
               focusOther.current = true;
@@ -98,7 +102,11 @@ export function ChoiceRow<T extends string>(p: ChoiceRowProps<T>): JSX.Element {
           </button>
           {otherOpen ? (
             <div className="px-3 pb-3">
-              <NoteField label={labels.otherField} value={otherText} onChange={other.onChange} max={other.max ?? 40}
+              <NoteField label={labels.otherField} value={otherText}
+                onChange={(text) => {
+                  setOpened(true); // also for an answer that arrived after mount
+                  other.onChange(text);
+                }} max={other.max ?? 40}
                 placeholder={other.placeholder} disabled={p.disabled} focusOnMount={focusOther.current} />
             </div>
           ) : null}

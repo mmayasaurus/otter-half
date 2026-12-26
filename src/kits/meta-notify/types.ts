@@ -207,7 +207,7 @@ export interface NoticeMark { a: number; r?: number; c?: 1; h?: 1 }
 /** meta-notify.state/{memberId} — PRIVATE. */
 export interface NotifyStateDoc {
   v: 1;
-  /** Every notice with `at <= seenThrough` counts as read. */
+  /** Every notice with `at <= seenThrough` counts as read. The `at` of the newest one I have looked at, not a clock time. */
   seenThrough: number;
   /** Per notice id. `a` is the notice's `at` when the mark was made, so a repeat clears the mark by itself. */
   marks: Record<string, NoticeMark>;

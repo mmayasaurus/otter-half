@@ -32,6 +32,11 @@ describe('testGame', () => {
     expect(relay.coopWins).toBeGreaterThan(0);
   });
 
+  it('refuses a match document that outgrows what can be stored', () => {
+    const hoarder = broken('hoarder', { setup: (ctx) => ({ ...pebbles.setup(ctx), junk: 'x'.repeat(60_000) }) as PebblesState });
+    expect(() => testGame(hoarder, { randomPlayouts: 1 })).toThrow(/64 KB/);
+  });
+
   it('can sample moves instead of listing them, or fall back to the AI', () => {
     const noList = broken('nolist', { moves: undefined });
     expect(testGame(noList, { randomPlayouts: 10, sample: (_s, _seat, rng) => ({ take: rng.int(1, 4) }) }).playouts).toBe(10);

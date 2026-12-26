@@ -28,19 +28,33 @@ export const BUILT_IN: readonly BuiltIn[] = [
 ];
 
 /** Path below /settings → its page. */
-export const PAGES: Readonly<Record<string, ComponentType>> = {
-  you: lazy(() => import('../screens/You')),
-  raft: lazy(() => import('../screens/Raft')),
-  pace: lazy(() => import('../screens/Pace')),
-  away: lazy(() => import('../screens/Away')),
-  notifications: lazy(() => import('../screens/Notifications')),
-  feel: lazy(() => import('../screens/Feel')),
-  privacy: lazy(() => import('../screens/Privacy')),
-  'privacy/map': lazy(() => import('../screens/PrivacyMap')),
-  recovery: lazy(() => import('../screens/Recovery')),
-  'recovery/devices': lazy(() => import('../screens/Recovery')),
-  data: lazy(() => import('../screens/Data')),
-  'data/leave': lazy(() => import('../data/LeaveScreen')),
-  about: lazy(() => import('../screens/About')),
-  'about/diagnostics': lazy(() => import('../screens/Diagnostics')),
-};
+const LOADERS = new Map<string, () => Promise<{ default: ComponentType }>>(Object.entries({
+  you: () => import('../screens/You'),
+  raft: () => import('../screens/Raft'),
+  pace: () => import('../screens/Pace'),
+  away: () => import('../screens/Away'),
+  notifications: () => import('../screens/Notifications'),
+  feel: () => import('../screens/Feel'),
+  privacy: () => import('../screens/Privacy'),
+  'privacy/map': () => import('../screens/PrivacyMap'),
+  recovery: () => import('../screens/Recovery'),
+  'recovery/devices': () => import('../screens/Recovery'),
+  'recovery/key': () => import('../recovery/KeyScreen'),
+  data: () => import('../screens/Data'),
+  'data/leave': () => import('../data/LeaveScreen'),
+  about: () => import('../screens/About'),
+  'about/diagnostics': () => import('../screens/Diagnostics'),
+}));
+
+const pages = new Map<string, ComponentType>();
+
+export function pageAt(path: string): ComponentType | null {
+  const load = LOADERS.get(path);
+  if (!load) return null;
+  let page = pages.get(path);
+  if (!page) pages.set(path, (page = lazy(load)));
+  return page;
+}
+
+/** `lazy` remembers a failed download for good; after this the page is fetched afresh. */
+export const forgetPage = (path: string): boolean => pages.delete(path);

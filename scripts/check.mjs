@@ -3,14 +3,15 @@
 //
 // The scoped check every engineer runs all day: type-checks ONE module and runs ITS unit tests, and reports
 // only what is located in that module's own files — other people's half-written code cannot derail you.
-// Safe to run from many processes at once: every run uses its own temp folder under .tmp/check/, and at most
-// OH_CHECK_MAX (default 4) checks do their work at the same time on this machine — the rest queue.
+// Safe to run from many processes at once: every run uses its own temp folder under .tmp/check/. On the whole machine
+// at most OH_TYPES_MAX (default 2) type checks and OH_CHECK_MAX (default 4) test runs work at the same time; the rest
+// queue. The type check has its own short queue, so its result is printed while the unit tests are still waiting.
 // Details and sample output: docs/api/tooling.md
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkBoundaries } from './lib/boundaries.mjs';
-import { CHECK_LOCK_DIR, acquireMachineSlot, slotsFromEnv } from './lib/semaphore.mjs';
+import { CHECK_LOCK_DIR, TYPES_LOCK_DIR, acquireMachineSlot, slotsFromEnv } from './lib/semaphore.mjs';
 import { formatDiag, groupByOwner, parseTsc, splitByTarget } from './lib/tsdiag.mjs';
 import {
   FAIL, PASS, ROOT, c, die, formatMs, isInside, killRunning, listDirs, parseArgs, patience, plural, readJson, resolveTarget, rmrf, run, stripAnsi,
@@ -82,7 +83,6 @@ async function checkTypes(target, project, tmpDir) {
   const res = await run(project.tsc, ['-p', configFile, '--pretty', 'false'], {
     cwd: project.dir,
     env: { GOMAXPROCS: process.env.GOMAXPROCS || '2' }, // the native tsc would otherwise take every core
-    nice: 10,
     timeoutMs: 5 * 60_000 * patience(),
   });
   const diags = parseTsc(stripAnsi(res.output), project.dir);
@@ -125,7 +125,7 @@ async function checkTests(target, project, tmpDir, extraArgs) {
   const res = await run(project.vitest, args, {
     cwd: project.dir,
     env: { NO_COLOR: '1', FORCE_COLOR: '0', CI: '1' },
-    nice: 10,
+    nice: 3, // a little behind the dev servers and browsers; much more, and on a full machine it hardly runs at all
     timeoutMs: 10 * 60_000 * patience(),
   });
   const report = readJson(jsonFile);
@@ -174,13 +174,12 @@ function indent(text, pad = '    ') {
     .join('\n');
 }
 
-function printResult(r, opts) {
-  const { target } = r;
+function printHead(target) {
   const label = target.kind === 'path' ? target.rel : `${target.id}  ${c.dim(`(${target.rel})`)}`;
   console.log(`${c.bold('check')} ${label}`);
+}
 
-  // types
-  const t = r.types;
+function printTypes(t, opts) {
   if (t) {
     if (t.status === 'skip') console.log(`  types  ${c.dim(`—  ${t.note}`)}`);
     else {
@@ -205,9 +204,9 @@ function printResult(r, opts) {
       }
     }
   }
+}
 
-  // tests
-  const u = r.tests;
+function printTests(u) {
   if (u) {
     if (u.status === 'skip') console.log(`  tests  ${c.dim(`—  ${u.note}`)}`);
     else if (u.status === 'pass') {
@@ -220,9 +219,10 @@ function printResult(r, opts) {
       if (u.output) console.log(indent(u.output));
     }
   }
+}
 
-  // rules
-  const rules = r.rules;
+function printVerdict(r, opts) {
+  const { target, rules } = r;
   for (const e of rules.errors) console.log(`  e2e    ${c.red('FAIL')}  ${e.split('\n')[0]}\n${indent(e.split('\n').slice(1).join('\n'))}`);
   if (rules.warnings.length) {
     const mark = opts.strict ? c.red('FAIL') : c.yellow('warn');
@@ -241,34 +241,48 @@ function printResult(r, opts) {
 async function checkOne(input, opts, extraArgs) {
   const target = resolveTarget(input);
   const project = projectOf(target);
-  // Progress goes to stderr with --json, so stdout stays one JSON document.
-  const release = await acquireMachineSlot({
-    dir: CHECK_LOCK_DIR,
-    slots: slotsFromEnv('OH_CHECK_MAX', 4),
-    label: target.id,
-    noun: 'check slots',
-    log: opts.json ? console.error : console.log,
-  });
-  const started = Date.now();
+  // With --json, progress goes to stderr and the results are printed at the end, so stdout stays one JSON document.
+  const live = !opts.json;
+  const log = live ? console.log : console.error;
+  if (live) printHead(target);
   const tmpDir = path.join(ROOT, '.tmp', 'check', `${target.id.replace(/[^A-Za-z0-9._-]+/g, '_')}-${uniqueTag()}`);
-  fs.mkdirSync(tmpDir, { recursive: true });
   activeTmpDirs.add(tmpDir);
+
+  /** Wait for a slot of the machine-wide queue `dir`, then work; `ms` counts the work, not the wait. */
+  let ms = 0;
+  const queued = async (dir, slots, noun, work) => {
+    const release = await acquireMachineSlot({ dir, slots, label: target.id, noun, log });
+    const started = Date.now();
+    try {
+      fs.mkdirSync(tmpDir, { recursive: true });
+      return await work();
+    } finally {
+      ms = Math.max(ms, Date.now() - started);
+      release();
+    }
+  };
   try {
-    // The type check and the tests are independent: run them side by side, unless the machine is crowded already.
-    const typesJob = opts.types ? checkTypes(target, project, tmpDir) : null;
-    if (patience() > 1) await typesJob;
-    const [types, tests] = await Promise.all([typesJob, opts.tests ? checkTests(target, project, tmpDir, extraArgs) : null]);
+    // Both halves queue at once, so neither waits for the other's turn. Nothing to test means no wait for a test slot.
+    const typesJob = opts.types ? queued(TYPES_LOCK_DIR, slotsFromEnv('OH_TYPES_MAX', 2), 'type-check slots', () => checkTypes(target, project, tmpDir)) : null;
+    const runTests = () => checkTests(target, project, tmpDir, extraArgs);
+    const testsJob = opts.tests ? (testFilesOf(target).length ? queued(CHECK_LOCK_DIR, slotsFromEnv('OH_CHECK_MAX', 4), 'check slots', runTests) : runTests()) : null;
+    testsJob?.catch(() => {}); // awaited below: a failure must not count as unhandled while the types are printed
+    const types = await typesJob;
+    if (live) printTypes(types, opts);
+    const tests = await testsJob;
+    if (live) printTests(tests);
     const rules = checkRules(target);
     const failed = [];
     if (types?.status === 'fail') failed.push('types');
     if (tests?.status === 'fail') failed.push('tests');
     if (rules.errors.length) failed.push('e2e');
     if (opts.strict && rules.warnings.length) failed.push('rules');
-    return { target, types, tests, rules, failed, ok: failed.length === 0, ms: Date.now() - started };
+    const result = { target, types, tests, rules, failed, ok: failed.length === 0, ms };
+    if (live) printVerdict(result, opts);
+    return result;
   } finally {
     rmrf(tmpDir);
     activeTmpDirs.delete(tmpDir);
-    release();
   }
 }
 
@@ -323,10 +337,7 @@ async function main() {
       else die(err.message);
     }
     results.push(result);
-    if (!args.json) {
-      printResult(result, opts);
-      if (args._.length > 1) console.log('');
-    }
+    if (!args.json && args._.length > 1) console.log('');
   }
 
   if (args.json) {

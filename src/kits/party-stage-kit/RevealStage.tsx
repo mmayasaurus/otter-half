@@ -36,7 +36,7 @@ function Panel(p: {
     <span className="relative flex h-full min-h-[6rem] w-full items-center justify-center overflow-hidden rounded-[1rem] border-2 border-primary/40 bg-primary-soft">
       <CardBackPattern />
       <span className="relative rounded-full bg-surface p-1 shadow-card">
-        <PartnerOtter who={p.who} size={40} silent />
+        <PartnerOtter who={p.who} size={40} reducedMotion={!p.motion} silent />
       </span>
     </span>
   ) : (
@@ -60,7 +60,7 @@ function Panel(p: {
           {bursting ? (
             <div aria-hidden="true" className="psk-flip-face absolute inset-0 flex">{sealedFace}</div>
           ) : null}
-          <div data-reveal-content="" className={cx('min-h-[6rem]', bursting ? 'psk-flip-face psk-flip-back' : !p.motion && p.phase === 'popped' && 'psk-fade')}>
+          <div data-reveal-content="" className={cx('flex min-h-[6rem] flex-col justify-center', bursting ? 'psk-flip-face psk-flip-back' : !p.motion && p.phase === 'popped' && 'psk-fade')}>
             {p.children}
           </div>
         </div>
@@ -80,7 +80,7 @@ function Panel(p: {
             ))}
           </div>
         ) : null}
-        <div data-reveal-content="" className={cx('min-h-[6rem]', bursting ? 'psk-content-in' : !p.motion && p.phase === 'popped' && 'psk-fade')}>
+        <div data-reveal-content="" className={cx('flex min-h-[6rem] flex-col justify-center', bursting ? 'psk-content-in' : !p.motion && p.phase === 'popped' && 'psk-fade')}>
           {p.children}
         </div>
       </div>
@@ -92,10 +92,10 @@ function Panel(p: {
       className="flex min-w-0 flex-col rounded-card border-2 border-line bg-surface shadow-card">
       <div aria-hidden={revealed ? undefined : true}
         className="flex items-center gap-2 border-b-[3px] px-3 py-2" style={{ borderBottomColor: tintOf(p.who) }}>
-        <PartnerOtter who={p.who} size={40} mood={p.mood} />
+        <PartnerOtter who={p.who} size={40} mood={p.mood} reducedMotion={!p.motion} />
         <span className="min-w-0 text-[0.9375rem] font-extrabold leading-tight text-ink [overflow-wrap:anywhere]">{p.who.name}</span>
       </div>
-      <div className="p-3 text-ink">{body}</div>
+      <div className="flex flex-1 flex-col justify-center p-3 text-ink">{body}</div>
     </div>
   );
 }

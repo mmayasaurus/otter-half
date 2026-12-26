@@ -83,8 +83,7 @@ Sam plays dark, Sam is dark on both phones in every style, so "your dark bishop"
 ## 3. Public API
 
 Everything below is exported from `@/kits/table-board-kit`. Items marked *(added)* extend the overview sketch.
-Items marked **R1–R5** are riders: specified here, built after the v1 core in the order of 11.6, and exported only
-once they work.
+Items marked **R1–R5** were planned as riders. All five are built, work and are exported, and both flags in `BOARD_CAPS` are true.
 
 ### 3.1 Geometry (pure, no React)
 
@@ -169,7 +168,7 @@ export interface BoardProps {
   // additions
   anim?: BoardAnimator;                              // connects an animator (3.5); same effect as rendering anim.layer
   strokes?: Stroke[];
-  underlay?: ReactNode;                              // SVG in geometry units, between the ground and the marks (boats, territories)
+  underlay?: ReactNode;                              // SVG in geometry units, between the ground and the marks (boats, territories); NOT flipped: place parts at cellCenter(g, id, flip)
   tones?: [Tone, Tone];                              // tone by seat, default ['dark', 'light']
   piece?: 'disc' | 'stone' | 'checker';              // art for tokens without a kind; default: stone on points and hex, pebbles in pits, else disc
   rotateSide?: Seat | null;                          // draw this side's tokens upside down (one-phone mode)
@@ -283,7 +282,7 @@ export const BOARD_THEMES: readonly BoardTheme[];    // driftwood (default), tid
 export function useBoardLook(): { theme: BoardTheme; style: PieceStyle };             // (added) 'default' and unknown ids → the first entry
 /** (added) Drop straight into a game's def: `comfort: { looks: BOARD_LOOKS }`. Matches the shell's ComfortLook shape. */
 export const BOARD_LOOKS: { key: 'pieceStyle' | 'boardTheme'; label: string; options: { id: string; label: string; swatch: () => JSX.Element }[] }[];
-export const BOARD_CAPS: Readonly<{ drag: boolean; loupe: boolean }>;                 // (added) what this build supports
+export const BOARD_CAPS: Readonly<{ drag: boolean; loupe: boolean }>;                 // (added) what this build supports: both true
 ```
 
 ### 3.9 Usage
@@ -835,7 +834,7 @@ volume. Every sound can be changed or silenced per step with `sfx`.
     and lines up with the face's holes within 1 px at 360, 390 and 430 px. If that module is not built yet, the bench reproduces it.
 18. **Two phones (dev bench).** A and B open the same bench; B's board is flipped. A selects a checker (B sees nothing), then moves it. A sees
     the slide; within about a second B sees the same piece slide to the same cell id with A's paw on it, and both boards show equal
-    `data-tb-token` / `data-tb-cell` pairs. B reloads and sees the final position with its last-move marks and no replay. Both tap a move at the
+    `data-tb-token` / `data-tb-at` pairs. B reloads and sees the final position with its last-move marks and no replay. Both tap a move at the
     same moment: one is applied on both phones, the other phone's board returns to the shared position. A goes offline and can still select
     and preview; the bench says the move was not sent.
 19. A changes board and pieces; B's phone does not change; tones stay the same on both.
@@ -898,8 +897,8 @@ with screenshots of the gallery at 360 px in both app themes. Look at them.
 | Animated and static copies double up | There is one token layer. Checklist 11. |
 | SVG transform quirks on iOS Safari | Animate an inner `<g>` that is already centred on (0, 0), using explicit unit offsets; do not rely on `transform-box: fill-box`. Check on WebKit if available, and note it in the README if not. |
 | Many SVG nodes on mid-range phones | `simple` art under 30 px, no filters, memoised tokens. Checklist 20. |
-| Drag and tap interfere | Drag is a rider behind `BOARD_CAPS.drag`; one pointer state machine; clicks after a drag are swallowed. |
-| Double sounds: the shell also plays `place` when a commit succeeds | File `docs/requests/table-board-kit--commit-sound.md` asking the shell to stay silent for Views that animate. Until then the two clicks are close together and harmless. |
+| Drag and tap interfere | One pointer state machine; clicks after a drag are swallowed. |
+| Double sounds: the shell also plays `place` when a commit succeeds | Games that animate with `useBoardAnimator` set `layout.ownSounds: true`; the shell then stays silent. |
 
 ### 11.6 v1 and later
 
@@ -907,16 +906,13 @@ with screenshots of the gallery at 360 px in both app themes. Look at them.
 buttons and keyboard; `useSelectMove`; the animator with every step in 4.8; `Disc`, `Stone`, `Checker`, `Pebbles`, `ChessPiece`, `PieceRow`; `EdgeGrid`;
 three themes, three styles, `BOARD_LOOKS`; bench, tests, README. If time runs short, cut the paw first, then board textures.
 
-**Riders, in this order** (specified above; needed by wave 2 and 3 games):
+**Riders** (all built; the games that use them):
 
 1. **R1 drag** (sets `BOARD_CAPS.drag`) — chess, checkers, sea battle placement
 2. **R2 loupe** (sets `BOARD_CAPS.loupe`) — gomoku, 10×10 sea battle, hex
 3. **R3 `graphBoard`** — morris, race
 4. **R4 `pointsBoard`** — backgammon
 5. **R5 `hexRhombus`** — hex
-
-`onDrag`, `canDrag` and `loupe` are accepted from day one and do nothing until their flag is true. Rider geometry functions are not exported until
-they work: no stubs. The README lists what is missing so a wave 2 builder knows before starting.
 
 **Later:** highlighted and dimmed zones plus thick block lines for Ultimate Tic-Tac-Toe; pinch zoom for 15×15 and larger; more themes and styles, and
 looks as Cove goods; letters on chess pieces for learners; finished-match time-lapse; territory shading for Go.
@@ -933,3 +929,15 @@ looks as Cove goods; letters on chess pieces for learners; finished-match time-l
 5. `BoardAnim` gains `scoop`, `with`, `delay` and `sfx`; `useBoardAnimator` gains `until` and `release`. Pass `until: p.playing`.
 6. `EdgeGrid` edge ids are `'h:r:c'` and `'v:r:c'`; Dots and Boxes should use them as its move codes. Six boxes across must preview on small phones.
 7. Mancala's pit ids are the sowing ring of 4.3, so its engine can use the same indexes.
+
+### 11.8 Changes
+
+**26 December 2026 (review; the kit is built, and its code needs no change).**
+
+1. R1 to R5 are built and exported; games may rely on them.
+2. `underlay` is not turned with the board. Code that draws at raw coordinates is right for one partner and wrong for the other.
+3. `data-tb-at` is the cell a token stands on; `data-tb-cell` is always the button.
+4. `edgeHitPx(5)` is 42, and dots have a radius of 10.
+5. Double commit sounds are solved by `layout.ownSounds`; no request is needed.
+6. As built: while drag or the loupe is possible the whole board has `touch-action: none`, so nothing can be scrolled from it. Arrow
+   keys measure long cells from their nearest part. `run` right after a run continues from the held frame.

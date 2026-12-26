@@ -43,7 +43,7 @@ export function TideGauge({ value, filled, still, ms, pearl }: {
           animate={still ? { y: yOf(value), opacity: 1 } : { y: [-56, yOf(value) + 2, yOf(value) - 14, yOf(value)], opacity: 1 }}
           transition={still ? { duration: 0 } : { duration: 0.9, times: [0, 0.55, 0.78, 1], ease: 'easeIn', opacity: { duration: 0.15 } }}
         >
-          <circle cx="32" r="10" fill="var(--oh-pearl-soft)" stroke="var(--oh-pearl)" strokeWidth="2" />
+          <circle cx="32" r="10" fill="color-mix(in srgb, var(--oh-pearl) 40%, #fff)" stroke="var(--oh-pearl)" strokeWidth="2" />
           <circle cx="28.6" cy="-3.4" r="2.8" fill="#fff" />
         </motion.g>
       )}

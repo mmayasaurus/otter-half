@@ -60,11 +60,6 @@ export function careFor(end: RunEnd, ctx: RunCtx): CareInput | null {
   };
 }
 
-/** The tool's own reference, whatever care item the session was started from. */
-export function plainRefOf(end: RunEnd): string {
-  return rowFor(end)?.refId ?? end.ref;
-}
-
 /** What a session was, in the words the partner may see at *Full*. */
 export function lengthWords(planned: string, summary: { completed: boolean; minutes: number }): string {
   return summary.completed ? planned : `${Math.max(1, summary.minutes)} min`;

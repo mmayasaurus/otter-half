@@ -61,8 +61,8 @@ Rules common to all modes:
 |---|---|---|
 | Sam opens the match | Catch-up: Robin's paw makes the last move, then the postcard slides in. Then the board, Sam's side at the bottom. | Nothing new. |
 | Sam taps a piece | The square tints; dots on empty targets, notched rings on captures. | Nothing. Selection is never sent. |
-| Sam taps a target (async) | A translucent piece stands there. **Play** and **Undo** in the thumb zone. **Add a postcard** under the board. | If Robin is in the match: the same faint piece, "thinking about it". Otherwise nothing. |
-| Sam plays | The piece slides, one click. "Robin's move. You'll get a nudge." Free **Undo** until Robin looks. | One "your turn" notification. On opening: Catch-up, postcard, "Your move". |
+| Sam taps a target (async) | A translucent piece stands there. **Play** and **Undo** in the thumb zone, and the shell's **Add a postcard** link in the caption strip. | If Robin is in the match: the same faint piece, "thinking about it". Otherwise nothing. |
+| Sam plays | The piece slides, one click. "Robin's move. You'll get a nudge." Free **Undo** until Robin looks. | One "your turn" notification. On opening: Catch-up, postcard, the shell's "Your go". |
 | Both in the match | One tap on a target commits; 3-second Undo chip. | The piece slides within about a second, with Sam's paw, no overlay. |
 | Check | The checked king's square shows the `threat` mark and that side's tray says **Check**. | Same. |
 | Checkmate | The mated king lies down, 700 ms later the result card. | Same, after Catch-up if away. |
@@ -79,7 +79,7 @@ Rules common to all modes:
 
 ## 3. Screens and flows
 
-The shell (`TableGameScreen`) owns every screen. This module supplies the `View`, content and one small sheet (postcard).
+The shell (`TableGameScreen`) owns every screen. This module supplies the `View` and content.
 
 ### 3.1 Lobby and new match (shell)
 
@@ -98,7 +98,7 @@ level for solo, optional friendly stake, and the Head Start row when the head-to
 │ │ 8 × 8 cells of 44 px, coordinates in the corners  │       │
 │ │ far side: Robin · near side: always mine          │       │
 │ └───────────────────────────────────────────────────┘ 4 gap │
-│  My tray  ♙♝                    [ Add a postcard ]          │ 44 px  "row B"
+│  My tray  ♙♝                    [ Call it a draw ]          │ 44 px  "row B"
 ├─────────────────────────────────────────────────────────────┤
 │ shell caption strip · Undo · PLAY                           │
 └─────────────────────────────────────────────────────────────┘
@@ -107,8 +107,9 @@ level for solo, optional friendly stake, and the Head Start row when the head-to
 (The glyphs above are only for this diagram. The app draws the board kit's art.)
 
 - Total height 28 + 4 + 352 + 4 + 44 = **432 px**: `layout.minViewPx = 432`, `layout.cellPx = 44`.
-- Width: the View may use the shell's 16 px gutters. The board wrapper is `width: min(100vw − 8px, 430px)`, centred with
-  negative inline margins, and `<Board reserve={80}>` shrinks it when the area is shorter. No horizontal scroll.
+- Width: the View area is already the full screen width with no gutters, so no negative margins. The root is
+  `flex w-full flex-col items-center`; the board wrapper is `width: min(100% − 8px, 430px)`, the trays have their own
+  16 px side padding, and `<Board reserve={80}>` shrinks the board when the area is shorter. No horizontal scroll.
 - Large text: row B may wrap to two lines; the board shrinks through `reserve`, measured from the two rows with a
   `ResizeObserver` (minimum 80).
 
@@ -123,10 +124,7 @@ in check. The far tray belongs to the other seat, the near tray to `me`.
 | `session.outcome` is set | the reason line from 6.3, e.g. "Checkmate, move 31." |
 | a promotion is proposed | "Becomes" and four 44 px buttons Q R B N (3.4) |
 | `legal` contains the claim move | button **Call it a draw** (4.6) |
-| a partner or team match, `interactive`, `phase === 'play'` | button **Add a postcard**, or **Postcard ready** when a draft exists (3.5) |
 | otherwise | nothing |
-
-When a claim is available the postcard button stays as a 44 px icon button to its left.
 
 ### 3.3 The View
 
@@ -145,14 +143,15 @@ const tabletop = p.session.mode === 'tabletop';
 - **Tokens**: `{ id: squareName, cell, side: seatOfColour, kind: 'K' | 'Q' | 'R' | 'B' | 'N' | 'P' }`, from the FEN placement.
 - **Marks**: `last-from` and `last-to` from `view.last`; `threat` on the king in check; `sel.marks`; `ghost` for
   `p.proposed` (my tone) or `p.ghost` (the other tone) with `token: { kind }`, `kind` being the promoted piece if any.
-  While proposing, the origin square keeps the `selected` mark.
+  While proposing, the origin square keeps the `selected` mark. `p.hint` (solo, the shell's "What would the Tide do?"):
+  `hint` marks on its `from` and `to` squares; for a claim move, a ring on the **Call it a draw** button. Never a proposal.
 - **Selection** through `useSelectMove`: `canSelect` = cells with at least one entry in `p.legal`; `targets` = its distinct
   destinations (four promotions are one target), `capture: true` when the move takes something, en passant included;
   `enabled: p.interactive`; `hints: p.comfort.learnerHints !== 'off'` (dots stay on for everyone unless hints are switched
   off, because they also answer "is this piece pinned?"; coach lines follow `p.hints`); `say: p.why`.
 - After a proposal, tapping another target of the same piece moves the ghost; tapping another own piece calls `p.cancel()`
   and selects it.
-- **Drag** is passed through; it works once `BOARD_CAPS.drag` is true. Tap-tap is always enough.
+- **Drag** works today (`BOARD_CAPS.drag` is true and cells are 44 px). Tap-tap is always enough.
 - **Never** in the View: Play, Undo, whose turn, names or scores (shell); any rule (only `rules.ts` knows legality); any
   document write.
 
@@ -173,11 +172,11 @@ const tabletop = p.session.mode === 'tabletop';
 
 ### 3.4 Promotion
 
-`policy = confirmPolicy({ live, cellPx: 44, reveals: false, multiStep: false, comfort })`, with `live` computed as the shell does
-(`partnerHere` in partner and team; `true` in solo and tabletop).
+`policy = p.policyFor({ t: 'move', from, to, promo: 'q' })` from ViewProps. Never work the policy out again.
 
 - **`preview`**: tapping the last-rank target proposes a **queen** at once. Row B shows "Becomes" and four buttons, queen
-  pressed; tapping another re-proposes with that piece. **Play** commits. So a queen costs no extra tap.
+  pressed; tapping another re-proposes with that piece. **Play** commits. Tapping the pressed button again does nothing (the
+  same proposal twice would commit). So a queen costs no extra tap.
 - **`instant` or `instant-undo`**: nothing is committed on the target tap. A picker opens over the board (`Dialog`): four 64 px
   buttons in the order queen, rook, bishop, knight, queen focused, and **Not yet**. Choosing commits; Not yet, a tap outside
   or Escape returns to the selection.
@@ -186,18 +185,17 @@ Labels: "Queen", "Rook", "Bishop", "Knight".
 
 ### 3.5 Postcard
 
-**Add a postcard** opens a `Sheet`: one text field (80 characters, counter from 60), three tappable openers from 6.4 (fill the
-field, do not send), **Tuck it in** and **Never mind**. The draft is View state. It is sent with the next move:
-`propose(move, { note })`. If a move is already proposed when the draft changes, call `cancel()` and then `propose(move, { note })`;
-proposing the same move twice without `cancel()` would commit it. The draft is cleared once my commit succeeds. Empty text
-means no postcard. Trim; newlines become spaces.
+The shell ships it: once a move is proposed in a partner match and the partner is not there, its caption strip offers **Add
+a postcard** (80 characters), sends the text with the move and shows it in Catch-up. This module builds no button, sheet
+or draft. With both present a move commits at once, so there is no postcard; hearts and chat are there for that.
 
-The shell displays postcards in Catch-up. If the shell ships its own "Add a postcard" link, delete ours (A6).
+Known limit: the shell ties the text to the proposed move, so changing the move (another target or another promotion piece)
+drops a postcard already written. This is reported to the shell; do not work around it here.
 
 ### 3.6 Flows
 
-1. **First match.** Open Chess → New game → Partner → Deal. If I am light: the board with "Your move" and, with hints on, "Tap a
-   piece to see where it can go." If not: "Robin's move" and **Add a postcard** is hidden until it is my turn.
+1. **First match.** Open Chess → New game → Partner → Deal. If I am light: the board, "Your go" and, with hints on, "Tap a
+   piece to see where it can go." If not: the shell says it is Robin's move.
 2. **A daily move.** Notification → match → Catch-up (about 2 s) → tap, tap, Play → close. Under 20 seconds plus thinking.
 3. **Draw by agreement.** Shell menu → Offer a draw. The other phone: "Sam suggests a draw." Accept or play on. Core.
 4. **Claimable draw.** Section 4.6.
@@ -211,7 +209,7 @@ The shell displays postcards in Catch-up. If the shell ships its own "Add a post
 |---|---|
 | Match shelved, called off or agreed | Board drawn, not interactive, row B shows the reason line. |
 | Move becomes stale | The shell rolls back; the View clears selection because `useSelectMove` derives it from `legal`. |
-| Picker or postcard sheet open when the turn changes (undo, rematch, shelve) | Close both. Keep the draft. |
+| Picker open when the turn changes (undo, rematch, shelve) | Close it. |
 | Watchdog or skip during animation | The board falls back to `view`; no local display state exists to go wrong. |
 | A stored position chess.js cannot load | Shell error boundary; `apply` and `legalMoves` let the error through. |
 
@@ -244,12 +242,12 @@ export interface ChessState {
   over: Outcome | null;
 }
 
-export type ChessEvent =
+export type ChessEvent = TableEvent & (
   | { t: 'move'; seat: Seat; no: number; light: boolean; from: number; to: number; piece: Piece; san: string;
       captured?: { piece: Piece; cell: number }; rook?: { from: number; to: number }; promo?: Promo; ep?: true;
       check?: true; mate?: true; kingCell?: number }            // kingCell: the king now in check
   | { t: 'claim'; seat: Seat; reason: 'threefold' | 'fifty' }
-  | { t: 'end'; seat: Seat; reason: string };                   // draws the table declares; not sent for checkmate
+  | { t: 'end'; seat: Seat; reason: string });                  // draws the table declares; not sent for checkmate
 ```
 
 Never store `undefined`; omit the key. The state is under 1.8 KB in random play **(run: 200 games, largest 1,757 characters)** and
@@ -552,7 +550,6 @@ The module writes **no documents itself**. Core stores everything under the modu
 
 - **Turn safety**: two writers cannot both win; core's compare-and-set refuses the second and the shell says "The table moved on a moment ago."
 - **Channel**: the considered move travels as a ghost on core's channel only while both are present. Never stored. Selections and drafts are not sent.
-- **Draft postcard**: React state on one phone; lost on leaving. It becomes shared only with the move.
 - **Version**: any change to `ChessState`, the move text or a rule bumps `version`. Weeks-long matches exist, so prefer additive changes; a version change strands
   matches in progress with core's friendly "older set of rules" message.
 
@@ -603,9 +600,10 @@ in straight lines." · Queen "Queens go straight or diagonally, any distance." �
 | `agreed` (core) | "You agreed on a draw." |
 | `called` (core) | "{loser} called it. A good place to stop." |
 
-### 6.4 Postcard openers (24; the builder writes 14 more)
+### 6.4 Postcard openers (later; ten are enough)
 
-Shown three at a time, chosen by `commitNo` so they are stable. At most 60 characters, playful, never about how long someone took, no chess jargon needed.
+The shell shows its own ideas today. These are kept for the day its postcard sheet accepts a game's list; do not build UI
+for them and leave them out of `content.ts` in v1. At most 60 characters, playful, never about how long someone took, no chess jargon needed.
 
 1. "I have a plan. It is mostly this."
 2. "Thinking of you, and also of that bishop."
@@ -618,7 +616,11 @@ Shown three at a time, chosen by `commitNo` so they are stable. At most 60 chara
 9. "I saw what you did there."
 10. "He looked lonely back there."
 
-### 6.5 Coach lines (hints on)
+### 6.5 Coach lines
+
+`def.coach(view, me)`: the first that applies, else null. In check · a pawn of mine can promote now · the current position key is
+in `reps` twice · I have a capture · `ply < 4`. In that order the lines are the 2nd, 3rd, 4th, 5th and 1st below. The shell decides when to
+ask and only while hints are on.
 
 "Tap a piece to see where it can go." · "You're in check. Move the king, block, or take the attacker." · "That pawn can become a new piece." · "This position has come up twice
 now." (at two repeats) · "The rings are pieces you can take."
@@ -666,7 +668,6 @@ always one live letter on the table.
 | Checkmate | the mated king lies down: rotates 78° about its base in 420 ms with one 4° rebound, then rests | `sfx.play('place', { pitch: 0.7 })` | `medium` |
 | Result | 700 ms after the king lies down | shell | shell |
 | Draw | nothing falls over; both kings pulse once | `sfx.play('match', { volume: 0.5 })` | `light` |
-| Postcard tucked in | the button's envelope flap closes, 180 ms | `sfx.play('pop', { volume: 0.4 })` | `tap` |
 
 `lyingKing` is a `renderToken` that wraps `ChessPiece` in a rotated `<g>` for the mated king only and returns the normal piece for the rest. It is static after the animation and is
 drawn the same way when a finished match is reopened.
@@ -710,7 +711,7 @@ Reduced motion or speed off: kit cross-fades; the king is simply drawn lying dow
 15. Every row of 4.9 produces its line, and none plays an error sound.
 16. A match ended by "Call it" or an agreed draw shows its reason line and a still board; the View does not crash with `view.over === null`.
 17. At 360 × 640 in both themes: no horizontal scroll, no vertical scroll in the play surface, 44 px cells, trays and row B fully visible. Checked on screenshots.
-18. Keyboard only: select, move, promote, claim and add a postcard are all possible; each move is announced once.
+18. Keyboard only: select, move, promote and claim are all possible; each move is announced once.
 19. Reduced motion: no piece travels; the mated king is drawn lying down.
 20. The module writes no documents, imports only `@/core/*`, the four kits, `chess.js` and its own files; `chess.js` is not in the app's start-up bundle; only `engine.ts` mentions a name starting with `_`.
 
@@ -725,13 +726,13 @@ Size M: about 1,000 lines of code plus 450 of tests. One engineer, one session, 
 | File | Contents | Lines |
 |---|---|---|
 | `feature.ts` | manifest | 15 |
-| `App.tsx` | `<TableGameScreen def={def} />`, loaded by `feature.ts` with `load: () => import('./App')` (PLATFORM's name; the reference game's spec calls it `index.tsx`) | 6 |
-| `def.ts` | wiring: game, `ruleSpecs: []`, preset `classic`, head starts, pages, `View`, bot, `scoreLines`, `feats`, `layout: { flipForSeat1: false, cellPx: 44, minViewPx: 432 }`, looks | 80 |
+| `App.tsx` | `<TableGameScreen def={def} />`, loaded by `feature.ts` with `load: () => import('./App')` (PLATFORM's name) | 6 |
+| `def.ts` | wiring: game, `ruleSpecs: []`, preset `classic`, head starts, pages, `View`, bot, `scoreLines`, `feats`, `coach`, `bot.card: (l) => levelCard(botSpec, l)`, `bot.lines: TIDE_LINES`, `layout: { flipForSeat1: false, cellPx: 44, minViewPx: 432, ownSounds: true }`, looks | 80 |
 | `engine.ts` | chess.js adapter (4.3) | 60 |
 | `rules.ts` | state, setup, legal moves, apply, claims, keys, material, encode and decode | 230 |
 | `explain.ts` | why-not lines and `describe` | 150 |
 | `View.tsx` | board, trays, row B, animation mapping | 240 |
-| `Promotion.tsx`, `PostcardSheet.tsx` | strip and picker; sheet | 130 |
+| `Promotion.tsx` | strip and picker | 80 |
 | `bot.ts`, `bot.worker.ts` | search, evaluation, levels; `serveBot(botSpec)` | 230 |
 | `content.ts` | all strings, pages without JSX | 130 |
 | `demos.tsx` | six rule demos | 90 |
@@ -741,7 +742,7 @@ Size M: about 1,000 lines of code plus 450 of tests. One engineer, one session, 
 `rules.ts`, `explain.ts`, `engine.ts` and `bot.ts` run in the worker: no React, no SDK, only type imports from the kits except `IllegalMoveError`, `otherSeat` and the bot kit's own helpers.
 `connectBot(() => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), botSpec)` appears only in `def.ts`.
 
-Build order: `engine`, `rules`, vectors → `explain` → `def` with a static `View` → selection and animation → promotion, claim, trays → postcard → bot → demos, e2e, screenshots.
+Build order: `engine`, `rules`, vectors → `explain` → `def` with a static `View` → selection and animation → promotion, claim, trays → bot → demos, e2e, screenshots.
 
 ### 11.2 Pure units that need tests
 
@@ -755,13 +756,13 @@ Build order: `engine`, `rules`, vectors → `explain` → `def` with a static `V
 - `bot`: takes mate in one at every level on `6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1` (`d1d8`), `r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4` (`h5f7`) and
   `rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2` (`d8h4`) **(all found at Ripple's depth, run)**; captures the hanging queen in `4k3/8/8/3q4/8/2N5/8/4K3 w - - 0 1` (`c3d5`) with noise and slips off;
   evaluation of a colour-mirrored position is equal and opposite; board is unchanged after a timed-out search; claims only when worse than −150; `selfPlay` of two Ripple games finishes legally with `maxNodes` set.
-- `feats` on G23, an odds win, and a called match. `content`: page lengths, opener lengths.
+- `feats` on G23, an odds win, and a called match. `content`: page lengths. `coach`: one position per line and null.
 
 ### 11.3 `e2e.play.mjs` outline
 
-1. A opens `/f/table-chess`, starts a partner match. Find which phone shows "Your move": that phone is light.
-2. On the light phone play the first move of G24 (`a2a3`) with a postcard. That phone shows no Catch-up for its own move.
-3. The other phone opens the match: Catch-up, the postcard text, then "Your move". Screenshot both boards (one is flipped).
+1. A opens `/f/table-chess`, starts a partner match. Find which phone shows "Your go": that phone is light.
+2. On the light phone play the first move of G24 (`a2a3`), adding a postcard through the shell's link before **Play**. That phone shows no Catch-up for its own move.
+3. The other phone opens the match: Catch-up, the postcard text, then "Your go". Screenshot both boards (one is flipped).
 4. Play the rest of G24, tapping `[data-tb-cell]` with `row × 8 + column`. Press **Play** when it is shown; it is absent while both phones are present.
 5. After each move compare the token lists of both phones.
 6. Expect checkmate and the same result on both. Screenshots at 360 px in both themes.
@@ -780,11 +781,11 @@ Checked against the code present on the day of writing: `table-core-kit` and `ta
 | # | Assumption | If it does not hold |
 |---|---|---|
 | A1 | `Board` takes `tones`, `flip`, `rotateSide`, `anim`, `reserve`; `PieceRow` exists; `useSelectMove` accepts `say` and `hints`. | Draw through `renderToken` with `ChessPiece tone`; rotate in `renderToken`; build the tray from standalone `ChessPiece size={22}`. |
-| A2 | Drag is a rider (`BOARD_CAPS.drag`). | Nothing to do; tap-tap is complete. |
-| A3 | The View may use the shell's side gutters and gets about 436 px of height at 360 × 640. | Keep the board inside 328 px (41 px cells, still above the 36 px preview limit); set `cellPx: 41`, `minViewPx: 408`. |
-| A4 | `confirmPolicy` is exported and the shell treats solo as live. | If a move is proposed rather than committed, the promotion strip still works, because it depends only on `proposed`. |
+| A2 | Drag (`BOARD_CAPS.drag`, true today). | Nothing to do; tap-tap is complete. |
+| A3 | The View area is full width and gets about 436 px of height at 360 × 640. | Keep the board inside 328 px (41 px cells, still above the 36 px preview limit); set `cellPx: 41`, `minViewPx: 408`. |
+| A4 | `p.policyFor(move)` answers what a tap would do; solo counts as live. | If a move is proposed rather than committed, the promotion strip still works, because it depends only on `proposed`. |
 | A5 | The shell compares moves by `encode` against `session.legal`, so `=` is accepted like any move. | Ask the shell owner; do not bypass `propose`. |
-| A6 | `propose(m, { note })` carries a postcard and `cancel()` followed by `propose` replaces the proposal. | File `docs/requests/table-chess--postcard.md` asking the shell to bring its "Add a postcard" link into v1, and hide our button. Chess needs this more than any other game. |
+| A6 | The shell has the postcard link (it does). | Nothing to do. |
 | A7 | The mode list follows `availableModes`; the shell's spec names team mode in v1 while core's capability is off. | No change here either way. |
 | A8 | Result copy can show our reason line. | It is visible in row B and the log anyway. |
 
@@ -804,16 +805,27 @@ If a kit is missing at the end of the session: finish and test `engine`, `rules`
 ### 11.7 v1 and later
 
 **v1 (must ship):** full legal play through chess.js; all draws, claims and agreement; promotion; partner mode async and live; solo at three levels, offline; Catch-up; Head Start; trays, check and mate presentation; why-not lines; readable
-move log; postcards on moves; six rules pages; feats; tests and the two-phone scenario.
+move log; the shell's hint drawn on the board; six rules pages; feats; tests and the two-phone scenario.
 
 **Later, in this order:**
 
 1. **The whole letter**: step through a finished match move by move with its postcards, from `session.history()` and `stateAt`, as a keepsake.
 2. Us vs the Tide and one-phone mode when core and shell enable them (test only).
-3. A hint button in solo and team (`BotHandle.hint`), never against your partner.
+3. Chess postcard openers (6.4) in the shell's sheet, once it accepts a game's own ideas.
 4. A shuffled back-rank preset, then a small quick board.
 5. "If they play this, I'll answer that": one conditional reply, kept in a private document until used.
 6. Key-moment review after the match, phrased kindly and only on request.
 7. An optional sand timer for sofa games. Off by default.
 
 Never: ratings, streaks, accuracy scores, countdown clocks by default, wagered Shells, hidden bot handicaps, or copy that scolds a move or a slow reply.
+
+---
+
+## Changes (after the kits were built)
+
+1. No postcard UI here: the shell ships it. Row B, 3.5, 6.4, the file list and the tests follow.
+2. Promotion asks `p.policyFor(move)` instead of `confirmPolicy`.
+3. The View area is full width: root `w-full`, no negative margins.
+4. `def` gains `coach`, `bot.card`, `bot.lines` and `layout.ownSounds`. `ChessEvent` extends `TableEvent`.
+5. `p.hint` is drawn in v1; drag works in v1.
+

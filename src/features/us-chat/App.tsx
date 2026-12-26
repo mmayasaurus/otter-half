@@ -1,11 +1,11 @@
 // Routes of Chat, and the few things that must run for as long as any of its screens is open (spec 3).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useNav } from '@/core/nav';
-import { useConnection, usePresence, useSpace } from '@/core/sdk';
+import { useConnection, useSpace } from '@/core/sdk';
 import { useUs } from '@/kits/us-common-kit';
 import { useDraftSync } from './data/composer';
 import { setLive } from './data/env';
-import { usePartnerInThread } from './data/live';
+import { usePartnerHere } from './data/live';
 import { useOutboxPump } from './data/outbox';
 import { useThread } from './data/useThread';
 import { isMonthKey } from './logic/months';
@@ -26,10 +26,9 @@ export default function App(): ReactElement | null {
   const { me, partner, profile } = useUs();
   const space = useSpace();
   const { online } = useConnection();
-  const { online: partnerOnline } = usePresence();
-  const here = usePartnerInThread();
+  const here = usePartnerHere();
   // The send functions read these; a layout effect keeps them right before anything can be tapped.
-  useLayoutEffect(() => setLive({ online, partnerInThread: here }), [online, here]);
+  useLayoutEffect(() => setLive({ online, partnerInThread: here.inThread }), [online, here.inThread]);
   const draftReady = useDraftSync();
   useOutboxPump(online);
   const { view, store } = useThread();
@@ -95,7 +94,7 @@ export default function App(): ReactElement | null {
       <div className="contents" inert={screen === 'photo' && index >= 0}>
         {base === 'thread' ? (
           <Thread
-            me={me} partner={partner} space={space} online={online} partnerOnline={partnerOnline} here={here} apart={profile.apartMode && partner !== null}
+            me={me} partner={partner} space={space} online={online} here={here} apart={profile.apartMode && partner !== null}
             target={target.current} active={screen === 'thread'} draftReady={draftReady} pickPhotos={pick} onPicked={picked} onPhoto={toPhoto}
           />
         ) : null}

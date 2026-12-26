@@ -137,7 +137,7 @@ function RivalryLine({ gameId }: { gameId: ArcadeGameId }) {
           <path d="M5 2 V32" stroke="var(--oh-shell)" strokeWidth="3.5" strokeLinecap="round" />
           <motion.path
             d="M6 5 C14 1 19 10 28 6 C25 12 25 14 28 20 C19 23 14 15 6 19 Z" fill="var(--oh-good)"
-            style={{ transformBox: 'fill-box', transformOrigin: 'left center' }}
+            style={{ originX: 0 }}
             animate={calm ? { scaleX: 1 } : { scaleX: [1, 0.86, 1], skewY: [0, 5, 0] }}
             transition={calm ? { duration: 0 } : { duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
           />

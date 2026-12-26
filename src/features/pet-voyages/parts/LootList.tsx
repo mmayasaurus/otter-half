@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { celebrate, floatText, sfx } from '@/core/fx';
+import { useMe } from '@/core/sdk';
 import { Badge, Card, Currency, Spinner } from '@/core/ui';
 import { ItemArt, ItemCard, itemName } from '@/kits/pet-goods-kit';
 import { COPY, fill } from '../content/copy';
@@ -12,23 +13,41 @@ import type { VoyageDoc } from '../types';
 const sidesLine = (n: number): string =>
   n >= VOYAGE.sideFindMax ? FALLBACK_LINES.sidesFull : n === 1 ? FALLBACK_LINES.sidesOne : n > 1 ? fill(FALLBACK_LINES.sidesMany, undefined, { n }) : FALLBACK_LINES.sidesNone;
 
-/** Everything the satchel held. The amounts are what was really paid. `lively` plays it out once. */
+/**
+ * Everything the satchel held. The amounts are what was really paid. `lively` plays it out once. The shell has already
+ * rung for the phone that did the paying, so only the other one gets the coin and the Pearl burst here.
+ */
 export function LootList({ voyage, lively = false }: { voyage: VoyageDoc; lively?: boolean }): ReactNode {
   const { loot, story, granted } = voyage;
   const ready = voyage.lootDone === true && granted !== undefined;
   const shells = useRef<HTMLDivElement>(null);
   const pearl = useRef<HTMLDivElement>(null);
-  const played = useRef(false);
+  const played = useRef({ shells: false, pearls: false });
+  const heard = useMe()?.id === voyage.settledBy;
+  const paidShells = granted?.shells ?? 0;
+  const paidPearls = granted?.pearls ?? 0;
   useEffect(() => {
-    if (!lively || !ready || played.current) return;
-    played.current = true;
-    if (loot?.keepsakeItemId) sfx.play('pop');
+    if (!lively || !ready) return;
     const timers = [
-      setTimeout(() => { if (granted.shells > 0) { sfx.play('coin'); if (shells.current) floatText(`+${granted.shells}`, shells.current); } }, 450),
-      setTimeout(() => { if (granted.pearls > 0) { sfx.play('pearl'); celebrate('pearls', pearl.current ? { origin: pearl.current } : {}); } }, 1100),
+      setTimeout(() => {
+        if (paidShells <= 0 || played.current.shells) return;
+        played.current.shells = true;
+        if (shells.current) floatText(`+${paidShells}`, shells.current);
+        if (!heard) sfx.play('coin');
+      }, 450),
+      setTimeout(() => {
+        if (paidPearls <= 0 || played.current.pearls) return;
+        played.current.pearls = true;
+        if (pearl.current) floatText(`+${paidPearls}`, pearl.current);
+        if (heard) return;
+        sfx.play('pearl');
+        celebrate('pearls', pearl.current ? { origin: pearl.current } : {});
+      }, 1100),
     ];
     return () => timers.forEach(clearTimeout);
-  }, [lively, ready, loot, granted]);
+  }, [lively, ready, paidShells, paidPearls, heard]);
+  const kept = Boolean(loot?.keepsakeItemId);
+  useEffect(() => { if (lively && ready && kept) sfx.play('pop'); }, [lively, ready, kept]);
 
   if (!loot || !story) return null;
   if (!ready) return <Card className="flex items-center gap-3 text-ink-2"><Spinner /> {COPY.sorting}</Card>;

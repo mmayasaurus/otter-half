@@ -11,7 +11,7 @@ import { notify } from '@/core/services';
 import { Button, Card, EmptyState, IconButton, OtterAvatar, PartnerGate, ProgressBar, Screen, Skeleton, cx, toast } from '@/core/ui';
 import { otterColors, useCalmEffects } from '@/kits/arcade-board-kit';
 import { useCoopRecord } from '@/kits/arcade-kit';
-import { COPY, WAITING_LINES, pick, stageArrival, stageName } from '../content';
+import { COPY, SAY, WAITING_LINES, pick, stageArrival, stageName } from '../content';
 import { beforeLast, piecesToRise, placements, type CoopState, type WellDoc } from '../coop';
 import { replayDriver, stillDriver, turnDriver } from '../coopDriver';
 import type { Driver } from '../driver';
@@ -90,7 +90,7 @@ function WellRoom({ partner }: { partner: Member }) {
 
 function Pair({ me, partner }: { me: Member; partner: Member }) {
   return (
-    <span className="flex items-end justify-center">
+    <span className="-mx-12 flex w-max flex-none items-end justify-center">
       <OtterAvatar look={me.otter} size={92} mood="happy" />
       <OtterAvatar look={partner.otter} size={92} mood="happy" />
     </span>
@@ -251,7 +251,7 @@ function MyTurn({ doc, start, voyage, me, partner, onOutcome }: {
         <PlaySurface
           key={watching ? 'replay' : 'turn'} driver={replay.driver ?? turn} running live={!watching && !turn.done && !voyage.leaving}
           previews={watching ? 0 : PIECES_PER_TURN * 2 - 1} otters={otters}
-          say={watching ? COPY.well.watching(partner.name) : undefined}
+          say={watching ? COPY.well.watching(partner.name) : SAY.myTurn}
           overlay={bailed && !watching ? <p className="text-balance rounded-card bg-surface p-3 font-bold shadow-pop" data-testid="ts-bail">{COPY.well.bail}</p> : undefined}
         />
       </div>
@@ -299,10 +299,11 @@ function TheirTurn({ doc, state, me, partner }: { doc: Doc<WellDoc>; state: Coop
         <PlaySurface
           key={watching ? 'replay' : 'still'} driver={replay.driver ?? still} running live={false}
           previews={watching ? 0 : PIECES_PER_TURN} otters={otters}
+          say={watching ? by : SAY.theirTurn(partner.name)}
         />
       </div>
       <div className="flex flex-col gap-2 px-4 pb-safe pt-2" data-testid="ts-waiting" data-watching={watching}>
-        <p className="text-balance text-center font-bold" role="status">{watching ? by : line}</p>
+        <p className="text-balance text-center font-bold">{watching ? by : line}</p>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" size="sm" onClick={() => nav.go('/play/endless')}>{COPY.well.endless}</Button>
           <Button variant="secondary" size="sm" onClick={() => nav.go('/play/sprint')}>{COPY.well.sprint}</Button>

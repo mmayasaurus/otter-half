@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Badge, Card } from '@/core/ui';
-import { Otter } from '@/kits/pet-otter-kit';
+import { OtterAvatar } from '@/kits/pet-otter-kit';
 import type { OtterFace } from '@/kits/pet-otter-kit';
 import { RarityDot } from '@/kits/pet-goods-kit';
 import { DiscoveryGlyph, HEDGE_LABELS, opinionLine, opinionOf, useWorldPack } from '@/kits/pet-world-kit';
@@ -39,7 +39,7 @@ export function DiscoveryCard({ voyage, otters }: { voyage: VoyageDoc; otters: O
           const who = { memberId: id, ...otters.named(id) };
           return (
             <li key={id} className="flex items-center gap-3 rounded-card bg-surface-2 p-2 pr-3" data-testid={`opinion-${id}`}>
-              <Otter memberId={id} size={64} pose="peek" face={FACE[opinionOf(found.id, id, pack)]} label={who.name} className="shrink-0" />
+              <span className="shrink-0"><OtterAvatar memberId={id} size={52} face={FACE[opinionOf(found.id, id, pack)]} /></span>
               <p className="min-w-0 text-sm text-ink">{opinionLine(found.id, who, pack)}</p>
             </li>
           );

@@ -17,8 +17,8 @@ useShareLevel(topic): [ShareLevel, (level: ShareLevel) => void];
 effectiveShare(topic, itemLevel?): ShareLevel;      // the stricter of my Locker level and the item's own
 isSilent(topic, itemLevel?): boolean;               // effectiveShare(...) === 'private'
 byShareLevel(topic, { summary, full }, itemLevel?): T | null;   // null: share nothing
-postIfShared(topic, post: FeedPost, itemLevel?): Promise<void>;
-partnerMaySee(topic, ownerId): ShareLevel;          // 'private' for anyone but me: B cannot read A's level
+postIfShared(topic, { full: FeedPost, summary?: FeedPost }, itemLevel?): Promise<'posted-full' | 'posted-summary' | 'kept-private'>;
+partnerMaySee(topic, ownerId): ShareLevel;          // my own level; for the partner 'full': what reached me is already cleared
 shareLevelsReady(): Promise<void>;
 <ShareLevelPicker topic="mood" />   <ShareCeilingHint topic="mood" itemLevel="full" />
 ```
@@ -27,12 +27,15 @@ shareLevelsReady(): Promise<void>;
 import { byShareLevel, postIfShared, shareLevelsReady } from '@/core/consent';
 
 await shareLevelsReady();
-const line = byShareLevel('goals', { summary: 'One goal done', full: 'Ran five kilometres' });
-if (line !== null) await postIfShared('goals', { kind: 'goal', moduleId: 'pet-goals', line, actors: [me.id] });
+const post = (line: string) => ({ kind: 'goal', moduleId: 'pet-goals', line, actors: [me.id] });
+await postIfShared('goals', { summary: post('A goal is done'), full: post('Ran five kilometres') });
+
+// for a document of your own instead of the feed; null: write nothing
+const shared = byShareLevel('goals', { summary: { done: 1 }, full: { done: 1, title: 'Ran five kilometres' } });
 ```
 
 Decide **before** writing. A level that has not loaded reads as `private`. Levels apply from now on: lowering one does
-not take back what was already shared.
+not take back what was already shared. Without a `summary` post, `postIfShared` keeps a summary level private.
 
 ### 2. Put something behind two keys
 
@@ -85,9 +88,14 @@ trimmed, or that refers to photos in a way a scan for blob ids cannot find.
 ### 5. Recovery, and putting the Raft away
 
 ```ts
+useRaftKeyStatus(): { available, mine, theirs };              // available: false → offer nothing that needs a key
+useRaftKey(): { has, wordsOnThisPhone: string[] | null, make(): Promise<string[]>, qrPayload(): string | null };
+redeem({ kind: 'raft-key', words }): Promise<RedeemResult>;   // signed out; on success this device is aboard
+normalizeWords(input): string[];   wordsToKeyHash(words): Promise<string>;
 linkAnotherDevice(): Promise<{ code: string; expiresAt: number }>;
 useRaftLife(): { state: 'together' } | { state: 'winding-down', leftBy, leftAt, purgeAt };
 leaveRaft({ erasePrivateNow }): Promise<{ ok, reason? }>;     // gives 30 days' notice; alone aboard: removes at once
+                                                              // ('changed': a partner had just joined, nothing removed)
 keepRaft(): Promise<{ ok, reason?: 'offline' }>;
 removeEverythingNow(): Promise<{ ok, reason?: 'offline' | 'not-yet' | 'changed' }>;
 ```
@@ -95,10 +103,21 @@ removeEverythingNow(): Promise<{ ok, reason?: 'offline' | 'not-yet' | 'changed' 
 **`leaveRaft` and `removeEverythingNow` only ever run from a confirmed hold.** Never call them from an effect, a timer
 or a retry. `removeEverythingNow` asks the server for the notice as it stands before it deletes anything.
 
-`useRaftKey`, `useRaftKeyStatus`, `useBoardingPass`, `useRecoveryPrefs`, `useDevices` and `redeem` keep their
-signatures, but the platform has nothing behind them yet: they answer `has: false`, `allowed: false`, `devices: []`,
-and their actions reject with `NotAvailableError`. No screen shows a control for them. The pure helpers
-(`normalizeWords`, `wordsToKeyHash`, `normalizePassCode`, `deviceKindFromUA`) work.
+**The Raft key** is six words out of 1,024, made on the phone. `make()` rejects with `OfflineError` or, where the
+server keeps no keys, `NotAvailableError`; making a new key ends the old one at once. Only a PBKDF2 hash is sent. The
+words stay in this phone's IndexedDB: never in a document, an export or a log. They go when the phone is signed out, and
+read as `null` on a phone whose key has been replaced elsewhere. Screens: `/settings/recovery/key`, and `/aboard` (also
+`/aboard#k=word-word-…` from the QR code; the words leave the address bar at once).
+
+```tsx
+const { available, mine } = useRaftKeyStatus();
+if (available && !mine) return <Button onClick={() => nav.go('/settings/recovery/key')}>Make my Raft key</Button>;
+```
+
+`useBoardingPass`, `useRecoveryPrefs` and `useDevices` keep their signatures, but the platform has nothing behind them:
+they answer `allowed: false`, `devices: []`, and `rename`, `remove`, `approveHeld` and `redeem({ kind: 'boarding-pass' })`
+reject with `NotAvailableError`. No screen shows a control for them. The pure helpers (`normalizePassCode`,
+`deviceKindFromUA`) work.
 
 ### 6. The rest
 
@@ -119,10 +138,11 @@ and their actions reject with `NotAvailableError`. No screen shows a control for
 | `meta-settings.privacy/{memberId}` | only that member (`private`) | `{ v, levels, loweredNoteSeen? }` |
 | `meta-settings.consent/{switchId}` | both | `{ v, onAt?, notice? }`, each member merges only their own entries |
 | `meta-settings.life/raft` | both | `{ v, state, leftBy?, leftAt?, purgeAt? }`, compare-and-set only |
+| `meta-settings.flags/{memberId}` | both | `{ v, hasRaftKey, raftKeyMadeDay?, keyId? }`, written only by that member; `keyId` is random |
 | `core.optins` (settings service) | both | the keys themselves |
 
 On this phone (prefs): `locker.linkedOnce`, `locker.lastSync` (to the minute), and three local health signals shown in
-Diagnostics.
+Diagnostics. In IndexedDB, `oh.locker.raftkey`: the six words, on the phone that made them.
 
 **Known limit.** Both keys are in a synced collection, so the partner's key is in the phone's local data even though no
 screen or export shows it. The spec accepts this (section 4.3).
@@ -140,17 +160,27 @@ screen or export shows it. The spec accepts this (section 4.3).
   says "The Raft is put away on {date}", within the title limit; its text adds that nothing goes by itself.
 - **"Another device linked"** cannot be detected: the platform does not say when a code was used. It is set when the
   person taps "My other device is aboard", and on a device that came aboard with a code.
-- **Notifications.** The switches, digest and quiet hours are meta-notify's own `NotifyPrefsPanel`. While no kit fills
-  the slot `meta-settings.push`, the screen shows what this browser reports (off, on, blocked, needs the Home Screen,
+- **Notifications.** The switches, digest and quiet hours are meta-notify's own `NotifyPrefsPanel`, and meta-push fills
+  the slot `meta-settings.push`. Were it empty, the screen would show what this browser reports (off, on, blocked, needs the Home Screen,
   unsupported) instead of the fixed "unsupported" card, which would be untrue on most phones.
-- **"Your Raft key"** is not on the list of things only you can see, as there is none. Link codes are.
+- **What they see** has seven lines under "Only you": link codes share the Raft key's line, and meta-keepsakes asked for
+  one about personal Keystones.
+- **Raft key.** The server signs the oldest device out when there are too many, instead of offering a list to choose from
+  (`devices-full` never comes, `replaceDeviceId` is ignored), and allows ten tries in ten minutes, not eight an hour. The
+  new phone itself sends the two notices, so they are a courtesy and not an alarm. The partner's reads "A new phone came
+  aboard", without a name, because of the copy lint. `flags.keyId` is new: it retires words kept on my other phones.
+- **`useRaftKeyStatus`** also answers `available` (asked for by meta-onboarding).
+- **Diagnostics** shows a short member id but no device id: the platform tells a phone neither its own nor any other.
+- **Sound and feel** also has "Plain words" (`usePlainWords` of `@/core/copy`), as meta-voice asked.
+- **An exported two-key switch** is listed only when I have turned my own key at some time; its author and dates are mine.
+  Otherwise the file would tell that the partner had turned theirs.
 - **`removeEverythingNow` without a notice** answers `changed`, so it can never act on a missing document.
-- **Raft key, boarding passes, device list, one member leaving** are not built, as the spec says. The request is in
-  `docs/requests/meta-settings--raft-key.md`.
+- **Boarding passes, the 72-hour hold, the device list and one member leaving** are not built, as the spec says: the Worker
+  has nothing for them.
 
 ## Checks
 
 ```bash
 node scripts/check.mjs meta-settings
-node scripts/play.mjs meta-settings     # two phones, plus a third device that comes aboard with a link code
+node scripts/play.mjs meta-settings     # two phones, plus new devices that come aboard with a link code and a Raft key
 ```

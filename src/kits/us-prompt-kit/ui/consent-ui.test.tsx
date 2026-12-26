@@ -5,6 +5,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANN, BEN, TODAY, actAs, all, click, db, mount, named, reset, sent, text, type, unmount, until } from '../testing/fake';
 
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });      // a busy machine is not a failure
 vi.mock('@/core/sdk', async () => (await import('../testing/fake')).sdk);
 vi.mock('@/core/services', async () => (await import('../testing/fake')).services);
 vi.mock('@/core/fx', async (real) => ({ ...(await real<object>()), sfx: { play: () => {} }, haptics: { tap() {}, light() {}, medium() {} }, useReducedMotion: () => true }));

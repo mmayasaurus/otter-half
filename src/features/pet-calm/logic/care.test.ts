@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunCtx, RunEnd, ToolId } from '../types';
-import { COUNT_AFTER, careFor, lengthWords, plainRefOf, runOfLeftover } from './care';
+import { COUNT_AFTER, careFor, lengthWords, runOfLeftover } from './care';
 
 const ctx = (over: Partial<RunCtx> = {}): RunCtx => ({ lee: false, shareDefault: 'me', duo: false, paired: true, ...over });
 /** A run of so many seconds, summed up the way the calm kit does. */
@@ -67,7 +67,6 @@ describe('careFor: care items', () => {
   const breath = run('breath', 'even-tide', 60, { patternName: 'Even Tide', lengthLabel: '1 min' });
   it('logs against the item that sent me here', () => {
     expect(careFor(breath, ctx({ item: 'abc' }))?.refId).toBe('abc');
-    expect(plainRefOf(breath)).toBe('even-tide');
   });
   it('follows the item for who sees it', () => {
     expect(careFor(breath, ctx({ item: 'abc', itemShare: 'full' }))).toMatchObject({ share: 'full', label: 'Even Tide, 1 min' });

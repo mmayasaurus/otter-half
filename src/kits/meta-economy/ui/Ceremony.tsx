@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Button, Sheet } from '@/core/ui';
 import { useReducedMotion } from '@/core/fx';
-import { useChannel, useMe, usePartner, usePresence } from '@/core/sdk';
+import { useChannel, usePartner, usePresence } from '@/core/sdk';
 import { bandFor } from '../curve';
 import { t } from '../strings';
 import { MODULE_ID } from '../store';
@@ -12,6 +12,7 @@ import { RingArt } from './BondRing';
 import { MemberOtter } from './people';
 import { UnlockRows } from './UnlockRows';
 import { juice } from './juice';
+import { useMeOrNull } from './who';
 import './economy.css';
 
 const TAP_AWAY_MS = 1200;
@@ -87,7 +88,7 @@ function ClosingRing({ from, to, still }: { from: number; to: number; still: boo
 }
 
 export function Ceremony({ from, to, shells, pearls, unlocks, onDone }: CeremonyProps): ReactElement {
-  const me = useMe();
+  const me = useMeOrNull();
   const partner = usePartner();
   const { online } = usePresence();
   const still = useReducedMotion();

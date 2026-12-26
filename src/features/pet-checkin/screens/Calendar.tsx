@@ -105,7 +105,7 @@ export default function Calendar({ who }: { who: Who }): ReactNode {
         {none && <p className="text-center text-ink-2">Your waters will collect here, one day at a time.</p>}
       </Stack>
       <Sheet open={open !== null && !loading && (list.length > 0 || open === today)} onClose={() => show(month)} title={open ? dayName(open) : ''}>
-        {list.length ? <div className="divide-y divide-line">{list.map((e) => <EntryListRow key={e.id} entry={e} detail onClick={() => nav.go(`/entry/${e.id}?m=${month}`)} />)}</div> : (
+        {list.length ? <div>{list.map((e) => <EntryListRow key={e.id} entry={e} detail onClick={() => nav.go(`/entry/${e.id}?m=${month}`)} />)}</div> : (
           <div className="grid gap-4 pb-2"><p className="text-ink-2">Nothing noted yet today. Twenty seconds is plenty.</p><Button block size="lg" onClick={() => nav.go('/new')}>Fluff up</Button></div>
         )}
       </Sheet>

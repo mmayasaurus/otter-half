@@ -45,6 +45,11 @@ export interface GrantRequest {
   key?: string;
   /** One-off milestone payout: skips the daily caps. Only honoured together with a key. */
   uncapped?: boolean;
+  /**
+   * The feature shows this reward itself, so the app stays silent about the amounts (no toast, sound or burst). Only
+   * passed on to the "reward granted" event; the payout is the same.
+   */
+  quiet?: boolean;
 }
 
 export interface GrantReceipt {
@@ -480,12 +485,14 @@ async function oneAtATime<T>(id: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The claim or receipt for a key, read from the server when this phone does not have it. */
+/**
+ * The claim or receipt for a key. When this phone does not know it the server is asked, every time: the answer to an
+ * earlier call may have been lost on the way, and then the record exists there and not here.
+ */
 async function findRecord(coll: string, id: string): Promise<Doc<KeyRecord> | undefined> {
   const cached = db.get<KeyRecord>(coll, id);
   if (cached) return cached;
-  if (noNetwork()) throw new OfflineError('This needs a connection');
-  await db.load(coll);
+  if (noNetwork() || !(await db.refresh(coll))) throw new OfflineError('This needs a connection');
   return db.get<KeyRecord>(coll, id);
 }
 
@@ -654,8 +661,9 @@ export const rewards = {
     };
   },
   /**
-   * True while a keyed grant, a refund or an undo is waiting for the server. The wallet already shows its amounts then, but onGranted
-   * only fires once the server has agreed — so a growing wallet is this phone's own doing, not the partner's.
+   * True while a keyed grant, a refund or an undo is waiting for the server. The wallet already shows its amounts
+   * then, but onGranted only fires once the server has agreed — so a growing wallet is this phone's own doing, not
+   * the partner's.
    */
   busy(): boolean {
     return paying.size > 0 || settling.size > 0;

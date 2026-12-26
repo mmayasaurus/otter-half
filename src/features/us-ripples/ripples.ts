@@ -66,6 +66,16 @@ export function coolingDown(ripples: Row<Ripple>[], me: MemberId, lane: string, 
   return now - newest < KIND_COOLDOWN_MS;
 }
 
+/** The ripple my one rolling notification points at: the newest I sent that made a sound. */
+export function newestNoted(ripples: Row<Ripple>[], me: MemberId): string | null {
+  let best: Row<Ripple> | null = null;
+  for (const r of ripples) {
+    if (!isRipple(r) || r.data.from !== me || r.data.quiet || r.data.deliverAt != null) continue;
+    if (!best || r.data.at > best.data.at || (r.data.at === best.data.at && r.id > best.id)) best = r;
+  }
+  return best?.id ?? null;
+}
+
 // ── the private landed map ───────────────────────────────────────────────────────────────────────────────
 export const seenKey = {
   ripple: (id: string): string => `r:${id}`,

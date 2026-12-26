@@ -34,8 +34,8 @@ Data: `word-anemone.daily` (rings, by the duo kit), `word-anemone.found.<ringKey
 ## Choices the spec leaves open, and small deviations
 
 - `required` is the puzzle kit's everyday list for the ring. A "full bloom" that counts for the day card is one of those.
-- The ring index is the kit's `seededIndex` over an ever-growing position; the kit reshuffles each cycle, so the cycle
-  number is not in the seed.
+- The ring index is the puzzle kit's `ringIndexAt`, asked for in `docs/requests/word-puzzle-kit--ring-days.md`: it walks
+  sets of seven letters, so the same letters are more than a year apart. The spec's "cycle of P days" is gone with it.
 - The how-to, words and soundings sheets are local state. `/words` and `/soundings` open the sheet and are then replaced
   by `/`, because a sheet already owns a history entry.
 - The words sheet uses its own finder columns (bloom mark, "bud from"); A to Z is the kit's list.

@@ -8,7 +8,7 @@ import { useToday as useDayKey } from '@/core/services';
 import { Button, Card, EmptyState, ListRow, Screen, SegmentedControl, Skeleton, formatRelative, toast } from '@/core/ui';
 import { saveCareItem } from '@/kits/pet-cove-kit';
 import type { CareItem } from '@/kits/pet-cove-kit';
-import { NOT_SAVED, useGoalActions } from '../actions';
+import { NOT_SAVED, saveProblem, useGoalActions } from '../actions';
 import { useMyGoals, useReady } from '../hooks';
 import { formatLong } from '../logic/dates';
 import { GOAL_LIMITS } from '../logic/schedule';
@@ -41,7 +41,7 @@ export default function Tucked(): ReactNode {
       toast(`${item.title} is back in the kelp.`);
     } catch (error) {
       console.warn('[pet-goals] bringing a goal back was not saved', error);
-      toast(NOT_SAVED);
+      toast(saveProblem(error, NOT_SAVED));
     } finally {
       setBusy(false);
     }

@@ -37,8 +37,15 @@ export function CareToastView({ result: r, otterName, avatar, cheerFrom, cheerAv
     <div className="flex items-start gap-3 rounded-card border border-line bg-surface p-3.5 shadow-pop">
       {avatar && <span className="ck-fluff shrink-0">{avatar}</span>}
       <div className="min-w-0 flex-1">
-        <p className="font-bold text-ink">{lines[0]}</p>
-        {lines.slice(1).map((l) => <p key={l} className="mt-0.5 text-sm text-ink-2">{l}</p>)}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-bold text-ink">{lines[0]}</p>
+            {lines.slice(1).map((l) => <p key={l} className="mt-0.5 text-sm text-ink-2">{l}</p>)}
+          </div>
+          {onUndo && (
+            <button type="button" onClick={onUndo} className="-my-2 -mr-2 min-h-11 shrink-0 rounded-control px-3 text-sm font-bold text-primary">{TOAST.undo}</button>
+          )}
+        </div>
         {r.cheer && (
           <div className="mt-2 flex items-center gap-2 rounded-control bg-together-soft p-2 text-sm text-ink">
             {cheerAvatar}<p><span className="block text-xs text-ink-2">{fill(TOAST.cheerFrom, { partner: cheerFrom })}</span>{r.cheer.text}</p>
@@ -52,9 +59,6 @@ export function CareToastView({ result: r, otterName, avatar, cheerFrom, cheerAv
           </div>
         )}
       </div>
-      {onUndo && (
-        <button type="button" onClick={onUndo} className="-my-1 -mr-1 min-h-11 shrink-0 rounded-control px-3 text-sm font-bold text-primary">{TOAST.undo}</button>
-      )}
     </div>
   );
 }

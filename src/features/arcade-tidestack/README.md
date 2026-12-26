@@ -38,7 +38,11 @@ Data: `arcade-tidestack.wells/voyage-<n>` (compare-and-set only) and `arcade-tid
 - **Replays** play on whichever phone opens a turn first time, so the partner sees my pieces before their own turn
   (acceptance 16) and I can watch my own on theirs. "Skip to my turn" is always there.
 - **Voyage numbers** are one more than the highest number, not the number of documents.
-- **Retry** is the results screen's own button; it waits for the short closing line (600 ms) first.
+- **Retry**: the closing line over the well (600 ms) has its own "Dip again" for free runs, awake after 250 ms so the
+  tap that was still playing cannot press it. Challenges and the daily go through the results screen, because
+  whether another dip is allowed is only known once the run is in.
+- **Duel pauses**: a pause is sent again if the sheet is still open when a held round goes on, since the partner's
+  phone drops it at every new shared start.
 
 ## Known gaps
 

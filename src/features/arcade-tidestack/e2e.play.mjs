@@ -11,6 +11,14 @@ const status = (page, key) => id(page, 'ts-status').getAttribute(`data-${key}`);
 const playing = (page) => page.waitForFunction(
   () => ['entry', 'falling', 'clearing'].includes(document.querySelector('[data-testid="ts-status"]')?.dataset.phase ?? ''), null, { timeout: WAIT },
 );
+const inPhase = (page, want, ms = WAIT) => page.waitForFunction(
+  (p) => document.querySelector('[data-testid="ts-status"]')?.dataset.phase === p, want, { timeout: ms },
+);
+/** A live round is really running: the count and the last round's card are gone and the board is not held. */
+const roundOn = (page) => page.waitForFunction(
+  () => !document.querySelector('[data-testid="ts-round"]') && !document.querySelector('[data-testid="ak-count"]')
+    && document.querySelector('[data-testid="ak-shell"]')?.dataset.paused === 'false', null, { timeout: WAIT },
+);
 const pad = (page, name) => id(page, 'ts-pads').getByRole('button', { name, exact: true });
 
 /** Presses a pad with a real touch-length press. */
@@ -57,9 +65,12 @@ export default async function ({ a, b, shot, step, expect, open, reload }) {
       await see(p, 'ts-pads');
     }
     await id(a, 'ts-pads').scrollIntoViewIfNeeded();
-    await playing(a);
+    // The try-out well keeps no score, so watch the piece instead: a drop lands it long before it would fall by itself.
+    await inPhase(a, 'entry');
+    await inPhase(a, 'falling');
+    await a.waitForTimeout(250);
     await press(a, 'Drop');
-    await a.waitForFunction(() => Number(document.querySelector('[data-testid="ts-status"]')?.dataset.score) > 0, null, { timeout: WAIT });
+    await inPhase(a, 'entry', 2000);
     await shot('controls');
   });
 
@@ -188,7 +199,7 @@ export default async function ({ a, b, shot, step, expect, open, reload }) {
     await shot('duel-lobby');
     await id(a, 'ak-ready').tap();
     await id(b, 'ak-ready').tap();
-    await Promise.all([playing(a), playing(b)]);
+    await Promise.all([roundOn(a), roundOn(b)]);
     for (const p of phones) {
       await press(p, 'Move left');
       await press(p, 'Drop');
@@ -198,7 +209,7 @@ export default async function ({ a, b, shot, step, expect, open, reload }) {
     await washOver(a);
     await Promise.all([see(a, 'ts-round'), see(b, 'ts-round')]);
     await shot('duel-round');
-    await Promise.all([playing(a), playing(b)]);
+    await Promise.all([roundOn(a), roundOn(b)]);
     await washOver(a);
     await Promise.all([see(a, 'ak-live-lobby'), see(b, 'ak-live-lobby')]);
     await a.waitForTimeout(800);

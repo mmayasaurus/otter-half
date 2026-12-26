@@ -136,4 +136,15 @@ export default async function ({ a, b, pair, shot, step, expect, reload }) {
     await expect(banner(a)).toHaveAttribute('data-banner', /^(bad|neutral)$/);
     await shot('otter-result');
   });
+
+  await step('the otter also answers after the player has left the board', async () => {
+    await a.getByRole('button', { name: 'Rematch' }).tap();
+    // Seats swap, so the otter opens. Leave before it has thought about it.
+    await expect(a.getByText('Game 2', { exact: false }).first()).toBeVisible();
+    await a.getByRole('button', { name: 'Game menu' }).tap();
+    await a.getByRole('button', { name: 'All games' }).tap();
+    const running = row(a).filter({ hasText: 'Wise Old Otter' }).first();
+    await expect(running).toHaveAttribute('data-my-turn', 'true');
+    await expect(running).toContainText('1 of 9 squares taken');
+  });
 }

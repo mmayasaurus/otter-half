@@ -122,9 +122,9 @@ export function Sweep() {
             <div className="flex items-center justify-between gap-2">
               <Button variant="ghost" icon={ArrowLeftRight} onClick={swap} disabled={full}>{SWEEP_COPY.swap}</Button>
               {full && !movingOn ? (
-                <Button className="min-h-18 min-w-32 rounded-pill!" size="lg" onClick={() => step('advance')}>{SWEEP_COPY.next}</Button>
+                <Button className="min-h-18 min-w-36 rounded-pill! px-4! whitespace-nowrap" size="lg" onClick={() => step('advance')}>{SWEEP_COPY.next}</Button>
               ) : (
-                <Button className="min-h-18 min-w-32 rounded-pill!" size="lg" onClick={found} aria-disabled={full}>{SWEEP_COPY.found}</Button>
+                <Button className="min-h-18 min-w-36 rounded-pill! px-4! whitespace-nowrap" size="lg" onClick={found} aria-disabled={full}>{SWEEP_COPY.found}</Button>
               )}
               <Button variant="ghost" onClick={() => step('skip')} disabled={full}>{SWEEP_COPY.skip}</Button>
             </div>
@@ -139,16 +139,19 @@ export function Sweep() {
         <FavouriteBanner query={query} />
         <TrayRow trays={state.trays} active={outro ? null : active} />
         <div className="my-auto flex w-full flex-col items-center gap-3 py-1">
-          <Otter
-            memberId={me.id}
-            pose={outro ? 'cheer' : 'peek'}
-            face={outro ? 'content' : 'curious'}
-            size={96}
-            label={outro ? 'Your otter, pleased with the room' : 'Your otter, looking around with you'}
-          />
+          {/* Behind the card, looking over its edge. Two names for one twitch, so that every pebble plays it again. */}
+          <div className={outro ? undefined : `-mb-14 ${tray.got === 0 ? '' : tray.got % 2 === 1 ? 'pcl-twitch-a' : 'pcl-twitch-b'}`}>
+            <Otter
+              memberId={me.id}
+              pose={outro ? 'cheer' : 'peek'}
+              face={outro ? 'content' : 'curious'}
+              size={outro ? 150 : 140}
+              label={outro ? 'Your otter, pleased with the room' : 'Your otter, looking around with you'}
+            />
+          </div>
           <section
             key={outro ? 'outro' : `${active}:${tray.lane}`}
-            className="pcl-flip flex w-full flex-col items-center gap-3 rounded-card bg-surface px-4 py-5 text-center shadow-card"
+            className="pcl-flip relative z-1 flex w-full flex-col items-center gap-3 rounded-card bg-surface px-4 py-5 text-center shadow-card"
           >
             <h2 className="font-display text-2xl leading-tight text-balance text-ink">
               {outro ? SWEEP_COPY.outroTitle : full ? SWEEP_COPY.full : trayPrompt(tray.need, tray.lane)}

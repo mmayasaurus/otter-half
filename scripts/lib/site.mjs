@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
-import { API_URL, ROOT, VITE_URL, isInside, readJson, rmrf, run, toPosix, uniqueTag, walk } from './util.mjs';
+import { API_URL, ROOT, VITE_URL, isInside, killRunning, readJson, rmrf, run, toPosix, uniqueTag, walk } from './util.mjs';
 
 const SITES = path.join(ROOT, '.tmp', 'site');
 const TYPES = {
@@ -186,6 +186,13 @@ export async function openSite({ entries = [] } = {}) {
   }
   const dir = path.join(SITES, uniqueTag());
   const report = `${dir}.json`;
+  // A run that is stopped half-way leaves neither a build at work nor a folder behind.
+  const onExit = () => {
+    killRunning();
+    rmrf(dir);
+    rmrf(report);
+  };
+  process.on('exit', onExit);
   const res = await run(process.execPath, [path.join(ROOT, 'scripts', 'lib', 'site-build.mjs'), dir, report, ...entries], {
     env: { NODE_ENV: 'development', NO_COLOR: '1' },
     timeoutMs: 300_000,
@@ -193,6 +200,7 @@ export async function openSite({ entries = [] } = {}) {
   const info = readJson(report);
   rmrf(report);
   if (!info?.ok) {
+    process.off('exit', onExit);
     rmrf(dir);
     throw new Error(info?.failure ?? (res.output.trim().slice(-2000) || `the build ended with status ${res.code}`));
   }
@@ -213,6 +221,7 @@ export async function openSite({ entries = [] } = {}) {
     ms: info.ms,
     close() {
       clearInterval(fresh);
+      process.off('exit', onExit);
       server.close();
       rmrf(dir);
     },

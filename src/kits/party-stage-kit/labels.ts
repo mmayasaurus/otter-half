@@ -15,6 +15,8 @@ export const DEFAULT_LABELS: StageLabels = {
   depth: ['Splash', 'Wade', 'Swim', 'Dive'],
   depthAria: (name) => `Depth: ${name}`,
   bottleFrom: (name) => `A bottle from ${name}`,
+  choices: 'Pick one',
+  filters: 'Filters',
   other: 'Other: type it',
   otherField: 'Your own answer',
   note: 'Short note',

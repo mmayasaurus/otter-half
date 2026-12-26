@@ -84,7 +84,7 @@ session.
 | `setReady(bool)` | |
 | `start({ solo? })`, `startSolo()` | `start()` needs the partner here and ready, and counts as my own "ready" |
 | `end(result?)` | end the round from either phone. On a guest it is a request to the host, lost while the partner is unreachable: prefer the `result` option |
-| `reset()` | back to the lobby, for both, from either phone; works after the partner has left too |
+| `reset()` | after a round: back to the lobby for both, from either phone. The request is remembered, so it also works when the host has left. Mid-round, call `end()` first |
 | `continueSolo()` | stop waiting for a dropped partner |
 | `elapsed(): number` | play clock in ms, pauses excluded. A function: read it in a render loop, or re-render with `useSyncedClock` |
 

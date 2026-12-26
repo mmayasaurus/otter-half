@@ -1,0 +1,129 @@
+/* World Art: every keyframe of the kit. Loops run only under .rw-live, which a root gets when motion is welcome.
+   Only transform and opacity move; two one-shots also cross-fade a colour. */
+:root { --rw-dusk: 0; }
+:root[data-theme='dark'] { --rw-dusk: 0.22; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) { --rw-dusk: 0.22; }
+}
+
+.rw { display: block; overflow: visible; }
+.rw-clip { overflow: hidden; }
+.rw text { font-family: var(--font-display); font-weight: 600; }
+.rw-press { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
+.rw-ring { opacity: 0; }
+.rw-press:focus-visible .rw-ring { opacity: 1; }
+
+/* Origins: the ground line of a 64 box, or the shape itself. */
+.rw-ground { transform-box: view-box; transform-origin: 50% 90.6%; }
+.rw-self, .rw-blink, .rw-pulse, .rw-lid { transform-box: fill-box; transform-origin: 50% 50%; }
+.rw-hang { transform-box: fill-box; transform-origin: 50% 0%; }
+.rw-foot { transform-box: fill-box; transform-origin: 50% 100%; }
+
+.rw-live .rw-detail { transition: fill 300ms, stroke 300ms; }
+.rw-live .rw-soft { transition: opacity 300ms; }
+
+.rw-live .rw-bob { animation: rw-bob 2.4s ease-in-out var(--rw-d, 0ms) infinite; }
+.rw-live .rw-blink { animation: rw-blink 4.2s linear var(--rw-d, 0ms) infinite; }
+.rw-live .rw-glance { animation: rw-glance 3s ease-in-out var(--rw-d, 0ms) infinite; }
+.rw-live .rw-coil { animation: rw-coil 440ms ease-in-out infinite; }
+.rw-live .rw-jitter { animation: rw-jitter 220ms linear infinite; }
+.rw-live .rw-key { animation: rw-key 880ms linear infinite; }
+.rw-live .rw-breathe { animation: rw-breathe 3.2s ease-in-out var(--rw-d, 0ms) infinite; }
+.rw-live .rw-tug-0 { animation: rw-tug-0 300ms ease-out; }
+.rw-live .rw-tug-1 { animation: rw-tug-1 300ms ease-out; }
+.rw-live .rw-tug-0 .rw-blink { animation: rw-shut-0 300ms linear; }
+.rw-live .rw-tug-1 .rw-blink { animation: rw-shut-1 300ms linear; }
+.rw-live .rw-exhale { animation: rw-exhale 400ms ease-in-out 500ms both; }
+.rw-live .rw-curl { opacity: 0; animation: rw-curl 300ms ease-out 900ms both; }
+
+.rw-live .rw-loosen { animation: rw-loosen 600ms ease-out both; }
+.rw-loosen { opacity: 0; }
+.rw-live .rw-sway { animation: rw-sway 4s ease-in-out var(--rw-d, 0ms) infinite; }
+.rw-live .rw-drift { animation: rw-drift 3s ease-in-out var(--rw-d, 0ms) infinite; }
+
+.rw-live .rw-hop { animation: rw-hop 900ms cubic-bezier(.3, 0, .5, 1) infinite; }
+.rw-live .rw-spring { animation: rw-spring 900ms ease-in-out 90ms infinite; }
+.rw-live .rw-strain { animation: rw-strain 2s ease-in-out infinite; }
+.rw-live .rw-wriggle { animation: rw-wriggle 3s ease-in-out infinite; }
+.rw-live .rw-twinkle { animation: rw-twinkle var(--rw-t, 2.4s) ease-in-out var(--rw-d, 0ms) infinite; }
+.rw-live .rw-sleep { animation: rw-sleep 3.6s ease-in-out infinite; }
+.rw-live .rw-strand { animation: rw-strand 3.6s ease-in-out infinite; }
+
+.rw-live .rw-face { animation: rw-appear 180ms ease-out; }
+.rw-live .rw-pulse { animation: rw-amber 1.6s ease-in-out infinite; }
+.rw-live .rw-glow { animation: rw-glow 4s ease-in-out infinite; }
+.rw-live .rw-afloat { animation: rw-afloat 3.4s ease-in-out infinite; }
+.rw-live .rw-steam { animation: rw-steam 2.6s ease-out var(--rw-d, 0ms) infinite; }
+.rw-live .rw-flame { animation: rw-flame 1.1s ease-in-out var(--rw-d, 0ms) infinite; }
+.rw-live .rw-lid { animation: rw-rattle 160ms linear infinite; }
+.rw-live .rw-wheel { animation: rw-wheel 24s linear infinite; }
+
+.rw-live .rw-lit-line { animation: rw-draw var(--rw-draw, 900ms) ease-in-out var(--rw-at, 0ms) both; }
+.rw-live .rw-lit-bead { animation: rw-run 900ms ease-in-out var(--rw-at, 0ms) both, rw-vanish 400ms ease-in calc(var(--rw-at, 0ms) + 900ms) forwards; }
+.rw-chain { opacity: 0; }
+.rw-live .rw-chain { opacity: 1; animation: rw-run 8s linear infinite; }
+.rw-live .rw-lit-glow { animation: rw-appear 500ms ease-out var(--rw-at, 0ms) both; }
+.rw-live .rw-lit-pulse { animation: rw-island 500ms ease-in-out var(--rw-at, 0ms) both; }
+/* The one change that stays under reduced motion: a short fade, never a movement. */
+.rw-fade { animation: rw-appear 250ms ease-out both; }
+.rw-fade-slow { animation: rw-appear 300ms ease-out both; }
+
+.rw-live .rw-wx-fog { animation: rw-wx-fog 9s ease-in-out var(--rw-d, 0ms) infinite alternate; }
+.rw-live .rw-wx-rain { animation: rw-wx-rain 1.1s linear var(--rw-d, 0ms) infinite; }
+.rw-live .rw-wx-gust { animation: rw-wx-gust 2.4s ease-in-out var(--rw-d, 0ms) infinite; }
+.rw-live .rw-wx-sun { animation: rw-wx-sun 6s ease-in-out var(--rw-d, 0ms) infinite; }
+.rw-live .rw-wx-snow { animation: rw-wx-snow 5s linear var(--rw-d, 0ms) infinite; }
+.rw-live .rw-wx-fly { animation: rw-wx-fly var(--rw-t, 5s) ease-in-out var(--rw-d, 0ms) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rw, .rw *:not(.rw-fade, .rw-fade-slow) { animation: none !important; transition: none !important; }
+}
+
+@keyframes rw-bob { 50% { transform: translateY(-1.5px); } }
+@keyframes rw-blink { 0%, 96.5%, 100% { transform: none; } 98% { transform: scaleY(0.12); } }
+@keyframes rw-shut-0 { 30%, 60% { transform: scaleY(0.12); } }
+@keyframes rw-shut-1 { 30%, 60% { transform: scaleY(0.12); } }
+@keyframes rw-glance { 0%, 60%, 100% { transform: none; } 68%, 88% { transform: translateX(2.4px); } }
+@keyframes rw-coil { 0%, 100% { transform: scale(1.04, 0.92); } 50% { transform: scale(0.97, 1.06); } }
+@keyframes rw-jitter { 25% { transform: translateX(1px); } 75% { transform: translateX(-1px); } }
+@keyframes rw-key { 50% { transform: scaleY(-1); } }
+@keyframes rw-breathe { 50% { transform: scale(1.03); } }
+@keyframes rw-tug-0 { 25% { transform: rotate(-4deg); } 65% { transform: rotate(4deg); } }
+@keyframes rw-tug-1 { 25% { transform: rotate(-4deg); } 65% { transform: rotate(4deg); } }
+@keyframes rw-exhale { 45% { transform: scale(1.07, 0.94); } 80% { transform: scale(0.99, 1.015); } 100% { transform: none; } }
+@keyframes rw-curl { 0% { opacity: 0; transform: none; } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+@keyframes rw-loosen { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate(var(--rw-x, 0px), var(--rw-y, 0px)); } }
+@keyframes rw-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes rw-drift { 0%, 100% { transform: none; opacity: 0.9; } 50% { transform: translateY(-4px); opacity: 0.5; } }
+@keyframes rw-hop { 0%, 100% { transform: scale(1.05, 0.94); } 20% { transform: none; } 50% { transform: translateY(-4px) scale(0.98, 1.03); } 80% { transform: none; } }
+@keyframes rw-spring { 0%, 100% { transform: scale(1.08, 0.86); } 50% { transform: scale(0.96, 1.12); } }
+@keyframes rw-strain { 0%, 100% { transform: none; } 55% { transform: rotate(var(--rw-pull, -4deg)); } }
+@keyframes rw-wriggle { 0%, 60%, 100% { transform: none; } 15%, 45% { transform: rotate(-3deg); } 30% { transform: rotate(3deg); } }
+@keyframes rw-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+@keyframes rw-sleep { 50% { transform: scale(1.04); } }
+@keyframes rw-strand { 50% { transform: translateY(-2px) rotate(-5deg); } }
+@keyframes rw-appear { from { opacity: 0; } }
+@keyframes rw-vanish { to { opacity: 0; } }
+@keyframes rw-amber { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+@keyframes rw-glow { 0%, 100% { opacity: 0.22; } 50% { opacity: 0.34; } }
+@keyframes rw-afloat { 0%, 100% { transform: rotate(-2deg); } 50% { transform: translateY(-1.5px) rotate(2deg); } }
+@keyframes rw-steam { 0% { opacity: 0; transform: translateY(4px); } 35% { opacity: 0.8; } 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes rw-flame { 50% { transform: scale(0.94, 1.08); } }
+@keyframes rw-rattle { 50% { transform: translateY(-1px); } }
+@keyframes rw-wheel { to { transform: rotate(360deg); } }
+@keyframes rw-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes rw-run { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -1; } }
+@keyframes rw-island { 50% { transform: scale(1.08); } }
+@keyframes rw-wx-fog { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
+@keyframes rw-wx-rain { from { transform: translate(0, -10px); opacity: 0; } 25%, 75% { opacity: 1; } to { transform: translate(-6px, 10px); opacity: 0; } }
+@keyframes rw-wx-gust { 0% { transform: translateX(-60px); opacity: 0; } 35%, 60% { opacity: 1; } 100% { transform: translateX(70px); opacity: 0; } }
+@keyframes rw-wx-sun { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@keyframes rw-wx-snow { 0% { transform: none; opacity: 0; } 15%, 80% { opacity: 1; } 100% { transform: translate(-14px, 34px); opacity: 0; } }
+@keyframes rw-wx-fly { 25% { transform: translate(7px, -6px); opacity: 0.5; } 50% { transform: translate(2px, -11px); opacity: 1; } 75% { transform: translate(-7px, -4px); opacity: 0.6; } }
+/* Snarls */
+.rw-live .rw-pull { transition: transform 300ms ease-out; }
+.rw-live .rw-melt { animation: rw-vanish 300ms ease-in both; }
+.rw-live .rw-coil-big { animation: rw-coil-big 600ms ease-in-out infinite; }
+.rw-live .rw-rest { animation: rw-rest 500ms ease-out both; }
+@keyframes rw-coil-big { 0%, 100% { transform: scale(1.02, 0.96); } 50% { transform: scale(0.985, 1.03); } }
+@keyframes rw-rest { from { transform: translateY(-20px); } }

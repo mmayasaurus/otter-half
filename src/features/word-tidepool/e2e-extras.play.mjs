@@ -1,0 +1,207 @@
+// What the main scenario leaves out: best of three on a Lagoon, a clock that ran out unseen, banking, vouching, a phone
+// that drops out of a live round, and the shared pool offline and calm. Partner B holds a 360 px phone in the dark.
+//   node scripts/play.mjs word-tidepool --file src/features/word-tidepool/e2e-extras.play.mjs
+// Documents are aged by hand where waiting is not an option.
+export const timeout = 900;
+
+export default async function ({ a, b, pair, shot, step, expect, open, allowErrors }) {
+  const B = pair.b.name;
+  const tid = (page, id) => page.getByTestId(id);
+  const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
+  const path = (page) => new URL(page.url()).pathname.replace('/f/word-tidepool', '');
+  const docs = (page, coll) => page.evaluate(async (c) => {
+    const { db } = await import('/src/core/sdk/index.ts');
+    await db.load(c);
+    return db.list(c).map((d) => ({ id: d.id, data: d.data }));
+  }, coll);
+  const merge = (page, coll, id, patch) => page.evaluate(async ([c, i, p]) => {
+    const { db } = await import('/src/core/sdk/index.ts');
+    await db.load(c);
+    await db.merge(c, i, p);
+  }, [coll, id, patch]);
+  const words = async (page, n) => {
+    await page.waitForFunction(() => window.__tidepool !== undefined);
+    return page.evaluate((k) => window.__tidepool.words(k), n);
+  };
+  const tap = async (page, cells, size) => {
+    for (const i of cells) await page.getByRole('gridcell', { name: new RegExp(`^row ${Math.floor(i / size) + 1}, column ${(i % size) + 1},`) }).click();
+    await press(page, 'Net it');
+  };
+  const playing = (page) => expect(page.getByRole('button', { name: "I'm done" })).toBeEnabled({ timeout: 20000 });
+  const finish = async (page) => {
+    await press(page, "I'm done");
+    await page.getByRole('dialog').getByRole('button', { name: "I'm done" }).click();
+  };
+  const choose = async (page, ...options) => {
+    for (const o of options) await page.getByRole('radio', { name: o, exact: true }).or(page.getByRole('tab', { name: o, exact: true })).click();
+  };
+  const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  const narrow = async (page) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+  };
+
+  for (const p of [a, b]) await open(p, '/');
+  for (const p of [a, b]) {
+    const got = p.getByRole('button', { name: 'Got it' });
+    if (await got.isVisible()) await got.click();
+  }
+  await narrow(b);
+  let setId;
+  await step('best of three on a Lagoon: boards unlock in order', async () => {
+    await open(a, '/new');
+    await choose(a, 'Lagoon', 'Clash', 'Ghost', 'Best of three');
+    await press(a, 'Fill the pool');
+    await press(a, 'Start');
+    setId = path(a).split('/')[2];
+    await playing(a);
+    for (const w of await words(a, 2)) await tap(a, w.path, 5);
+    await shot('lagoon', { only: 'a' });
+    await finish(a);
+    await expect(tid(a, 'sealed')).toBeVisible();
+    await press(a, 'Next pool');
+    await press(a, 'Start');
+    await playing(a);
+    for (const w of await words(a, 1)) await tap(a, w.path, 5);
+    await finish(a);
+    await expect(tid(a, 'sealed')).toBeVisible();
+    await open(b, `/set/${setId}`);
+    await expect(tid(b, 'row-1')).toHaveAttribute('data-state', 'ready');
+    await expect(tid(b, 'row-2')).toHaveAttribute('data-state', 'locked');
+    await shot('hub dark 360', { only: 'b', fullPage: true });
+    await open(b, `/set/${setId}/b/2`);
+    await expect.poll(() => path(b)).toBe(`/set/${setId}`);
+  });
+  await step('B loses two and the set is decided; the third is for fun', async () => {
+    for (const n of [1, 2]) {
+      await open(b, `/set/${setId}/b/${n}`);
+      await press(b, 'Start');
+      await playing(b);
+      await shot(`lagoon dark 360 ${n}`, { only: 'b' });
+      expect(await fits(b)).toBe(true);
+      await finish(b);
+      await press(b, 'Skip');
+      await expect(tid(b, 'result')).toBeVisible();
+    }
+    await shot('result dark 360', { only: 'b', fullPage: true });
+    await press(b, 'Set result');
+    await expect(tid(b, 'set-verdict')).toBeVisible();
+    await expect(tid(b, 'row-3')).toContainText('Just for fun');
+    await shot('hub decided', { only: 'b', fullPage: true });
+    // The winner's phone tells the feed, once.
+    await open(a, `/set/${setId}/b/1/result`);
+    await expect(tid(a, 'result').or(tid(a, 'reel'))).toBeVisible();
+    await open(a, `/set/${setId}/b/2/result`);
+    await expect(tid(a, 'result').or(tid(a, 'reel'))).toBeVisible();
+    await expect.poll(async () => JSON.stringify(await docs(a, 'core.feed')).includes('won a Tidepool set 2–0'), { timeout: 15000 }).toBe(true);
+  });
+
+  await step('time ran out while the app was away: the saved words are sealed', async () => {
+    await open(a, '/new');
+    await choose(a, 'Pool', 'Clash', 'Ghost', 'Single pool');
+    await press(a, 'Fill the pool');
+    await press(a, 'Start');
+    await playing(a);
+    const id = path(a).split('/')[2];
+    const [w] = await words(a, 1);
+    await tap(a, w.path, 4);
+    await open(a, '/');
+    await expect(tid(a, 'card-playing')).toBeVisible();
+    const run = (await docs(a, 'word-tidepool.runs')).find((d) => d.id.startsWith(id));
+    await merge(a, 'word-tidepool.runs', run.id, { startedAt: run.data.startedAt - 200000, endsAt: run.data.endsAt - 200000 });
+    await open(a, `/set/${id}/b/1`);
+    await expect(tid(a, 'my-words')).toContainText(w.word, { timeout: 15000 });
+    // Three days later it can be banked.
+    await merge(a, 'word-tidepool.sets', id, { played: { [run.data.member]: { 1: Date.now() - 73 * 3600e3 } } });
+    await open(a, `/set/${id}`);
+    await press(a, 'Bank it as a solo run');
+    await a.getByRole('dialog').getByRole('button', { name: 'Bank it' }).click();
+    await expect(tid(a, 'lobby')).toBeVisible();
+    await expect.poll(async () => (await docs(b, 'word-tidepool.sets')).find((d) => d.id === id)?.data.status).toBe('banked');
+    await open(b, '/');
+    await expect(tid(b, 'card-ghost')).toHaveCount(0);
+  });
+
+  await step('an unknown word goes to the partner, outside the round', async () => {
+    await open(a, '/new');
+    await choose(a, 'Pool', 'Clash', 'Live', 'Single pool');
+    await press(a, 'Fill the pool');
+    const ra = a.getByRole('button', { name: "I'm ready" });
+    await expect(ra).toBeVisible({ timeout: 15000 });
+    await open(b, path(a));
+    await press(b, "I'm ready");
+    await ra.click();
+    await Promise.all([playing(a), playing(b)]);
+    const ask = a.getByRole('button', { name: "That's a word!" });
+    for (const line of [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15], [0, 4, 8, 12], [1, 5, 9, 13]]) {
+      await tap(a, line, 4);
+      await a.waitForTimeout(400);
+      if (await ask.isVisible()) break;
+    }
+    await shot('unknown', { only: 'a' });
+    await ask.click();
+    await a.getByRole('button', { name: `Ask ${B} to vouch` }).click();
+    await a.getByRole('button', { name: 'Done' }).click();
+    await b.waitForTimeout(1500);
+    await expect(b.getByText(/vouch/i)).toHaveCount(0);
+  });
+  await step('B drops out of the live round; A goes on, and B comes back to the same clock', async () => {
+    const id = path(a).split('/')[2];
+    allowErrors(/ERR_|WebSocket/);
+    await b.goto('about:blank');
+    await expect(a.getByText(`${B} slipped out of sight`)).toBeVisible({ timeout: 60000 });
+    await shot('dropped', { only: 'a' });
+    await playing(a);
+    await finish(a);
+    await expect(tid(a, 'sealed')).toBeVisible();
+    await expect(a.getByText('Words you asked for')).toBeVisible();
+    await open(b, `/set/${id}/b/1`);
+    // In time: the round goes on. Too late: this phone's draft is sealed without a word. Either way both see the reveal.
+    const done = b.getByRole('button', { name: "I'm done" });
+    await expect(done.or(tid(b, 'reel')).or(tid(b, 'result'))).toBeVisible({ timeout: 30000 });
+    await shot('back', { only: 'b' });
+    if (await done.isVisible()) await finish(b).catch(() => undefined);
+    await expect(tid(b, 'result')).toBeVisible({ timeout: 30000 });
+    await expect(tid(a, 'result')).toBeVisible({ timeout: 30000 });
+  });
+
+  await step('a shared pool: a word netted offline waits its turn, and calm water has no clock', async () => {
+    await open(b, '/');
+    await b.getByRole('button', { name: 'Tidepool settings' }).click();
+    await b.getByRole('switch', { name: 'Calm mode' }).click();
+    await b.keyboard.press('Escape');
+    await open(a, '/new?style=coop');
+    await press(a, 'Fill the pool');
+    await press(a, 'Dive in');
+    await playing(a);
+    const id = path(a).split('/')[2];
+    await open(b, `/coop/${id}`);
+    await press(b, 'Wade in');
+    await playing(b);
+    await expect(b.getByText('Calm water, no clock')).toBeVisible();
+    const list = await words(a, 3);
+    await a.context().setOffline(true);
+    await expect.poll(() => a.evaluate(() => navigator.onLine)).toBe(false);
+    await tap(a, list[0].path, 4);
+    await expect(a.getByText(/to be netted when you are back online/)).toBeVisible();
+    await shot('offline claim', { only: 'a' });
+    // The same word goes to B, who is online; the other one is A's alone.
+    await tap(a, list[1].path, 4);
+    await tap(b, list[0].path, 4);
+    await expect.poll(async () => (await docs(b, `word-tidepool.found.${id}`)).length).toBe(1);
+    await a.context().setOffline(false);
+    await expect.poll(async () => (await docs(b, `word-tidepool.found.${id}`)).length, { timeout: 40000 }).toBe(2);
+    const net = Object.fromEntries((await docs(b, `word-tidepool.found.${id}`)).map((d) => [d.id, d.data.by]));
+    expect(net[list[0].word]).toBe(pair.b.memberId);
+    expect(net[list[1].word]).toBe(pair.a.memberId);
+    await expect(a.getByText(/to be netted when you are back online/)).toHaveCount(0);
+    await shot('coop calm dark 360');
+    expect(await fits(b)).toBe(true);
+    // A is done and closes it, although B is still in the water.
+    await finish(a);
+    await press(a, 'Close the pool');
+    await a.getByRole('dialog').getByRole('button', { name: 'Close the pool' }).click();
+    for (const p of [a, b]) await expect(tid(p, 'coop-result')).toHaveAttribute('data-closed', 'true', { timeout: 20000 });
+    await shot('coop closed by A');
+  });
+}

@@ -1,5 +1,5 @@
-// The Locker on two phones: keys that stay quiet, levels, renaming, offline changes, a second device, a copy to keep,
-// and putting the Raft away (spec section 10, items 2, 4-7, 9, 10, 15, 17).
+// The Locker on two phones: keys that stay quiet, levels, renaming, offline changes, a second device, the Raft key, a
+// copy to keep, and putting the Raft away (spec section 10, items 2, 4-7, 9, 10, 15, 17).
 import { readFile } from 'node:fs/promises';
 
 export const route = '/settings';
@@ -23,12 +23,37 @@ async function confirmTwice(page) {
   await page.getByRole('button', { name: 'Tap once more to confirm' }).tap();
 }
 
+/** Another device nobody is signed in on, for as long as `use` takes. */
+async function onNewDevice(a, address, use) {
+  const context = await a.context().browser().newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    // Like the harness does for its two phones: edits elsewhere in the shared tree must not reload this one.
+    await context.routeWebSocket((url) => !url.pathname.startsWith('/api'), (ws) => ws.send('{"type":"connected"}'));
+    const page = await context.newPage();
+    await page.goto(address);
+    await use(page);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Who a device is signed in as, and whether it can read that member's private pages. */
+const who = (page) => page.evaluate(async () => {
+  const { db, session } = await import('/src/core/sdk/index.ts');
+  const { status, me } = session.get();
+  if (status !== 'ready') return null;
+  await db.load('meta-settings.privacy');
+  return { me: me.id, mood: db.get('meta-settings.privacy', me.id)?.data.levels?.mood };
+}).catch(() => null);
+
+const sixWords = (page) => page.locator('ol .font-display').allInnerTexts();
+
 export default async function ({ a, b, pair, shot, step, expect, reload, allowErrors, baseUrl }) {
   await step('the index opens on both phones and shows no control the app cannot honour', async () => {
     for (const page of [a, b]) {
       await expect(page.getByRole('heading', { name: 'The Locker', level: 1 })).toBeVisible(FIRST);
       await expect(page.getByRole('link', { name: /Recovery.*One phone only/ })).toBeVisible(FIRST);
-      for (const gone of ['Raft key', 'boarding pass', 'My phones']) await expect(page.getByText(gone)).toHaveCount(0);
+      for (const gone of ['boarding pass', 'My phones']) await expect(page.getByText(gone)).toHaveCount(0);
     }
   });
   await shot('index');
@@ -86,9 +111,12 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
       return { docs: db.list('meta-settings.privacy').map((d) => d.id), level: partnerMaySee('mood', owner) };
     }, pair.a.memberId);
     expect(seen.docs).not.toContain(pair.a.memberId);
-    expect(seen.level).toBe('private');
-    await to(a, '/settings/privacy/map', `What ${pair.b.name} sees`);
-    await to(b, '/settings/privacy/map', `What ${pair.a.name} sees`);
+    expect(seen.level).toBe('full'); // what reached B is already cleared; A's own level is nowhere to be read
+    await to(a, '/settings/privacy/map', 'What they see');
+    await to(b, '/settings/privacy/map', 'What they see');
+    // Mood is private on A, still a summary on B: each map says so about its own owner.
+    await expect(a.getByText(`${pair.b.name} sees the sea state you picked`, { exact: false })).toHaveCount(0);
+    await expect(b.getByText(`${pair.a.name} sees the sea state you picked`, { exact: false })).toBeVisible();
   });
   await shot('map', { fullPage: true });
 
@@ -119,32 +147,67 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     const code = (await a.getByText(/^[A-Z0-9]{4} · [A-Z0-9]{4}$/).innerText(FIRST)).trim();
     await expect(a.getByText(/^Good until \d/)).toBeVisible();
     await shot('link-code', { only: 'a' });
-    const tablet = await a.context().browser().newContext({ viewport: { width: 390, height: 844 } });
-    try {
-      // Like the harness does for its two phones: edits elsewhere in the shared tree must not reload this one.
-      await tablet.routeWebSocket((url) => !url.pathname.startsWith('/api'), (ws) => ws.send('{"type":"connected"}'));
-      const page = await tablet.newPage();
-      await page.goto(`${baseUrl}/aboard`);
-      const field = page.getByLabel('Link code');
+    await onNewDevice(a, `${baseUrl}/aboard`, async (page) => {
+      await page.getByRole('tab', { name: 'Link code' }).click(FIRST);
+      const field = page.getByRole('textbox', { name: 'Link code' });
       await field.waitFor(FIRST);
       await field.fill('zzzzzzzz');
       await page.getByRole('button', { name: 'Come aboard' }).click();
       await expect(page.getByText("That code isn't good any more.", { exact: false })).toBeVisible(FIRST);
       await field.fill(code.toLowerCase());
       await page.getByRole('button', { name: 'Come aboard' }).click();
-      const who = () => page.evaluate(async () => {
-        const { db, session } = await import('/src/core/sdk/index.ts');
-        const { status, me } = session.get();
-        if (status !== 'ready') return null;
-        await db.load('meta-settings.privacy');
-        return { me: me.id, mood: db.get('meta-settings.privacy', me.id)?.data.levels?.mood };
-      }).catch(() => null);
-      await expect.poll(who, FIRST).toEqual({ me: pair.a.memberId, mood: 'private' }); // private pages came too
-    } finally {
-      await tablet.close();
-    }
+      await expect.poll(() => who(page), FIRST).toEqual({ me: pair.a.memberId, mood: 'private' }); // private pages came too
+    });
     await a.getByRole('button', { name: 'My other device is aboard' }).tap();
     await expect(a.getByText('Another device linked')).toBeVisible();
+  });
+
+  let words = [];
+  await step('A makes a Raft key: six words, only on A', async () => {
+    await a.getByRole('link', { name: /My Raft key.*Not made yet/ }).tap();
+    await a.getByRole('button', { name: 'Make my Raft key' }).tap(FIRST);
+    await expect(a.locator('ol .font-display')).toHaveCount(6, FIRST);
+    words = await sixWords(a);
+    await expect(a.getByText('A quick check')).toBeVisible(FIRST);
+    const onB = await b.evaluate(async (owner) => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      await db.load('meta-settings.flags');
+      return JSON.stringify(db.get('meta-settings.flags', owner)?.data ?? null);
+    }, pair.a.memberId);
+    for (const word of words) expect(onB).not.toContain(`"${word}"`);
+  });
+  await shot('raft-key', { only: 'a', fullPage: true });
+
+  await step('the scanned key brings a new phone aboard as A, private pages and all; B hears one quiet line', async () => {
+    await onNewDevice(a, `${baseUrl}/aboard#k=${words.join('-')}`, async (page) => {
+      const last = page.getByLabel('Word 6');
+      await expect(last).toHaveValue(words[5], FIRST);
+      expect(new URL(page.url()).hash).toBe(''); // the words left the address bar
+      await page.getByRole('button', { name: 'Come aboard' }).click();
+      await expect.poll(() => who(page), FIRST).toEqual({ me: pair.a.memberId, mood: 'private' });
+      const told = (phone) => phone.evaluate(async () => {
+        const { db, session } = await import('/src/core/sdk/index.ts');
+        await db.load('core.inbox');
+        return db.list('core.inbox').filter((d) => d.data.to === session.get().me.id).map((d) => d.data.title).filter((t) => /new phone|Raft key/.test(t));
+      }).catch(() => null);
+      await expect.poll(() => told(b), FIRST).toEqual(['A new phone came aboard']);
+      await expect.poll(() => told(a), FIRST).toEqual(['Your Raft key was used']);
+    });
+  });
+
+  await step('a new key makes the old words useless', async () => {
+    await a.getByRole('button', { name: 'Make a new key' }).tap();
+    await a.getByRole('button', { name: 'Make a new one' }).tap();
+    await expect.poll(async () => (await sixWords(a)).join(' '), FIRST).not.toBe(words.join(' '));
+    const next = await sixWords(a);
+    expect(next).toHaveLength(6);
+    await onNewDevice(a, `${baseUrl}/aboard`, async (page) => {
+      await page.getByLabel('Word 1').fill(words.join(' '), FIRST); // all six at once
+      await page.getByRole('button', { name: 'Come aboard' }).click();
+      await expect(page.getByText("That didn't match.", { exact: false })).toBeVisible(FIRST);
+      expect(await who(page)).toBe(null);
+      await page.screenshot({ path: '.tmp/meta-settings/aboard-refused.png' });
+    });
   });
 
   await step('A saves a copy: it holds no trace of what B keeps private', async () => {

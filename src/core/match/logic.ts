@@ -397,6 +397,17 @@ export function toView<S, M, C>(
   };
 }
 
+/** In a simultaneous turn my turn is over once my half is locked in: `sealed` holds the ids of the sealed moves. */
+export function lockedIn<V extends MatchView>(view: V, sealed: ReadonlySet<string>): V {
+  if (!view.myTurn || view.data.turn !== 'both' || view.mySeat === null) return view;
+  return sealed.has(sealedId(view.id, view.data.moveCount, view.mySeat)) ? { ...view, myTurn: false } : view;
+}
+
+/** Active matches between partners that are in a simultaneous turn (the ones that have sealed moves). */
+export function isSealedTurn(match: MatchDoc): boolean {
+  return match.status === 'active' && match.turn === 'both' && !hasAi(match.players);
+}
+
 /** A document that looks like a match of this game (guards against half-written or foreign data). */
 export function isMatchDoc(data: unknown, gameId?: string): data is MatchDoc {
   if (!data || typeof data !== 'object') return false;

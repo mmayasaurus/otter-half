@@ -10,14 +10,15 @@ import {
   AvatarPair, Badge, Button, Card, EmptyState, IconButton, ListRow, Menu, Screen, Section, SegmentedControl, Sheet, Skeleton, Switch,
   confirmDialog, formatDay, toast,
 } from '@/core/ui';
-import { ResultGlyphs, VouchInbox, useWordPrefs } from '@/kits/word-play-kit';
+import { OwnerBadge, ResultGlyphs, VouchInbox, useWordPrefs } from '@/kits/word-play-kit';
 import { guessWord, owns, t } from './copy';
 import { MODULE_ID } from './game';
 import { HOLD_SETTING, LEN_SETTING } from './HideWord';
-import { HowTo, OfflineChip } from './parts';
+import { HowTo } from './HowTo';
+import { OfflineChip } from './parts';
 import { LENGTHS, averageGuesses, hiddenWord, other } from './rules';
 import type { Len, Verdict } from './rules';
-import { mayNudgeDuel, mayNudgeInvite, myInviteWord, nudgeDuel, nudgeInvite, withdrawInvite } from './store';
+import { mayNudgeInvite, myInviteWord, nudgeInvite, withdrawInvite } from './store';
 import type { Duel, InviteDoc, Shore } from './store';
 
 const PAGE = 20;
@@ -64,12 +65,12 @@ function RecordCard({ seen, begun, partner }: { seen: readonly Duel[]; begun: bo
 
 function HistoryRow({ duel, partner, onOpen }: { duel: Duel; partner: Member; onOpen: () => void }) {
   const { state, mySeat, verdict } = duel;
-  const side = (label: string, word: string | null, board: Duel['mine']): ReactNode => (
+  const side = (label: string, word: string | null, board: Duel['mine'], finder: string): ReactNode => (
     <span className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
       <span className="text-xs text-ink-2">{label}</span>
       <span className="font-display leading-none font-bold tracking-wide text-ink">{(word ?? '…').toUpperCase()}</span>
       {board.rows.length > 0 && <ResultGlyphs rows={board.rows.map((r) => r.marks)} size={12} maxRows={4} />}
-      <span className="nums text-xs text-ink-2">{board.status === 'cracked' ? guessWord(board.rows.length) : t(board.status === 'open' ? 'unfinished' : 'away')}</span>
+      <span className="nums flex items-center gap-1.5 text-xs text-ink-2"><OwnerBadge owner={finder} size="xs" />{board.status === 'cracked' ? guessWord(board.rows.length) : t(board.status === 'open' ? 'unfinished' : 'away')}</span>
     </span>
   );
   return (
@@ -80,8 +81,8 @@ function HistoryRow({ duel, partner, onOpen }: { duel: Duel; partner: Member; on
           {verdict && <Badge tone={verdict.kind === 'in-sync' ? 'good' : undefined}>{resultText(verdict, partner.name)}</Badge>}
         </span>
         <span className="flex items-start gap-3">
-          {side(t('hid', { p: partner.name }), hiddenWord(state, other(mySeat)), duel.mine)}
-          {side(t('youHid'), hiddenWord(state, mySeat), duel.theirs)}
+          {side(t('hid', { p: partner.name }), hiddenWord(state, other(mySeat)), duel.mine, state.seats[mySeat].member)}
+          {side(t('youHid'), hiddenWord(state, mySeat), duel.theirs, partner.id)}
         </span>
       </span>
     </Card>
@@ -190,11 +191,7 @@ export function Lobby({ shore }: { shore: Shore }) {
                 <ListRow
                   key={d.id} leading={<ResultGlyphs rows={d.mine.rows.map((r) => r.marks)} size={12} maxRows={3} />} clamp={false}
                   title={t('sealedRow', { p: partner.name })} subtitle={d.mine.status === 'cracked' ? t('crackedIn', { n: d.mine.rows.length }) : t('gotAway')}
-                  trailing={mayNudgeDuel(d) ? <Button size="sm" variant="secondary" onClick={(e) => {
-                    e.stopPropagation();
-                    void nudgeDuel(d).then(() => toast(t('nudged')));
-                  }}>{t('nudge')}</Button> : undefined}
-                  onClick={mayNudgeDuel(d) ? undefined : () => nav.go(`/m/${d.id}`)}
+                  onClick={() => nav.go(`/m/${d.id}`)}
                 />
               ))}
             </Card>

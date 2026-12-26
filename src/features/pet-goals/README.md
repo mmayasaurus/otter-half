@@ -41,6 +41,9 @@ Links other modules can use: `/`, `/?item=<goal>`, `/?returned=<goal>`, `/new?ti
 - **Leaving with the phone's back gesture** cannot be stopped to ask, so an unsaved draft is kept for the visit and
   offered back in a toast. The header's back button asks first.
 - **Haptics:** a light tap when a tick starts and at the long-press threshold, not on every touch, so scrolling is quiet.
+- **Thirteen launch targets, not ten**: three more breathing patterns of Still Water, asked for in
+  `docs/requests/pet-calm--launch-rows.md`. Its "pause" rows are left out until those links open a tool.
+- **A goal of ours says when my partner has been** ("Pebble dived for this one today."). The spec only asks for the badge.
 - From the fourth plain goal of a day each tick earns 1 Warmth. That is the kit's rule; Forage promises no amounts.
 
 ## Known gaps
@@ -49,7 +52,9 @@ Links other modules can use: `/`, `/?item=<goal>`, `/?returned=<goal>`, `/new?ti
   one-time paw-wave are built and tested with a made-up result (`cheer.test.tsx`), never yet with a real one. Ribbons
   are kept until the app is closed.
 - **Launch targets** appear in the editor once their module is in the build.
-- Shared rows and "Open in Holdfast Garden" need `pet-holdfasts` to create a shared goal.
+- **Showing a private goal to a partner needs signal** (the kit opens the document on the server); the editor says so.
+- `testing/raft.ts` is this module's own stand-in for the SDK, used by `days.test.tsx` only, until the kit offers its
+  own (`docs/requests/pet-goals--cove-kit-testing-entry.md`).
 
 ## Later (spec v1.1)
 

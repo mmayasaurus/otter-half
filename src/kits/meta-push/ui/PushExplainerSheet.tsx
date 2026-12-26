@@ -120,7 +120,7 @@ export function ExplainerView({ moment, onDone, store, platform, partner, quietH
   if (denied) {
     title = t('signal.denied.head');
     body = <div className="mt-4"><DeniedHelp platform={platform} compact /></div>;
-  } else if (blocked === 'unsupported' && snap.capable && snap.key === 'none') title = t('signal.state.no-server');
+  } else if (snap.key === 'none' && (blocked === 'needs-install' || (blocked === 'unsupported' && snap.capable))) title = t('signal.state.no-server');
   else if (blocked) title = t(`signal.state.${blocked as 'unsupported' | 'needs-install' | 'subscribed'}`);
   else if (phase === 'on') title = t('signal.sheet.on');
   else if (phase === 'almost') title = t('signal.sheet.almost');

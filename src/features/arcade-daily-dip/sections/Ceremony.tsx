@@ -162,6 +162,13 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
     else if (phase === 'done') doneRef.current?.focus({ preventScroll: true });
   }, [played, running, phase]);
 
+  // On a small phone the sand strip can start below the fold; bring it up while the shell is on its way.
+  const rewardsRef = useRef<HTMLDivElement>(null);
+  const landing = played && reached(phase, 'rewards');
+  useEffect(() => {
+    if (landing) rewardsRef.current?.scrollIntoView({ block: 'nearest', behavior: quick ? 'auto' : 'smooth' });
+  }, [landing, phase, quick]); // the footer grows at the end, so look once more then
+
   const shown = phase !== 'ready';
   const settled = quick || phase === 'done';
   const progress = useProgress(phase === 'counting', settled || reached(phase, 'pair'), {
@@ -215,10 +222,11 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
     >
       {/* Tapping anywhere skips; the Skip button is the same thing for keyboards and screen readers. */}
       <div onClick={skip} className="flex min-h-full flex-col items-center gap-4 pb-4" data-testid="dip-ceremony" data-phase={phase} data-kind={kind}>
-        <p className="min-h-6 text-center text-ink-2" role="status">
-          {phase === 'ready' && here && partner ? `${partner.name} is here too.` : ''}
-        </p>
-        <div className="grid w-full grid-cols-[minmax(0,1fr)_60px_minmax(0,1fr)] items-start gap-2">
+        {/* The closed shells sit mid-screen and float up to make room once they open. */}
+        <motion.div
+          className="grid w-full grid-cols-[minmax(0,1fr)_60px_minmax(0,1fr)] items-start gap-2"
+          initial={false} animate={{ y: shown ? 0 : '14vh' }} transition={quick ? { duration: 0 } : { duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        >
           <Diver
             who={me} side="mine" testId="reveal-mine" clam={shown ? 'open' : 'closed'} still={quick} cheer={cued && pairKind}
             mood={cued || shown ? 'happy' : 'excited'} score={shown} text={mineText} half={show.halves?.mine}
@@ -238,8 +246,11 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
           ) : partner ? (
             <Diver who={partner} side="theirs" testId="reveal-theirs" clam="empty" still={quick} cheer={false} mood="sleepy" score={false} text="" progress={0} starfish={false} />
           ) : <span />}
-        </div>
+        </motion.div>
 
+        <p className={cx('text-center text-lg text-ink-2 empty:hidden', !shown && 'translate-y-[14vh]')} role="status">
+          {phase === 'ready' && here && partner ? `${partner.name} is here too.` : ''}
+        </p>
         {gaugeOn && level !== undefined && (
           <div className="text-center">
             {pairKind ? (
@@ -268,7 +279,7 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
           <p className={cx('max-w-[34ch] text-center text-lg leading-snug text-ink', quick ? 'dip-fade-quick' : 'dip-fade')} data-testid="reveal-line">{show.line}</p>
         )}
         {rewardsOn && (
-          <div className={cx('mt-auto w-full', quick ? 'dip-fade-quick' : 'dip-fade')}>
+          <div ref={rewardsRef} className={cx('mt-auto w-full scroll-mb-6', quick ? 'dip-fade-quick' : 'dip-fade')}>
             <p className="mb-3 text-center text-ink-2" data-testid="reveal-caption">{rewardCaption(show, raftDay === today)}</p>
             <div className="flex items-center justify-center gap-3 rounded-card border border-line bg-shell-soft px-4 py-3">
               <motion.span

@@ -103,6 +103,16 @@ export interface SharedDeckDoc {
   record?: true;
   /** Keys of emotes that a bundle has covered: they never come back, even after the line clears. */
   swept?: string[];
+  /** The launched deck this one replaced, so a partner who missed the launch still gets their share of it. */
+  prev?: LaunchedDeck;
+}
+
+/** What remains known about a launched deck once the next one has taken its place. */
+export interface LaunchedDeck {
+  deckNo: number;
+  score: number;
+  /** Each partner had laid enough bundles for the launch to count for both. */
+  counts: boolean;
 }
 
 export interface Mark {

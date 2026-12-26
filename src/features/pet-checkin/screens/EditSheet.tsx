@@ -15,6 +15,7 @@ import { SeaBadge } from '../ui/SeaGlyph';
 export const draftOf = (e: EntryRow): Draft => ({
   x: e.x, y: e.y, ...(e.word ? { word: e.word } : {}), ...(e.wordCustom ? { wordCustom: true } : {}), tags: [...e.tags], note: e.note ?? '',
   share: e.share, dialTouched: true, wish: e.wish ?? 'nothing', oneThing: e.oneThing ?? '', includeNote: e.includeNote !== false,
+  ...(e.intent ? { intent: e.intent } : {}),
 });
 
 function Editor({ who, entry, entries, onClose }: { who: Who; entry: EntryRow; entries: readonly EntryRow[]; onClose(): void }): ReactNode {

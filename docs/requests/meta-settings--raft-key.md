@@ -1,21 +1,11 @@
-# Request to the Worker owner (worker/) — from meta-settings
+# Request to the Worker and SDK owners: a Raft key (done) — from meta-settings
 
-**What.** The smallest server piece that lets someone back in after losing their only device.
+**Done, thank you.** `PUT /api/recovery/key`, `POST /api/recovery/redeem`, `session.setRecoveryKey`,
+`session.redeemRecoveryKey` and `Session.recoveryKey` are in use: `/settings/recovery/key` and `/aboard`.
 
-**Why.** Today the only way back is a second device linked beforehand. A member with one phone who loses it has no way
-back to their private pages. The Locker says so plainly ("One phone only"), but cannot offer anything else.
+**Two wishes left, neither urgent.**
 
-**How.** Two endpoints. The phone makes six words and sends only a hash of them (PBKDF2-SHA-256, salt
-`otterhalf.raftkey.v1`, 150,000 iterations, 32 bytes, as hex; `wordsToKeyHash(words): Promise<string>` in
-`@/core/consent`).
-
-1. `PUT /api/recovery/key` (signed in) `{ keyHash: string }` → `{}`
-   Stores one hash per member and replaces the old one.
-2. `POST /api/recovery/redeem` (signed out) `{ keyHash: string }` → the same answer as claiming a link code.
-   Rate-limited like link codes; the same `unknown` answer for every hash that does not match.
-
-And one read, so the Locker can show the state: `has key: boolean` for me in the session answer.
-
-Section 5.3 of `docs/specs/meta/meta-settings.md` has the fuller design (boarding passes, the 48-hour hold, the device
-list). None of it is needed for this first step. Until it exists the hooks answer "not available" and no screen shows a
-control for them.
+1. After a redeem, let the server tell the member's other devices and the partner. Today the new phone sends those notices
+   itself, so someone who found the words and avoids the app's own screen would go unannounced.
+2. A list of my devices with a way to sign one out (`GET /api/devices`, `DELETE /api/devices/:id`), so that a lost phone
+   can be let go. Section 5.3 of `docs/specs/meta/meta-settings.md` has the design.

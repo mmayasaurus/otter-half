@@ -1,3 +1,5 @@
+Status: done. The Match kit has `notice` and `overKey`; Kelp Code uses both, and the work-around is gone.
+
 # word-kelp-code to the Match kit (`@/core/match`): let a game word its own notices
 
 **What.** A game cannot change or silence the inbox items the kit sends (`turn:<matchId>` on create and on the first
@@ -22,7 +24,3 @@ notice?: (ctx: {
 ```
 
 Exporting `overKey(matchId)` from `@/core/match` next to `turnKey` would help too.
-
-**Work-around until then.** `src/features/word-kelp-code/store.ts` sends its own item with the same key about 300 ms
-after the kit's (`createDuel`, `Settler`), so the later one takes its place. The kit's title can still be seen for that
-moment, and the "locked in a move" item is not replaced.

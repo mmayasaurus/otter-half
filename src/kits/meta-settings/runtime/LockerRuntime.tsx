@@ -9,6 +9,7 @@ import { PERSIST_ASKED_PREF, noteSync } from '../data/health';
 import { LIFE, LIFE_ID } from '../data/life';
 import { ErrorBoundary } from '../platform/ErrorBoundary';
 import { ensurePrivacyDoc } from '../privacy/store';
+import { forgetWordsWhenSignedOut } from '../recovery/words-store';
 import { str } from '../strings';
 import { iRenamedIt } from './rename';
 
@@ -42,6 +43,7 @@ export function LockerRuntime(): ReactElement {
     void ensurePrivacyDoc();
     void loadSwitches().catch(() => undefined); // offline: loads by itself once a screen or the next start asks
     protectStorageOnce();
+    forgetWordsWhenSignedOut();
   }, []);
 
   // In step right now: remember when. While it stays so, once a minute keeps the clock time truthful.

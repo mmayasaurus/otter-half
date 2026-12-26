@@ -1,12 +1,12 @@
 // My sky: set, change or clear it in two taps (spec 3.5). There is no list of earlier skies, anywhere.
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { haptics } from '@/core/fx';
+import { haptics, prefersReducedMotion } from '@/core/fx';
 import { now } from '@/core/sdk';
 import { Button, Chip, Sheet, Switch, TextField, cx, toast } from '@/core/ui';
 import { SkyGlyph, type HelpTag, type Sky, type SkyKind } from '@/kits/us-common-kit';
 import { dropSky, localMinutes, saveSky } from './actions';
 import { AWAY_PRESETS, COPY, HELP, WEATHER } from './catalog';
-import { AWAY_LABEL_MAX, SKY_NOTE_MAX } from './constants';
+import { AWAY_LABEL_MAX, HOUR, SKY_NOTE_MAX } from './constants';
 import { clockLabel, deviceTz, parseClock } from './delivery';
 import { useRaft, useRouteSheet } from './hooks';
 import { awayActive, backOptions, pickedBackAt, tellDefault, tidy, validBackAt, type BackOption } from './sky';
@@ -25,6 +25,7 @@ export function SkySheet({ current }: { current: Sky | null }): ReactElement {
   const [tell, setTell] = useState<boolean | null>(null);
   const filled = useRef(false);
   const touched = useRef(false);
+  const awayPart = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Prefill from the sky I have up, also when it is read from the device a moment after a cold open.
@@ -61,6 +62,11 @@ export function SkySheet({ current }: { current: Sky | null }): ReactElement {
     saveSky(raft, { kind, ...(help ? { help } : {}), ...(words ? { note: words } : {}), ...(away2 ? { away: away2 } : {}) }, telling);
     haptics.success();
     close();
+  };
+
+  /** The choices open below the fold, so bring them up. */
+  const showAway = (): void => {
+    requestAnimationFrame(() => awayPart.current?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }));
   };
 
   return (
@@ -104,10 +110,10 @@ export function SkySheet({ current }: { current: Sky | null }): ReactElement {
 
         <TextField label="A few words" optional value={note} onChange={touch(setNote)} maxLength={SKY_NOTE_MAX} />
 
-        <div className="flex flex-col gap-3">
+        <div ref={awayPart} className="flex scroll-mt-2 flex-col gap-3">
           <Switch
             label="I'm off doing my own thing" leading="⛵" value={away} description="Open Water: good for you, and nobody has to wonder."
-            onChange={touch((on: boolean) => { setAway(on); if (on && !kind) setKind('sunny'); })}
+            onChange={touch((on: boolean) => { setAway(on); if (on && !kind) setKind('sunny'); if (on) showAway(); })}
           />
           {away ? (
             <>
@@ -137,7 +143,7 @@ export function SkySheet({ current }: { current: Sky | null }): ReactElement {
                     })}
                   />
                 ) : null}
-                {backAt != null ? <p className="text-sm text-ink-2">Your sky clears when you're back.</p> : null}
+                {backAt != null ? <p className="text-sm text-ink-2">{backAt - at < HOUR ? 'Your sky clears within the hour.' : "Your sky clears when you're back."}</p> : null}
               </div>
             </>
           ) : null}

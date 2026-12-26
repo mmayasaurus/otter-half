@@ -130,7 +130,7 @@ A step is `{ t, card, from, to, faceUp?, stagger? }` with `t` one of `deal`, `dr
 
 - Do mask in `viewFor` with `maskZone`. Don't put a hidden card's id in a move, a ghost or the open part of an event.
   What only the player who moved may see goes in the event's `secret`; core removes it for the other phone, whose view
-  then flies `HIDDEN`: `card: e.seat === me ? drawnFrom(e.secret) : HIDDEN`.
+  then flies `HIDDEN`: `card: e.seat === me ? (e.secret as { card: CardId }).card : HIDDEN`.
 - Don't sync hand order, sort mode or lifted cards. They can give a meld away.
 - Do `import type` or import helpers freely in `rules.ts`: importing the kit touches no DOM.
 - Don't build your own card: `PlayingCard` takes any width.

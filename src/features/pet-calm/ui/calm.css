@@ -58,6 +58,41 @@
     transform: scale(0.4);
   }
 }
+/* The otter's whiskers, at every pebble. */
+.pcl-twitch-a {
+  animation: pcl-twitch-a 0.36s ease-out;
+}
+.pcl-twitch-b {
+  animation: pcl-twitch-b 0.36s ease-out;
+}
+@keyframes pcl-twitch-a {
+  30% {
+    transform: translateY(-4px) rotate(-2.5deg);
+  }
+  65% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes pcl-twitch-b {
+  30% {
+    transform: translateY(-4px) rotate(2.5deg);
+  }
+  65% {
+    transform: rotate(-2deg);
+  }
+}
+/* Unknot: the otter draws itself in with the squeeze and melts with the let-go. It follows the words of the
+   timer (SEGMENT_LABELS), so it is right whenever the timer is. */
+.pcl-unknot article div[aria-hidden='true'] {
+  transition: transform 1.6s ease-out;
+}
+.pcl-unknot article:has([role='timer'][aria-label^='Squeeze gently']) div[aria-hidden='true'] {
+  transform: scale(0.94);
+  transition-duration: 0.7s;
+}
+.pcl-unknot article:has([role='timer'][aria-label^='Let go']) div[aria-hidden='true'] {
+  transform: translateY(4px) scale(1.04, 1.01);
+}
 .pcl-toss {
   animation: pcl-toss 0.42s cubic-bezier(0.3, 0.6, 0.5, 1) both;
 }
@@ -163,8 +198,11 @@
   }
 }
 /* The app's own reduced-motion switch arrives as data-still; the system setting as the media query. */
-[data-still='true'] :is(.pcl-row-in, .pcl-toss, .pcl-ripple, .pcl-roll, .pcl-puff, .pcl-pop, .pcl-wave) {
+[data-still='true'] :is(.pcl-row-in, .pcl-twitch-a, .pcl-twitch-b, .pcl-toss, .pcl-ripple, .pcl-roll, .pcl-puff, .pcl-pop, .pcl-wave) {
   animation: none;
+}
+.pcl-unknot [data-still='true'] article div[aria-hidden='true'] {
+  transform: none !important;
 }
 [data-still='true'] .pcl-flip {
   animation: pcl-fade 0.2s ease both;
@@ -172,6 +210,8 @@
 @media (prefers-reduced-motion: reduce) {
   .pcl-water path,
   .pcl-row-in,
+  .pcl-twitch-a,
+  .pcl-twitch-b,
   .pcl-toss,
   .pcl-ripple,
   .pcl-roll,
@@ -179,6 +219,9 @@
   .pcl-pop,
   .pcl-wave {
     animation: none !important;
+  }
+  .pcl-unknot article div[aria-hidden='true'] {
+    transform: none !important;
   }
   .pcl-flip {
     animation: pcl-fade 0.2s ease both;

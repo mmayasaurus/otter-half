@@ -65,6 +65,22 @@ describe('closeBoard', () => {
   });
 });
 
+describe('notices', () => {
+  const state = duel();
+  const notice = (event: 'start' | 'turn' | 'half' | 'over', reason?: string) => game.notice!({
+    event, matchId: 'm', from: { id: 'ben', name: 'Iris' }, toSeat: 0, state,
+    config: { ...state.cfg, inviteId: 'inv', challenger: 'ann', hid: {} },
+    status: event === 'over' ? 'finished' : 'active', result: event === 'over' ? { winner: 1, reason } : null,
+    standard: { title: 'Iris won Kelp Code', link: '/x' },
+  });
+  it('say that a word is ready, and that the reveal is, but never who won or who is done', () => {
+    expect(notice('start')).toEqual({ title: "Iris' word is ready to crack", body: '5 letters, ten guesses, no rush.' });
+    expect(notice('half')).toBeNull();
+    expect(notice('over', 'fewer')).toEqual({ title: 'The reveal is ready', body: 'Both boards are in.' });
+    expect(notice('over', 'resign')?.title).toBe('Iris won Kelp Code');
+  });
+});
+
 describe('turn and outcome', () => {
   it('follows the open boards', () => {
     const s0 = duel();

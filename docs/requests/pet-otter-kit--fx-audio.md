@@ -3,6 +3,7 @@
 - **From:** `pet-otter-kit` (the ten otter calls)
 - **To:** `@/core/fx`
 - **Blocking:** no
+- **Status:** done. `@/core/fx` has `vibrato`, `tremolo` and `sfx.noise`, and `calls.ts` uses all three.
 
 ## Need
 
@@ -24,8 +25,3 @@ sfx.noise(centreHz: number, seconds: number, options?: { q?: number; volume?: nu
 ```
 
 The shared context asked for in `pet-calm-kit--ambience-audio.md` would serve as well.
-
-## What the kit does meanwhile
-
-`src/kits/pet-otter-kit/calls.ts` builds every call from `sfx.tone`. Two tones a few hertz apart stand in for tremolo and
-vibrato, and `hah` is a falling triangle with no breath in it. When the options exist, only the `RECIPES` table changes.

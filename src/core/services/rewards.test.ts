@@ -183,6 +183,20 @@ describe('rewards.grant', () => {
     expect(events).toEqual([]);
   });
 
+  it('passes "quiet" on to the event, for direct and for held grants, and pays the same', async () => {
+    const events: { quiet?: boolean; shells: number }[] = [];
+    const off = rewards.onGranted((e) => events.push(e));
+    await rewards.grant({ feature: 'pet-care', reason: 'Fed', shells: 3, quiet: true });
+    await rewards.grant({ feature: 'pet-care', reason: 'Fed', shells: 4, key: 'quiet:1', quiet: true });
+    fake.setOnline(false);
+    await rewards.grant({ feature: 'pet-care', reason: 'Fed', shells: 5, key: 'quiet:2', quiet: true });
+    fake.setOnline(true);
+    await rewards.flush();
+    await rewards.grant({ feature: 'pet-care', reason: 'Fed', shells: 6 });
+    expect(events.map((e) => [e.shells, e.quiet])).toEqual([[3, true], [4, true], [5, true], [6, undefined]]);
+    off();
+  });
+
   it('works offline without a key', async () => {
     fake.setOnline(false);
     const r = await rewards.grant({ feature: 'arcade-hop', reason: 'r', shells: 5 });
@@ -376,6 +390,29 @@ describe('keyed spends, refunds and revoked grants', () => {
     expect(await rewards.spend(boat)).toBe(false); // the key was given back: buying again needs a new one
     expect(await rewards.refund('never-bought')).toBe(false);
     off();
+  });
+
+  it('finds a receipt whose answer got lost: spend is still paid, refund and revoke still work', async () => {
+    await rewards.spend({ ...boat, shells: 60 }); // more than half the purse, so a second charge could not be paid
+    fake.forget('core.spends');
+    expect(await rewards.spend({ ...boat, shells: 60 })).toBe(true);
+    expect(wallet().shells).toBe(0);
+    fake.forget('core.spends');
+    expect(await rewards.refund(boat.key)).toBe(true);
+    expect(wallet().shells).toBe(60);
+
+    await rewards.grant({ feature: 'pet-care', reason: 'Fed', shells: 10, key: 'care:lost' });
+    fake.forget('core.grants');
+    expect(await rewards.revoke('care:lost')).toBe(true);
+    expect(wallet().shells).toBe(60);
+  });
+
+  it('does not claim there is nothing to undo when it could not ask', async () => {
+    await rewards.spend(boat);
+    fake.forget('core.spends');
+    fake.setOnline(false);
+    await expect(rewards.refund(boat.key)).rejects.toBeInstanceOf(OfflineError);
+    await expect(rewards.revoke('care:unknown')).rejects.toBeInstanceOf(OfflineError);
   });
 
   it('revokes a grant once and frees the room it used', async () => {

@@ -283,6 +283,7 @@ export const T = {
 
   widgetInvite: '{p} hid a word for you',
   widgetCrack: '{n} to crack',
+  widgetWaiting: 'Your words are waiting for {p}',
   noticeInvite: '{me} hid a word for you',
   noticeInviteBody: '{n} letters. Hide one back to start.',
   noticeReady: "{mes} word is ready to crack",

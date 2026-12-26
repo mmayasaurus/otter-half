@@ -20,17 +20,24 @@ function Host(): null {
   const shared = (wiring.usePresenceShared ?? alwaysShared)();
 
   // Subscribed here so that the port's plain getters (online, partnerOnline) are live on every screen.
-  p.useConnection();
+  const { online } = p.useConnection();
   p.usePresence();
   useHonestFloat(shared);
   p.db.useDocs(COLL.touchdays); // keeps today's touch log in the cache for the notice cap and the sequence
 
   useEffect(() => p.channel.on((msg, from) => touchEngine().receive(msg, from)), [p]);
 
+  // Again on a new day, on coming back to the app and on finding signal: a phone that keeps the app open for a week
+  // still has to know which days it was looked at.
   useEffect(() => {
-    if (!me) return;
-    checkAbsence().catch(report('absence check'));
-  }, [me]);
+    if (!me) return undefined;
+    const check = (): void => {
+      if (document.visibilityState === 'visible') checkAbsence().catch(report('absence check'));
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, [me, day, online]);
 
   useEffect(() => {
     if (!me) return undefined;

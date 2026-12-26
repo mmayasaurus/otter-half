@@ -1,12 +1,12 @@
 import { RING_SCORE } from '@/kits/word-kit';
 import type { Dictionary, Word } from '@/kits/word-kit';
-import { answerPool, seededIndex } from './answers';
+import { answerPool } from './answers';
 import { RING_PACK, RING_VETO } from './data/ringPack';
 import {
   bitCount, candidateSets, countRing, failedGate, lettersOf, maskOf, ringString, wordsInSet,
   type RingLimits, type RingWords,
 } from './ringCore';
-import { openStream } from './stream';
+import { mix, openStream } from './stream';
 import { isExpected } from './tiers';
 import { RING_RULES, RING_SOFT_FLOOR, RING_TRIES } from './tuning';
 import type { RingFromWord, RingPuzzle, RingSolution, Rng } from './types';
@@ -54,21 +54,32 @@ export function ringFromPack(index: number): RingPuzzle {
   return puzzleOf(RING_PACK[((index % n) + n) % n]);
 }
 
-/** Pack indexes that share their seven letters, and so their full blooms: one entry per letter set. */
-let packSets: readonly (readonly number[])[] | null = null;
-function ringPackSets(): readonly (readonly number[])[] {
-  if (!packSets) {
-    const byMask = new Map<number, number[]>();
-    RING_PACK.forEach((ring, index) => {
-      const mask = maskOf(ring);
-      const set = byMask.get(mask);
-      if (set) set.push(index);
-      else byMask.set(mask, [index]);
-    });
-    packSets = [...byMask.values()];
-  }
-  return packSets;
+interface PackSet { mask: number; rings: number[] }
+
+/** Pack indexes grouped by their seven letters: rings of one group have the same full blooms. */
+export function groupRings(pack: readonly string[]): PackSet[] {
+  const byMask = new Map<number, PackSet>();
+  pack.forEach((ring, index) => {
+    const mask = maskOf(ring);
+    const set = byMask.get(mask);
+    if (set) set.rings.push(index);
+    else byMask.set(mask, { mask, rings: [index] });
+  });
+  return [...byMask.values()];
 }
+
+/**
+ * The order a couple meets the letter sets in. Sorted by a seeded hash of the letters, not shuffled by position:
+ * when a later pack gains or loses a set, all the others keep their order.
+ */
+export function orderSets(sets: readonly PackSet[], cycleSeed: number): PackSet[] {
+  return sets
+    .map((set) => ({ set, rank: mix(cycleSeed, set.mask) }))
+    .sort((x, y) => x.rank - y.rank || x.set.mask - y.set.mask)
+    .map(({ set }) => set);
+}
+
+let walk: { seed: number; sets: readonly PackSet[] } | null = null; // the last Raft's order; there is rarely another
 
 /**
  * Which pack ring a day gets: `ringFromPack(ringIndexAt(cycleSeed, dayNumber))`. Walks every letter set before
@@ -76,12 +87,13 @@ function ringPackSets(): readonly (readonly number[])[] {
  * than a year apart wherever a couple starts. A set that returns has a different heart when the pack holds one.
  */
 export function ringIndexAt(cycleSeed: number, position: number): number {
-  const sets = ringPackSets();
-  if (sets.length === 0) throw new RangeError('ringIndexAt: the ring pack is empty');
+  if (RING_PACK.length === 0) throw new RangeError('ringIndexAt: the ring pack is empty');
   if (!Number.isInteger(position)) throw new RangeError(`ringIndexAt: position must be an integer, got ${position}`);
+  if (walk?.seed !== cycleSeed) walk = { seed: cycleSeed, sets: orderSets(groupRings(RING_PACK), cycleSeed) };
+  const { sets } = walk;
   const round = Math.floor(position / sets.length);
-  const hearts = sets[seededIndex(sets.length, cycleSeed, position - round * sets.length)];
-  return hearts[((round % hearts.length) + hearts.length) % hearts.length];
+  const { rings } = sets[position - round * sets.length];
+  return rings[((round % rings.length) + rings.length) % rings.length];
 }
 
 const setCache = new WeakMap<Dictionary, readonly number[]>();

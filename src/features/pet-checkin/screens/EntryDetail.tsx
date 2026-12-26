@@ -16,7 +16,7 @@ import { NothingHere } from '../ui/NothingHere';
 import { KeptList, ReactionList } from '../ui/ReactionList';
 import { ReactionTray } from '../ui/ReactionTray';
 import { SeaBadge } from '../ui/SeaGlyph';
-import { Note, SharedCard, TagRow } from '../ui/SharedCard';
+import { IntentLine, Note, SharedCard, TagRow } from '../ui/SharedCard';
 import { EditSheet } from './EditSheet';
 
 const when = (at: number): string => `${formatDay(at, now())}, ${formatTime(at)}`;
@@ -52,13 +52,13 @@ function OwnerView({ who, entry, reactions }: { who: Who; entry: EntryRow; react
               {entry.word && <p className="break-words text-lg font-bold text-ink">{wordLabel(entry.word, entry.wordCustom)}</p>}
             </div>
           </div>
-          {(entry.note || entry.tags.length > 0) && <div className="mt-4 grid gap-3">{entry.note && <Note text={entry.note} />}<TagRow tags={entry.tags} /></div>}
+          {(entry.note || entry.tags.length > 0 || entry.intent) && <div className="mt-4 grid gap-3">{entry.note && <Note text={entry.note} />}<TagRow tags={entry.tags} /><IntentLine intent={entry.intent} /></div>}
         </Card>
 
         {name && reactions.length > 0 && <ReactionList who={who} reactions={reactions} name={name} since={since} />}
 
         {name && (
-          <Section title="Who sees this">
+          <Section className="mt-0" title="Who sees this">
             <ShareDial value={entry.share} category="checkin" onChange={(share) => { if (share !== entry.share) void setShare(who, entry, { share }); }} />
             {entry.share === 'full' && (
               <div className="mt-4">

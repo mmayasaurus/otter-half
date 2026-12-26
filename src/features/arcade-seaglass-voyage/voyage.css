@@ -9,7 +9,8 @@
 @keyframes sgv-bottle {
   0% { transform: translate(-50%, 0) scale(1.5) rotate(0); opacity: 0; }
   15% { transform: translate(-50%, 0) scale(1.5) rotate(-6deg); opacity: 1; }
-  100% { transform: translate(-50%, -78vh) scale(0.6) rotate(14deg); opacity: 0.9; }
+  85% { opacity: 1; }
+  100% { transform: translate(-50%, -112vh) scale(0.6) rotate(14deg); opacity: 0; }
 }
 
 .sgv-bob { animation: sgv-bob 3.4s ease-in-out infinite; }

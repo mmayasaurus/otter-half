@@ -77,6 +77,7 @@ export default async function ({ a, b, shot, step, goto, expect }) {
   await step('the Locker shows this phone, truthfully', async () => {
     await both((p) => goto(p, '/settings/notifications'));
     await both((p) => expect(p.getByRole('heading', { name: 'This phone' })).toBeVisible());
+    await both((p) => expect(p.getByText('not part of this Raft yet')).toBeVisible());
     await both((p) => expect(p.getByRole('button', { name: 'Turn on', exact: true })).toHaveCount(0));
     await a.waitForTimeout(1200);
     await shot('locker');

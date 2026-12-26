@@ -190,7 +190,7 @@ export const CREATOR_TEXT = {
   customObject: 'Object (them)',
   customPossessive: 'Possessive (their)',
   verbSwitch: 'Takes "float" rather than "floats"',
-  example: '{name} tucked {their} stone away and {float|floats} off.',
+  example: '{name} tucked {their} stone away. {They} {float|floats} off.',
   coat: 'Coat',
   features: 'Features',
   muzzle: 'Muzzle',

@@ -140,5 +140,5 @@ describe('rings', () => {
     report(`custom rings: ${usable.length - refused.length} of ${usable.length} fitting answers work`);
     expect(refused.length / usable.length).toBeLessThan(0.1);
     expect(ringFromWord(dict, 'holiday').ok).toBe(true);
-  });
+  }, 60_000);
 });

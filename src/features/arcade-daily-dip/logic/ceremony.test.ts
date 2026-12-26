@@ -53,7 +53,8 @@ it('says what the day was worth', () => {
   expect(rewardCaption({ late: false, split: false }, true)).toBe('Pearl day: you both dipped today');
   expect(rewardCaption({ late: false, split: false }, false)).toBe('Pearl day: you both dipped that day');
   expect(rewardCaption({ late: true, split: false }, false)).toBe('This one came in on a later tide. The pearl and the shell still count.');
-  expect(rewardCaption({ late: true, split: true }, false)).toBe('You dipped in different pools today. Still counts.');
+  expect(rewardCaption({ late: false, split: true }, true)).toBe('You dipped in different pools today. Still counts.');
+  expect(rewardCaption({ late: true, split: true }, false)).toBe('You dipped in different pools that day. Still counts.');
 });
 
 it('picks the ceremony from the state', () => {

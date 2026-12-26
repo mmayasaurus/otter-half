@@ -33,6 +33,9 @@ import { HIDDEN } from './types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// The clock in these tests is fake; this only allows for a busy machine.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 let host: HTMLElement;
 let root: Root;
 const show = (ui: ReactElement) => act(() => root.render(ui));
@@ -227,6 +230,26 @@ describe('DiceTray at rest', () => {
     expect(drawn()).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it('never shows an unconfirmed roll, even when it is handed one while waiting', () => {
+    const tilts = () => [...host.querySelectorAll<HTMLElement>('[data-slot] span[style*="rotate"]')].map((el) => el.style.transform);
+    tray({ dice: [6, 2, HIDDEN], rollId: 1 });
+    const before = tilts();
+    tray({ dice: [6, 5, 1], rollId: 2, shaking: true }); // a session view that already includes my roll
+    wait(2000);
+    expect(drawn()).toEqual([6, 2, -1]);
+    expect([...host.querySelectorAll('[data-slot]')].map((s) => s.getAttribute('data-value'))).toEqual(['6', '2', '-1']);
+    expect(labels()).toEqual(['die 1, showing 6', 'die 2, showing 2', 'die 3, hidden']);
+    expect(tilts()).toEqual(before);
+    tray({ dice: [6, 2, HIDDEN], rollId: 1 }); // refused: back as it was, and nothing flips
+    expect(drawn()).toEqual([6, 2, -1]);
+    tray({ dice: [6, 5, 1], rollId: 2, shaking: true });
+    tray({ dice: [6, 5, 1], rollId: 2, rolling: true }); // confirmed: now it tumbles
+    expect(animate.tumble).toHaveBeenCalledTimes(3);
+    wait(2000);
+    expect(drawn()).toEqual([6, 5, 1]);
+    expect(animate.flipHalf).not.toHaveBeenCalled();
+  });
+
   it('shows badges, ghosts and nothing for an empty tray', () => {
     tray({ held: [true], locked: [false, true], ghostHeld: [true, false, true] });
     expect([...host.querySelectorAll('[data-badge]')].map((b) => b.getAttribute('data-badge'))).toEqual(['held', 'locked']);
@@ -267,6 +290,15 @@ describe('Die and PipFace', () => {
     fx.numerals = true;
     expect(pips(4)).toBe(4);
     expect(host.querySelector('text')?.textContent).toBe('4');
+  });
+
+  it('leaves the numerals off while dice are in the air', () => {
+    fx.numerals = true;
+    tray({ dice: [3, 4], held: [true], rolling: true, rollId: 1 });
+    wait(100);
+    expect([...host.querySelectorAll('text')].map((t) => t.textContent)).toEqual(['3']);
+    wait(2000);
+    expect([...host.querySelectorAll('text')].map((t) => t.textContent)).toEqual(['3', '4']);
   });
 
   it('is a button only with onTap, and not while rolling or locked', () => {

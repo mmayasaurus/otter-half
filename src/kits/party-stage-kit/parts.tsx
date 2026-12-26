@@ -1,5 +1,5 @@
 // Small shared pieces used by several Stage Kit components. Kit-internal.
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import type { CSSProperties, JSX, ReactNode } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { hasBannedPhrase, safeColor } from './logic';
@@ -17,6 +17,36 @@ export function SrOnly(p: { children: ReactNode; id?: string; live?: 'polite' | 
       {p.children}
     </span>
   );
+}
+
+/** Text that may hold one very long word (a typed answer, a name): it wraps inside a button instead of spilling out. */
+export function Wrap(p: { children: ReactNode }): JSX.Element {
+  return <span className="min-w-0 [overflow-wrap:anywhere]">{p.children}</span>;
+}
+
+/** Below this many rem across, the text is so large (a phone at about 150% and up) that side by side stops working. */
+const LARGE_TEXT_REM = 16;
+let largeText = false;
+
+function measureLargeText(): void {
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  largeText = window.innerWidth / rem < LARGE_TEXT_REM;
+}
+
+function watchLargeText(changed: () => void): () => void {
+  const update = () => {
+    const before = largeText;
+    measureLargeText();
+    if (before !== largeText) changed();
+  };
+  update();
+  window.addEventListener('resize', update);
+  return () => window.removeEventListener('resize', update);
+}
+
+/** True when the phone's text size leaves room for one column only. */
+export function useLargeText(): boolean {
+  return useSyncExternalStore(watchLargeText, () => largeText, () => false);
 }
 
 /** True when movement is allowed. Read once per component (spec 4.1 rule 3). */

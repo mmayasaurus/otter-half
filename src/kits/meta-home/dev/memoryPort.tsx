@@ -98,8 +98,8 @@ export function createMemoryPort(initial: World, ui: Partial<HomePieces> = {}): 
       async merge(c, id, patch) {
         write(c, id, (prev) => mergePatch(prev, patch));
       },
-      async inc(c, id, field, by) {
-        write(c, id, (prev) => ({ ...(prev as Rec), [field]: Number((prev as Rec | undefined)?.[field] ?? 0) + by }));
+      async count(c, id, field, patch) {
+        write(c, id, (prev) => mergePatch({ ...(prev as Rec), [field]: Number((prev as Rec | undefined)?.[field] ?? 0) + 1 }, patch));
       },
       async del(c, id) {
         coll(c).set((docs) => docs.filter((d) => d.id !== id));

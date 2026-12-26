@@ -40,6 +40,20 @@ Data: `word-tide-table.daily` (tables, by the duo kit), `.sealed` (by the duo ki
 - The waiting panel is the kit's `SealedWaiting`, with the kit's headline.
 - The tally is the kit's: it counts the day on which a table was settled, which can be later than the table's own day.
 - Letter marks wash in with the kit's timing (110 ms a tile).
+- A tease is written by the kit's `setTease`: a merge after a check, not a compare-and-set. Two devices of the same
+  person sending at the same instant would keep the later one.
+- A late result stored in the day record loses its `null` bites (merge patches drop null keys). `storedResult` puts them
+  back on reading; always go through it.
+
+## Known gaps
+
+- The sealed result is scrambled in a shared document, not locked by the server, as the spec says (honour system).
+- `.days` and `.daily` grow by one small document a day and are loaded whole.
+
+## Later (from the spec, not built)
+
+Rotating extra bites, a weekly recap card, themed weeks, a personal-bests row in the archive, a hint gift for Code,
+warmer/colder feedback for Stones, yearly sharding of `.days` and `.daily`, a shareable picture of the reveal.
 
 ## Checks
 

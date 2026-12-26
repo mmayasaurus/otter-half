@@ -36,7 +36,6 @@ export const copy = {
   swayHint: 'Shuffle the petals',
   add: 'Add',
   unpacking: 'Unpacking the dictionary…',
-  bud: 'Bud',
   budHint: (partner: string, left: number) => (left > 0 ? `Leave for ${partner}, ${left} left` : "That's all five for today"),
   entryLabel: (word: string) => (word ? [...word].join(' ').toUpperCase() : 'No letters yet'),
 
@@ -149,7 +148,6 @@ export const copy = {
   stayedUnder: 'The ones that stayed under',
   nothingUnder: 'Nothing stayed under. Every everyday word found.',
   showAll: (n: number) => `Show all ${n}`,
-  deepTitle: 'Deep finds',
   budsUnopened: 'Buds that never opened',
   budUnopened: (from: string, label: string, to: string, word: string) => `${from} left ${label} for ${to}: ${UP(word)}`,
   withSoundings: 'with soundings',
@@ -235,7 +233,6 @@ export const copy = {
   makerSolved: (partner: string) => `${partner} found it.`,
   makerGaveUp: (partner: string) => `${partner} asked for the word.`,
   makerSecret: (word: string) => `Your word: ${UP(word)}`,
-  makerSecretTag: 'your secret',
   giftGoneTitle: 'That ring has drifted off.',
   giftGoneBody: 'It may have been taken back, or the link lost a letter.',
   mailWords: (n: number) => `${plural(n, 'word')} in`,

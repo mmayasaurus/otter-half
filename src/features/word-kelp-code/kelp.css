@@ -54,6 +54,13 @@
   100% { transform: translate(5px, -22px) scale(1.2); opacity: 0; }
 }
 
+/* The partner's otter hops once at the same moment. */
+.kc-bounce { animation: kc-bounce 0.45s var(--ease-squish) 1; }
+@keyframes kc-bounce {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-5px) scale(1.06); }
+}
+
 /* Fronds close around the hidden word, then the bundle goes under. */
 .kc-strand { stroke-dasharray: 1; stroke-dashoffset: 1; animation: kc-draw 0.6s ease-in-out forwards; }
 .kc-strand:nth-of-type(2) { animation-delay: 90ms; }

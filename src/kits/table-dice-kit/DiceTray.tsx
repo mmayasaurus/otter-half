@@ -30,7 +30,10 @@ export interface DiceTrayProps {
   rolling?: boolean;
   /** Identity of the roll being shown; use the commit number. */
   rollId?: string | number;
-  /** The roll's commit is in flight: wobble, show no new values. */
+  /**
+   * The roll's commit is in flight: wobble and show no new values. Until this ends or `rolling` starts, the tray
+   * keeps the faces it had, whatever `dice` says, because a session's view already includes my unconfirmed move.
+   */
   shaking?: boolean;
   /** Tap on a free, selectable die. */
   onToggle?(i: number): void;
@@ -106,7 +109,11 @@ export function DiceTray(props: DiceTrayProps): ReactElement {
   const skinId = diceSkin(skin ?? comfort.diceSkin).id;
 
   const given = props.dice;
-  const dice = given.slice(0, MAX_DICE).map((v) => (isDieValue(v) ? v : BLANK));
+  const incoming = given.slice(0, MAX_DICE).map((v) => (isDieValue(v) ? v : BLANK));
+  /** What the tray showed the last time it was at rest. */
+  const rest = useRef<{ dice: number[]; tilts: number[] }>({ dice: incoming, tilts: [] });
+  const waiting = shaking && !rolling;
+  const dice = waiting ? rest.current.dice : incoming;
   const diceKey = dice.join();
   const free = freeSlots(dice, held, locked);
   const badInput = given.length > MAX_DICE || given.some((v) => !isDieValue(v));
@@ -120,11 +127,9 @@ export function DiceTray(props: DiceTrayProps): ReactElement {
   const run = useRef<Run | null>(null);
   const flips = useRef<Run>(newRun());
   const nudging = useRef<Stop | null>(null);
-  /** What the tray showed the last time it was at rest. */
-  const rest = useRef<{ dice: number[]; tilts: number[] }>({ dice, tilts: [] });
 
   const tiltOf = (i: number): number =>
-    dice[i]! >= 1 && !held?.[i] && !locked?.[i] ? restingTilt(i, rollId) : 0;
+    dice[i]! >= 1 && !held?.[i] && !locked?.[i] ? (waiting ? rest.current.tilts[i] : undefined) ?? restingTilt(i, rollId) : 0;
 
   // Timers and effects read the newest props through this, so a re-render never has to restart a tumble.
   const latest = useRef({ props, dice, sound });
@@ -267,7 +272,6 @@ export function DiceTray(props: DiceTrayProps): ReactElement {
   }, []);
 
   // ---- waiting for the commit -----------------------------------------------------------------------------
-  const waiting = shaking && !rolling;
   const loose = dice.flatMap((_, i) => (!held?.[i] && !locked?.[i] ? [i] : [])).join();
   useLayoutEffect(() => {
     if (!waiting || loose === '') return;
@@ -288,7 +292,7 @@ export function DiceTray(props: DiceTrayProps): ReactElement {
     onToggle !== undefined && !rolling && !shaking && !locked?.[i] && selectable?.[i] !== false && dice[i]! >= 1;
 
   const tap = (i: number): void => {
-    if (shaking && !rolling) return;
+    if (waiting) return;
     if (canToggle(i)) {
       if (sound) sfx.play('tap', { pitch: held?.[i] ? 0.9 : 1.2 });
       haptics.tap();

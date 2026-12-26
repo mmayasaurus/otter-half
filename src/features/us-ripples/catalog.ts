@@ -331,7 +331,7 @@ export const COPY = {
   sqLinked: 'Both paws. Hold on…',
   sqComplete: 'Squeezed.',
   sqOffline: 'No signal for a live squeeze. You can still warm a print or press one.',
-  sqPrintMode: 'Hold your paw to {name}, earlier.',
+  sqPrintMode: '{name} left this one. Press and hold.',
   sqPrintLinked: 'Paw to paw print. Hold on…',
   printEarlier: '{name}, earlier',
   leavePrintAsk: 'Leave this warm paw print for {name}?',

@@ -23,7 +23,7 @@ export function partOfDay(hour: number): PartOfDay {
 }
 
 /** The fields of a kit Today row this module needs (a full kit `TodayRow` fits). */
-export type KitRow = Pick<TodayRow, 'item' | 'done' | 'target' | 'lane'> & { awaitingMyPaw?: { entryId: string } };
+export type KitRow = Pick<TodayRow, 'item' | 'done' | 'target' | 'lane'> & Pick<Partial<TodayRow>, 'awaitingMyPaw' | 'partnerDone' | 'doneBy'>;
 
 export interface TodayRowView {
   item: CareItem;
@@ -40,6 +40,8 @@ export interface TodayRowView {
   tiny: boolean;
   /** side-by-side: my partner marked it and I can add my paw */
   awaitingMyPaw?: { entryId: string };
+  /** a goal of ours my partner ticked today; present only when they did */
+  partnerDone?: true;
 }
 
 export interface WheneverRowView {
@@ -202,6 +204,7 @@ export function buildToday(input: BuildTodayInput): TodayView {
       item, done: row.done, target, lane: row.lane, complete: row.done >= target, lastEntryId: mine.lastEntryId,
       canUntickUntil: mine.canUntickUntil, launchable, tiny: mine.tiny && mine.count > 0,
       ...(row.awaitingMyPaw ? { awaitingMyPaw: row.awaitingMyPaw } : {}),
+      ...(row.lane === 'us' && row.partnerDone ? { partnerDone: true as const } : {}),
     });
   }
 

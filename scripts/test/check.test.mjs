@@ -207,6 +207,29 @@ test('checks queue behind the machine-wide limit, say so, and leave no ticket be
   assert.equal(JSON.parse(third.stdout).ok, true, 'with --json, stdout is JSON even when the run had to queue');
 });
 
+test('the type check does not wait for a test slot, and a module without tests needs none', async () => {
+  const held = await acquireMachineSlot({ dir: LOCKS, slots: 1, label: 'somebody else', noun: 'check slots' });
+  try {
+    const env = { ...ENV, OH_CHECK_MAX: '1' };
+    const noTests = await run(process.execPath, [CHECK, path.join(FX, 'src/features/meta-no-tests')], { cwd: ROOT, env, timeoutMs: 120_000 });
+    assert.equal(noTests.code, 0, noTests.output);
+
+    // A module with tests prints its types result at once and then goes on waiting.
+    const child = spawn(process.execPath, [CHECK, path.join(FX, 'src/features/meta-clean')], { cwd: ROOT, env: { ...process.env, ...env } });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    const closed = new Promise((resolve) => child.on('close', resolve));
+    for (let i = 0; i < 1200 && !/types {2}ok/.test(out); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.match(out, /types {2}ok/, 'the types are printed while the tests still wait');
+    assert.doesNotMatch(out, /tests {2}ok/);
+    held();
+    assert.equal(await closed, 0);
+    assert.match(out, /tests {2}ok {2}2 passed/);
+  } finally {
+    held();
+  }
+});
+
 test('a terminated check stops its tools and removes its ticket and temp folder', async () => {
   const child = spawn(process.execPath, [CHECK, path.join(FX, 'src/features/meta-clean')], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, ...ENV } });
   const closed = new Promise((resolve) => child.on('close', resolve));
@@ -216,7 +239,7 @@ test('a terminated check stops its tools and removes its ticket and temp folder'
   assert.equal(mine(tmp).length, 1, 'the check is under way');
   child.kill('SIGTERM');
   assert.equal(await closed, 130);
-  assert.deepEqual([...mine(tmp), ...mine(LOCKS)], []);
+  assert.deepEqual([...mine(tmp), ...mine(LOCKS), ...mine(path.join(LOCKS, 'types'))], []);
 });
 
 test('usage errors exit with status 2', async () => {

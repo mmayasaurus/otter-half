@@ -35,7 +35,7 @@ export function InboxSection() {
           <Row gap={2} wrap>
             <Button size="sm" onClick={() => void leaveNote()}>Leave a note</Button>
             <Button size="sm" variant="secondary" onClick={() => void notify.clear(NOTE_KEY)}>Take the note back</Button>
-            <Button size="sm" variant="secondary" disabled={!nudge.can} onClick={() => void nudge.send({ feature: FEATURE, title: `${me.name} waves hello` })}>
+            <Button size="sm" variant="secondary" disabled={!nudge.can} onClick={() => void nudge.send({ feature: FEATURE, title: `${me.name} waves hello`, link: link(FEATURE, '/wave') })}>
               {nudge.can ? 'Send a wave' : 'Wave sent'}
             </Button>
           </Row>

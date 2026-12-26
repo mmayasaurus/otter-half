@@ -16,10 +16,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, c, formatMs } from './util.mjs';
 
-/** Lock folders of the two machine-wide limits: browser-launching scripts, and type-check + unit-test runs. */
+/** Lock folders of the machine-wide limits: browser-launching scripts, and the two halves of check.mjs. */
 // (The OH_*_LOCK_DIR variables are for scripts/test/ only: those tests hold one real slot for all their small runs.)
 export const BROWSER_LOCK_DIR = process.env.OH_PLAY_LOCK_DIR || path.join(ROOT, '.tmp', 'play-lock');
 export const CHECK_LOCK_DIR = process.env.OH_CHECK_LOCK_DIR || path.join(ROOT, '.tmp', 'check-lock');
+/** Type checks take a second or two, unit tests minutes: they have a queue of their own, inside the check folder. */
+export const TYPES_LOCK_DIR = path.join(CHECK_LOCK_DIR, 'types');
 
 // Short jobs (one screenshot) do not queue behind minutes-long ones: up to QUICK_LANE of them run ahead of the
 // queue. A quick ticket is recognised by its nonce, which starts with QUICK_MARK; other nonces never do.

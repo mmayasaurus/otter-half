@@ -1,5 +1,6 @@
 // The pool's own drawings: kelp, a small rock pool, the how-to pictures. All in code, all in theme colours.
-import { cx } from '@/core/ui';
+import type { OtterLook } from '@/core/sdk';
+import { cx, OtterAvatar } from '@/core/ui';
 import { HOW_TO } from '../data/copy';
 import type { HowToStep } from '@/kits/word-play-kit';
 
@@ -44,6 +45,18 @@ export function PoolArt({ className }: { className?: string }) {
       ))}
       <path d="M28 62 q8 -5 16 0 t16 0" fill="none" className="stroke-cove" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
+  );
+}
+
+/** The otters of the Raft leaning over the edge of the pool. */
+export function PoolScene({ looks }: { looks: readonly OtterLook[] }) {
+  return (
+    <div className="mx-auto w-64" aria-hidden="true">
+      <div className="flex justify-center gap-10">
+        {looks.map((look, i) => <OtterAvatar key={i} look={look} size={84} mood={i === 0 ? 'happy' : 'excited'} />)}
+      </div>
+      <PoolArt className="relative -mt-4 w-full" />
+    </div>
   );
 }
 

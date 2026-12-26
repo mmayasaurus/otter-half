@@ -3,7 +3,7 @@
 export const timeout = 420;
 
 /** Play levels the way a finger would, trying again with a fresh board until one is cleared. */
-async function clearLevel(page, n, expect) {
+export async function clearLevel(page, n, expect) {
   for (let tries = 0; tries < 25; tries++) {
     await page.evaluate(() => window.__sgv.autoplay());
     const outro = page.getByTestId('sgv-outro');
@@ -16,9 +16,16 @@ async function clearLevel(page, n, expect) {
   }
   throw new Error(`Level ${n} was not cleared in 25 boards`);
 }
-const peek = (page) => page.evaluate(() => window.__sgv.peek());
+export const peek = (page) => page.evaluate(() => window.__sgv.peek());
 
-export default async function play({ a, b, shot, step, expect, open, reload, ready, log }) {
+/** Documents of one collection as the server gives them to this partner. */
+export const docsOf = (page, token, coll) => page.evaluate(async ([t, c]) => {
+  const res = await fetch(`/api/docs?coll=${encodeURIComponent(c)}&since=0`, { headers: { Authorization: `Bearer ${t}` } });
+  if (!res.ok) throw new Error(`${c}: ${res.status}`);
+  return (await res.json()).docs.filter((d) => d.data);
+}, [token, coll]);
+
+export default async function play({ a, b, pair, shot, step, expect, open, reload, ready, log }) {
   await step('A opens the lobby, then the chart', async () => {
     await open(a);
     await ready(a);
@@ -81,6 +88,7 @@ export default async function play({ a, b, shot, step, expect, open, reload, rea
     await expect(b.getByText('Paired! You have both cleared this one.')).toBeVisible();
     await b.waitForTimeout(2200);
     await shot('08-paired');
+    await expect.poll(async () => (await docsOf(b, pair.b.token, 'core.wallet'))[0]?.data.pearls ?? 0).toBe(1);
     await a.getByRole('button', { name: 'Chart', exact: true }).click();
     await expect(a.getByTestId('sgv-node-1')).toHaveAttribute('data-paired', 'true');
     await a.waitForTimeout(1500);
@@ -102,7 +110,7 @@ export default async function play({ a, b, shot, step, expect, open, reload, rea
     await shot('10-rescue-sheet');
     await a.getByRole('button', { name: 'Send the board' }).click();
     await expect(a.getByTestId('sgv-moored')).toBeVisible();
-    await a.waitForTimeout(400);
+    await a.waitForTimeout(2200);
     await shot('11-moored');
   });
 

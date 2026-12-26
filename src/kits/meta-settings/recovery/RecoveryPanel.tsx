@@ -1,14 +1,16 @@
-// The way back aboard in v1: a second device, and signing out without closing the door behind you (spec 3.7).
+// The ways back aboard: my Raft key and a second device; and signing out without closing the door (spec 3.7).
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { go } from '@/core/nav';
 import { now, session, useConnection } from '@/core/sdk';
+import { dateLabel } from '@/core/copy';
 import { Button } from '@/core/ui';
 import { clockTime } from '../platform/time';
-import { HoldButton, InfoNote, SettingsGroup } from '../sections/rows';
+import { HoldButton, InfoNote, LinkRow, SettingsGroup } from '../sections/rows';
 import { str } from '../strings';
 import { Qr } from './Qr';
 import { linkAnotherDevice, rememberLinked, useLinkedOnce } from './hooks';
+import { useKeyMadeDay, useRaftKeyStatus } from './key';
 import { linkAddress, showLinkCode } from './linkCode';
 
 interface Ticket { code: string; expiresAt: number }
@@ -77,7 +79,7 @@ function LinkDevice(): ReactElement {
   );
 }
 
-function SignOut({ linked }: { linked: boolean }): ReactElement {
+function SignOut({ way }: { way: 'key' | 'linked' | 'only' }): ReactElement {
   const { pendingWrites } = useConnection();
   const [busy, setBusy] = useState(false);
   const leave = async () => {
@@ -87,7 +89,7 @@ function SignOut({ linked }: { linked: boolean }): ReactElement {
   };
   return (
     <div className="p-4">
-      <p className="mb-3 text-[0.9375rem] text-ink-2">{str(linked ? 'recovery.out.linked' : 'recovery.out.only')}</p>
+      <p className="mb-3 text-[0.9375rem] text-ink-2">{str(`recovery.out.${way}`)}</p>
       <HoldButton label={str('recovery.out')} holdMs={2000} tone="calm-danger" disabled={busy || pendingWrites > 0} onConfirm={() => void leave()} />
       {pendingWrites > 0 && <p role="status" className="text-center text-sm text-ink-2">{str('recovery.out.waiting', { n: pendingWrites })}</p>}
     </div>
@@ -96,17 +98,23 @@ function SignOut({ linked }: { linked: boolean }): ReactElement {
 
 export function RecoveryPanel(): ReactElement {
   const linked = useLinkedOnce();
+  const { available, mine } = useRaftKeyStatus();
+  const day = useKeyMadeDay();
+  const made = !mine ? str('recovery.key.none') : day ? str('recovery.key.made', { date: dateLabel(day, 'short') }) : str('recovery.key.exists');
   return (
     <>
       <SettingsGroup>
-        <div className="px-4 py-3">
-          <p className="lk-label">{str(linked ? 'index.recovery.linked' : 'index.recovery.one')}</p>
-          {!linked && <p className="lk-hint">{str('recovery.one')}</p>}
-        </div>
+        {(linked || !mine) && (
+          <div className="px-4 py-3">
+            <p className="lk-label">{str(linked ? 'index.recovery.linked' : 'index.recovery.one')}</p>
+            {!linked && <p className="lk-hint">{str(available ? 'recovery.one.key' : 'recovery.one')}</p>}
+          </div>
+        )}
+        {available && <LinkRow icon="🗝️" label={str('recovery.key')} value={made} link="/settings/recovery/key" />}
       </SettingsGroup>
       <SettingsGroup title={str('recovery.link')}><LinkDevice /></SettingsGroup>
-      <SettingsGroup title={str('recovery.out')}><SignOut linked={linked} /></SettingsGroup>
-      <InfoNote>{str('recovery.note')}</InfoNote>
+      <SettingsGroup title={str('recovery.out')}><SignOut way={linked ? 'linked' : mine ? 'key' : 'only'} /></SettingsGroup>
+      <InfoNote>{str(available ? 'recovery.note.key' : 'recovery.note')}</InfoNote>
     </>
   );
 }

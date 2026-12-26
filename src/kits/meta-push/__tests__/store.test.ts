@@ -96,6 +96,12 @@ describe('the server key', () => {
     expect(store.get()).toMatchObject({ state: 'unsupported', key: 'none' });
     expect(phone.calls).toEqual(['GET key']);
   });
+  it('its answer is told without waiting for the service worker', async () => {
+    const { phone, store } = setup({ key: 'none', standalone: false });
+    phone.device.ready = () => new Promise(() => undefined);
+    void store.prepare();
+    await vi.waitFor(() => expect(store.get()).toMatchObject({ state: 'needs-install', key: 'none' }));
+  });
   it('is cached for a day, and the cache survives being out of range', async () => {
     const { phone, clock, store } = await on();
     await store.healthCheck();

@@ -206,6 +206,10 @@ count once even without a `runId`.
 opens the reveal. The "ready to open" push goes out only when the settler was the later of the two dips. The "your turn"
 item is removed by the answerer's phone. `createChallenge({ first })` does not store a best; `submitRun` does.
 
+**Known gap in a blind challenge.** When it is sent from a finished free run that was a personal best, that best is already
+public (spec 4.3.2), so the partner can read the sealed score in Bests, and in the feed when it was a raft best. Only runs
+played for the challenge or the daily are held back. A challenge sent from the lobby has no such gap.
+
 **Daily.** Any phone that sees both dips writes the day's result, and doing it twice changes nothing. An absent partner's
 side is voided only when the other one dipped. The push links to the Daily Dip's reveal page when that module is installed.
 

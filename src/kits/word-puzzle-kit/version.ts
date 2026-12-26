@@ -3,7 +3,7 @@
  * and dictionary (algorithm, constants, dice, pack order). Do not bump for new helpers, solver speed-ups or
  * new optional payload fields.
  */
-export const GEN_VERSION = 1;
+export const GEN_VERSION = 2;
 
 /** Thrown only when a generator cannot produce anything at all (practically unreachable). */
 export class ForgeError extends Error {

@@ -1,5 +1,5 @@
 // A finished story, read together: cover, pages, "The end". Swipe, tap a side, use the arrows or the keyboard.
-import { useId, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { JSX, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Button, IconButton } from '@/core/ui';
@@ -18,7 +18,6 @@ const COVER = -1;
 export function ReadAloudBook(p: ReadAloudBookProps): JSX.Element {
   const labels = useStageLabels();
   const motion = useMotion();
-  const titleId = useId();
   const total = p.pages.length;
   const end = total;
   const [turn, setTurn] = useState<{ at: number; dir: 'next' | 'prev' | null }>(() => ({ at: bookStart(p.startPage, total), dir: null }));
@@ -55,11 +54,11 @@ export function ReadAloudBook(p: ReadAloudBookProps): JSX.Element {
   const said = page ? pageAnnouncement(page, at, total, labels) : at === end ? labels.book.end : '';
 
   return (
-    <Overlay tone="cover" labelledBy={titleId} onEscape={p.onClose} onKeyDown={onKeyDown} initialFocus={nextButton}>
+    <Overlay tone="cover" label={p.title} onDismiss={p.onClose} onKeyDown={onKeyDown} initialFocus={nextButton}>
       <div data-stage="ReadAloudBook" data-book-page={at === COVER ? 'cover' : at === end ? 'end' : at + 1} className="bg-speckle flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-[3.5rem] flex-none items-center gap-2 px-2">
           <IconButton label={labels.book.close} icon={X} onClick={p.onClose} />
-          <h2 id={titleId} className={cx('min-w-0 flex-1 truncate pr-11 text-center font-display text-[1rem] font-semibold text-ink-2', !page && 'psk-sr-only')}>{p.title}</h2>
+          <h2 className={cx('min-w-0 flex-1 truncate pr-11 text-center font-display text-[1rem] font-semibold text-ink-2', !page && 'psk-sr-only')}>{p.title}</h2>
         </div>
 
         <div onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { press.current = null; }}

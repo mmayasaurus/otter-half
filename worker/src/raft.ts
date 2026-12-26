@@ -28,6 +28,7 @@ const SWEEP_EVERY = 45_000; // presence sweep while sockets are connected
 const STALE_AFTER = 75_000; // a socket that has not pinged for this long is treated as gone
 const PAGE_DOCS = 500; // max documents per read page / change frame
 const PAGE_BYTES = 1_000_000; // soft cap on the JSON size of one page / frame
+const RAFT_BYTES = 256 * 1024 * 1024; // everything one Raft may store: far above real use, a stop for abuse
 const BACKLOG_BYTES = 4_000_000;
 const BACKLOG_MAX = 2_000; // larger gaps are resynced over HTTP instead of replayed on the socket
 
@@ -212,6 +213,10 @@ export class RaftRoom extends DurableObject<AppEnv> {
     const seen = this.sql.exec<{ seq: number }>('SELECT seq FROM applied WHERE mid = ?', batch.id).toArray()[0];
     if (seen) {
       return { ok: true, seq: this.seq, docs: this.currentDocs(ops, member) };
+    }
+
+    if (this.sql.databaseSize > RAFT_BYTES && ops.some((op) => op.op !== 'del' && op.op !== 'reveal')) {
+      return { ok: false, error: { code: 'too_large', message: 'This Raft is full — delete something first' } };
     }
 
     const now = Date.now();

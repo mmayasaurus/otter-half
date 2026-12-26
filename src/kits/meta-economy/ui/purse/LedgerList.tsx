@@ -2,13 +2,13 @@
 import { useState, type ReactElement } from 'react';
 import { Button, Card, CurrencyIcon, EmptyState, ListRow, cx } from '@/core/ui';
 import { cap, dateLabel, num, timeLabel } from '@/core/copy';
-import { useMe } from '@/core/sdk';
 import { canUndo } from '../../spend';
 import { t } from '../../strings';
 import type { LedgerEntry } from '../../types';
 import { undoWithToast } from '../Host';
 import { hidesAmount, ledgerVerb } from './parts';
 import { useMoments } from './useClock';
+import { useMeOrNull } from '../who';
 
 const ICON: Record<LedgerEntry['kind'], string> = { spend: '🛍️', gift: '🎁', pouch: '👝', lantern: '🏮' };
 
@@ -53,7 +53,7 @@ function Entry({ entry, me, at }: { entry: LedgerEntry; me: string; at: number }
 }
 
 export function LedgerList({ entries }: { entries: readonly LedgerEntry[] }): ReactElement {
-  const me = useMe()?.id ?? '';
+  const me = useMeOrNull()?.id ?? '';
   const at = useMoments(entries.map((entry) => entry.undoUntil));
   if (entries.length === 0) {
     return <Card variant="flat"><EmptyState compact icon="🧾" title={t('ledger.empty.title')} body={t('ledger.empty.body')} /></Card>;

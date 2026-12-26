@@ -273,6 +273,7 @@ describe('Paw Hold reducer', () => {
     expect(say(mine, { saved: true })).toBe('paw.saved');
     expect(say(mine, {}, { today: '2026-03-11' })).toBe('paw.mine.earlier');
     expect(say(mine, {}, { me: 'b', partner: 'a' })).toBe('paw.theirs');
+    expect(say(mine, { joining: true }, { me: 'b', partner: 'a', pendingDays: ['2026-03-10'] })).toBe('paw.mine');
   });
 });
 

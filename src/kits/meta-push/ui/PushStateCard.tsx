@@ -18,6 +18,8 @@ export type CardKind = Exclude<PushState, 'unsupported'> | 'looking' | 'offline'
 
 /** 'unsupported' has four causes, and only one of them is the phone's fault. */
 export function cardKind(s: PushSnapshot): CardKind {
+  // Going to the Home Screen would change nothing while the server has no push.
+  if (s.state === 'needs-install' && s.key === 'none') return 'no-server';
   if (s.state !== 'unsupported') return s.state;
   if (!s.capable || s.worker === 'missing') return 'unsupported';
   if (s.key === 'none') return 'no-server';

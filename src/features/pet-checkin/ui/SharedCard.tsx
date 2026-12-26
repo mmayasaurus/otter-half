@@ -1,6 +1,7 @@
 // What my partner sees of a full share. The preview in the flow and the real thing are this same component.
 import type { ReactNode } from 'react';
 import { Card, cx } from '@/core/ui';
+import { INTENT_BY_ID } from '../content/intents';
 import { STATES } from '../content/states';
 import { TAG_BY_ID } from '../content/tags';
 import { wishHeader } from '../content/wishes';
@@ -19,6 +20,12 @@ export function TagRow({ tags, className }: { tags: readonly string[]; className
 }
 export const Note = ({ text }: { text: string }): ReactNode => <p className="whitespace-pre-wrap break-words text-lg leading-snug text-ink">“{text}”</p>;
 
+/** What the day was pointed at. A direction, so nothing here says whether it happened. */
+export function IntentLine({ intent }: { intent: string | undefined }): ReactNode {
+  const i = intent ? INTENT_BY_ID[intent] : undefined;
+  return i ? <p className="text-ink-2">For today: <span className="font-bold text-ink"><span aria-hidden="true">{i.icon}</span> {i.label}</span></p> : null;
+}
+
 export function SharedCard({ shared, name, label }: { shared: SharedEntry; name: string; label?: string }): ReactNode {
   const s = STATES[shared.state];
   return (
@@ -33,6 +40,7 @@ export function SharedCard({ shared, name, label }: { shared: SharedEntry; name:
       <div className="grid gap-3 px-4 py-3.5">
         {shared.note && <Note text={shared.note} />}
         <TagRow tags={shared.tags} />
+        <IntentLine intent={shared.intent} />
         <div>
           <p className="font-bold text-ink">{wishHeader(shared.wish, name)}</p>
           {shared.oneThing && <p className="mt-1 break-words text-ink-2">The one thing: <span className="font-bold text-ink">{shared.oneThing}</span></p>}

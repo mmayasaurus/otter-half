@@ -10,6 +10,19 @@ const demo = (page) => page.getByTestId('two-phone-demo');
 const bubble = (page, state) => demo(page).locator(`[data-stage="SealedBubble"][data-state="${state}"]`);
 const live = (page) => demo(page).locator('[data-reveal-live]');
 
+
+/** Where each reveal header's otter is drawn, against its panel. The pet kit's reaction plays for about 1.5 s. */
+const otters = (page) => demo(page).locator('[data-reveal-panel]').evaluateAll((panels) => panels.map((panel) => {
+  const box = panel.getBoundingClientRect();
+  const drawn = [...panel.querySelectorAll('[data-stage="PartnerOtter"] svg')].map((el) => el.getBoundingClientRect());
+  return {
+    reaction: panel.querySelectorAll('[data-otter-reaction]').length,
+    outside: drawn.filter((r) => r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1).length,
+    widest: Math.max(...drawn.map((r) => Math.round(r.width))),
+    nameLeft: Math.round(panel.querySelector('[data-stage="PartnerOtter"] + span').getBoundingClientRect().left - box.left),
+  };
+}));
+
 export default async function ({ a, b, shot, step, expect, goto, allowErrors, log }) {
   // B is taken offline on purpose, so its background sync cannot reach the server for a moment.
   allowErrors(/ERR_INTERNET_DISCONNECTED/);
@@ -85,6 +98,25 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors, lo
     await expect(bubble(b, 'empty')).toBeVisible();
   });
 
+  await step('a Twin Tide: both otters react inside their own headers', async () => {
+    for (const p of [a, b]) await demo(p).getByRole('radio', { name: 'Fog picnic' }).click();
+    await demo(a).getByRole('button', { name: 'Seal it' }).click();
+    await demo(b).getByRole('button', { name: 'Seal it' }).click();
+    const reaction = demo(a).locator('[data-otter-reaction]').first();
+    await expect(reaction).toBeAttached({ timeout: 30000 });
+    const during = await otters(a);
+    log(`during the reaction: ${JSON.stringify(during)}`);
+    await shot('twin-reaction', { settle: 0 });
+    await expect(demo(a).locator('[data-otter-reaction]')).toHaveCount(0, { timeout: 15000 });
+    const after = await otters(a);
+    expect(during.some((o) => o.reaction === 1)).toBe(true);
+    for (const o of [...during, ...after]) {
+      expect(o.outside).toBe(0);
+      expect(o.widest).toBeLessThanOrEqual(41);
+    }
+    expect(during.map((o) => o.nameLeft)).toEqual(after.map((o) => o.nameLeft));
+  });
+
   const strangers = [];
   a.on('request', (r) => {
     const url = new URL(r.url());
@@ -111,6 +143,32 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors, lo
     });
   }
 
+  await step('text at 200% on the narrowest phone: whole words, a whole title, no sideways scroll', async () => {
+    await a.setViewportSize({ width: 360, height: 844 });
+    await goto(a, `${PAGE}?only=frame,prompt,answering`);
+    await expect(a.locator('[data-gallery]')).toHaveCount(3);
+    await a.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+      window.dispatchEvent(new Event('resize'));
+    });
+    await expect(a.locator('[data-large-title]').first()).toBeVisible();
+    const report = await a.evaluate(() => {
+      const main = document.querySelector('main');
+      const ribbon = [...document.querySelectorAll('[data-stage=PromptCard] header span')].find((el) => /bottle from/.test(el.textContent));
+      const title = document.querySelector('[data-large-title]');
+      return { over: main.scrollWidth - main.clientWidth, ribbon: ribbon.getBoundingClientRect().height,
+        title: title.scrollWidth - title.clientWidth, layouts: [...document.querySelectorAll('[data-stage=ChoiceRow]')].map((el) => el.dataset.layout) };
+    });
+    log(JSON.stringify(report));
+    expect(report.over).toBeLessThanOrEqual(0);
+    expect(report.title).toBeLessThanOrEqual(0);
+    expect(report.ribbon).toBeLessThan(140);
+    expect(new Set(report.layouts)).toEqual(new Set(['stack']));
+    await a.locator('[data-gallery=prompt]').scrollIntoViewIfNeeded();
+    await a.locator('[data-stage=PromptCard]').nth(3).scrollIntoViewIfNeeded();
+    await shot('text-200', { settle: 300 });
+  });
+
   await step('Pass the Phone covers everything, and only its button leaves', async () => {
     await a.setViewportSize({ width: 390, height: 844 });
     await goto(a, `${PAGE}?only=waiting`);
@@ -118,7 +176,7 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors, lo
     const cover = a.getByRole('dialog', { name: 'Pass the phone to Blake' });
     await expect(cover).toBeVisible();
     const top = await a.evaluate(() => {
-      const layer = document.querySelector('[role=dialog]');
+      const layer = document.querySelector('[data-stage-overlay]');
       const points = [[8, 8], [380, 8], [195, 60], [8, 836], [380, 836], [195, 780]];
       return { covered: points.every(([x, y]) => layer.contains(document.elementFromPoint(x, y))),
         alpha: getComputedStyle(layer).backgroundColor, opacity: getComputedStyle(layer).opacity };
@@ -128,6 +186,11 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors, lo
     expect(top.alpha).not.toMatch(/\/|rgba/);
     await a.keyboard.press('Escape');
     await expect(cover).toBeVisible();
+    const here = a.url();
+    await a.goBack();
+    await a.waitForTimeout(600);
+    expect(a.url()).toBe(here);
+    await expect(cover).toBeVisible(); // the first answer stays covered
     await shot('pass-the-phone');
     await a.waitForTimeout(450);
     await cover.getByRole('button', { name: "I'm Blake" }).click();
@@ -144,6 +207,26 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors, lo
     await shot('talking');
     await a.keyboard.press('Escape');
     await expect(layer).toHaveCount(0);
+  });
+
+  await step('the back gesture closes a layer, and only the layer', async () => {
+    await a.waitForTimeout(500);
+    const here = a.url();
+    await a.getByRole('button', { name: 'Talk for a bit' }).click();
+    const layer = a.getByRole('dialog', { name: 'Take your time' });
+    await expect(layer).toBeVisible();
+    await a.waitForTimeout(500);
+    await a.goBack();
+    await expect(layer).toHaveCount(0);
+    expect(a.url()).toBe(here);
+    await expect(a.getByRole('button', { name: 'Talk for a bit' })).toBeFocused();
+    await goto(a, `${PAGE}?only=endings`);
+    await a.getByRole('button', { name: 'Read the book' }).click();
+    await expect(a.locator('[data-book-page]')).toBeVisible();
+    await a.waitForTimeout(500);
+    await a.goBack();
+    await expect(a.locator('[data-book-page]')).toHaveCount(0);
+    expect(a.url()).toContain('only=endings');
   });
 
   await step('the book turns by tap, swipe, button and key', async () => {

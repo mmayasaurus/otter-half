@@ -202,7 +202,9 @@ export async function reportBoard(ref: BoardRef, mine: TidepoolEntry, theirs: Ti
     }
   }
   await extra('saving records', () => saveRecords(me.id, set.board, words, raw, more));
-  await reportSet(ref, { ...set, boards: { ...set.boards, [String(n)]: board } });
+  // The other boards may have been summed up by the partner's phone since this screen opened.
+  const fresh = db.get<SetDoc>(COLL.sets, setId)?.data ?? set;
+  await reportSet(ref, { ...fresh, boards: { ...fresh.boards, [String(n)]: board } });
 }
 
 async function reportSet({ setId, me, partner }: BoardRef, set: SetDoc): Promise<void> {

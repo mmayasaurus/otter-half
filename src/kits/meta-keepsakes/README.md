@@ -154,8 +154,12 @@ Everything merges key by key, so two phones never undo each other. Payments use 
   `useRecentlyPlayed` and `stats.get`.
 - **`meta.bests`** also rises when my best score in the platform's record changes, for modules with no `maxStat` of
   their own (`.seen/bests` remembers the last one). A module whose best score is a "lowest wins" number counts too.
-- **Undo of a market purchase** gives the price back with a keyed grant and removes the draw. The service has no undo.
-  A half that both partners get at once is repaid in full if it was bought.
+- **Undo of a market purchase** gives the price back with `rewards.refund` (each purchase is a keyed `rewards.spend`)
+  and removes the draw. It needs a signal; without one the half stays. A bought half that both partners got at once is
+  repaid in full through the same receipt, so a price can never come back twice.
+- **Days turn at 04:00**, as in the Tide Chart (`localDay`), not at midnight.
+- **Two toasts for one payment.** The app's own Shell toast also announces what the Logbook pays. The change is asked for
+  in `docs/requests/meta-keepsakes--quiet-grants.md`; amounts are right.
 - **Tiers are raised before the platform is fully loaded.** Everything behind an unlock waits for it.
 - **Rule C1** (60 to 80 Keystones in the app) is a warning until the tree has 60.
 - **`src/kits/us-common-kit/keepsakes.ts`** is left out of discovery. It is that kit's stream of shared moments.

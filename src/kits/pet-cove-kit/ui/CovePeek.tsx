@@ -97,10 +97,10 @@ function PeekCard({ onOpen }: { onOpen(): void }): ReactNode {
         </div>
         {s.pearl.waiting && <span className="absolute right-3 bottom-2"><HalfPearl size={30} className="ck-rock" /></span>}
       </div>
-      <div className="flex items-center gap-2.5 px-3 py-1.5">
+      <p className="px-3.5 pt-1.5 text-sm leading-snug text-ink-2">{status}</p>
+      <div className="flex items-center justify-between gap-3 px-3 pt-1 pb-2.5">
         <WarmthMeter compact />
-        <p className="min-w-0 flex-1 text-xs leading-snug text-ink-2">{status}</p>
-        <div className="relative z-20 max-w-[46%] shrink-0">
+        <div className="relative z-20 min-w-0">
           {act.kind === 'squeeze'
             ? <SqueezeButton onResult={show} />
             : (

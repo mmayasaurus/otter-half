@@ -340,11 +340,16 @@ export class InboxStore {
     if (n) await this.read([n]);
   }
 
-  /** Everything up to now has been looked at. */
+  /**
+   * Everything on this phone has been looked at. The line is drawn at the newest bottle here, never at the clock: one
+   * sent this very second, or from a phone whose clock runs a little behind, is still on its way and still new. Nor
+   * past the clock: a bottle dated tomorrow must not swallow today's.
+   */
   async markAllRead(): Promise<void> {
-    if (!this.p.me()) return;
-    const unread = this.model().mine.filter((n) => !(n.actionable && n.resolvedAt === undefined) && n.readAt === undefined);
-    await this.patchState({ seenThrough: this.p.now() });
+    const { mine } = this.model();
+    const unread = mine.filter((n) => !(n.actionable && n.resolvedAt === undefined) && n.readAt === undefined);
+    const seenThrough = Math.min(newestAt(mine), this.p.now());
+    if (seenThrough > this.state().seenThrough) await this.patchState({ seenThrough });
     for (const n of unread) await this.p.markItemRead(n.id);
   }
 
@@ -362,7 +367,8 @@ export class InboxStore {
 
   async cork(): Promise<void> {
     const lines = this.snapshot().bottle;
-    await this.patchState({ bottleCorkedAt: this.p.now() });
+    if (lines.length === 0) return;
+    await this.patchState({ bottleCorkedAt: Math.min(newestAt(lines), this.p.now()) }); // not the clock, as in markAllRead
     for (const n of lines) await this.p.markItemRead(n.id);
   }
 
@@ -422,6 +428,10 @@ export class InboxStore {
     }
     return false;
   }
+}
+
+function newestAt(notices: readonly Notice[]): number {
+  return notices.reduce((at, n) => Math.max(at, n.at), 0);
 }
 
 function pickMarks(data: NotifyStateDoc): Pick<NotifyStateDoc, 'seenThrough' | 'marks' | 'bottleCorkedAt'> {

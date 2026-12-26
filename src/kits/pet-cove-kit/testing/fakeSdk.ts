@@ -19,6 +19,8 @@ interface Phone { member: Member; online: boolean; view: Server | null; queue: B
 export const world = {
   server: new Map() as Server, time: 0, version: 0, ids: 0,
   phones: {} as Record<string, Phone>, active: '', solo: false,
+  /** What this phone publishes about itself. */
+  presence: {} as Record<string, unknown>,
 };
 const subs = new Map<string, Set<() => void>>();
 const lists = new Map<string, { version: number; docs: Doc[] }>();
@@ -34,6 +36,7 @@ export function reset(at: number, opts: { solo?: boolean } = {}): void {
   world.time = at;
   world.version++;
   world.solo = opts.solo === true;
+  world.presence = {};
   world.phones = {
     a: { member: member('m_a', 'Robin'), online: true, view: null, queue: [] },
     b: { member: member('m_b', 'Sasha'), online: true, view: null, queue: [] },
@@ -185,7 +188,7 @@ export function channel(name: string) {
     },
   };
 }
-export const setPresence = (_s: unknown): void => undefined;
+export const setPresence = (s: Record<string, unknown>): void => { Object.assign(world.presence, s); };
 export const setPresenceRoute = (_r: unknown): void => undefined;
 export const onSyncError = (_cb: unknown) => () => undefined;
 export const blobs = {};

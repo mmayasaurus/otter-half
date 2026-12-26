@@ -10,6 +10,7 @@ import { clockTime, localDayOf, shortDate, weekdayOf } from '../platform/time';
 import { APP_VERSION } from '../platform/version';
 import { usePhonePush } from '../platform/push';
 import { useLinkedOnce } from '../recovery/hooks';
+import { useRaftKeyStatus } from '../recovery/key';
 import type { SectionId } from '../sections/builtin';
 import { str } from '../strings';
 
@@ -47,7 +48,11 @@ function Feel() {
 
 const Privacy = () => <>{str('index.privacy.value', { partner: useNames().partner })}</>;
 
-const Recovery = () => <>{str(useLinkedOnce() ? 'index.recovery.linked' : 'index.recovery.one')}</>;
+function Recovery() {
+  const linked = useLinkedOnce();
+  const { mine } = useRaftKeyStatus();
+  return <>{str(mine ? 'index.recovery.key' : linked ? 'index.recovery.linked' : 'index.recovery.one')}</>;
+}
 
 function Data() {
   const { persisted, lastSyncAt } = useStorageHealth();

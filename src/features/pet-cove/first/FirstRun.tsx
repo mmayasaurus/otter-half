@@ -6,6 +6,7 @@ import { useNav } from '@/core/nav';
 import { Button, Screen, Skeleton } from '@/core/ui';
 import { useCove } from '../state';
 import { S } from '../strings';
+import type { FirstRun as FirstRunState } from '../types';
 import { Arrive } from './Arrive';
 import { firstRoute } from './firstRun';
 import { GiftStep } from './Gift';
@@ -14,12 +15,12 @@ import { Off } from './Off';
 import { Tiny } from './Tiny';
 
 /** The step that belongs on screen, or the path to go to instead. */
-function place(step: string, state: string, role: string): { show: string } | { to: string } {
+function place(step: string, { state, paddle }: FirstRunState, role: string): { show: string } | { to: string } {
   const early = state === 'new' || state === 'met' || state === 'tiny-done' || state === 'skipped';
   if (step === 'arrive') return role === 'founder' ? { to: '/first' } : { show: 'arrive' };
   if (step === 'meet') return { show: 'meet' }; // also the way in from an otter without a name
   if (step === 'tiny') return state === 'met' ? { show: 'tiny' } : { to: early ? '/first' : '/' };
-  if (step === 'off') return state === 'tiny-done' || state === 'paddling' || state === 'done' ? { show: 'off' } : { to: early ? '/first' : '/' };
+  if (step === 'off') return state === 'tiny-done' || state === 'paddling' || (state === 'done' && !paddle) ? { show: 'off' } : { to: early ? '/first' : '/' };
   if (step === 'gift') return role === 'founder' ? { show: 'gift' } : { to: '/' };
   return { to: '' };
 }
@@ -27,7 +28,7 @@ function place(step: string, state: string, role: string): { show: string } | { 
 export default function FirstRun({ step }: { step: string }): ReactNode {
   const nav = useNav();
   const { ready, firstRun, role, step: move } = useCove();
-  const spot = ready ? place(step, firstRun.state, role) : null;
+  const spot = ready ? place(step, firstRun, role) : null;
   const to = spot && 'to' in spot ? spot.to : null;
   useEffect(() => {
     if (to === null) return;

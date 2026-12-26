@@ -3,7 +3,8 @@ import { useState, type ReactElement, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { CircleHelp, Eye, Settings } from 'lucide-react';
 import { useReducedMotion } from '@/core/fx';
-import { Badge, Button, confirmDialog, Menu, Screen } from '@/core/ui';
+import { useMe } from '@/core/sdk';
+import { Badge, Button, confirmDialog, Menu, OtterAvatar, Screen } from '@/core/ui';
 import type { Dictionary } from '@/kits/word-kit';
 import { hashSeed } from '@/kits/word-kit';
 import { useHowTo } from '@/kits/word-play-kit';
@@ -69,6 +70,7 @@ interface FrameProps<B extends Bite> {
 
 export function BiteFrame<B extends Bite>({ bite, room, drops, readOnly, onGiveUp, input, children }: FrameProps<B>): ReactElement {
   const still = useReducedMotion();
+  const me = useMe();
   const howTo = useHowTo(`${MODULE}.${bite}`);
   const [settings, setSettings] = useState(false);
   const over = room.run?.endedAt !== undefined;
@@ -102,7 +104,10 @@ export function BiteFrame<B extends Bite>({ bite, room, drops, readOnly, onGiveU
             initial={still ? { opacity: 0 } : { y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
             transition={still ? { duration: 0.2 } : { type: 'spring', stiffness: 260, damping: 24 }}
           >
-            <DropGlyphs drops={drops} size={42} pour={!readOnly} />
+            <div className="flex items-end gap-3">
+              <span aria-hidden="true"><OtterAvatar look={me.otter} size={64} mood={drops === 3 ? 'excited' : drops > 0 ? 'happy' : 'calm'} /></span>
+              <DropGlyphs drops={drops} size={42} pour={!readOnly} />
+            </div>
             <p className="font-display text-xl leading-snug font-bold text-balance" role="status">
               {resultLine(bite, drops, room, { [bite]: room.run })}
             </p>

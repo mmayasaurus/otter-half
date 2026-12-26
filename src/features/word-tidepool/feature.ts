@@ -8,7 +8,7 @@ export default defineFeature({
   load: () => import('./App'),
   keywords: ['word hunt', 'letters', 'trace', 'race', 'co-op'],
   needsPartner: false,
-  models: ['versus', 'coop', 'realtime', 'shared-state'],
+  models: ['versus', 'coop', 'async-turns', 'realtime', 'shared-state'],
   minutes: [2, 10],
   soloPlay: 'full',
   offlineSolo: true,

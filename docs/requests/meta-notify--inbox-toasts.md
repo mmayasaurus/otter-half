@@ -1,5 +1,7 @@
 # meta-notify → core/shell: let Bottle Post announce new bottles
 
+**Done.** The shell steps aside while a kit claims `/inbox` (`docs/api/shell.md`). Kept for the reasoning; nothing left to do.
+
 **What.** `useInboxToasts()` in `src/core/shell/frame/Watchers.tsx` should do nothing while the `meta-notify`
 overlay is part of the build.
 

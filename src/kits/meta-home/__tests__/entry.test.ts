@@ -11,4 +11,4 @@ it('the public entry loads against the real facades and installs the live platfo
   ]));
   for (const piece of Object.values(port().ui)) expect(piece).toBeTruthy();
   expect(port().me()).toBeNull();
-}, 60_000);
+}, 240_000);

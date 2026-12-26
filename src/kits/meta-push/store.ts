@@ -207,7 +207,8 @@ export function createPushStore({ device, transport, prefs, now }: PushStoreDeps
       };
     },
     async prepare() {
-      await Promise.all([refreshKey(), lookAround()]);
+      // The key's answer is told at once: the wait for a service worker that never comes takes seconds.
+      await Promise.all([refreshKey().then(publish), lookAround()]);
       publish();
     },
     ask() {

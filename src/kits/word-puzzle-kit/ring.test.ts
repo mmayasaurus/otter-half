@@ -1,7 +1,9 @@
 import { RING_SCORE } from '@/kits/word-kit';
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_COMMON, FIXTURE_DENIED, FIXTURE_OTHER } from './testing/fixtureWords';
-import { fitsRing, generateRing, ringFromPack, ringFromWord, ringIndexAt, solveRing } from './ring';
+import {
+  fitsRing, generateRing, groupRings, orderSets, ringFromPack, ringFromWord, ringIndexAt, solveRing,
+} from './ring';
 import { RING_PACK } from './data/ringPack';
 import { maskOf } from './ringCore';
 import { RING_PACK_MIN } from './tuning';
@@ -60,22 +62,28 @@ describe('ringIndexAt', () => {
     for (const seed of [0, 12345, 4000000000]) {
       for (const from of [-900, 0, 358, 5000]) {
         const last = new Map<number, number>();
+        let closest = Infinity;
         walk(seed, from, 3 * sets).forEach((index, day) => {
           const letters = maskOf(RING_PACK[index]);
-          expect(day - (last.get(letters) ?? -Infinity)).toBeGreaterThanOrEqual(sets);
+          closest = Math.min(closest, day - (last.get(letters) ?? -Infinity));
           last.set(letters, day);
         });
+        expect(closest).toBe(sets);
       }
     }
   });
   it('reaches every ring, and changes the heart when a letter set returns', () => {
-    const rounds = Math.max(...[...Map.groupBy(RING_PACK, maskOf).values()].map((rings) => rings.length));
+    const rounds = Math.max(...groupRings(RING_PACK).map((set) => set.rings.length));
     expect(new Set(walk(7, 0, rounds * sets)).size).toBe(RING_PACK.length);
     const [first, second] = [walk(7, 0, sets), walk(7, sets, sets)];
-    first.forEach((index, day) => {
-      const alone = RING_PACK.filter((r) => maskOf(r) === maskOf(RING_PACK[index])).length === 1;
-      expect(second[day] === index).toBe(alone);
-    });
+    const hearts = new Map(groupRings(RING_PACK).map((set) => [set.mask, set.rings.length]));
+    expect(first.filter((index, day) => (second[day] === index) !== (hearts.get(maskOf(RING_PACK[index])) === 1))).toEqual([]);
+  });
+  it('keeps its order when a later pack loses a letter set', () => {
+    const order = orderSets(groupRings(RING_PACK), 99).map((set) => set.mask);
+    const gone = order[40];
+    const later = RING_PACK.filter((r) => maskOf(r) !== gone);
+    expect(orderSets(groupRings(later), 99).map((set) => set.mask)).toEqual(order.filter((mask) => mask !== gone));
   });
   it('gives two Rafts different walks and both phones the same one', () => {
     expect(walk(1, 0, 30)).toEqual(walk(1, 0, 30));

@@ -7,7 +7,7 @@ import { PartnerBadgeGlyph } from './glyphs';
 import { useStageLabels } from './labels';
 import { stepRow } from './logic';
 import { PartnerOtter } from './PartnerOtter';
-import { cx, useMotion } from './parts';
+import { cx, useLargeText, useMotion } from './parts';
 import type { PartnerState, SessionShellProps, Who } from './types';
 
 const TIP_MS = 2000;
@@ -85,9 +85,11 @@ function PartnerSpot(p: { partner: Who; state?: PartnerState }): JSX.Element {
 export function SessionShell(p: SessionShellProps): JSX.Element {
   const labels = useStageLabels();
   const hasSteps = stepRow(p.step, p.steps).kind !== 'none';
+  // At a very large text size the header row has no room for a title beside both otters: it gets a row of its own.
+  const large = useLargeText();
   return (
     <Screen
-      title={p.title}
+      title={large ? <span className="psk-sr-only">{p.title}</span> : p.title}
       back={p.onExit}
       backLabel={labels.exit}
       actions={(
@@ -99,7 +101,12 @@ export function SessionShell(p: SessionShellProps): JSX.Element {
           {p.menu}
         </>
       )}
-      headerExtra={hasSteps ? <StepRow step={p.step} steps={p.steps} /> : undefined}
+      headerExtra={hasSteps || large ? (
+        <>
+          {large ? <p aria-hidden="true" data-large-title="" className="pb-2 font-display text-[1.3125rem] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{p.title}</p> : null}
+          <StepRow step={p.step} steps={p.steps} />
+        </>
+      ) : undefined}
       footer={p.footer}
     >
       <div data-stage="SessionShell" className="flex flex-col gap-4">{p.children}</div>

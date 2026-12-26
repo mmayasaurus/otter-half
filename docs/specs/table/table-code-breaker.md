@@ -99,7 +99,7 @@ card. This module supplies the match `View`, the `DailyScreen`, and data in `def
 export default function App() {
   const nav = useNav();
   if (nav.match('/daily')) return <DailyScreen />;
-  return <TableGameScreen def={def} />;          // with DailyDoor in the lobby, 3.2
+  return <TableGameScreen def={def} />;          // DailyDoor comes in through def.lobbyTop, 3.2
 }
 ```
 
@@ -121,9 +121,7 @@ limpets on the left:
 | partner done, I am not | "The Tide's daily code" | "Robin has had a go. Yours is still sealed." |
 | both done | "Today's codes, side by side" | "Sam 4 · Robin 6 · the Tide 5" |
 
-Placement: through a `lobbyTop` slot on `TableGameDef` if the shell provides one (request A1 in 11.4). Until then
-`App` renders the door as a floating card 8 px above the lobby's footer whenever `useTableRoute().link.kind` is
-`'lobby'`.
+Placement: `def.lobbyTop: DailyDoor`. The shell has this slot and renders it above the match lists.
 
 Lobby empty state is the shell's. Loading and error states are the shell's.
 
@@ -131,7 +129,7 @@ Lobby empty state is the shell's. Loading and error states are the shell's.
 
 Rules offered in v1: **Classic** (best of three rounds) and **Quick** (a single round). One rule spec, "Rounds".
 Stake, Head Start and series as the shell provides them. "Who starts" has no meaning here because both start at
-once; ask A2 hides it, and until then whatever is chosen is ignored by `setup`.
+once; `layout.hideWhoStarts: true` hides it, and `setup` ignores `firstSeat`.
 
 ### 3.4 The match `View`: which pane
 
@@ -139,11 +137,17 @@ The View shows one pane at a time inside the shell frame. `step(view, me)` is th
 
 | Pane | When (first match wins) |
 |---|---|
-| **Round card** | local state `card` holds a round index (set by a `round` event, or by tapping a finished round's chip) |
+| **Round card** | local state `card` holds a round index (set by the rule below, or by tapping a finished round's chip) |
 | **Over** | `view.over` or `session.outcome` is set |
 | **Hide** | `step` is `{ t: 'set' }` |
 | **Crack** | `step` is `{ t: 'guess' }` |
 | **Waiting** | `step` is `null` |
+
+**When the round card opens.** Derive it from the state, not from a `round` event: while both seats have something to do the
+shell absorbs the partner's live commits (the view just changes and `playing` stays null), so the event may never reach the
+View. Keep `seenRounds`, the number of complete rounds in the first `view` of this mount. When `playing` is null and `view` has
+more complete rounds than that, raise `seenRounds` and open the newest round's card, unless my tray holds something; then pulse
+that round's chip instead. When the `round` event does arrive in `playing`, the same rule fires right after `onPlayed()`.
 
 Common header of every pane (44 px): **round chips** on the left ("1", "2", "3"; the current one filled, a finished
 one shows who took it with their initial, or "=" when shared; tapping a finished chip opens its round card; in
@@ -602,11 +606,16 @@ interface DraftDoc { v: 1; day: string; rows: string[] }
 ### 5.3 Local only
 
 Tray, note draft, open round card, limpet peek. The View keeps the tray in step with the shell like this: it
-remembers `count = my hidden codes + my rows` at the moment it proposes. When `proposed` turns `null`: if that count
-in `session.view` has grown, the move went through, and the tray clears when my event starts playing; if it has not
-grown and no partner batch is playing, the user pressed Undo or the move was refused, and the tray clears now; if a
-partner batch is playing, keep the tray and propose again once `interactive` is true. A `cancel()` the View called
-itself (incomplete tray) never clears anything.
+remembers `count = my hidden codes + my rows` at the moment it proposes. `proposed` turns `null` as soon as **Lock it in** is
+pressed, before the server answers, so null alone says nothing. Decide only when things have settled (`interactive`, and
+`session.busy` false):
+
+- `count` in `view` has grown → the move went through; the tray clears when my event starts playing, at the latest now.
+- not grown, `proposed` null, a full tray, and no `cancel()` of our own → if a partner batch was playing in between, keep the
+  tray and propose again; otherwise the user pressed Undo or the move was refused, and the tray clears.
+- `proposed` is back (the phone was offline; the shell sends it by itself later) → show its code and note in the tray.
+
+A `cancel()` the View called itself (incomplete tray) never clears anything.
 
 ---
 
@@ -738,9 +747,8 @@ no events calls `onPlayed()` immediately.
 ## 9. Accessibility and settings
 
 - Every sea thing differs by outline and name as well as colour. A game-specific setting, "Letters on the sea
-  things" (`useMySetting('table-code-breaker.letters', false)`), adds the initial in a corner. It lives in the menu
-  of the daily screen and at the foot of the rules sheet's demo page 1, or in the comfort sheet if the shell offers
-  a slot.
+  things" (`useMySetting('table-code-breaker.letters', false)`), adds the initial in a corner. It is one `Switch`
+  component, shown in the shell's comfort sheet through `def.comfort.extra` and in the menu of the daily screen.
 - Marks are shape (disc, ring) plus numerals; never colour alone. The legend is text.
 - Real buttons everywhere: "Crab", "Fish"… on the palette; "Spot 2, kelp. Tap to clear." / "Spot 3, empty." on the
   tray; "Clear last"; "Copy guess 3 to the tray" on rows.
@@ -797,7 +805,7 @@ About 850 lines of module code, 300 of tests, 90 of e2e.
 ```
 src/features/table-code-breaker/
   feature.ts        manifest                                                             25
-  App.tsx           route switch, DailyDoor fallback placement                           35
+  App.tsx           route switch                                                         15
   def.ts            TableGameDef wiring                                                  45
   rules.ts          engine: step, feedback, setup, apply, viewFor, eventFor, text codes  210
   solve.ts          agrees, candidates, codesLeft, sharpest, tideSolve, featsOf          90
@@ -818,10 +826,15 @@ export const def: TableGameDef<CbState, CbMove, CbEvent, CbRules> = {
   headStarts: [{ id: 'free-2', label: 'Two free guesses', apply: () => ({}) },
                { id: 'free-1', label: 'One free guess', apply: () => ({}) }],
   rulesPages: PAGES, View,                                 // no `bot` in v1: the shell then hides practice
-  scoreLines, feats: (final) => featsOf(final),
-  layout: { multiStep: true, cellPx: 48, primaryLabel: 'Lock it in', minViewPx: 420 },
+  scoreLines, feats: (final) => featsOf(final), coach, lobbyTop: DailyDoor,
+  layout: { multiStep: true, cellPx: 48, primaryLabel: 'Lock it in', minViewPx: 420, ownSounds: true,
+            hideWhoStarts: true, bothStatus: 'Your go. {name} can play too.' },
+  comfort: { extra: LettersSwitch },
 };
 ```
+
+`coach(view, me)` returns one line or null: no rows of mine yet in the current crack → "Start with two pairs…"; newest row 0/0 →
+"Nothing right is good news…"; two or more rows → "Move one thing at a time…"; hide step → one of the builder's lines.
 
 `multiStep: true` makes the shell treat the tray as local steps: hides resolve to the `preview` policy, guesses to
 `explicit`, and both show **Lock it in**.
@@ -860,16 +873,16 @@ Rows carry `data-row`, `data-e`, `data-n`; tiles in the stack carry `data-sym`. 
 
 | # | Assumption or ask | Fallback |
 |---|---|---|
-| A1 | **Ask, shell:** optional `lobbyTop?: ComponentType` on `TableGameDef`, rendered above the lobby's match lists. File `docs/requests/table-code-breaker--shell-slots.md`. | Floating DailyDoor (3.2). |
-| A2 | **Ask, shell:** optional `layout.simultaneous?: true` that hides "Who starts" and the "starts this time" line, and changes the `'both'` status to "Your go. Sam can play too." | The choice is shown and ignored; the default status text stands. |
-| A3 | Commits whose events are all masked away produce no Catch-up step, no log row and no pause. | Have `eventFor` return the event without `secret`; it reads "Robin is puzzling over your code." and the View skips it at once. Note in the README that the step counter then hints at the number of guesses. |
-| A4 | The lobby row of a hidden game does not show "N moves in". The commit count would leak the number of guesses. | Ask the shell to prefer `scores` ("1 – 0") for games with `hidden: true`. |
-| A5 | With `multiStep` and no proposal the disabled primary reads `primaryLabel`, not "End turn". | Cosmetic; note it. |
+| A1 | `lobbyTop` on `TableGameDef`. **Built.** | – |
+| A2 | `layout.hideWhoStarts` and `layout.bothStatus`. **Built** (instead of the `simultaneous` flag asked for earlier). | – |
+| A3 | **Ask, shell:** commits whose events are all masked away should produce no Catch-up step. Today they do: `fetchRun` in `useTablePlay.ts` queues them, so the step dots count the hidden guesses and each one holds the table for about half a second with nothing to see. The fix is one filter, `records.filter((r) => r.events.length > 0)`, before `planCatchUp` (and the same in "Watch that again"). File `docs/requests/table-code-breaker--shell-empty-steps.md`. | Call `onPlayed()` at once for a batch without events. The step count then still hints at the number of guesses: say so in the README and fail acceptance item 6 honestly until the shell is fixed. |
+| A4 | The lobby row of a hidden game does not show "N moves in". **Built** ("Just begun" / "Under way"). | – |
+| A5 | With `multiStep` and no proposal the disabled primary reads `primaryLabel`. **Built.** | – |
 | A6 | Core retries simultaneous commits (core 4.5 step 11). | Without it, on `stale` the View keeps the tray and proposes again. |
 | A7 | Core's development check that a view differs from the full state holds here thanks to `masked`. | None needed. |
 | A8 | `sealed` documents behave as in PLATFORM §7. | None needed; already implemented by the SDK. |
 
-The shell spec available while this was written ends at its section 4.15; re-read it when complete.
+`useToday()` and `stats.record` with a `key` exist as section 7 uses them.
 
 ### 11.5 Risks
 
@@ -897,3 +910,13 @@ the Tide's own count; five rules pages; all tests above.
    out of three"), computed from finished matches both have seen.
 
 Never: a guess timer, a visible count of the partner's guesses while you are cracking, or streaks on the daily code.
+
+### 11.7 Changes (review of 26 December 2026)
+
+Rules, state, codes and vectors are unchanged; the feedback table and the daily vectors were recomputed with core's seed code and
+hold. Changed after reading the kits' code:
+
+1. `def`: `lobbyTop: DailyDoor` (no floating door), `hideWhoStarts`, `bothStatus`, `ownSounds`, `coach`, `comfort.extra`.
+2. 3.4: the round card is derived from the state, because a live `round` event can be absorbed.
+3. 5.3: tray rules rewritten, because `proposed` turns null at the start of a commit and returns after an offline hold.
+4. 11.4 A3 is a real gap in the shell and needs the request file.

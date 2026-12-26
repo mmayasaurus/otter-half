@@ -1,7 +1,6 @@
 // One route, three faces: still out, just back, and told. Which one shows follows from the clock and the documents.
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useSearch } from 'wouter';
 import { useNav } from '@/core/nav';
 import { useMe } from '@/core/sdk';
 import { Button, EmptyState, Screen, Skeleton } from '@/core/ui';
@@ -37,10 +36,10 @@ function Known({ id }: { id: VoyageId }): ReactNode {
   const me = useMe()?.id;
   const { voyage, loading } = useVoyage(id);
   const { replies, loading: repliesLoading } = useReplies(id);
-  const marks = useUnpacked();
+  const { marks, ready: marksReady } = useUnpacked();
   const at = useNow(1000, voyage?.returnsAt);
   useTendVoyage(id, voyage, replies, at);
-  const answering = new URLSearchParams(useSearch()).get('answer') === '1';
+  const answering = nav.query.get('answer') === '1';
   // Opening the last card marks the voyage as unpacked, and that alone must not close the satchel under my hands.
   const [inFlow, setInFlow] = useState(false);
   const [justSent, setJustSent] = useState(false);
@@ -49,7 +48,9 @@ function Known({ id }: { id: VoyageId }): ReactNode {
   const phase = voyage ? phaseOf(voyage, at) : null;
   const crew = Boolean(me && voyage?.crew[me]);
   const replied = replies.some((r) => r.memberId === me);
-  const flow = crew && phase !== null && phase !== 'away' && !replied && !justSent && (inFlow || answering || !marks[id] || !voyage?.story);
+  // Only the mark tells a told trip from a new one, so an unknown mark decides nothing yet.
+  const undecided = crew && !replied && !marks[id] && !marksReady;
+  const flow = !undecided && crew && phase !== null && phase !== 'away' && !replied && !justSent && (inFlow || answering || !marks[id] || !voyage?.story);
   useEffect(() => { if (flow) setInFlow(true); }, [flow]);
 
   useClearNotice(noticeKey.back(id, me ?? ''), crew && marks[id] !== undefined);
@@ -62,7 +63,7 @@ function Known({ id }: { id: VoyageId }): ReactNode {
       : <NotInLog onLeave={() => nav.go('/', { replace: true })} />;
   }
   if (phase === 'away') return <VoyageAway voyage={{ id, data: voyage }} at={at} />;
-  if (repliesLoading && crew) return <Screen tone="cove" title="Voyage"><Skeleton variant="card" height={240} /></Screen>;
+  if (undecided || (repliesLoading && crew)) return <Screen tone="cove" title="Voyage"><Skeleton variant="card" height={240} /></Screen>;
   if (flow) {
     return (
       <Unpack voyage={{ id, data: voyage }} startAtQuestion={answering || marks[id] !== undefined}

@@ -20,7 +20,7 @@ export function GiftStep(): ReactNode {
   const [picked, setPicked] = useState(cove?.welcome?.itemId ?? '');
   const [note, setNote] = useState(cove?.welcome?.note ?? '');
   const [busy, setBusy] = useState(false);
-  const home = (): void => nav.go('/', { replace: true });
+  const home = nav.back; // always opened from the Float
 
   if (cove && !canLeaveWelcome(cove, me.id)) {
     return <EmptyState icon="🎁" title={S.giftTaken} action={<Button onClick={home}>{S.lovely}</Button>} />;

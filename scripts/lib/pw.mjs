@@ -129,6 +129,12 @@ export function extractPair(json) {
   return { spaceId: space?.id ?? null, space, a: partner(0), b: partner(1), raw: json };
 }
 
+/**
+ * Device preferences of a phone whose two partners met a while ago. Without them every fresh Raft opens with the
+ * shell's "… is aboard!" banner and a burst of hearts, right on top of the header in the first screenshots.
+ */
+export const settledPrefs = (pair) => (pair.b && pair.spaceId ? { [`shell.partnerSeen.${pair.spaceId}`]: true } : {});
+
 /** Create a brand-new Raft. With `unpaired` only partner A exists (b is null). */
 export async function createPair({ unpaired = false } = {}) {
   const url = `${API_URL}/api/dev/pair`;
@@ -196,7 +202,7 @@ function isLocalUrl(url) {
  *
  * → { name, context, page, logs: [], problems: [], idle(quietMs?, maxMs?) }
  */
-export async function openPhone(browser, { name, width = PHONE.width, height = PHONE.height, hd = false, theme = null, reducedMotion = false } = {}) {
+export async function openPhone(browser, { name, width = PHONE.width, height = PHONE.height, hd = false, theme = null, reducedMotion = false, prefs = {} } = {}) {
   const context = await browser.newContext({
     viewport: { width, height },
     screen: { width, height },
@@ -211,15 +217,16 @@ export async function openPhone(browser, { name, width = PHONE.width, height = P
   });
   context.setDefaultTimeout(10_000 * patience());
   context.setDefaultNavigationTimeout(30_000 * patience());
-  if (theme) {
-    // The app's device preference (src/core/prefs.ts) wins over the system colour scheme.
-    await context.addInitScript((value) => {
+  // Device preferences (src/core/prefs.ts); the theme there wins over the system colour scheme.
+  const devicePrefs = { ...prefs, ...(theme ? { theme } : {}) };
+  if (Object.keys(devicePrefs).length) {
+    await context.addInitScript((values) => {
       try {
-        window.localStorage.setItem('oh.pref.theme', JSON.stringify(value));
+        for (const [key, value] of Object.entries(values)) window.localStorage.setItem(`oh.pref.${key}`, JSON.stringify(value));
       } catch {
         /* storage not available on this page */
       }
-    }, theme);
+    }, devicePrefs);
   }
 
   const phone = { name, context, page: null, logs: [], problems: [], inflight: new Set(), lastActivity: Date.now(), staleDeps: false };

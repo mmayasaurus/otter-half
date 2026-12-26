@@ -32,6 +32,7 @@ export interface DictSources {
   common?: string;
   familiar?: string;
   deny?: string;
+  /** Words that may be played but are never deep finds. They must be in `base` as well. */
   extra?: string;
   /** Live view of the Raft lexicon; default: empty. */
   lexicon?: LexiconView;

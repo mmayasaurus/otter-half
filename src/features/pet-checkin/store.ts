@@ -9,6 +9,7 @@ import { link } from '@/core/nav';
 import { COVE } from '@/kits/pet-cove-kit';
 import type { CareResult } from '@/kits/pet-cove-kit';
 import { logFluff, markGentleDay, publishSky, undoFluff } from './bridge';
+import { INTENT_BY_ID } from './content/intents';
 import { STATES } from './content/states';
 import { cleanCustomWord } from './content/words';
 import { addMonths, monthOf, monthsBetween } from './days';
@@ -153,6 +154,8 @@ export function useSkyOf(memberId: MemberId | undefined): Sky | null {
 export interface Seen { shareId: string; reactAt: number }
 const SEEN = `${ID}.seen`;
 const NOTHING_SEEN: Seen = { shareId: '', reactAt: 0 };
+/** The last week whose gentle summary I have put away. */
+export const useWeeklySeen = (): [string, (v: string) => Promise<void>] => useMySetting(`${ID}.weeklySeen`, '');
 const sayNoMore = (error: unknown): void => console.warn(`[${ID}]`, error);
 
 /** Private to me. My partner never learns what I have opened. */
@@ -312,6 +315,7 @@ export async function saveEntry(who: Who, draft: Draft, item?: string): Promise<
     tags: [...new Set(draft.tags)].sort().slice(0, LIMITS.tags),
     ...(word ? { word, ...(draft.wordCustom ? { wordCustom: true } : {}) } : {}),
     ...(note ? { note } : {}),
+    ...(draft.intent && INTENT_BY_ID[draft.intent] && !todayCount(listEntries(monthOf(today)), today) ? { intent: draft.intent } : {}),
     ...(item ? { item } : {}),
   };
   const share = who.partner ? draft.share : 'me';

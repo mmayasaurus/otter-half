@@ -15,9 +15,7 @@ Alignment notes for the builder:
 - "Synthesized rattle and a light haptic through the Game kit" means the platform FX layer: `sfx` and `haptics`
   from `@/core/fx` (PLATFORM section 10). The kit never touches WebAudio or `navigator.vibrate` directly, and
   never calls `Math.random` or `Date.now`.
-- `table-core-kit` is built in parallel. Code against overview 4.1, then re-check
-  `src/kits/table-core-kit/index.ts` and its `README.md` before finishing and adapt names if they were refined.
-  Section 11.4 says how to test before it lands.
+- `table-core-kit` is built. Its `index.ts` and `README.md` are the reference for names.
 - Read `docs/api/ui.md` and `docs/api/fx.md` (when present) for the exact props of `Button`, `Sheet`, `Chip`,
   `Switch`, `Avatar`, `sfx.tone` and `useReducedMotion`.
 - Consumers: `table-yacht`, `table-ten-thousand`, `table-backgammon`, `table-liars-dice`,
@@ -61,7 +59,7 @@ Sam and Robin are playing Yacht Dice. It is Sam's turn; Robin is on the sofa wit
 
 1. Sam taps **Roll · 3 left**. The button locks itself, Sam's phone gives a medium haptic, and the dice in
    Sam's tray start a small in-place wobble (`shaking`). No values are shown.
-2. The game calls `session.play({ t: 'roll' })`. Core runs the game's pure `apply`, which calls
+2. The View calls `propose({ t: 'roll' }, { direct: true })` and the shell hands the move to core. Core runs the game's pure `apply`, which calls
    `rollDice(state.cur, 5)` and stores the new dice **and the advanced cursor** in the next state, then writes
    that state with compare-and-set.
 3. The write is confirmed. Core hands Sam's view the roll event; the view sets `rolling` with the new values
@@ -88,8 +86,8 @@ What cannot happen:
 ### 2.3 When the partner is away
 
 Nothing in the kit waits for the partner. A roll in a `partner` match needs the server because it is a
-compare-and-set write (PLATFORM section 7); if the phone is offline, `session.play` answers
-`{ ok: false, reason: 'offline' }`, the game clears `shaking`, the tray returns to rest and the game shows the
+compare-and-set write (PLATFORM section 7); if the phone is offline, core answers
+`{ ok: false, reason: 'offline' }`, `session.busy` clears and with it `shaking`, the tray returns to rest and the game shows the
 kit's line `DICE_COPY.offline` ("No signal just now. The dice will wait right here."). No dice values were
 shown, so nothing is lost. Solo and one-phone sessions roll with no connection at all.
 
@@ -102,7 +100,7 @@ Games with cupped dice (Liar's Dice) follow the honour table (overview 3.5): the
 state, and `viewFor` replaces the partner's dice with `HIDDEN`. `Die` draws `HIDDEN` as a face-down die with
 no pips, so a component can never leak a value it was not given. When a value changes from `HIDDEN` to a real
 face while the tray is at rest (a challenge is called), the die flips over in place (section 4.7). Each seat's
-hidden dice should come from its own forked stream, `fork(cur, 'cup:' + round + ':' + seat)`, so one seat's
+hidden dice should come from its own forked stream, `fork(cur, 'cup-' + round + '-' + seat)`, so one seat's
 dice say nothing about the other's.
 
 ---
@@ -244,7 +242,7 @@ export interface DiceTrayProps {
   dice: number[];                    // committed values only; 1 to 6 in one row, up to 12 in two
   held?: boolean[]; locked?: boolean[]; selectable?: boolean[]; glow?: boolean[]; ghostHeld?: boolean[];
   rolling?: boolean;                 // true: tumble the free dice to `dice`, then call onSettled
-  rollId?: string | number;          // identity of the roll being shown; use the commit number
+  rollId?: string | number;          // identity of the roll being shown: the match's roll count (example B)
   shaking?: boolean;                 // the roll's commit is in flight: wobble, show no new values
   onToggle?(i: number): void;        // tap on a free, selectable die
   onWhy?(i: number): void;           // tap on a die that cannot be toggled right now
@@ -295,53 +293,55 @@ export function useDiceNumerals(): [boolean, (on: boolean) => void];   // "Show 
 ```ts
 import { rollDice, rerollUnheld, rollEvent } from '@/kits/table-dice-kit';
 
-// state: { cur: SeedCursor; dice: number[]; held: boolean[]; rollsLeft: number; ... }
+// state: { cur: SeedCursor; dice: number[]; held: boolean[]; rollsLeft: number; rollNo: number; ... }
 function applyRoll(s: State, seat: Seat): Applied<State, Event> {
   if (s.rollsLeft === 3) {
     const [dice, cur] = rollDice(s.cur, 5);
-    return { state: { ...s, cur, dice, held: [false, false, false, false, false], rollsLeft: 2 },
+    return { state: { ...s, cur, dice, held: [false, false, false, false, false], rollsLeft: 2, rollNo: s.rollNo + 1 },
              events: [rollEvent(seat, dice)] };
   }
   const r = rerollUnheld(s.cur, s.dice, s.held);
-  return { state: { ...s, cur: r.cur, dice: r.dice, rollsLeft: s.rollsLeft - 1 },
+  return { state: { ...s, cur: r.cur, dice: r.dice, rollsLeft: s.rollsLeft - 1, rollNo: s.rollNo + 1 },
            events: [rollEvent(seat, r.dice, r.kept)] };
 }
 // reveals(state, { t: 'roll' }) must return true: a roll is never undoable.
 ```
 
-**B. A tray with holds in a game view** (values come only from `view`; the tumble is driven by events):
+**B. A tray with holds in a game view** (values come only from `view` and `playing`; the tumble is driven by events):
 
 ```tsx
-function DiceArea({ view, session, interactive, playing, onPlayed }: Props) {
+function DiceArea({ view, session, interactive, playing, onPlayed, propose, ghost }: Props) {
   const [held, setHeld] = useState(view.held);                 // local step until the next commit
-  const [busy, setBusy] = useState(false);
   const roll = playing?.find((e): e is DiceRollEvent => e.t === 'roll') ?? null;
   const canHold = interactive && view.rollsLeft < 3 && view.rollsLeft > 0;
+  useEffect(() => setHeld(view.held), [view]);                 // a new position, or one that was taken back
+  // a batch without a roll (a score, a pass) must be finished by the View too, or the shell waits for its watchdog
+  useEffect(() => { if (playing && !roll) onPlayed(); }, [playing, roll, onPlayed]);
 
-  async function onRoll() {
-    setBusy(true);
-    const res = await session.play({ t: 'roll', held });
-    setBusy(false);
-    if (!res.ok && res.reason === 'offline') toast(DICE_COPY.offline);
-  }
   return (
     <>
       <DiceTray dice={roll ? roll.dice : view.dice} held={roll ? roll.kept : held}
-                rolling={roll !== null} rollId={view.commitNo} shaking={busy}
-                selectable={view.dice.map(() => canHold)} ghostHeld={session.ghost?.held}
+                rolling={roll !== null} rollId={view.rollNo + (roll ? 1 : 0)} shaking={session.busy && !roll}
+                selectable={view.dice.map(() => canHold)} ghostHeld={ghost?.held}
                 onToggle={(i) => setHeld(toggleAt(held, i))} onSettled={onPlayed} />
-      <RollButton left={view.rollsLeft} busy={busy} disabled={!interactive} onRoll={onRoll} />
+      <RollButton left={view.rollsLeft} busy={session.busy} disabled={!interactive}
+                  onRoll={() => propose({ t: 'roll', held }, { direct: true })} />
     </>
   );
 }
 ```
 
-**C. The luck panel on the result card** (three lines in a game's `def.ts`):
+`propose` returns nothing: the shell says it when the phone is offline. While `session.busy` is true the shell keeps `view`
+at the old position, so the tray cannot show the new roll early. `rollNo` counts the rolls of the match in the game's state (plus one
+while a roll plays, because `view` is still the position before it). It names the same roll on both phones. Do not use
+`session.commitNo`: it runs ahead when a further move arrives during a tumble, and would restart it.
+
+**C. The luck panel on the result card** (three lines in a game's `def.ts`; the shell passes the two names):
 
 ```ts
-luck: (turns) => luckReport(collectRolls(turns)),
-// backgammon: luckReport(collectRolls(turns), { countDoubles: true })
-// shut the box: luckReport(collectRolls(turns), { highIsGood: false })
+luck: (turns, _final, names) => luckReport(collectRolls(turns), { names }),
+// backgammon: luckReport(collectRolls(turns), { names, countDoubles: true })
+// shut the box: luckReport(collectRolls(turns), { names, highIsGood: false })
 ```
 
 **D. Domino halves and a single die** (`table-dominoes`, `table-deciders`):
@@ -483,7 +483,7 @@ When "Show numbers on dice" is on, every real face also shows its numeral in a s
 - **Tilt.** A free resting die is turned by `TILTS[(i * 3 + hash(rollId)) % 7]` degrees with
   `TILTS = [-6, 4, -3, 7, -5, 2, 5]` and `hash` = the sum of the character codes of `String(rollId ?? 0)`.
   Held, locked, hidden and blank dice sit square. The tilt is cosmetic and identical on both phones because
-  both use the commit number as `rollId`.
+  both use the match's roll count as `rollId`.
 - **Tapping.** A die is a button when `onToggle` or `onWhy` is given. A tap calls `onToggle(i)` when all of
   these hold: the tray is not rolling or shaking, `locked[i]` is not true, `selectable?.[i] !== false`, and
   the value is a real face. The tap plays `sfx.play('tap')` and `haptics.tap()`, and the die slides to or
@@ -537,7 +537,7 @@ So one die takes 620 ms in all, five dice 780 ms, six dice 820 ms, with the dice
 
 **`shaking`.** While true and not rolling, free dice wobble in place: rotate ±3° around their tilt, 240 ms
 per cycle, faces unchanged. Reduced motion: no wobble; the dice pulse to 70 % opacity and back, 600 ms per
-cycle. Taps are ignored while shaking. This is the only feedback between the tap on Roll and the confirmed
+cycle. Taps are ignored while shaking, and so are new `dice`: the tray keeps showing the values it had. This is the only feedback between the tap on Roll and the confirmed
 commit.
 
 **The rattle** (`sound.ts`, `playRattle(durationMs, freeDice)`, returns a cancel function). The platform has
@@ -718,10 +718,10 @@ that live inside documents owned by core and the games:
 ```
 
 - **Compare-and-set:** every roll, because a roll is a commit made by core's session
-  (`session.play`). The kit itself never writes.
+  (through the shell's `propose`). The kit itself never writes.
 - **Private documents:** none of its own. Solo practice state (with its cursor) is core's private `SoloDoc`.
 - **Ephemeral channel traffic:** none of its own. `ghostHeld` is fed from the session's `ghost` move, which
-  core carries on `table:<matchId>` and which is never needed for correctness.
+  core carries on `table-core-kit.live.<matchId>` and which is never needed for correctness.
 - **Member settings (not private, tiny):**
   - Dice skin: `Comfort.diceSkin` in core's `table-core-kit.comfort/{memberId}`, written only through
     `useComfort()`. Stored value is a `DiceSkinId`; anything else reads as `'pebble'`.
@@ -959,31 +959,21 @@ proof for the kit and the fastest way to look at the dice at phone size in both 
 
 ### 11.4 Dependencies that may not be ready
 
-- **`table-core-kit` not landed yet.** Write everything against the overview 4.1 signatures. For tests, mock
-  `@/kits/table-core-kit` in vitest with a local double in `testing/fakeCursor.ts`:
-  `nextInts(cur, count, max)` returns `count` values of `rng(cur.seed + ':' + (cur.n + i)).int(0, max − 1)`
-  (using `rng` from `@/core/gamekit`) and `{ seed, n: n + count }`. Re-run the whole suite against the real
-  `nextInts` as soon as it exists; checklist 1 to 4 are the contract test for it. Do not create anything
-  under `src/kits/table-core-kit/`.
-- **`useComfort` not landed yet.** `useMyDiceSkin` falls back to `'pebble'` and `DiceTray` to speed 1× when
-  the hook is unavailable at build time; wire it when core exports it and list the gap in the README until
-  then.
+None any more. `table-core-kit` is built with `nextInts` and `useComfort`; checklist 1 to 4 run against the real one.
 
 ### 11.5 Requests to other owners (none block v1; file them under `docs/requests/` when building)
 
-1. **Shell / core:** pass seat names to `TableGameDef.luck` (for example a third argument
-   `ctx: { names: [string, string] }`, matching `scoreLines`). Until then games call `luckReport` without
-   names and get the nameless headlines, which read correctly on their own.
-2. **Shell:** a slot in `ComfortSheet` where a game's kit can place `DiceSkinPicker`. Until then it is
-   reachable from `RollsButton`.
-3. **FX owner:** a built-in `sfx.play('dice')` rattle. Until then the kit synthesises one from `sfx.tone`.
-4. **Core:** confirm `nextInts` uses rejection sampling and that splitting a draw does not change the values
-   (4.2); both are assumed by every dice game.
+1. **Shell:** names for `luck`. Answered: `luck(turns, final, names)`.
+2. **Shell:** a slot in `ComfortSheet` for `DiceSkinPicker`. Answered: `comfort.extra`; the picker also stays in `RollsButton`'s sheet.
+3. **FX owner:** a built-in `sfx.play('dice')` rattle. **Open.** Until then the kit synthesises one from `sfx.tone`.
+4. **Core:** `nextInts` uses rejection sampling, and splitting a draw does not change the values (4.2). Confirmed.
+5. **Core:** a roll must not be in `session.view` before the server has it. Specified in Core 4.5 step 8; until core's code
+   follows, the shell's gate and the tray's `shaking` rule give the same picture.
 
 ### 11.6 Risks
 
 - **A view shows a roll before its commit lands.** This would bring back the "I saw a six and then it
-  changed" complaint. Law 2 and usage example B are the guard; reviewers of dice games should check that
+  changed" complaint. Core 4.5 step 8, the shell's gate, law 2 and usage example B are the guard; reviewers of dice games should check that
   `DiceTray.dice` is fed only from the session view or from played events.
 - **Tumble restarts.** React re-renders during a tumble must not restart it; key the effect on `rollId` and
   the rising edge of `rolling` only, and keep timers in a ref.
@@ -1023,3 +1013,14 @@ out, cut in this order: the ghost ring, the flip, the `cold` and `top` lines.
   section 9, analysis).
 - Two-party seed shaking and any server-stamped randomness, which arrive behind core's `SeedCursor` with no
   change to this kit's API.
+
+### 11.8 Changes
+
+**26 December 2026 (review; the kit is built, and its code needs no change).**
+
+1. Usage example B goes through the shell (`propose`, `session.busy`, the `ghost` prop), uses the match's roll count as `rollId`, and finishes batches that hold no
+   roll. The old one called `session.play`, which a View must not do. Example C passes the names.
+2. The fork label is `'cup-' + round + '-' + seat` (2.4). A game that already deals with another label keeps it: changing
+   the label changes the dice of running matches.
+3. While `shaking`, the tray ignores new `dice` (4.7), as built.
+4. 11.4 and 11.5 say what is answered. Only the `dice` sound is open.

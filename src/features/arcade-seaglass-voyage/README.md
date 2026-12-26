@@ -17,7 +17,7 @@ Spec: `docs/specs/arcade/arcade-seaglass-voyage.md`.
 
 ## Layout
 
-- `logic/` — pure rules with unit tests: levels, stars, chart and ledger, attempts, rescues, Tide 15.
+- `logic/` — pure rules with unit tests: levels, Open Sea charting, stars, chart and ledger, attempts, rescues, Tide 15.
 - `content/` — islands, tips and every line of copy, with length and wording tests.
 - `data/store.ts` — the only file that touches the document SDK or the reward, inbox, feed and stat services.
 - `screens/` — the interface. `useBoard.ts` runs a board on screen; `level/`, `map/` and `rescue/` hold the parts.
@@ -44,6 +44,17 @@ What is open is always derived from the progress documents, so an offline clear 
 - **The voyage so far** (stars, three-star counts, islands, plus the hint and replay switches) is a sheet opened from
   the lobby and from the chart's pill; the kit's lobby has no settings slot of its own.
 - **Mixed versions of the rules** in a daily follow the arcade kit: both results show and nobody is named ahead.
+- **Open Sea levels are calibrated here.** The kit's `generateLevel` returns a first guess at the moves and `[0, 0, 0]`
+  for the stars, so every clear would have been worth three stars. `logic/openSea.ts` plays 32 quick bot boards to fit
+  the moves and 32 more for the star marks (the way the kit's own build script treats the bundled levels, only smaller). All of
+  it follows from the level number, so both phones agree without storing anything. It runs a few boards per frame; the
+  level screen says "Charting…" while it does, and the chart and the outro start on the next level early.
+- **Open Sea numbering:** the kit counts places from 0, so level `n` is `generateLevel(n - 1, sgSeed('sgv-open-sea', n))`.
+- **Moves pill:** the kit's own wording says "swaps". The rest of the game says "moves", so the pill does too.
+- **`saved` on the shell:** a voyage board saves itself, so leaving asks nothing. Tide 15 keeps the shell's question on
+  "Leave", because it is a scored run; its own "Save for later" row leaves without asking.
+- **Tide 15 `detail`** uses the keys `Best move` and `Longest chain`: the arcade kit prints the keys as labels.
+- **Taking a returned board** asks first whenever another begun board would be replaced, also one of the same level.
 - The kit's catalog calls the variant "Fifteen-move tide" on its own screens; this module calls the mode "Tide 15".
 
 ## Known gaps
@@ -60,8 +71,12 @@ gifted helpers and partner-made levels, a voyage log of islands and rescue notes
 
 ```bash
 node scripts/check.mjs arcade-seaglass-voyage
-node scripts/play.mjs arcade-seaglass-voyage
+node scripts/play.mjs arcade-seaglass-voyage          # spec acceptance item 20
+node scripts/play.mjs arcade-seaglass-voyage --keep --file src/features/arcade-seaglass-voyage/e2e.more.play.mjs
 ```
+
+The second scenario covers clearing offline, taking a lent board back early, passing a level, replacing a begun board and
+the Open Sea.
 
 In development builds the board screens expose `window.__sgv` (`autoplay`, `peek`) for the scenario. Production builds
 do not contain it.

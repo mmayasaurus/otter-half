@@ -16,6 +16,9 @@ export interface LaunchTarget {
 export const LAUNCHES: readonly LaunchTarget[] = [
   { id: 'breath-even', label: 'Even Tide breathing', module: 'pet-calm', path: '/?tool=breath&pattern=even-tide', kind: 'breath' },
   { id: 'breath-ebb', label: 'Long Ebb breathing', module: 'pet-calm', path: '/?tool=breath&pattern=long-ebb', kind: 'breath' },
+  { id: 'breath-corners', label: 'Four Corners breathing', module: 'pet-calm', path: '/?tool=breath&pattern=four-corners', kind: 'breath' },
+  { id: 'breath-lullaby', label: 'Lullaby Count breathing', module: 'pet-calm', path: '/?tool=breath&pattern=lullaby-count', kind: 'breath' },
+  { id: 'breath-sip', label: 'Double Sip breathing', module: 'pet-calm', path: '/?tool=breath&pattern=double-sip', kind: 'breath' },
   { id: 'grounding', label: 'Grounding', module: 'pet-calm', path: '/?tool=grounding', kind: 'grounding' },
   { id: 'release', label: 'Muscle release', module: 'pet-calm', path: '/?tool=release', kind: 'release' },
   { id: 'sound', label: 'A soundscape', module: 'pet-calm', path: '/?tool=sound', kind: 'sound' },

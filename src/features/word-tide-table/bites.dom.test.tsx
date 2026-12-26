@@ -143,6 +143,16 @@ describe('Stones', () => {
     await wait(1200);
     expect(host.querySelector('[aria-label="2 of 3 drops"]')).toBeTruthy();
   });
+  it('lays the stone on Enter while the picked tile still has the focus', async () => {
+    await open('stones', StonesBite);
+    await press('letter 1, S');
+    await key('m');
+    const tile = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'letter 1, M, selected')!;
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    await act(async () => void tile.dispatchEvent(enter));
+    expect(enter.defaultPrevented).toBe(true);
+    expect(runs.stones?.path).toEqual(['malt']);
+  });
   it('opens a finished bite read-only', async () => {
     await open('stones', StonesBite, { stones: { startedAt: 1, path: [], laid: [], lifts: 0, otter: false, endedAt: 2, solved: false } });
     expect(host.textContent).toContain('mast');

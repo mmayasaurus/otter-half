@@ -1,6 +1,6 @@
 // A4: the list of Your Days, and the sheet that adds or changes one. The Locker embeds the same editor.
 import { type ReactElement, useState } from 'react';
-import { Button, Card, Chip, confirmDialog, EmptyState, ListRow, SegmentedControl, Select, Sheet, Switch, TextField, toast } from '@/core/ui';
+import { Button, Card, Chip, ChipGroup, confirmDialog, EmptyState, ListRow, Select, Sheet, Switch, TextField, toast } from '@/core/ui';
 import { YOUR_DAY_ICONS } from '../calendar/compose';
 import { longDate, monthName, ymd } from '../calendar/dates';
 import { LABEL_MAX, maxDayOfMonth, validateYourDay } from '../calendar/yourdays';
@@ -93,7 +93,7 @@ function DayForm({ day, onClose }: { day: YourDay | null; onClose(): void }): Re
       await remove(day.id);
     } catch (e) {
       console.warn('[almanac] the day was not removed', e);
-      toast(t('days.failed'), { tone: 'danger' });
+      toast(t('days.failed'), { tone: 'bad' });
     }
   };
 
@@ -114,20 +114,14 @@ function DayForm({ day, onClose }: { day: YourDay | null; onClose(): void }): Re
         {draft.year !== undefined && (
           <Select label={t('days.yearField')} value={String(draft.year)} onChange={(v) => set({ year: Number(v) })} options={range(y, 1900)} />
         )}
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-ink-2">{t('days.kind')}</h3>
-          <SegmentedControl label={t('days.kind')} value={draft.kind} onChange={(kind) => set({ kind, ...(kind === 'anniversary' ? { honours: 'both' as const } : null) })}
-            options={(['anniversary', 'birthday', 'custom'] as const).map((value) => ({ value, label: t(`days.kind.${value}`) }))} />
-        </div>
+        <ChipGroup label={t('days.kind')} value={draft.kind} onChange={(kind) => set({ kind, ...(kind === 'anniversary' ? { honours: 'both' as const } : null) })}
+          options={(['anniversary', 'birthday', 'custom'] as const).map((value) => ({ value, label: t(`days.kind.${value}`) }))} />
         {draft.kind !== 'anniversary' && me && (
-          <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold text-ink-2">{t('days.whose')}</h3>
-            <SegmentedControl label={t('days.whose')} value={draft.honours ?? 'both'} onChange={(honours) => set({ honours })}
-              options={[
-                { value: 'both', label: t('days.whose.both') }, { value: me.id, label: t('days.whose.mine') },
-                ...(partner ? [{ value: partner.id, label: t('days.whose.partner', { name: partner.name }) }] : []),
-              ]} />
-          </div>
+          <ChipGroup label={t('days.whose')} value={draft.honours ?? 'both'} onChange={(honours) => set({ honours })}
+            options={[
+              { value: 'both', label: t('days.whose.both') }, { value: me.id, label: t('days.whose.mine') },
+              ...(partner ? [{ value: partner.id, label: t('days.whose.partner', { name: partner.name }) }] : []),
+            ]} />
         )}
         {day && <Button variant="ghost" block onClick={() => void takeOff()}>{t('days.remove')}</Button>}
       </div>

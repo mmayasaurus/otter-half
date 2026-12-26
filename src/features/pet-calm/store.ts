@@ -13,7 +13,7 @@ import type { CareResult } from '@/kits/pet-cove-kit';
 import { isHopeless, logSession, useItemShare } from './bridge';
 import { COPY } from './content/lines';
 import { SELF } from './logic/links';
-import { careFor, plainRefOf, runOfLeftover } from './logic/care';
+import { careFor, runOfLeftover } from './logic/care';
 import { cleanRecents, entryOfRun, pushRecent } from './logic/menu';
 import { cleanOutbox, pruneOutbox, pushOutbox, restoreOutbox, takeOutbox } from './logic/outbox';
 import { carry, withQuery } from './logic/params';
@@ -110,10 +110,10 @@ function logRun(end: RunEnd, ctx: RunCtx, variant: Variant): Promise<CareResult 
   if (!input) return null;
   const entry = entryOfRun(end);
   if (entry) setPref(KEY.recents, pushRecent(readRecents(), { entry, variant, at: now() }));
-  const plainRef = plainRefOf(end);
-  return logSession(input, plainRef).then(store, (error: unknown) => {
+  const plain = careFor(end, { ...ctx, item: undefined, itemShare: undefined }) ?? input;
+  return logSession(input, plain).then(store, (error: unknown) => {
     if (isHopeless(error)) console.error('[pet-calm] the care log refused a session', error);
-    else setPref(KEY.outbox, pushOutbox(readOutbox(), { tryId: newId(), input, plainRef, at: now(), day: day.today() }));
+    else setPref(KEY.outbox, pushOutbox(readOutbox(), { tryId: newId(), input, plain, at: now(), day: day.today() }));
     return null;
   });
 }
@@ -133,7 +133,7 @@ export async function drainOutbox(): Promise<void> {
       }
       setPref(KEY.outbox, rest);
       try {
-        publish(store(await logSession(record.input, record.plainRef)));
+        publish(store(await logSession(record.input, record.plain)));
       } catch (error) {
         if (isHopeless(error)) {
           console.error('[pet-calm] the care log refused a waiting session', error);

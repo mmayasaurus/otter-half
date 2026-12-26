@@ -2,7 +2,6 @@
 // already out.
 import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useSearch } from 'wouter';
 import { useNav } from '@/core/nav';
 import { now, useConnection, useMe, usePartner } from '@/core/sdk';
 import { Button, Card, EmptyState, Screen, Section, SegmentedControl, Spinner, formatTime } from '@/core/ui';
@@ -27,9 +26,9 @@ import { SendOff } from '../parts/SendOff';
 const ABOUT: Record<VoyageLength, string> = { paddle: 'about 90 min', drift: 'about 5 h', long: 'about 10 h' };
 
 export function Plan({ destinationId }: { destinationId: string }): ReactNode {
-  const join = new URLSearchParams(useSearch()).get('join');
-  const place = placeOf(destinationId).known;
   const nav = useNav();
+  const join = nav.query.get('join');
+  const place = placeOf(destinationId).known;
   if (!place) {
     return (
       <Screen tone="cove" title="Somewhere new">

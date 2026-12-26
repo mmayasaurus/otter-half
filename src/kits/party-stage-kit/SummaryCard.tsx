@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { sfx } from '@/core/fx';
 import { Button, Currency } from '@/core/ui';
 import { authorMark } from './logic';
-import { cx, tintStyle, useCopyGuard, useMotion } from './parts';
+import { cx, tintStyle, useCopyGuard, useMotion, Wrap } from './parts';
 import type { SummaryCardProps } from './types';
 
 const COUNT_MS = 600;
@@ -85,8 +85,8 @@ export function SummaryCard(p: SummaryCardProps): JSX.Element {
       {shells > 0 || pearls > 0 ? <RewardsRow shells={Math.max(0, shells)} pearls={Math.max(0, pearls)} /> : null}
       {p.children}
       <div className="flex flex-col gap-1.5">
-        <Button size="lg" block onClick={p.primary.onPress}>{p.primary.label}</Button>
-        {p.secondary ? <Button variant="ghost" block onClick={p.secondary.onPress}>{p.secondary.label}</Button> : null}
+        <Button size="lg" block onClick={p.primary.onPress}><Wrap>{p.primary.label}</Wrap></Button>
+        {p.secondary ? <Button variant="ghost" block onClick={p.secondary.onPress}><Wrap>{p.secondary.label}</Wrap></Button> : null}
       </div>
     </section>
   );

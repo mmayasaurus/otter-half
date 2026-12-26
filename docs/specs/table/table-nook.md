@@ -2,7 +2,7 @@
 
 Kind: feature · Size: L · Priority: 1 · Route: `/f/table-nook` · Depends on: `table-core-kit`, `table-shell-kit`
 Collections owned: `table-nook.nights`, `table-nook.picks` · Collections read (shared contract, overview 3.6):
-`table-core-kit.results`, `table-core-kit.series`, each installed game's match list · Channels: none
+`table-core-kit.results`, `table-core-kit.index` (match summaries), both through core's hooks · Channels: none
 
 `docs/BRIEF.md`, `docs/PLATFORM.md` and `docs/specs/table/_overview.md` are binding. Kit signatures quoted here
 come from overview section 4. Where a kit's own spec or `index.ts` differs, keep the behaviour described here and
@@ -28,7 +28,7 @@ It is a quiet room. Nothing here counts days, nothing here tells one of you what
 ## 2. Modes and two-player model
 
 **Model: shared state both partners see live.** There are no turns inside the hub. Everything on screen is
-either derived from documents both phones already sync (matches, results, series) or is one of two small
+either derived from documents both phones already sync (matches, results) or is one of two small
 collections the hub owns. Realtime channels are not used; documents converge within about a second.
 
 | Situation | What I see and do | What my partner sees | Mechanism |
@@ -37,7 +37,7 @@ collections the hub owns. Realtime channels are not used; documents converge wit
 | My partner moves somewhere | The game's tile gains a badge; the match rises to **Your move** | Their row moves to **Their move** | The match document changes; the hub re-derives |
 | I heart a game | Heart fills at once | The tile shows a small second heart; if both hearted it, a paired heart | `db.merge` on my `table-nook.picks/<me>` |
 | I shelve a match from the list | Row slides to the Back Shelf | Same, within a second; no notification | core `shelveMatch` (compare-and-set) |
-| Either of us brings one back | Row returns to Your move or Their move | Same | core `unshelveMatch` (compare-and-set) |
+| Either of us brings one back | Row returns to Your move or Their move | Same. If it is their move, core sends its own "back on the table" turn item | core `unshelveMatch` (compare-and-set) |
 | A match has been quiet 14 days | One "Still fancy this one?" card, in the hub only | Their own copy of the card, independently | Derived; my answer is a merge on my picks doc |
 | A match finishes | Records, form dots, passport and trophies update | Same | New `ResultRecord` from the core pipeline |
 | I draft a Tonight's Table | Three slots I can re-roll; **Propose** | If they are on the Tonight tab, the draft live; otherwise nothing until I propose, then one inbox item | `table-nook.nights` document, merge writes |
@@ -55,7 +55,7 @@ three actions that need the server (shelve, bring back, suggest or answer a draw
 with the caption "Needs a connection"; if the connection drops mid-tap the `OfflineError` becomes the toast
 "That one needs a connection. It will keep."
 
-**Not paired yet** (`usePartner() === null`): Shelf works and every tile opens (practice and one-phone play).
+**Not paired yet** (`usePartner() === null`): Shelf works and every tile opens (practice play).
 Matches shows only the unpaired empty state. Records, Passport and Tonight render `PartnerGate` with their own
 copy (3.9). Hearts work.
 
@@ -63,7 +63,8 @@ copy (3.9). Hearts work.
 otters side by side and the caption "{name} is at the table too". The hub never says which game.
 
 **No surveillance, no nagging.** Active match rows carry no "last moved" time. The quiet card never names who
-was to move. Nothing is pushed about quiet matches, hearts, stamps or trophies.
+was to move. The hub pushes nothing about quiet matches, hearts, stamps or trophies. A suggested draw is a request to
+the partner, so core sends its usual request item for it.
 
 ---
 
@@ -132,8 +133,9 @@ Purpose: choose a game. From the top:
 
 Tap on the tile → the game's lobby (`lobbyLink`). Long-press opens the same tile menu as the More button:
 **Open** · **New game with {partner}** (`newMatchLink(mode: 'partner')`, hidden when unpaired) ·
-**Us vs the Tide** (only if `modes` has `team`, hidden when unpaired) · **Practise against the Tide** (only if
-`modes` has `solo`) · **One phone** (only if `modes` has `tabletop`) · **Our record** (→ `/records/:gameId`, only
+**Us vs the Tide** (`team`, hidden when unpaired) · **Practise against the Tide** (`solo`) · **One phone**
+(`tabletop`) — each of these three only when `availableModes(entry.id)` from core contains it. Never read `entry.modes`
+for this: it also lists modes that are not built yet (today team and one phone) · **Our record** (→ `/records/:gameId`, only
 when played > 0) · **Add to / Remove from favourites**.
 
 Order: games both of us hearted, then games I hearted, then the rest; inside each group `TABLE_CATALOG` order.
@@ -167,8 +169,8 @@ Purpose: every table match in one list. Sections in this order; an empty section
 |---|---|
 | Leading | Game icon; for Us vs the Tide a small wave glyph overlays it |
 | Title | Game title. A night-tagged match adds a moon glyph; a twist-tagged match adds the word "Twist" |
-| Subtitle | `summary` if the source gives one ("Move 12", "3 – 2"); then chips, in this priority, as many as fit on one line: draw or take-back request pill, series chip ("Best of 5 · 2–1"), rules chip (`rulesName` or preset title), stake chip (stake text truncated to 24 characters) |
-| Trailing | Your move: paw badge. Their move: the partner's `Avatar`. Both to act (`toMove === 'both'`): both avatars. Us vs the Tide: `AvatarPair` |
+| Subtitle | `summary` ("Move 12", "3 – 2"; 4.3); then chips, in this priority, as many as fit on one line: draw or take-back request pill, series chip (later), rules chip (`rulesName` or preset title), stake chip (stake text truncated to 24 characters) |
+| Trailing | Your move: paw badge. Their move: the partner's `Avatar`. Both to act (`waitingOn.length === 2`): both avatars. Us vs the Tide: `AvatarPair` |
 | Menu | `IconButton label="More"` → **Open** · **Put it on the Back Shelf** |
 
 No elapsed time appears on active rows. A request from the partner (take-back or draw) shows a pill ("Sam asked
@@ -192,8 +194,7 @@ States:
 - Only finished games: the same empty state sits above Recently finished, without the icon.
 - Unpaired: `EmptyState` title "Matches need two", body "Until your partner comes aboard, the Tide is always up
   for a game.", action "Practise against the Tide" → `/` with no filters.
-- A game's match list fails to load: the section header shows "Some games are still loading" with a retry
-  text button; rows already loaded stay.
+- `useTableMatches().loading` and no rows yet: three `Skeleton` rows. Afterwards the cached list stays on screen.
 
 ### 3.3 Records (`/records`)
 
@@ -203,7 +204,7 @@ Purpose: how the two of us are doing, cumulatively. From the top:
 2. **Legend and overall.** One `Card`: both otters with their shape (● for the first member of the Raft, ■ for
    the second, ◇ for a draw), then "Played 41 · Sam 22 · Robin 17 · 2 drawn". A second line when any team
    matches exist: "Together against the Tide: 6 won of 9".
-3. **Series** (only when any exist): open series first, then the last five decided. Row: game title (or "Mixed
+3. **Series** (later; only while `TABLE_CAPS.series` is true and any exist): open series first, then the last five decided. Row: game title (or "Mixed
    bag"), "Best of 5", score "Sam 2 – 1 Robin", and either a button **Next game** or the line "Sam took it 3–1".
 4. **By game.** One row per installed game with at least one counted result, most played first, ties by catalog
    order. Row: icon, title, "Sam 4 · Robin 2 · 1 drawn", five form dots (newest on the right), chevron →
@@ -218,9 +219,10 @@ Purpose: how the two of us are doing, cumulatively. From the top:
   · Sam 1 · 1 drawn". Shown only when played ≥ 2.
 - **With a Head Start** (only if any): "2 played · Robin 1 · Sam 1". These are not in the big score.
 - **Us vs the Tide** (only if any): "3 won of 5".
-- **Series:** the open series for this game with **Next game**, or three buttons **Best of 3 · Best of 5 ·
+- **Series** (later; hidden while `TABLE_CAPS.series` is false): the open series for this game with **Next game**, or three buttons **Best of 3 · Best of 5 ·
   Best of 7** under the label "Start a series" (hidden when unpaired; replaced by the open series while one
   exists).
+- **Together** (only if any result ended with one shared outcome): "Finished together 2 times".
 - **Last results:** up to 10 finished rows as in 3.2.
 - Footer: `Button block` "Open {title}" → lobby.
 
@@ -268,7 +270,7 @@ A `Card` with a ribbon: "Twist of the Week", the preset title in `font-display` 
 a Row", one line of copy (6.3, or the preset's `blurb` if the catalog carries one), and:
 
 - No tagged match this week: buttons **Play the twist** (`newMatchLink(mode: 'partner', preset, tag:
-  'twist:<week>')`, hidden when unpaired) and **Try it on the Tide** (`mode: 'solo'`, if `modes` has `solo`).
+  'twist:<week>')`, hidden when unpaired) and **Try it on the Tide** (`mode: 'solo'`, if `availableModes` has `solo`).
 - A tagged match is active: **Carry on** → that match.
 - A tagged result exists: a tick and "Played this week. Robin took it." The card collapses to one line.
 
@@ -325,7 +327,8 @@ Per member, stored with `useMySetting`:
 | Show "Still fancy this one?" cards | on / off | on |
 | Show Twist of the Week (later) | on / off | on |
 
-Plus a link row "Comfort settings for every table game" that opens the shell kit's `ComfortSheet`.
+Plus a link row "Comfort settings for every table game" that opens the shell kit's `<ComfortSheet open onClose />`
+(no `looks` or `cards`: those belong to single games).
 
 ### 3.9 Shared states
 
@@ -355,7 +358,6 @@ export const RECENT_FINISHED_MAX = 10;
 export const FORM_DOTS_ROW = 5;
 export const FORM_DOTS_SHEET = 10;
 export const SHELF_TIME_CHIPS = [10, 20, 40] as const;
-export const LOAD_CONCURRENCY = 4;          // match collections loaded at a time
 
 export const TROPHY_WINS_NEEDED = 2;        // best of three
 export const TROPHY_MIN_LONGEST_MINUTES = 4; // games whose minutes[1] is below this do not move trophies
@@ -367,6 +369,10 @@ export const NIGHT_SLOT_CAP: Record<10 | 20 | 40, number> = { 10: 6, 20: 10, 40:
 export const CAP_RELAX_STEP = 3;
 export const CAP_RELAX_MAX = 3;             // relax at most three times
 export const NIGHT_HISTORY_MAX = 10;
+
+// Presets the games have really shipped, as '<game>/<presetId>'. The catalog also lists planned ones, and a game
+// opens Classic for an id it does not know. Kept by hand; read by 4.9 and 4.10.
+export const SHIPPED_PRESETS: readonly string[] = [];
 ```
 
 ### 4.1 Which games are on the shelf
@@ -414,13 +420,13 @@ export type RowStatus = 'active' | 'shelved' | 'over';
 export interface MatchRow {
   matchId: string; game: ModuleId; mode: 'partner' | 'team';
   status: RowStatus;
-  toMove: 0 | 1 | 'both' | null;
-  waitingOn: MemberId[];                 // who can act now; [] when over
+  waitingOn: MemberId[];                 // who can act now; [] when over. Two members = both may act
   commitNo: number;
   startedAt: number; lastCommitAt: number;
   summary?: string;
   rulesName?: string; presetId?: string; stake?: string; seriesId?: string;
   tags: Record<string, string>;
+  quiet: boolean;                        // core's flag, copied
   ask?: { kind: 'takeback' | 'draw'; by: MemberId };
 }
 export type Bucket = 'mine' | 'theirs' | 'shelf';
@@ -430,10 +436,11 @@ export function waitingCount(rows: MatchRow[], me: MemberId): number;      // = 
 export function waitingByGame(rows: MatchRow[], me: MemberId): Record<string, number>;
 ```
 
-- `status`: `shelved` when the payload has `shelvedBy`; `over` when `toMove === null` or the match is finished
-  or called off; otherwise `active`.
-- `waitingOn`, when the source does not supply it: partner mode → the member in seat `toMove`; `'both'` → both
-  members; team mode → both members (the row then shows `AvatarPair` and counts as mine for each).
+- `toRow(m: MatchSummary, entry): MatchRow` maps core's summary: `status` = `over` unless `m.status === 'active'`, else
+  `shelved` when `m.shelvedBy`, else `active`; `waitingOn` = `m.awaiting` (core has already worked it out for team
+  matches and for turns open to both); `lastCommitAt` = `m.movedAt`; `summary` = "{a} – {b}" from `m.scores` (the first
+  member's number first; seats come sorted from core), else "Move {commitNo}", else "Just started" at 0; the rest is
+  copied.
 - `bucketOf`: `shelved` → `shelf`. Active and (`waitingOn` includes me, or `ask` exists with `ask.by !== me`) →
   `mine`. Any other active row → `theirs`.
 - Order inside `mine` and `theirs`: `lastCommitAt` descending, ties by `matchId` descending. Inside `shelf`:
@@ -464,7 +471,7 @@ A **quiet spell** is the pair (`matchId`, `commitNo`). Any new commit starts a n
    by the row pill and the match itself, not by this card.)
 3. If `mine.quietDay === today` return null: at most one answered card per local day, so a pile of old games
    never becomes a queue of chores.
-4. Candidates: rows with `status === 'active'`, `now − lastCommitAt ≥ QUIET_DAYS × DAY_MS`, and no answer of
+4. Candidates: rows with `status === 'active'`, `row.quiet`, `now − lastCommitAt ≥ QUIET_DAYS × DAY_MS`, and no answer of
    mine for this spell (`mine.quiet[matchId]?.n !== commitNo`).
 5. Return `ask` for the candidate with the smallest `lastCommitAt` (ties: smallest `matchId`), with
    `partnerKeeps = theirs?.quiet[matchId]?.n === commitNo && choice === 'keep'`.
@@ -488,9 +495,15 @@ One card per spell, ever. If both keep it and nobody moves, the hub never asks a
 `answerDraw(false)` then `shelveMatch`.
 
 The draw is therefore agreed by both; keep needs nobody's agreement; shelving needs nobody's agreement.
-Nothing is pushed for any of this. If the headless core operations are not available at build time, the two
-server actions on the card instead open the match (`matchLink`) with the toast "Shelve and Draw live in the
-match menu", and only **Keep it going** is handled in the hub; the README records it.
+In this section `offerDraw` and `answerDraw(x)` mean core's `offerMatchDraw(game, matchId)` and
+`answerMatchDraw(game, matchId, x)`. They, `shelveMatch` and `unshelveMatch` resolve to `false` when there was nothing
+left to do (the match moved on, ended, or was already shelved): show no error, just let the row re-derive, and still
+merge my answer. They throw `TableError` with code `offline` (toast of section 2) or `conflict` (toast "That one just
+changed. Have another look.").
+
+Keep is **mine alone**. Do not call core's `keepMatch`: it restarts the 14 days for both and would take the card away
+from my partner before they saw it. `row.quiet` is core's own flag: it is false for 14 days after someone brings the match
+back or keeps it from the game's lobby, so the hub does not ask about a match you have just picked up again.
 
 Housekeeping: on hub open, remove up to 20 entries from `mine.quiet` whose match is no longer active (one merge
 with those keys set to `null`).
@@ -498,19 +511,22 @@ with those keys set to `null`).
 ### 4.5 Results that count and outcome lines (`records.ts`)
 
 ```ts
-export const isFullGame = (r: ResultRecord, e: CatalogEntry) => r.commits >= 2 * e.minCommitsEach;
-export function winnerOf(r: ResultRecord): MemberId | 'tide' | 'draw';   // seats[outcome.winner], or 'draw'
+export const isFullGame = (r: ResultRecord) => r.rewarded;                // core's floor, fixed when written
+export function winnerOf(r: ResultRecord): MemberId | 'tide' | 'draw' | 'together';   // seats[outcome.winner], or the kind
 export function starterOf(r: ResultRecord): MemberId | 'tide';            // seats[firstSeat]
 export function outcomeLine(r: ResultRecord, names: Record<MemberId, string>): string;
 ```
 
-- Core writes one `ResultRecord` per finished partner or team match; a called-off match has none. The hub
-  counts **every** partner record in head-to-head numbers, so its totals equal core's `headToHead` and each
-  game's own lobby.
-- Things that are *earned* (trophies, stamps, a Tonight slot) also require `isFullGame`, so a two-move
-  resignation never moves a trophy or wins a slot.
+- Core writes one `ResultRecord` per finished partner or team match; a called-off match has none. Head-to-head numbers
+  count partner records that are `rewarded` and whose outcome is not `together`, exactly like core's `headToHead`, so the
+  hub and each game's own lobby always agree. A match called after two moves is listed under Recently finished but
+  changes no number.
+- Things that are *earned* (trophies, stamps, a Tonight slot) also require `isFullGame`.
+- A `together` outcome (both share one result, e.g. a co-op reason from core or a game) has no winner. It appears in the
+  lists and in the sheet's "Together" line, never in wins, draws, form or trophies. It does fill a Tonight slot, as a
+  draw.
 - `outcomeLine`: win with scores → "{Winner} took it, {hi}–{lo}"; win without scores → "{Winner} took it";
-  draw → "Drawn"; team win → "You two beat the Tide"; team loss → "The Tide took this one". Scores are printed
+  draw → "Drawn"; `together` → "Together" or "Together, {score}"; `r.called` → "{Loser} called it"; team win → "You two beat the Tide"; team loss → "The Tide took this one". Scores are printed
   winner first. The viewer's own name is used, never "you", so both phones read the same.
 
 ### 4.6 Records maths (`records.ts`)
@@ -526,6 +542,7 @@ export interface GameRecord {
   byStarter: Record<MemberId, { played: number; starter: number; other: number; draws: number }>;
   headStart: { played: number; wins: Record<MemberId, number>; draws: number };
   team: { played: number; won: number };
+  together: number;                                                    // partner mode, one shared outcome
   lastAt: number | null;
 }
 export function gameRecord(results: ResultRecord[], game: ModuleId, members: [MemberId, MemberId]): GameRecord;
@@ -534,17 +551,19 @@ export function overall(results: ResultRecord[], members: [MemberId, MemberId]):
 export function recordRows(results: ResultRecord[], entries: CatalogEntry[], members: [MemberId, MemberId]): GameRecord[];
 ```
 
-- Partner records with `headStart` set go only to `headStart`. All other partner records go to `played`, `wins`,
+- Only counted partner records (4.5) are used. Those with `headStart` set go only to `headStart`. The others go to `played`, `wins`,
   `draws`, `form` and `byStarter[starterOf(r)]` (`starter` = wins by the member who started, `other` = wins by
   the one who did not).
-- Team records go only to `team`; `won` counts records where `winnerOf(r) !== 'tide'` and the outcome is a win.
+- Team records go only to `team`; `won` counts records whose outcome is a win and `winnerOf(r) !== 'tide'`.
+- Rewarded partner records with outcome `together` go only to `together`.
 - Results are ordered by `finishedAt`, ties by `matchId`.
 - `overall` sums across **all** games, including ones no longer installed. `recordRows` returns only installed
-  games with `played + headStart.played + team.played > 0`, sorted by that total descending, ties by catalog
+  games with `played + headStart.played + team.played + together > 0`, sorted by that total descending, ties by catalog
   order.
 - Twist presets, night-tagged matches and series games are ordinary results and count.
 
-**Series.** From `table-core-kit.series`. A series is *open* while `winner` is undefined. Sort: open first by id
+**Series (later).** Core's `TABLE_CAPS.series` is false today: `startSeries` rejects and there is no list hook. Build none
+of the following until it is true; then ask core for `useSeriesList()`. A series is *open* while `winner` is undefined. Sort: open first by id
 descending, then decided by id descending (show five). **Next game**: if a row with `seriesId === series.id` is
 active, open it; otherwise `newMatchLink(series.game, { mode: 'partner', series: id })`. For `game: 'mixed'` the
 button opens the Shelf. Starting a series from a game sheet calls `startSeries(game, n)` then opens that link.
@@ -561,10 +580,11 @@ export function stamps(results: ResultRecord[], entries: CatalogEntry[]): Record
 
 A game is stamped by its earliest result (by `finishedAt`, ties `matchId`) with `mode` in `STAMP_MODES` and
 `isFullGame`. Win, loss and draw all stamp: the stamp is for finishing together. `playedSince` is the number of
-later partner results in that game. `STAMP_MODES` matches the mode the core pipeline rewards (overview 5.2); if
+later rewarded partner results in that game. `STAMP_MODES` matches the mode the core pipeline rewards (overview 5.2; core marks
+that record `passport: true`, and a test asserts both agree on fixtures); if
 core starts rewarding team finishes, add `'team'` here in the same change.
 
-The stamp reward (10 Shells each, 1 Pearl, 20 Bond XP), its feed line and the `table.passport` stat are granted
+The stamp reward (10 Shells each, 1 Pearl, 20 Bond XP), its feed line and the `passport` stat are granted
 by the core result pipeline when the match ends. The hub shows and celebrates stamps and grants nothing for
 them.
 
@@ -640,7 +660,7 @@ export function twistFor(index: number, list: Twist[], shuffle: (items: Twist[],
   turns at Monday 00:00 UTC. Vectors: `isoWeekUTC(Date.UTC(2026, 11, 25)) === '2026-W52'`,
   `isoWeekUTC(Date.UTC(2027, 0, 1)) === '2026-W53'`, `isoWeekUTC(Date.UTC(2027, 0, 4)) === '2027-W01'`,
   `isoWeekUTC(Date.UTC(2027, 0, 18)) === '2027-W03'`.
-- `twistList`: every preset with `kind === 'twist'` of every visible entry that has `partner` in `modes`, sorted
+- `twistList`: every preset with `kind === 'twist'` that is in `SHIPPED_PRESETS`, of every visible entry, sorted
   by `game` then `presetId`. Empty list → no twist, no card.
 - `twistFor`: with `N = list.length`, `cycle = Math.floor(index / N)`, `pos = index mod N`,
   `perm = shuffle(list, 'table-twist:' + cycle)`. If `N > 1` and `pos === 0` and `perm[0].game` equals the game
@@ -657,11 +677,11 @@ export function twistFor(index: number, list: Twist[], shuffle: (items: Twist[],
 
 ### 4.10 Tonight's Table (`draft.ts`, `night.ts`)
 
-**Eligible games:** visible entries with `partner` in `modes` and `asyncFit !== 'live'`. Fewer than three →
+**Eligible games:** visible entries with `partner` in `availableModes(id)` and `asyncFit !== 'live'`. Fewer than three →
 the feature is unavailable (3.7).
 
 **Estimates and options.** `fullEst(e) = Math.ceil((e.minutes[0] + e.minutes[1]) / 2)`. If the entry has a
-preset of kind `quick`, `quickEst(e) = e.minutes[0]`. For a per-game cap `c`:
+preset of kind `quick` that is in `SHIPPED_PRESETS`, `quickEst(e) = e.minutes[0]`. For a per-game cap `c`:
 
 ```ts
 export interface Option { game: ModuleId; presetId?: string; est: number; family: CatalogEntry['family'] }
@@ -789,18 +809,14 @@ the rewards and posts the feed moment (section 7); both are keyed, so two phones
 | `TABLE_CATALOG`, `catalogEntry` | `@/kits/table-core-kit` | everything |
 | Installed features | `useFeatures()` from `@/core/registry` | 4.1, tile icons |
 | Result records | `useResults()` (all records, no limit) | records, form, trophies, passport, finished rows, evening and twist state |
-| Series | core's series list hook if exported, else `useCollection('table-core-kit.series')` | 4.6 |
-| Match rows | `useTableMatchRows()` in `data/source.ts` | 4.3, 4.4, badges, evening and twist state |
-| Headless match operations | `shelveMatch`, `unshelveMatch`, `offerDraw`, `answerDraw` by `(game, matchId)` from core | 3.2, 4.4 |
+| Match summaries | `useTableMatches()` → `{ matches, loading }`, mapped by `useTableMatchRows()` in `data/source.ts` | 4.3, 4.4, badges, evening and twist state |
+| Which modes work | `availableModes(id)`, `TABLE_CAPS` | 3.1, 4.10 |
+| Headless match operations | `shelveMatch`, `unshelveMatch`, `offerMatchDraw`, `answerMatchDraw` by `(game, matchId)` from core | 3.2, 4.4 |
 | Presence, members, connection | `usePresence`, `useSpace`, `useMe`, `usePartner`, `useConnection` | header, gates, offline line |
 
-`data/source.ts` is the only file that knows where matches live. **Preferred:** core exports a hook returning
-summaries for every table match (11.5, request 1). **Fallback, if core has shipped without it:** for each
-visible entry, `db.load('<id>.matches')` in catalog order, `LOAD_CONCURRENCY` at a time; subscribe with
-`db.subscribe`; expose the rows through `useSyncExternalStore`; map each Match kit document plus core's
-`TableMatchPayload` (overview 3.6) to `MatchRow` (`commitNo`, `toMove`, `shelvedBy`, `ask`, `stake`, `seriesId`,
-`tags`, `rulesName`, `presetId` from the payload; `startedAt` and the last move time from the match document).
-The fallback reads only; all writes to a match go through core.
+`data/source.ts` is the only file that knows where matches live: one call to `useTableMatches()` (core keeps one small
+index for all table games) and the mapping of 4.3. The hub never opens a `<game>.matches` collection. All writes to a
+match go through core.
 
 ### 5.2 `table-nook.picks/{memberId}`: one per member, shared, written only by its member
 
@@ -868,8 +884,7 @@ than 30 days. Finished evenings are kept.
 
 ### 5.5 Compare-and-set, privacy, channels
 
-- Compare-and-set: finishing a night (hub); shelve, bring back, draw offer and answer, starting a series (all
-  inside core).
+- Compare-and-set: finishing a night (hub); shelve, bring back, draw offer and answer (all inside core).
 - Private documents: none. Sealed documents: none.
 - Ephemeral channel traffic: none. Presence is read, never set.
 - Sizes: a picks document stays under 4 KB; a night is under 1 KB.
@@ -965,7 +980,7 @@ The hub pays for exactly one thing. Everything a single match earns belongs to t
 
 | Event | Who acts | Reward | Idempotency key |
 |---|---|---|---|
-| Any match finished, stamp earned, series decided | core pipeline | per overview 5.2 | core's |
+| Any match finished, stamp earned | core pipeline | per overview 5.2 | core's |
 | **Tonight's Table finished** (all three games) | hub, whichever phone sees it first | 20 Shells into the shared wallet (10 for each partner) and 25 Bond XP | `table-nook:night:<nightId>` |
 | …and the first evening finished on that local day | hub | 1 Pearl (`xp: 0`) | `table-nook:night-pearl:<day.key(finishedAt)>` |
 | Trophy claimed or handed over | hub | none; glory only | feed key below |
@@ -981,8 +996,9 @@ called early earns nothing. The winner of an evening earns nothing extra.
 |---|---|---|
 | I press **Propose** | title "Tonight's Table is set", body "{Me} picked {A}, {B} and {C}. About {N} minutes.", `kind: 'info'`, `link: link('table-nook', '/night')` | `table-nook:night:<nightId>`; cleared with `notify.clear` when the partner opens the Tonight tab or the night reaches a terminal status. Sent once per night; swaps do not re-send |
 
-Never sent: anything about quiet matches, shelving, bringing back, hearts, stamps, trophies, twists, or the
-partner not having played. "Your turn" belongs to core and the Match kit.
+Never sent by the hub: anything about quiet matches, shelving, bringing back, hearts, stamps, trophies, twists, or the
+partner not having played. "Your turn" belongs to core, and so do
+the request item for a suggested draw and the turn item when a match comes back from the Back Shelf.
 
 **Activity feed** (`activity.post`, each with a key; text is written to read correctly whoever's phone posts):
 
@@ -995,7 +1011,8 @@ partner not having played. "Your turn" belongs to core and the Match kit.
 Link for each: the relevant hub screen. Called-off evenings, drafts, twists and hearts never post.
 
 **Stats.** The hub calls `stats.record` for nothing. Everything it shows is derived from core results and its
-own two collections, and core owns the domain stats (`table.finished`, `table.team-wins`, `table.passport`).
+own two collections, and core owns the domain stats (feature
+`table-core-kit`, modes `finished`, `team-win` and `passport`).
 Derived counts shown in the hub: evenings finished, stamps, trophy defences.
 
 ---
@@ -1065,7 +1082,8 @@ v1 unless marked *(later)*.
    partner's heart, and a "Your move" badge with the right count. Tapping opens that game's lobby by deep link.
 3. The four filters work alone and together, give the reference results of 4.2, survive a reload, and a filter
    with no result shows the empty state with a working "Clear filters".
-4. The tile menu (More button and long-press) offers only the modes in the entry's `modes`, and each item opens
+4. The tile menu (More button and long-press) offers only the modes in `availableModes(id)` (today no Us vs the Tide and
+   no One phone), and each item opens
    the right deep link (`?new=1&mode=…`).
 5. `grep` finds no import of any `@/features/table-*` path in `src/features/table-nook/`.
 6. Matches lists every active partner and team match under Your move or Their move per 4.3, shelved matches
@@ -1074,18 +1092,19 @@ v1 unless marked *(later)*.
    badge, the tab badge "1" and the row under Your move. B opens it from the row, replies; the row moves to
    Their move on B and Your move on A.
 8. **Two phones, Back Shelf:** B shelves that match from the row menu. Both phones show it under Back Shelf and
-   neither gets a notification. A taps **Bring it back**; both phones show it active again in the right bucket.
+   neither gets a notification for shelving. A taps **Bring it back**; both phones show it active again in the right bucket.
 9. With the phone offline the hub renders from cache with the offline line; hearts and filters still work;
    shelve and bring-back are disabled with "Needs a connection".
 10. A match made 14 days quiet (test clock) produces exactly one "Still fancy this one?" card for each partner.
     **Keep it going** removes it for that partner for good unless a new move is made and the match goes quiet
     again; a second quiet match does not produce a card the same day.
 11. **Two phones, draw:** A chooses **Call it a draw** on the card; B's card reads "Call this one a draw?"; B
-    agrees; the match finishes as a draw on both phones and appears in Recently finished and in Records.
+    agrees; the match finishes as a draw on both phones and appears in Recently finished, and in Records when both had
+    reached the game's commit floor.
 12. After a finished partner match the Records overall line, the game row, the form dots and the game sheet
     (who started, last results) all update on both phones with identical numbers. A Head Start result appears
     only under "With a Head Start". A team result appears only under "Us vs the Tide".
-13. Starting a best of 5 from a game sheet creates the series, opens the new-match sheet with it attached, and
+13. *(later, with `TABLE_CAPS.series`)* Starting a best of 5 from a game sheet creates the series, opens the new-match sheet with it attached, and
     the series shows in Records with **Next game** until decided.
 14. The first full partner match of a game stamps the passport on both phones; the thunk animation plays once
     per member; the stamp sheet shows the date and first result. A two-move resignation does not stamp.
@@ -1118,8 +1137,8 @@ L, about 2,500 lines in all: v1 about 1,750 (including all pure logic and tests)
 | `feature.ts` | manifest | 15 | v1 |
 | `App.tsx` | routes, tab frame, query alias, header with presence, offline line | 150 | v1 |
 | `config.ts` | constants of 4.0 | 40 | v1 |
-| `links.ts` | `lobbyLink`, `matchLink`, `newMatchLink` (overview 5.3 in one place) | 40 | v1 |
-| `data/source.ts` | match rows adapter, series list, headless core operations wrapper | 170 | v1 |
+| `links.ts` | `lobbyLink`, `matchLink`, `newMatchLink`: thin wrappers over the shell kit's `buildTableLink` (practice: `{ kind: 'practice' }` when one is running is the lobby's job, so the menu uses `{ kind: 'new', mode: 'solo' }`) | 25 | v1 |
+| `data/source.ts` | summaries → rows, headless core operations with their toasts | 90 | v1 |
 | `data/useHub.ts` | one hook composing entries, rows, results, picks, derived records; memoised | 120 | v1 |
 | `data/picks.ts` | picks document reads and merge helpers | 70 | v1 |
 | `logic/shelf.ts` + test | 4.1, 4.2 | 90 + 80 | v1 |
@@ -1148,11 +1167,11 @@ factory helpers in `logic/fixtures.ts`; none of them imports React or the SDK. R
 
 - **shelf:** each filter alone; all four together; the reference lists of 4.2; sort groups; uninstalled games
   dropped.
-- **matches:** partner seat mapping; `'both'`; team rows; request pill moves a row to mine; shelved wins over
+- **matches:** every status mapping; summary text; both may act; team rows; request pill moves a row to mine; shelved wins over
   everything; order.
 - **quiet:** 13 days 23 hours is not quiet, 14 days is; one per day; answered spell stays answered; a new commit
   re-arms; oldest first; `draw-offered` beats the daily limit; setting off returns null.
-- **records:** win, loss, draw; Head Start split; team split; `byStarter` for both starters; form order and cap;
+- **records:** win, loss, draw; an unrewarded record counts nowhere; `together`; a called match; Head Start split; team split; `byStarter` for both starters; form order and cap;
   `overall` includes uninstalled games; unknown member ids ignored.
 - **passport:** earliest full partner game stamps; a short game does not; a draw does; `playedSince`.
 - **trophies:** every row of the table in 4.8, plus: team results ignored, games under the minutes floor
@@ -1167,10 +1186,13 @@ factory helpers in `logic/fixtures.ts`; none of them imports React or the SDK. R
 
 ### 11.3 Kit and platform usage
 
-- `@/kits/table-core-kit`: `TABLE_CATALOG`, `catalogEntry`, `useResults`, `headToHead` (cross-check in a test:
-  the hub's `gameRecord` wins and draws equal `headToHead` on the same partner, no-Head-Start records),
-  `startSeries`, types.
-- `@/kits/table-shell-kit`: `ComfortSheet`, `SeriesChip`, `StakeChip` (row chips). No game screens.
+- `@/kits/table-core-kit`: `TABLE_CATALOG`, `TABLE_CAPS`, `catalogEntry`, `availableModes`, `useTableMatches`,
+  `useResults`, `headToHead` (cross-check in a test: the hub's `gameRecord` wins, draws, form and Head Start numbers equal
+  `headToHead` on the same records), the four headless operations, `TableError`, types.
+- `@/kits/table-shell-kit`: `buildTableLink`, `ComfortSheet`, `StakeChip` (row chips; `SeriesChip` later). No game
+  screens.
+- `useNav()` gives `path` and `query` (a `URLSearchParams`), so the `?tab=` alias and `/records` both work. The shell's
+  "All records" opens `/records`.
 - `@/core/ui`: `Screen`, `Tabs`, `Card`, `ListRow`, `Section`, `Chip`, `SegmentedControl`, `Button`, `IconButton`,
   `Sheet`, `Menu`, `confirmDialog`, `toast`, `Badge`, `Avatar`, `AvatarPair`, `OtterAvatar`, `EmptyState`,
   `Skeleton`, `PartnerGate`, `TimeAgo`, `TextField`, `Currency`.
@@ -1186,10 +1208,8 @@ output; the README lists what could not be exercised.
 
 | Risk | Handling |
 |---|---|
-| Core's match storage or exports differ from the overview sketch | One adapter file (`data/source.ts`) with a stated fallback; the rest of the hub sees only `MatchRow` |
-| Up to 28 collection loads when the hub opens | Loaded four at a time in catalog order; the Shelf is usable before any arrives; request 1 would make it one read |
-| The platform Match kit's default of putting away matches idle for 21 days contradicts "no forfeits" | Request 2: core must disable it for table games. The quiet card assumes matches never expire |
-| No headless shelve or draw in core | Stated fallback in 4.4: deep link into the match; only Keep is handled in the hub |
+| Core's exports change | One adapter file (`data/source.ts`); the rest of the hub sees only `MatchRow` |
+| The catalog lists modes and presets that are not built yet | `availableModes` for modes, `SHIPPED_PRESETS` for presets |
 | Feed posts and rewards fired from whichever phone opens the hub | Deterministic keys on every grant and post; trophy posts limited to the last seven days |
 | Trophy and record folds over a growing history | Single pass, memoised; 5,000 records budgeted; a checkpoint is listed under later |
 | Results from a game later removed from the build | Counted in totals and trophies, hidden from per-game lists (4.1, 4.11) |
@@ -1197,31 +1217,23 @@ output; the README lists what could not be exercised.
 | Passport reward paid twice or not at all | The hub grants nothing for stamps; request 4 fixes the owner and key |
 | A quiet card feeling like a nag | Hub only, one per spell, one per day, no names of who is to move, can be switched off |
 
-### 11.5 Requests to other owners (the builder files any that are still open under `docs/requests/`)
+### 11.5 Requests to other owners
 
-1. **`table-core-kit`: match summaries.** `useTableMatches(): TableMatchSummary[]` covering every partner and
-   team match of every table game, with the fields of `MatchRow` (4.3), including `waitingOn` (who may act now,
-   correct for team mode and `'both'` phases) and `lastCommitAt` (time of the last commit, unaffected by seen
-   markers or reactions). Ideally backed by one small index collection.
-2. **`table-core-kit`: no expiry.** Table matches must never be put away for inactivity (the Match kit's
-   `staleDays`), in line with overview 3.4.
-3. **`table-core-kit`: headless operations and catalog detail.** `shelveMatch`, `unshelveMatch`, `offerDraw`,
-   `answerDraw`, each taking `(game: ModuleId, matchId: string)`, usable without a game's rules engine (an agreed
-   draw is `{ kind: 'draw', reason: 'agreed' }` through the result pipeline). A list hook for series. An optional
-   `blurb` on catalog presets.
-4. **`table-core-kit`: rewards split.** Core grants the passport stamp (reward, feed line, stat) when a match
-   ends. Core does **not** grant "Tonight's Table finished"; the hub does, with the keys in section 7.
-5. **`table-shell-kit`:** `TableGameScreen` honours `?m`, `?new`, `?mode`, `?preset`, `?tag=<k>:<v>`, `?series`
-   exactly as in overview 5.3 and copies the tag into the match and its result. Export its link builders if it
-   has them, so `links.ts` can re-export instead of re-implementing.
-6. **`@/core/nav`:** a way to read the current query string inside a feature (for the `?tab=` alias). Without
-   it, the hub's tabs are reached by path only and the README says so.
+Settled in the code that exists now: match summaries (`useTableMatches`), no expiry, headless shelve and draw, core alone
+pays for the stamp, the shell's links and `buildTableLink`, and reading the query (`useNav().query`).
+
+Still open (file under `docs/requests/` when the later phase needs them):
+
+1. **`table-core-kit`:** a series list hook, once `TABLE_CAPS.series` is true.
+2. **`table-core-kit`:** an optional `blurb` on catalog presets, for the Twist card.
+3. **`table-core-kit`:** core must keep **not** paying for "Tonight's Table finished"; the hub does, with the keys in
+   section 7.
 
 ### 11.6 v1 and later
 
 **v1 (one focused session):** frame and routes; Shelf with tiles, hearts, four filters, tile menu, your-move
 strip; Matches with the three buckets, Back Shelf, recently finished and the quiet card; Records with overall,
-by-game rows, form dots, game sheet, series list and start; Passport with stamps, stamp sheet and the arrival
+by-game rows, form dots, game sheet; Passport with stamps, stamp sheet and the arrival
 moment; settings sheet; all pure logic and unit tests of 11.2 including trophies, twist and draft; `e2e.play.mjs`.
 The three flags in `config.ts` stay false, so no unfinished surface is visible.
 
@@ -1230,9 +1242,24 @@ The three flags in `config.ts` stay false, so no unfinished surface is visible.
 1. Trophies (3.5): row, art, sheet, hand-over moment, feed posts.
 2. Twist of the Week (3.6): card and ribbon.
 3. Tonight's Table (3.7): picker, draft, propose, live slots, result, history, rewards.
+4. Series list, start and Next game (3.3, 4.6), once core's series work.
 
 **Further out:** a home-screen widget ("2 games waiting on you"); "practice in progress" rows from my private
 solo documents; search on the Shelf; a results checkpoint so folds need not read the whole history; publishing
 trophy holders for the Cove to put on the otters' shelf; team finishes stamping the passport; marking a
 one-phone game's winner by hand for an evening; a completed-page flourish in the passport; a 15-second replay
 of a finished evening for the feed.
+
+---
+
+## Changes (after the kits were built)
+
+1. One source for matches: `useTableMatches()`. The 28-collection fallback, `LOAD_CONCURRENCY` and `MatchRow.toMove` are
+   gone; `waitingOn`, `lastCommitAt` and `summary` are mapped as in 4.3.
+2. Draws use `offerMatchDraw` / `answerMatchDraw`; `false` results and `TableError` codes are handled (4.4). `keepMatch` is
+   not used.
+3. Records count only `rewarded` partner results, like core. `isFullGame(r)` is `r.rewarded` and takes one argument.
+   `winnerOf` can return `'together'`; `GameRecord` has `together`.
+4. `MatchRow.quiet` copies core's flag and is needed for a quiet card.
+5. Menus follow `availableModes`. Series UI is later. `SHIPPED_PRESETS` guards twists and quick presets.
+

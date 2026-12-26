@@ -4,6 +4,7 @@ export { orderCards, pruneDismissed } from './cards';
 export { allDockActions, BUILT_IN_DOCK, DEFAULT_DOCK_WISHES, moveDockEntry, resolveDock } from './dock';
 export { hash32, pickStable } from './hash';
 export { napActive, partnerView, TOUCH_POSE } from './partnerView';
+export { seenPresence, UNSEEN } from './presence';
 export { defaultSeason, msToNextBoundary, sceneTint, timeOfDayAt } from './scene';
 export { fill, listJoin, replayCaption, t, touchList, TOUCH_ORDER, tv } from './text';
 export { isComplete, pillarOf, PILLAR_ORDER, selectTodaySet } from './todaySet';

@@ -109,7 +109,10 @@ function Motif({ scene, c, view }: { scene: PostcardScene; c: PostcardColors; vi
       return (
         <>
           <path d="M44 50Q52 47 60 50T76 50T89 50M52 58Q59 55 66 58T80 58T89 58" fill="none" stroke={mix(c.water, '#FFFFFF', 0.5)} strokeWidth={1.6} strokeLinecap="round" />
-          <circle cx={72} cy={33} r={6.5} fill={c.accent} stroke={dark} strokeWidth={L} />
+          {/* home, still in sight: the raft and its lantern */}
+          <path d="M67 53V40H74" fill="none" stroke={dark} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx={74} cy={45} r={3.6} fill={c.accent} stroke={dark} strokeWidth={1.4} />
+          <rect x={58} y={52.4} width={22} height={5} rx={2.4} fill="#B58A62" stroke={dark} strokeWidth={1.6} />
           {put('plant', 0, { x: 20, y: 52, s: 0.98 }, green, 'a', L)}
           {put('plant', 0, { x: 35, y: 61, s: 0.74, flip: true }, green, 'b', L)}
           {put('plant', 0, { x: 50, y: 71, s: 0.42 }, green, 'c', L)}

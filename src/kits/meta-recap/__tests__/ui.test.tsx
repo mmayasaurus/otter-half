@@ -14,6 +14,7 @@ import { TideReportScreen } from '../ui/TideReportScreen';
 import { ANA, BO } from './fixtures';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+vi.setConfig({ testTimeout: 15_000 }); // whole screens, on a machine that may be busy; as in dev/demo.test.tsx
 // reduced motion: happy-dom has no element.animate
 vi.stubGlobal('matchMedia', (media: string) => ({ media, matches: media.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
 Element.prototype.animate ??= () => ({}) as Animation;

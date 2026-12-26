@@ -43,7 +43,7 @@ export default function Settings({ who }: { who: Who }): ReactNode {
     <Screen title="Settings">
       <Stack gap={6}>
         {who.partner && (
-          <Section title="Sharing">
+          <Section className="mt-0" title="Sharing">
             <Card>
               <Stack gap={5}>
                 <div>
@@ -56,8 +56,8 @@ export default function Settings({ who }: { who: Who }): ReactNode {
             </Card>
           </Section>
         )}
-        <Section title="The pad"><Card><Switch label="Pick sea state from a list instead of dragging" value={list} onChange={(v) => keep(setList(v))} /></Card></Section>
-        <Section title="Your notes"><Button block variant="danger" loading={busy} onClick={() => void wipe()}>Delete all my Fluff-Ups</Button></Section>
+        <Section className="mt-0" title="The pad"><Card><Switch label="Pick sea state from a list instead of dragging" value={list} onChange={(v) => keep(setList(v))} /></Card></Section>
+        <Section className="mt-0" title="Your notes"><Button block variant="danger" loading={busy} onClick={() => void wipe()}>Delete all my Fluff-Ups</Button></Section>
         <p className="text-sm text-ink-2">Fluff-Up is a notebook, not a diagnosis. If you are in danger, contact local emergency services or a crisis line.</p>
       </Stack>
     </Screen>

@@ -1,11 +1,12 @@
 // Both otters in one scene, in a 0 0 400 260 frame. The slots are placed from the otters themselves, so a Fluff
 // and a Keystone can still hold paws. `OtterPairView` draws from plain data; `OtterPair` reads the session.
+import { memo } from 'react';
 import type { ReactNode } from 'react';
 import { haptics, useReducedMotion } from '@/core/fx';
 import { useSession } from '@/core/sdk';
 import { bibPath } from './bib';
 import { describePair } from './describe';
-import { useLiveVars } from './Otter';
+import { useLiveValues } from './Otter';
 import { ART, darken } from './palette';
 import { useOtterToDraw } from './profile';
 import { PIVOT, pawCentre, rotate } from './rig/geometry';
@@ -140,33 +141,43 @@ export interface OtterPairViewProps extends Omit<OtterPairProps, 'order' | 'solo
   right?: PairMember;
 }
 
-/** The scene from plain data: used by OtterPair and by the gallery, which has no session. */
-export function OtterPairView({ scene: asked, size = 320, animate = true, breath, poses, faces, away = [], sky, onTap, label, children, left, right }: OtterPairViewProps): ReactNode {
-  const reduced = useReducedMotion();
-  const motion = animate && !reduced;
-  const root = usePauseOffscreen<SVGSVGElement>(true);
-  useLiveVars(root, breath, undefined, reduced || !animate);
-  const scene = drawnScene(asked);
-  const def = SCENES[scene];
-  const breathing = breath !== undefined;
-  const px = (size * 240 * PAIR_SCALE) / PAIR_W;
-  const together = scene === 'raft-up' || scene === 'hug';
-  const slots = scene === 'kelp-solo' ? [left] : [left, right];
-  const isAway = (m: PairMember | undefined): boolean => m !== undefined && away.includes(m.profile.memberId);
+/** Deep equality for the plain data a scene is drawn from. */
+export function alike(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => Object.prototype.hasOwnProperty.call(y, k) && alike(x[k], y[k]));
+}
 
-  const centre = (side: 0 | 1, m: PairMember | undefined): [number, number] => slotCentre(scene, side, m?.profile.stage ?? 'raftmate');
-  const ringAt = (side: 0 | 1): [number, number] => {
-    const out = side === 0 ? -1 : 1;
-    const bothOut = !slots[1 - side] || isAway(slots[1 - side]);
-    if (scene === 'raft-up' && !bothOut) return [200 + out * 31, 139];
-    if (scene === 'hug' && !bothOut) return [200 + out * 27, 156];
-    if (scene === 'kelp-solo') return [200, 158];
-    if (scene === 'side-by-side') return [def.at[side], LOG_TOP + 2];
-    return [def.at[side], 160];
-  };
+const NOBODY: string[] = [];
+const centreOf = (scene: DrawnScene, side: 0 | 1, m: PairMember | undefined): [number, number] => slotCentre(scene, side, m?.profile.stage ?? 'raftmate');
+const slotsOf = (scene: DrawnScene, left?: PairMember, right?: PairMember): (PairMember | undefined)[] => (scene === 'kelp-solo' ? [left] : [left, right]);
+const isAway = (m: PairMember | undefined, away: readonly string[]): boolean => m !== undefined && away.includes(m.profile.memberId);
+
+/** Where someone's float ring lies: close by when the other otter is still in a scene that touches. */
+function ringCentre(scene: DrawnScene, side: 0 | 1, slots: (PairMember | undefined)[], away: readonly string[]): [number, number] {
+  const out = side === 0 ? -1 : 1;
+  const bothOut = !slots[1 - side] || isAway(slots[1 - side], away);
+  if (scene === 'raft-up' && !bothOut) return [200 + out * 31, 139];
+  if (scene === 'hug' && !bothOut) return [200 + out * 27, 156];
+  if (scene === 'kelp-solo') return [200, 158];
+  if (scene === 'side-by-side') return [SCENES[scene].at[side], LOG_TOP + 2];
+  return [SCENES[scene].at[side], 160];
+}
+
+interface PairArtProps { scene: DrawnScene; left?: PairMember; right?: PairMember; poses: OtterPairProps['poses']; faces: OtterPairProps['faces']; away: readonly string[]; motion: boolean; breathing: boolean; px: number }
+
+/** Everything drawn but the overlays. A pacer re-renders the scene every frame with new arrays of the same data,
+    so this compares by value: a breath then only moves the groups it lifts. */
+const PairArt = memo(function PairArt({ scene, left, right, poses, faces, away, motion, breathing, px }: PairArtProps): ReactNode {
+  const def = SCENES[scene];
+  const together = scene === 'raft-up' || scene === 'hug';
+  const slots = slotsOf(scene, left, right);
+  const present = slots.map((m) => m !== undefined && !isAway(m, away));
 
   const art = (side: 0 | 1, m: PairMember, layer: OtterArtProps['layer'] = 'all'): ReactNode => {
-    const [x, y] = centre(side, m);
+    const [x, y] = centreOf(scene, side, m);
     const r = rhythmFor(m.profile.memberId);
     const pose = poses?.[side] ?? def.poses[side];
     return (
@@ -185,7 +196,6 @@ export function OtterPairView({ scene: asked, size = 320, animate = true, breath
       ? <g className="ok-a ok-a-drift" style={timing(4.5, side)}>{node}</g>
       : node
   );
-  const present = slots.map((m) => m !== undefined && !isAway(m));
   const claspY = CLASP.y;
   const paws = scene === 'raft-up' && present[0] && present[1] && !poses;
 
@@ -194,7 +204,7 @@ export function OtterPairView({ scene: asked, size = 320, animate = true, breath
       {([0, 1] as const).map((side) => {
         if (side >= slots.length || present[side]) return null;
         const m = slots[side];
-        const [x, y] = ringAt(side);
+        const [x, y] = ringCentre(scene, side, slots, away);
         return <FloatRing key={side} x={x} y={y} side={side} color={m ? m.color : ART.cream} seed={m?.profile.look.bibSeed} motion={motion && !breathing} wake={m !== undefined} />;
       })}
       {([0, 1] as const).map((side) => {
@@ -214,29 +224,48 @@ export function OtterPairView({ scene: asked, size = 320, animate = true, breath
   );
 
   return (
+    <>
+      {scene === 'side-by-side' && <DriftLog />}
+      {together ? (
+        <g transform="translate(200 158)">
+          <g className={breathing ? 'ok-raft-live' : motion ? 'ok-a ok-a-raft' : undefined} style={!breathing && motion ? timing(2.5) : undefined}>
+            <g transform="translate(-200 -158)">{body}</g>
+          </g>
+        </g>
+      ) : body}
+      {scene === 'kelp-solo' && present[0] && <Anchor partner={right} motion={motion} />}
+    </>
+  );
+}, alike);
+
+/** The scene from plain data: used by OtterPair and by the gallery, which has no session. */
+export function OtterPairView({ scene: asked, size = 320, animate = true, breath, poses, faces, away = NOBODY, sky, onTap, label, children, left, right }: OtterPairViewProps): ReactNode {
+  const reduced = useReducedMotion();
+  const motion = animate && !reduced;
+  const root = usePauseOffscreen<SVGSVGElement>(true);
+  useLiveValues(root, breath, undefined, reduced || !animate);
+  const scene = drawnScene(asked);
+  const breathing = breath !== undefined;
+  const px = (size * 240 * PAIR_SCALE) / PAIR_W;
+  const slots = slotsOf(scene, left, right);
+  const present = slots.map((m) => m !== undefined && !isAway(m, away));
+
+  return (
     <span className="ok-pair" style={{ width: size }}>
       <svg ref={root} className="ok-svg ok-pair__art" viewBox={`0 0 ${PAIR_W} ${PAIR_H}`} width={size} height={size * 0.65} role="img"
         aria-label={label ?? describePair(asked, left?.profile, right?.profile, away)} focusable="false">
-        {scene === 'side-by-side' && <DriftLog />}
-        {together ? (
-          <g transform="translate(200 158)">
-            <g className={breathing ? 'ok-raft-live' : motion ? 'ok-a ok-a-raft' : undefined} style={!breathing && motion ? timing(2.5) : undefined}>
-              <g transform="translate(-200 -158)">{body}</g>
-            </g>
-          </g>
-        ) : body}
-        {scene === 'kelp-solo' && present[0] && <Anchor partner={right} motion={motion} />}
+        <PairArt scene={scene} left={left} right={right} poses={poses} faces={faces} away={away} motion={motion} breathing={breathing} px={px} />
         {children !== undefined && children !== null && <g transform="translate(200 150)">{children}</g>}
         {slots.map((m, i) => {
           const icon = m && present[i] ? sky?.[m.profile.memberId] : undefined;
           if (!m || !icon) return null;
-          const [x, y] = centre(i as 0 | 1, m);
+          const [x, y] = centreOf(scene, i as 0 | 1, m);
           return <g key={i} transform={`translate(${x} ${Math.max(16, y - 90 * STAGE_SHAPE[m.profile.stage].scale)}) scale(0.95)`}><SkyGlyph icon={icon} /></g>;
         })}
       </svg>
       {onTap && slots.map((m, i) => {
         if (!m) return null;
-        const [x] = present[i] ? centre(i as 0 | 1, m) : ringAt(i as 0 | 1);
+        const [x] = present[i] ? centreOf(scene, i as 0 | 1, m) : ringCentre(scene, i as 0 | 1, slots, away);
         const half = scene === 'hug' ? 36 : 48;
         return (
           <button key={m.profile.memberId} type="button" className="ok-pair__tap" aria-label={m.profile.name}

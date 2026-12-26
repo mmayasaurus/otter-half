@@ -13,7 +13,7 @@ import { unsendPatch } from '../logic/edit';
 import { completesExchange } from '../logic/exchange';
 import { chatDay, monthKey } from '../logic/months';
 import { cleanText, snippetOf } from '../logic/preview';
-import { background, isOnline, labels, people } from './env';
+import { background, isOnline, labels, people, warm } from './env';
 import { refreshNotice } from './notify';
 import { loadedMessages, threadStore } from './thread';
 
@@ -32,6 +32,7 @@ type Body = Omit<ChatMessage, 'v' | 'at'>;
 /** Write one message and everything that follows from it. `quiet` skips the inbox item (a wave carries its own). */
 export async function post(body: Body, o: { quiet?: boolean } = {}): Promise<Msg> {
   const { me, partner } = people();
+  if (partner) await warm(COLL.pins);
   const at = now();
   const id = newId();
   const m = monthKey(at);
@@ -97,7 +98,11 @@ export async function sendTap(tap: QuickTapId, replyTo?: ReplyRef | null): Promi
   let carried = false;
   let quietWave = false;
   if (tap === 'wave' && partner) {
-    const result = await sendWave('wave', CHAT_REF);
+    // The message goes out whatever becomes of the ping.
+    const result = await sendWave('wave', CHAT_REF).catch((error: unknown) => {
+      console.warn('us-chat: a wave could not go out as a ping', error);
+      return 'too-soon' as const;
+    });
     // 'too-soon' (one wave an hour) and 'cap-reached' go out as an ordinary message with the ordinary notice.
     carried = result === 'sent' || result === 'held-for-quiet-hours';
     if (result === 'cap-reached') {

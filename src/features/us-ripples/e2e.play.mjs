@@ -86,7 +86,7 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
 
   await step('Open Water keeps other ripples quiet, but a hug gets through', async () => {
     await tile(b, 'My sky').click();
-    await expect(button(b, /Drizzly/)).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(b.getByRole('dialog'), /Drizzly/)).toHaveAttribute('aria-pressed', 'true');
     await b.getByRole('switch', { name: "I'm off doing my own thing" }).click();
     await button(b, 'Deep in my hobby').click();
     await shot('open-water', { only: 'b' });
@@ -172,7 +172,7 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await button(b, 'Leave it').click();
     await expect(b.getByRole('region', { name: 'Your prints' })).toBeVisible();
     await forYou(a).getByRole('button', { name: new RegExp(`${nameB} left a warm paw print`) }).click();
-    await expect(a.getByText(`${nameB}, earlier`)).toBeVisible();
+    await expect(a.getByText(`${nameB}, earlier`, { exact: true })).toBeVisible();
     await goto(b, HOME);
     await holdKey(a);
     await expect(status(a)).toContainText('Squeezed.');

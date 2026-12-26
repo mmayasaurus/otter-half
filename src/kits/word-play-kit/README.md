@@ -109,7 +109,8 @@ and draw them as a highlight with `tone: 'live'`.
 | `word-play-kit.demo/<id>` | the demo page only |
 | my settings | `word-play-kit.keyboard`, `.calm`, `.confirmTrace`, `.howto.<moduleId>` |
 
-The lexicon and deep finds belong to `word-kit`; this kit only calls its functions.
+The lexicon and deep finds belong to `word-kit`; this kit only calls its functions. Notifications, feed posts, Shells,
+milestones and the offline queue of vouches and finds are `word-kit`'s too: this kit grants, sends and posts nothing.
 
 ## Do and don't
 
@@ -121,20 +122,15 @@ The lexicon and deep finds belong to `word-kit`; this kit only calls its functio
 
 ## Different from the spec
 
-- **Side effects of vouching and deep finds** (notification, clearing it, feed posts, Shells, milestones, the offline queue
-  and its retries) are performed by `word-kit`, so they are not repeated here. Amounts, keys and texts are `word-kit`'s.
-  `lastVouchNotifyAt` is therefore not stored. A find made offline is delivered later without a second toast.
-- **Offline verdicts succeed.** `decide` is an optimistic write that is sent when the connection returns, so the row does
-  not bounce back with "You're offline". That line still exists for a rejected write.
 - `WordRow.reveal` also accepts `'mount'`: finished guesses usually mount with their marks and would never wash in.
 - `TraceGrid` has an extra `preview` prop.
 - `useRack` starts over when the letters change in *content*; a new array with the same letters keeps the picks.
-- `VouchPrompt` has one more state: the word is waiting for *my* verdict because my partner asked first.
 - `FoundWordList` scrolls a fresh chip into view only inside a small scrolling box, never the whole screen.
 - `traceRounds` stops counting at 12, when the tip is gone for good, to save writes.
 - An accepted trace hops faster than 40 ms per stone when the word is long, so the flash stays short.
 - Calm mode is stored per member, not per device.
-- The demo component is `dev/Gallery.tsx`.
+- `wordFx` does not vibrate before the first touch: browsers block it and log an error. Cues that play by themselves
+  (a board washing in after a cold deep link) are then silent to the hand.
 
 QWERTY letter keys (about 31 px wide) and line-mode cells (34 to 43 px) are smaller than 44 px by design; the A to Z
 layout and the two-tap way of marking a line are the full-size alternatives.

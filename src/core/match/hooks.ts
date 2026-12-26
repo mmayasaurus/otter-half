@@ -1,14 +1,18 @@
 // React hooks of the match kit: useMatches (a game's lobby data) and useMatch (one match, ready to play).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { link } from '@/core/nav';
 import { db, now, useCollection, useConnection, useDoc, useMe, usePartner } from '@/core/sdk';
 import type { Doc, Member, OtterLook } from '@/core/sdk';
 import { lastMoveInfo, type LastMoveInfo } from './board';
-import { markIsOpen, marksCollection, sealedCollection, type CreateOptions, type ResultMark, type SealedMove, type SettleResult } from './engine';
+import { SETTLE_WINDOW, markIsOpen, marksCollection, sealedCollection, type CreateOptions, type ResultMark, type SealedMove, type SettleResult } from './engine';
 import { AI_PLAYER, type AiLevel, type Game, type MatchDoc, type MatchResult, type MatchStatus, type Seat, type Turn } from './game';
 import {
   aiSeat,
   isMatchDoc,
+  isSealedTurn,
+  lockedIn,
   markId,
+  matchPath,
   otherSeat,
   rematchSpec,
   sealedId,
@@ -95,28 +99,53 @@ export interface UseMatches<S, M, C> {
   partner: Member | null;
 }
 
-const SETTLE_WINDOW = 60 * 24 * 60 * 60 * 1000;
 const cleanedThisSession = new Set<string>();
 
-function useViews<S, M, C>(game: Game<S, M, C>, meId: string): { views: MatchView<S, M, C>[]; loading: boolean } {
+const noSubscribe = (): (() => void) => () => {};
+const NO_DOCS: Doc<SealedMove | null>[] = [];
+
+/** The sealed-move documents of a game — only subscribed while a simultaneous turn is on. */
+function useSealedDocs(coll: string, enabled: boolean): Doc<SealedMove | null>[] {
+  const subscribe = useCallback((cb: () => void) => (enabled ? db.subscribe(coll, cb) : noSubscribe()), [coll, enabled]);
+  const docs = useSyncExternalStore(
+    subscribe,
+    () => (enabled ? db.list<SealedMove | null>(coll) : NO_DOCS),
+    () => NO_DOCS,
+  );
+  useEffect(() => {
+    if (enabled) void db.load(coll).catch(() => undefined);
+  }, [coll, enabled]);
+  return docs;
+}
+
+function useViews<S, M, C>(
+  game: Game<S, M, C>,
+  meId: string,
+): { views: MatchView<S, M, C>[]; loading: boolean; sealedDocs: Doc<SealedMove | null>[] } {
   const { docs, loading } = useCollection<MatchDoc<S, M, C>>(game.collection);
-  const views = useMemo(
+  const all = useMemo(
     () => docs.filter((d) => !d.locked && isMatchDoc(d.data, game.id)).map((d) => toView(d, meId)).filter((v) => v.mySeat !== null),
     [docs, game.id, meId],
   );
-  return { views, loading };
+  const sealedDocs = useSealedDocs(sealedCollection(game), useMemo(() => all.some((v) => isSealedTurn(v.data)), [all]));
+  const views = useMemo(() => {
+    if (sealedDocs.length === 0) return all;
+    const ids = new Set(sealedDocs.map((d) => d.id));
+    return all.map((v) => lockedIn(v, ids));
+  }, [all, sealedDocs]);
+  return { views, loading, sealedDocs };
 }
 
 /**
  * A game's matches for the lobby. Also does the kit's background chores while mounted: records finished matches
- * this member has not recorded yet (so a game the partner ended while I was away still counts), and tidies up
- * stale and very old matches.
+ * this member has not recorded yet (so a game the partner ended while I was away still counts), plays the otter's
+ * move and finishes simultaneous turns in games I have left open, and tidies up stale and very old matches.
  */
 export function useMatches<S, M, C>(game: Game<S, M, C>): UseMatches<S, M, C> {
   const me = useMe();
   const partner = usePartner();
   const { online } = useConnection();
-  const { views, loading } = useViews(game, me.id);
+  const { views, loading, sealedDocs } = useViews(game, me.id);
   const { docs: marks, loading: marksLoading } = useCollection<ResultMark>(marksCollection(game));
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,6 +179,31 @@ export function useMatches<S, M, C>(game: Game<S, M, C>): UseMatches<S, M, C> {
       alive = false;
     };
   }, [views, marks, loading, marksLoading, online, game, me.id, me.name, partnerName]);
+
+  // Games I left before the otter had answered, or before both halves of a simultaneous turn were put together.
+  const nudged = useRef(new Set<string>());
+  useEffect(() => {
+    if (loading || !online) return;
+    const open = new Set(sealedDocs.filter((d) => !d.locked && d.data).map((d) => d.id));
+    const due = views.filter((v) => {
+      const { status, turn, players, moveCount } = v.data;
+      if (status !== 'active' || v.pending || nudged.current.has(`${v.id}/${v.rev}/${moveCount}`)) return false;
+      if (turn === 'both') return open.has(sealedId(v.id, moveCount, 0)) && open.has(sealedId(v.id, moveCount, 1));
+      return turn !== null && turn === aiSeat(players);
+    });
+    if (due.length === 0) return;
+    const timer = setTimeout(async () => {
+      for (const v of due) {
+        const step = `${v.id}/${v.rev}/${v.data.moveCount}`;
+        if (nudged.current.has(step)) continue;
+        nudged.current.add(step);
+        const who = { id: me.id, name: me.name };
+        const res = await (v.data.turn === 'both' ? engine.resolveSealed(game, v.id, who) : engine.aiTurn(game, v.id, who));
+        if (!res.ok && res.reason === 'offline') nudged.current.delete(step);
+      }
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [views, sealedDocs, loading, online, game, me.id, me.name]);
 
   // Housekeeping, once per app session and game.
   useEffect(() => {
@@ -217,7 +271,7 @@ export interface UseMatch<S, M, C> {
   clearMessage(): void;
   /** What this phone was granted when it recorded the result (for a "+5 Shells" line); null if nothing. */
   granted: SettleResult['granted'] | null;
-  /** The rematch of this match once either partner has started one. */
+  /** The rematch of this match while it is running (either partner may have started it). */
   rematchId: string | null;
   online: boolean;
   /**
@@ -231,23 +285,6 @@ export interface UseMatch<S, M, C> {
   callOff(): Promise<boolean>;
   /** Start or join the rematch; resolves with the new match id, or null (see `message`). */
   rematch(): Promise<string | null>;
-}
-
-const noSubscribe = (): (() => void) => () => {};
-const NO_DOCS: Doc<SealedMove | null>[] = [];
-
-/** The sealed-move documents of a game — only subscribed while a simultaneous turn is on. */
-function useSealedDocs(coll: string, enabled: boolean): Doc<SealedMove | null>[] {
-  const subscribe = useCallback((cb: () => void) => (enabled ? db.subscribe(coll, cb) : noSubscribe()), [coll, enabled]);
-  const docs = useSyncExternalStore(
-    subscribe,
-    () => (enabled ? db.list<SealedMove | null>(coll) : NO_DOCS),
-    () => NO_DOCS,
-  );
-  useEffect(() => {
-    if (enabled) void db.load(coll).catch(() => undefined);
-  }, [coll, enabled]);
-  return docs;
 }
 
 /** One match, live, with everything a board needs to play it. */
@@ -278,7 +315,9 @@ export function useMatch<S, M, C>(game: Game<S, M, C>, matchId: string): UseMatc
     };
   }, [game.collection]);
 
+  const shownId = useRef(matchId);
   useEffect(() => {
+    shownId.current = matchId;
     setMessage(null);
     setGranted(null);
     setThinking(false);
@@ -323,6 +362,7 @@ export function useMatch<S, M, C>(game: Game<S, M, C>, matchId: string): UseMatc
 
   // ---- the AI seat: a short, natural pause, then its move (compare-and-set keeps two devices from both moving) --
   const rev = view?.rev ?? 0;
+  const [aiRetry, setAiRetry] = useState(0);
   const aiToMove = Boolean(match && match.status === 'active' && mySeat !== null && aiSeat(match.players) !== null && match.turn === aiSeat(match.players));
   useEffect(() => {
     if (!aiToMove || !online) {
@@ -331,41 +371,43 @@ export function useMatch<S, M, C>(game: Game<S, M, C>, matchId: string): UseMatc
     }
     setThinking(true);
     let alive = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
     const pause = 650 + ((rev * 137 + matchId.length * 53) % 500);
     const timer = setTimeout(() => {
       void engine.aiTurn(game, matchId, who).then((res) => {
-        if (!alive) return;
-        if (!res.ok && res.reason !== 'conflict') {
-          setThinking(false);
-          setMessage(res.message);
+        if (!alive || res.ok || res.reason === 'conflict') return;
+        if (res.reason === 'offline') {
+          // No answer from the server although we look connected: the otter simply tries again.
+          again = setTimeout(() => setAiRetry((n) => n + 1), 3000);
+          return;
         }
+        setThinking(false);
+        setMessage(res.message);
       });
     }, pause);
     return () => {
       alive = false;
       clearTimeout(timer);
+      clearTimeout(again);
     };
-  }, [aiToMove, online, rev, game, matchId, who]);
+  }, [aiToMove, online, rev, aiRetry, game, matchId, who]);
 
   // ---- finishing: record my side of the result exactly once ------------------------------------------------
   const finished = match?.status === 'finished' && mySeat !== null;
   const opponentLabel = opponent.kind === 'ai' ? 'the otter' : opponent.name;
   useEffect(() => {
     if (!finished || !online) return;
-    let alive = true;
+    // Told once, ever: keep the answer even if this effect has restarted meanwhile (the connection flickered).
     void engine.settle(game, matchId, who, opponentLabel, (paid) => {
-      if (alive && (paid.shells > 0 || paid.pearls > 0)) setGranted(paid);
+      if (shownId.current === matchId && (paid.shells > 0 || paid.pearls > 0)) setGranted(paid);
     });
-    return () => {
-      alive = false;
-    };
   }, [finished, online, game, matchId, who, opponentLabel]);
 
   // ---- the rematch, as soon as either phone has created it ---------------------------------------------------
   const over = match && match.status !== 'active';
   const nextId = useMemo(() => (over && match ? rematchSpec(matchId, match).id : null), [over, match, matchId]);
   const { doc: nextDoc } = useDoc<MatchDoc>(game.collection, nextId);
-  const rematchId = nextDoc && isMatchDoc(nextDoc.data, game.id) ? nextDoc.id : null;
+  const rematchId = nextDoc && isMatchDoc(nextDoc.data, game.id) && nextDoc.data.status === 'active' ? nextDoc.id : null;
 
   // ---- actions -----------------------------------------------------------------------------------------------
   const run = useCallback(async <T,>(fn: () => Promise<T>, fallback: T): Promise<T> => {
@@ -457,4 +499,49 @@ export function useMyTurnCount<S, M, C>(game: Game<S, M, C>): number {
   const me = useMe();
   const { views } = useViews(game, me.id);
   return useMemo(() => views.filter((v) => v.myTurn).length, [views]);
+}
+
+export interface OpenTurn {
+  /** The game's id, as passed in. */
+  gameId: string;
+  /** The feature that owns the game. */
+  feature: string;
+  matchId: string;
+  /** When the match was last touched — how long this turn has been waiting (epoch ms). */
+  at: number;
+  /** Absolute in-app link of the match, for games on this kit (table-core-kit games have their own address). */
+  link: string;
+}
+
+/**
+ * Running matches of several games in which it is my move, longest waiting first — for a screen of another module.
+ * Read-only: it takes game ids ('table-reversi', 'party-trivia.climb'), needs none of their code and changes nothing.
+ * It loads each game's match collection, so pass the handful you show, not every game there is.
+ */
+export function useMyTurns(gameIds: readonly string[]): OpenTurn[] {
+  const { id: meId } = useMe();
+  const key = [...new Set(gameIds)].sort().join(' ');
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const bump = () => setVersion((n) => n + 1);
+    const colls = key === '' ? [] : key.split(' ').flatMap((id) => [`${id}.matches`, `${id}.match-sealed`]);
+    const offs = colls.map((coll) => db.subscribe(coll, bump));
+    for (const coll of colls) void db.load(coll).then(bump, () => undefined);
+    return () => offs.forEach((off) => off());
+  }, [key]);
+  return useMemo(() => {
+    const out: OpenTurn[] = [];
+    for (const gameId of key === '' ? [] : key.split(' ')) {
+      const feature = gameId.split('.')[0];
+      const base = gameId.includes('.') ? `/${gameId.slice(feature.length + 1)}` : '';
+      const sealed = new Set(db.list(`${gameId}.match-sealed`).map((d) => d.id));
+      for (const doc of db.list<MatchDoc>(`${gameId}.matches`)) {
+        if (doc.locked || !isMatchDoc(doc.data, gameId) || !lockedIn(toView(doc, meId), sealed).myTurn) continue;
+        out.push({ gameId, feature, matchId: doc.id, at: doc.data.updatedAt, link: link(feature, `${base}${matchPath(doc.id)}`) });
+      }
+    }
+    return out.sort((a, b) => a.at - b.at || (a.matchId < b.matchId ? -1 : 1));
+    // `version` stands for the documents read above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, meId, version]);
 }

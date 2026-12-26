@@ -10,8 +10,9 @@ import { cellCenter, fitBoard, useCalmEffects } from '@/kits/arcade-board-kit';
 import { ObjectiveBar, SG_SIZE, SwapBoard, type Move, type SgState } from '@/kits/arcade-seaglass-kit';
 import { copy } from '../../content/copy';
 import { takeBack, useVoyageSettings } from '../../data/store';
+import { KEEP_ASK_MOVES } from '../../logic/constants';
 import type { AttemptRun } from '../../logic/attempt';
-import { levelFor } from '../../logic/levels';
+import { chartLevel } from '../../logic/levels';
 import { moveCaption, replayRescue } from '../../logic/rescue';
 import type { RescueDoc } from '../../logic/types';
 import { NoteBubble } from '../bits';
@@ -37,6 +38,7 @@ export function ReplayView({ rescue, me, partner, saved }: { rescue: Doc<RescueD
   const [at, setAt] = useState(frames.length ? 0 : -1);           // the move being shown; -1 = finished
   const [mark, setMark] = useState<Move | null>(null);
   const [captions, setCaptions] = useState<string[]>([]);
+  const [taking, setTaking] = useState(false);
   const wasBusy = useRef(false);
   const speed = replayFast ? 0.5 : 1;
 
@@ -73,12 +75,18 @@ export function ReplayView({ rescue, me, partner, saved }: { rescue: Doc<RescueD
   const arrived = mine && !data.seen;
   useEffect(() => { if (arrived) sfx.play('notify'); }, [arrived]);
   const take = async (): Promise<void> => {
-    if (saved && saved.level !== undefined && saved.level !== data.level && saved.state.status === 'playing') {
+    // The board that went out is the one coming back. Any other board in the slot, begun in earnest, is worth a question.
+    if (saved?.level !== undefined && saved.rescueId !== rid && saved.state.status === 'playing' && saved.state.movesMade >= KEEP_ASK_MOVES) {
       const ok = await confirmDialog({ title: copy.replaceTitle, body: copy.replayReplaces(saved.level), confirmLabel: 'Take it from here', cancelLabel: 'Not yet' });
       if (!ok) return;
     }
-    takeBack(rid, data, replay, saved, levelFor(data.level)?.moves ?? final.level.moves);
-    nav.go(`/level/${data.level}?play=1`, { replace: true });
+    setTaking(true);
+    try {
+      // The comfort of a board that is no longer saved here is read off its moves, so the plain level has to be at hand.
+      const base = saved?.rescueId === rid ? final.level : await chartLevel(data.level).catch(() => final.level);
+      takeBack(rid, data, replay, saved, base.moves);
+      nav.go(`/level/${data.level}?play=1`, { replace: true });
+    } finally { setTaking(false); }
   };
 
   const last = captions[captions.length - 1];
@@ -87,12 +95,12 @@ export function ReplayView({ rescue, me, partner, saved }: { rescue: Doc<RescueD
       title={mine ? `${name} took the wheel` : `Sent back to ${name}`} subtitle={`Level ${data.level}`} back tone="play" scroll={false}
       footer={(
         <div className="flex flex-col gap-2">
-          {arrived ? <Button block size="lg" variant={over ? 'primary' : 'secondary'} onClick={() => void take()}>Take it from here</Button>
+          {arrived ? <Button block size="lg" variant={over ? 'primary' : 'secondary'} loading={taking} onClick={() => void take()}>Take it from here</Button>
             : <Button block size="lg" onClick={() => nav.go('/map', { replace: true })}>Back to the chart</Button>}
         </div>
       )}
     >
-      <div className="mx-auto flex h-full max-w-md flex-col gap-2 pb-2" data-testid="sgv-replay" data-over={over}>
+      <div className="mx-auto flex h-full w-full max-w-md flex-col gap-2 pb-2" data-testid="sgv-replay" data-over={over}>
         {mine ? data.backNote && <NoteBubble member={partner} note={data.backNote} /> : <p className="text-ink-2">Here is what you did with it.</p>}
         {!replay.faithful && <p className="text-sm text-ink-2">The moves could not be replayed here, so this is the board as it came back.</p>}
         <div className="flex flex-wrap items-center gap-2">

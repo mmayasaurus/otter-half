@@ -12,7 +12,7 @@ import {
 } from '../index';
 
 export const PICNIC: UsRef = { module: 'us-lists', kind: 'demo', id: 'picnic', title: 'Picnic at the old pier', emoji: '🧺' };
-const ABSENT: UsRef = { module: 'us-almanac', kind: 'date', id: 'x', title: 'Something from a feature that is not here' };
+const ABSENT: UsRef = { module: 'us-demo-absent', kind: 'date', id: 'x', title: 'Something from a feature that is not here' };
 const job = (id: string, title: string): UsRef => ({ module: 'us-lists', kind: 'job', id, title, emoji: '🧽' });
 
 const query = new URLSearchParams(window.location.search);

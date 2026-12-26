@@ -120,8 +120,11 @@ export interface HomeWiring {
   useSky?: (memberId: MemberId) => { badge: ReactElement; label: string } | null;
   /** Hook. Season for the scene tint. Default: month plus the `hemisphere` device pref. */
   useSeason?: () => SeasonId;
-  /** Hook. False when my presence level in the Locker is the private one ("napping"). Default: always true. */
-  usePresenceShared?: () => boolean;
+  /**
+   * Hook. False when my presence level in the Locker is the private one ("napping"); null while it is not known yet
+   * (what I published last then stays). Default: always true.
+   */
+  usePresenceShared?: () => boolean | null;
   links?: Partial<HomeLinks>;
 }
 

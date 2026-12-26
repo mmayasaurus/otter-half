@@ -23,11 +23,11 @@ describe('the loader', () => {
     const loader = createLoader({ read, onFirstLoad, onLoaded });
     const [one, two] = await Promise.all([loader.load('five'), loader.load('five')]);
     expect(two).toBe(one);
-    expect(read).toHaveBeenCalledTimes(5);
+    expect(read).toHaveBeenCalledTimes(6);
     const core = await loader.load();
     expect(core.scope).toBe('core');
     expect(await loader.load('five')).toBe(core);
-    expect(read).toHaveBeenCalledTimes(5 + 9);
+    expect(read).toHaveBeenCalledTimes(6 + 10);
     expect(onFirstLoad).toHaveBeenCalledTimes(1);
     expect(onLoaded).toHaveBeenCalledTimes(2);
     expect(core.version).toBe(one.version);

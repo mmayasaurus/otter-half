@@ -1,9 +1,10 @@
 // Words on result pages: two nets side by side, the ones that got away, and a small board that draws any of them.
-import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { motion, useInView } from 'motion/react';
 import { sfx, useReducedMotion } from '@/core/fx';
 import { useMe, useMembers, usePartner, type Member } from '@/core/sdk';
-import { Avatar, Badge, Button, Card, Section } from '@/core/ui';
+import { Avatar, Badge, Button, Card, cx, IconButton, Section } from '@/core/ui';
 import { TRACE_SCORE, useFinds, useLexicon, type Dictionary } from '@/kits/word-kit';
 import { TraceGrid, VouchInbox } from '@/kits/word-play-kit';
 import { GOT_AWAY_LINE } from '../data/copy';
@@ -13,18 +14,21 @@ import type { BoardPayload } from '../logic/types';
 
 const STEP_MS = 170;
 
-/** Draws a word letter by letter with a rising tone. */
-export function MiniTrace({ board, word, owner }: { board: BoardPayload; word: string; owner?: string }) {
+/** Draws a word letter by letter with a rising tone, once it is on screen. `beside` puts the word to the right of a smaller board. */
+function MiniTrace({ board, word, owner, beside = false }: { board: BoardPayload; word: string; owner?: string; beside?: boolean }) {
   const me = useMe();
   const still = useReducedMotion();
   const path = useMemo(() => findPath(board, word), [board, word]);
   const [shown, setShown] = useState(still ? 99 : 1);
+  const box = useRef<HTMLDivElement>(null);
+  const seen = useInView(box, { once: true, amount: 0.6 });
   useEffect(() => {
     if (still || !path) {
       setShown(99);
       return;
     }
     setShown(1);
+    if (!seen) return;
     let step = 1;
     const timer = setInterval(() => {
       if (step >= path.length) {
@@ -36,14 +40,28 @@ export function MiniTrace({ board, word, owner }: { board: BoardPayload; word: s
       setShown(step);
     }, STEP_MS);
     return () => clearInterval(timer);
-  }, [path, still]);
+  }, [path, still, seen]);
   return (
-    <div className="mx-auto w-full max-w-[220px]" data-testid="mini-trace" data-word={word}>
-      <TraceGrid
-        size={board.size} cells={board.cells} mode="adjacent" disabled preview={false} onCommit={() => undefined}
-        label={`${word} on the board`} highlights={path ? [{ path: path.slice(0, shown), owner: owner ?? me.id, tone: 'found' }] : []}
-      />
-      <p className="mt-1 text-center font-display text-lg font-bold" aria-live="polite">{word.toUpperCase()} <span className="nums text-ink-2">+{TRACE_SCORE(word.length)}</span></p>
+    <div ref={box} className={beside ? 'flex items-center gap-3' : 'mx-auto w-full max-w-[220px]'} data-testid="mini-trace" data-word={word}>
+      <div className={beside ? 'w-36 shrink-0' : undefined}>
+        <TraceGrid
+          size={board.size} cells={board.cells} mode="adjacent" disabled preview={false} onCommit={() => undefined}
+          label={`${word} on the board`} highlights={path ? [{ path: path.slice(0, shown), owner: owner ?? me.id, tone: 'found' }] : []}
+        />
+      </div>
+      <p className={cx('min-w-0 font-display text-lg leading-tight font-bold wrap-anywhere', !beside && 'mt-1 text-center')} aria-live="polite">
+        {word.toUpperCase()} <span className={cx('nums text-ink-2', beside && 'block')}>+{TRACE_SCORE(word.length)}</span>
+      </p>
+    </div>
+  );
+}
+
+/** Any word tapped on a result page, held at the bottom of the screen until it is put away. Goes last in its column. */
+export function WordPeek({ board, word, owner, onClose }: { board: BoardPayload; word: string; owner?: string; onClose(): void }) {
+  return (
+    <div className="sticky bottom-2 z-10 rounded-card border border-line bg-surface p-3 pr-14 shadow-pop" data-testid="word-peek">
+      <MiniTrace board={board} word={word} owner={owner} beside />
+      <div className="absolute top-1.5 right-1.5"><IconButton label="Put the board away" icon={X} onClick={onClose} /></div>
     </div>
   );
 }
@@ -92,11 +110,12 @@ export function WordColumns({ mine, theirs, picked, onPress }: { mine: readonly 
 }
 
 const FIRST_MISSED = 12;
-export function GotAway({ words, picked, onPress }: { words: readonly string[]; picked: string | null; onPress(w: string): void }) {
+export function GotAway({ board, words, picked, onPress }: { board: BoardPayload; words: readonly string[]; picked: string | null; onPress(w: string): void }) {
   const [all, setAll] = useState(false);
   const shown = all ? words : words.slice(0, FIRST_MISSED);
   return (
     <Section title="The ones that got away" description={words.length ? GOT_AWAY_LINE : 'Nothing common got away. Extraordinary.'}>
+      {words.length > 0 && <div className="mb-3"><MiniTrace board={board} word={words[0]} /></div>}
       <div className="flex flex-wrap gap-1.5" data-testid="got-away">
         {shown.map((w) => <WordChip key={w} word={w} picked={picked === w} onPress={onPress} />)}
       </div>

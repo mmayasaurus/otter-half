@@ -794,6 +794,34 @@ describe('LiveEngine — nobody is left stranded', () => {
     expect(view(b)).toMatchObject({ phase: 'playing', solo: false });
   });
 
+  it('asking for the lobby is remembered: the host may be gone without anyone knowing yet, or miss the message', () => {
+    const { a, b } = playing();
+    run(ROUND_MS + 200);
+    hub.setUp('amy', false); // vanished without a goodbye
+    b.reset();
+    run(100);
+    expect(view(b).phase).toBe('ended');
+    run(4000);
+    expect(view(b)).toMatchObject({ phase: 'lobby', isHost: true, partnerConnected: false });
+    hub.setUp('amy', true);
+    run(1500);
+    expect(view(a).isHost).toBe(false);
+    expect(view(a).phase).toBe('lobby');
+
+    // A lost message to a host who is still there is simply asked again.
+    a.setReady(true);
+    b.setReady(true);
+    run(3200 + ROUND_MS + 200);
+    expect(view(a).phase).toBe('ended');
+    hub.dropWhen((m) => (m as { t: string }).t === 'rq');
+    a.reset();
+    run(100);
+    hub.dropWhen(null);
+    run(1500);
+    expect(view(a)).toMatchObject({ phase: 'lobby', isHost: false });
+    expect(view(b)).toMatchObject({ phase: 'lobby', isHost: true });
+  });
+
   it('a partner who says hello and vanishes before hosting does not leave me waiting for ever', () => {
     const b = make('bo', 'amy');
     b.start();

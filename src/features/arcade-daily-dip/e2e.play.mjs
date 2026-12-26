@@ -21,12 +21,14 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   /** An in-app visit: what a tap on a link does, without the cost of a cold start. */
   const visit = (page, sub) => page.evaluate((path) => window.history.pushState({ ohDepth: 1 }, '', path), `/f/arcade-daily-dip${sub === '/' ? '' : sub}`);
   /** Any game may be the day's pick, so scores are a share of the variant's middling run. */
-  const dip = async (page, which, share) => {
+  const dip = async (page, share, midway = async () => {}) => {
     await visit(page, '/dev');
-    const field = page.getByLabel(`Score for ${which}`);
+    const field = page.getByLabel('Score');
+    await field.waitFor();
+    await midway();
     await field.fill(String(Math.round(Number(await field.getAttribute('placeholder')) * share)));
-    await page.getByTestId(`dev-${which}`).tap();
-    await expect(page.getByTestId(`dev-${which}-note`)).toHaveText('counted as daily', { timeout: 20_000 });
+    await page.getByTestId('dev-today').tap();
+    await expect(page.getByTestId('dev-note')).toHaveText('counted as daily', { timeout: 20_000 });
   };
 
   if (await a.getByTestId('dip-today-empty').or(today(a)).first().waitFor({ timeout: 60_000 }).then(() => a.getByTestId('dip-today-empty').isVisible())) {
@@ -62,10 +64,9 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await visit(a, '/');
   });
 
-  await step('midnight passes for B, who dipped alone: a solo reveal, once', async () => {
-    await travel(b, late);
+  await step('midnight passes in the middle of B\'s dip, and A has not dipped: a solo reveal, once', async () => {
+    await dip(b, 1, () => travel(b, late));
     await reload(b);
-    await dip(b, 'yesterday', 1);
     await visit(b, '/');
     await b.getByTestId('dip-yesterday').getByRole('button').tap();
     await expect(b.getByTestId('dip-ceremony')).toHaveAttribute('data-kind', 'solo');
@@ -80,19 +81,19 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await expect(b.getByTestId('dip-yesterday')).toHaveCount(0);
   });
 
-  await step('A, still on the day before, dips too: a late pair for both, with no Pearl', async () => {
+  await step('A, still on the day before, dips too: a late pair for both, Pearl and all', async () => {
     await state(a, 'open-partner-in');
-    await dip(a, 'today', 0.9);
+    await dip(a, 0.9);
     await visit(a, '/');
     await state(a, 'pair-ready');
     const chip = b.getByTestId('dip-unopened').getByRole('button');
-    await expect(chip).toContainText(`${pair.a.name} caught up on`, { timeout: 25_000 });
+    await expect(chip).toContainText(new RegExp(`${pair.a.name}’s \\w+ dip came in`), { timeout: 25_000 });
     await shot('late-pair-waits');
     await chip.tap();
     await b.getByTestId('reveal-open').tap();
     await expect(b.getByRole('button', { name: 'Skip' })).toBeFocused();
     await b.getByRole('button', { name: 'Skip' }).tap();
-    await expect(b.getByTestId('reveal-caption')).toContainText('Late dips earn Shells');
+    await expect(b.getByTestId('reveal-caption')).toHaveText('This one came in on a later tide. The pearl and the shell still count.');
     await expect(b.getByTestId('reveal-spoken')).toContainText('Pair score');
     await shot('late-reveal', { only: 'b' });
   });
@@ -117,7 +118,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
 
   let mine = '';
   await step('A dips: sealed for A, a closed shell with no score for B', async () => {
-    await dip(a, 'today', 1.17);
+    await dip(a, 1.17);
     await visit(a, '/');
     await state(a, 'sealed');
     mine = await a.getByTestId('dip-mine').innerText();
@@ -137,7 +138,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   await shot('hub-sealed');
 
   await step('B dips: both shells are ready and neither phone shows a score', async () => {
-    await dip(b, 'today', 1.02);
+    await dip(b, 1.02);
     await visit(b, '/');
     await state(a, 'pair-ready');
     await state(b, 'pair-ready');

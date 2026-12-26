@@ -1,7 +1,7 @@
 // One board, two phones (spec 11.4): a 6 × 6 board with four checkers a side; any piece may step to an empty
 // neighbour. No turns, no winner. Every step is one compare-and-set write, so two moves at once are one move.
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
-import { ConflictError, OfflineError, db, useDoc, useMe, useSession, useSpace } from '@/core/sdk';
+import { ConflictError, OfflineError, db, useConnection, useDoc, useMe, useSession, useSpace } from '@/core/sdk';
 import { Button, Screen, toast } from '@/core/ui';
 import { BOARD_LOOKS, Board, squareGrid, useBoardAnimator, useSelectMove, type BoardAnim, type Mark, type Token } from '..';
 import { useComfort } from '@/kits/table-core-kit';
@@ -13,6 +13,8 @@ const START: Token[] = [1, 3, 5, 8].map((cell, i): Token => ({ id: `d${i}`, cell
 const QUICKER = 'The other phone was quicker. Here is the board as it stands.';
 
 interface BenchDoc { n: number; by: string; tokens: Token[]; last: BoardAnim[] }
+/** Two phones can both make step 5: a step is its number and who took it. */
+const stepOf = (d: BenchDoc | null | undefined): string | null => (d ? `${d.n} by ${d.by}` : null);
 
 export function SharedBoard({ id }: { id: string }): ReactElement {
   const { status } = useSession();
@@ -28,17 +30,20 @@ function Bench({ id }: { id: string }): ReactElement {
   const { doc, data, loading } = useDoc<BenchDoc>(BENCH, id);
   const [shown, setShown] = useState<BenchDoc | null>(null);
   const [trying, setTrying] = useState<{ n: number; token: string; from: number; to: number } | null>(null);
+  const { online } = useConnection();
   const [note, setNote] = useState('Tap a piece, then a square.');
-  const anim = useBoardAnimator(comfort.speed, { until: shown?.n });
-  const playing = useRef(0);
+  const anim = useBoardAnimator(comfort.speed, { until: stepOf(shown) });
+  const playing = useRef<string | null>(null);
 
   useEffect(() => {
-    if (loading) return;
-    void db.load(BENCH).then(() => {
+    if (loading || data || !online) return;
+    void db.load(BENCH).then(async () => {
       if (db.get(BENCH, id)) return;
-      db.set(BENCH, id, { n: 0, by: me.id, tokens: START, last: [] } as never, { ifRev: 0 }).catch(ignoreRace);
+      await db.set(BENCH, id, { n: 0, by: me.id, tokens: START, last: [] } as never, { ifRev: 0 });
+    }).catch((e: unknown) => {
+      if (!(e instanceof OfflineError)) ignoreRace(e); // offline: tried again when the connection returns
     });
-  }, [id, loading, me.id]);
+  }, [id, loading, data, online, me.id]);
 
   // Follow the document: the newest step is animated, anything older is simply shown.
   const pawOf = useCallback((by: string) => {
@@ -46,13 +51,26 @@ function Bench({ id }: { id: string }): ReactElement {
     return by === me.id || !mover ? null : { fur: mover.otter.fur, belly: mover.otter.belly };
   }, [members, me.id]);
   useEffect(() => {
-    if (!data || shown?.n === data.n || playing.current === data.n) return;
+    const step = stepOf(data);
+    if (!data || playing.current === step) return;
+    if (playing.current !== null) {
+      // The step on the board was refused, or overtaken, while it was still being played.
+      playing.current = null;
+      anim.release();
+      setShown(data);
+      return;
+    }
+    if (stepOf(shown) === step) return;
     if (!shown || data.n !== shown.n + 1) {
       setShown(data);
       return;
     }
-    playing.current = data.n;
-    void anim.run(data.last, { paw: pawOf(data.by) }).then(() => setShown(data));
+    playing.current = step;
+    void anim.run(data.last, { paw: pawOf(data.by) }).then(() => {
+      if (playing.current !== step) return;
+      playing.current = null;
+      setShown(data);
+    });
   }, [data, shown, anim, pawOf]);
 
   const tokens = shown?.tokens ?? [];
@@ -64,7 +82,10 @@ function Bench({ id }: { id: string }): ReactElement {
     say: setNote,
   });
   // The board moved on underneath a move that was only lined up.
-  if (trying && shown && trying.n !== shown.n) setTrying(null);
+  if (trying && shown && trying.n !== shown.n) {
+    setTrying(null);
+    setNote(QUICKER);
+  }
 
   const play = async (): Promise<void> => {
     if (!trying || !doc || !data) return;

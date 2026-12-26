@@ -207,7 +207,15 @@ export default async function ({ a, b, shot, step, expect, log }) {
     await expect(part(b, 'keep').locator('[data-keepsakes]')).toContainText(PICNIC);
     await part(b, 'skies').getByRole('button', { name: 'You two' }).click();
     await expect(b.getByRole('dialog').getByRole('radio', { name: 'Wednesday' })).toBeChecked();
-    await expect(a.getByRole('status', { name: "Will sync when you're back online" })).toHaveCount(1); // only the art sample
+    const waves = (where) => where.getByRole('status', { name: "Will sync when you're back online", includeHidden: true });
+    await expect(waves(a.getByRole('dialog'))).toHaveCount(0); // the comment
+    await expect(waves(part(a, 'keep'))).toHaveCount(0); // the keepsake
+    await a.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(a.getByRole('dialog')).toHaveCount(0);
+    await part(a, 'skies').getByRole('button', { name: 'You two' }).click();
+    await expect(a.getByRole('dialog').getByRole('radio', { name: 'Wednesday' })).toBeChecked();
+    await expect(waves(a.getByRole('dialog'))).toHaveCount(0); // the profile
+    await expect(waves(a.locator('body'))).toHaveCount(2); // the two samples in the art card, and nothing else
   });
   await shot('back-online');
 }

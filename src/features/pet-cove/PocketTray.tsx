@@ -5,8 +5,8 @@ import { floatText, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { OfflineError } from '@/core/sdk';
 import { notify } from '@/core/services';
-import { Button, EmptyState, Section, Sheet, Stack, cx, toast } from '@/core/ui';
-import { DEFAULT_WRAP, ItemArt, ItemCard, itemName, openGift, usePocket } from '@/kits/pet-goods-kit';
+import { Button, EmptyState, Section, Sheet, Skeleton, Stack, cx, toast } from '@/core/ui';
+import { DEFAULT_WRAP, ItemArt, ItemCard, itemName, openGift, useGoodsReady, usePocket } from '@/kits/pet-goods-kit';
 import type { ItemMeta } from '@/kits/pet-goods-kit';
 import { OtterAvatar } from '@/kits/pet-otter-kit';
 import { welcomeWaiting } from './first/firstRun';
@@ -49,9 +49,17 @@ export function Tray({ waiting }: { waiting: Waiting[] }): ReactNode {
 interface Opened { items: { key: string; itemId: string; variant?: string; meta?: ItemMeta }[]; note?: string; from: string }
 
 export function PocketSheet({ giftId, open, onClose }: { giftId: string; open: boolean; onClose(): void }): ReactNode {
+  const gifts = usePocket();
+  const loaded = useGoodsReady();
+  // After a reload the pocket needs a moment to fill: only then may the sheet say that nothing is there. Once a
+  // parcel is on screen it stays, because opening it takes it out of the pocket.
+  const known = useRef('');
+  if (giftId && (giftId === 'welcome' || loaded || gifts.some((g) => g.id === giftId))) known.current = giftId;
   return (
     <Sheet open={open} onClose={onClose} size="full" tone="cove" label={S.leftForYou}>
-      {giftId && <Parcel key={giftId} giftId={giftId} onClose={onClose} />}
+      {giftId && (known.current === giftId
+        ? <Parcel key={giftId} giftId={giftId} onClose={onClose} />
+        : <div aria-hidden="true"><Skeleton height={280} /></div>)}
     </Sheet>
   );
 }

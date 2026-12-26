@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StageBadge, TraitBars } from './badges';
 import { FloatBackdrop } from './FloatBackdrop';
 import { Otter } from './Otter';
-import { OtterPairView } from './OtterPair';
+import { alike, OtterPairView } from './OtterPair';
 import { provisionalProfile } from './profile.logic';
 import { CORE_POSES, POSE_IDS } from './rig/poses';
 import { STAGES } from './stages';
@@ -51,15 +51,19 @@ describe('Otter', () => {
     tap(byRole('button', 'Kombu')[0]);
     expect(onTap).toHaveBeenCalledOnce();
   });
-  it('moves a breath through variables, without touching the drawing', () => {
+  it('moves a breath without touching the drawing, and lets go of it after', () => {
+    const drawn = (): string => container.innerHTML.replace(/ ?transform: [^;"]*;/g, '').replace(/ style=""/g, '');
     const { container, rerender } = render(<Otter look={LOOK} breath={0.2} previewLook={{ coat: 'kelp' }} />);
-    const svg = container.querySelector('svg')!;
-    const before = svg.innerHTML;
-    const first = svg.firstElementChild;
-    rerender(<Otter look={LOOK} breath={0.9} previewLook={{ coat: 'kelp' }} />);
-    expect(svg.style.getPropertyValue('--ok-r')).toBe('0.900');
-    expect(svg.innerHTML).toBe(before);
-    expect(svg.firstElementChild).toBe(first);
+    const before = drawn();
+    const belly = container.querySelector<SVGElement>('.ok-belly')!;
+    rerender(<Otter look={LOOK} breath={1} previewLook={{ coat: 'kelp' }} />);
+    expect(belly.style.transform).toBe('scale(1.0300, 1.0600)');
+    expect(container.querySelector('.ok-belly')).toBe(belly);
+    expect(drawn()).toBe(before);
+    rerender(<Otter look={LOOK} breath={1} pose="hug" previewLook={{ coat: 'kelp' }} />);
+    for (const el of container.querySelectorAll<SVGElement>('.ok-belly, .ok-rise, .ok-headrise, .ok-ripple')) expect(el.style.transform).not.toBe('');
+    rerender(<Otter look={LOOK} previewLook={{ coat: 'kelp' }} />);
+    expect([...container.querySelectorAll<SVGElement>('g')].filter((g) => g.style.transform !== '')).toEqual([]);
   });
   it('stands still when asked', () => {
     const { container } = render(<Otter look={LOOK} pose="cheer" animate={false} />);
@@ -85,6 +89,13 @@ describe('OtterPair', () => {
     }
     render(<OtterPairView scene="float" left={a} />);
     expect(byRole('img')[0]!.getAttribute('aria-label')).toContain('ready for your partner');
+  });
+  it('breathes as a raft, and redraws only for new data', () => {
+    const { container, rerender } = render(<OtterPairView scene="raft-up" left={a} right={b} faces={['calm', 'calm']} breath={0} />);
+    rerender(<OtterPairView scene="raft-up" left={{ ...a }} right={{ ...b }} faces={['calm', 'calm']} breath={1} />);
+    expect(container.querySelector<SVGElement>('.ok-raft-live')!.style.transform).toBe('rotate(1.200deg)');
+    expect(alike({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] })).toBe(true);
+    for (const other of [{ a: [1, { b: 3 }] }, { a: [1] }, { c: 1 }, { a: { 0: 1, 1: { b: 2 } } }, null]) expect(alike({ a: [1, { b: 2 }] }, other)).toBe(false);
   });
   it('tells which otter was tapped', () => {
     const onTap = vi.fn();

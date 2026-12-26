@@ -80,6 +80,11 @@ function TodayCard({ onEntry }: { onEntry(e: AlmanacEntry): void }): ReactElemen
   );
 }
 
+/** A row's second line with a badge under it: beside it, the badge would squeeze the words out at large text sizes. */
+function Noted({ line, note }: { line: string; note: string }): ReactElement {
+  return <span className="flex flex-col items-start gap-1.5"><span>{line}</span><Badge tone="accent">{note}</Badge></span>;
+}
+
 function BigRows(): ReactElement {
   const s = useSnap();
   const { paths, today, settings } = s;
@@ -100,8 +105,8 @@ function BigRows(): ReactElement {
   })();
   return (
     <Card padded={false}>
-      <ListRow leading="👣" clamp={false} title={t('year.paths')} subtitle={pathLine} onClick={() => go('/almanac/paths')} chevron
-        trailing={gifts > 0 ? <Badge tone="accent">{t('year.paths.gifts', { n: gifts })}</Badge> : undefined} />
+      <ListRow leading="👣" clamp={false} title={t('year.paths')} onClick={() => go('/almanac/paths')}
+        subtitle={gifts > 0 ? <Noted line={pathLine} note={t('year.paths.gifts', { n: gifts })} /> : pathLine} />
       <ListRow leading="🎏" clamp={false} title={t('year.days')} onClick={() => go('/almanac/days')}
         subtitle={next ? t('year.days.next', { label: next.label, date: longDate(nextOf(next, today).date) }) : t('year.days.empty')} />
       {raft && <ListRow leading="🛟" clamp={false} title={t('year.raft')} subtitle={raft} onClick={() => go('/almanac/raft-days')} />}
@@ -115,12 +120,12 @@ function EntryRow({ e, onEntry }: { e: AlmanacEntry; onEntry(e: AlmanacEntry): v
   const washed = e.kind === 'tide' && tideGifts.some((g) => g.tide.id === e.id && e.start <= g.day && g.day <= e.end);
   return (
     <ListRow
-      leading={e.icon} tone={entryTone(e)} clamp={false} title={e.title} subtitle={entryDates(e, today)} onClick={() => onEntry(e)}
+      leading={e.icon} tone={entryTone(e)} clamp={false} title={e.title} onClick={() => onEntry(e)}
       className={cx(e.end < today && 'opacity-80')}
+      subtitle={washed ? <Noted line={entryDates(e, today)} note={t('year.washed')} /> : entryDates(e, today)}
       trailing={
-        washed ? <Badge tone="accent">{t('year.washed')}</Badge>
-          : owned ? <span role="img" aria-label={t('year.inCove')} className="grid size-7 place-items-center rounded-full bg-good-soft text-ink"><Check size={16} strokeWidth={3} aria-hidden /></span>
-            : undefined
+        !washed && owned ? <span role="img" aria-label={t('year.inCove')} className="grid size-7 place-items-center rounded-full bg-good-soft text-ink"><Check size={16} strokeWidth={3} aria-hidden /></span>
+          : undefined
       }
     />
   );

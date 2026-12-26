@@ -27,8 +27,7 @@ function Sky({ part }: { part: DayPart }) {
   if (part === 'night') {
     return (
       <g>
-        <circle cx={318} cy={46} r={19} className="fill-pearl-soft dark:fill-pearl" />
-        <circle cx={326} cy={40} r={17} className="fill-primary-soft" />
+        <path d="M322 27.4A19 19 0 1 0 337 47 14 14 0 0 1 322 27.4z" className="fill-pearl/45 dark:fill-pearl" />
         {[
           [40, 30, 1.6],
           [96, 58, 1.1],

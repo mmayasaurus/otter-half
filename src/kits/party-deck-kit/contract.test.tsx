@@ -1,5 +1,5 @@
 // Acceptance item 1: the public API is exactly the specified one, and the README's examples compile against it.
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import * as kit from './index';
 import {
   CardMenu, DeckCompleteCeremony, defineDeck, lintDeck, needsMet, packActive, eligible, orderForCycle, pickDeal, surfacingDeck,
@@ -7,12 +7,14 @@ import {
   type Card, type CustomCard, type DealContext, type Dealt, type LintIssue,
 } from './index';
 
+vi.setConfig({ testTimeout: 60_000 });
+
 it('exports exactly the documented names', () => {
   expect(Object.keys(kit).sort()).toEqual([
     'BOTTLE_SLOTS', 'BottleEditor', 'CardMenu', 'ComfortPanel', 'DEPTH_NAMES', 'DeckCompleteCeremony', 'DeckLoadError',
     'DeckProgress', 'HEAT_NAMES', 'MOOD_LABELS', 'PackShelf', 'TOPIC_LABELS', 'bottleSlot', 'defineDeck', 'eligible', 'hash32',
     'lintDeck', 'needsMet', 'orderForCycle', 'packActive', 'pickDeal', 'surfacingDeck', 'tideName', 'useComfort',
-    'useCustomCards', 'useDeck', 'useDeckTotals', 'usePackToggles', 'useRaftFacts', 'useResolved', 'useTonight', 'wildcardDeck',
+    'useCustomCards', 'useDeck', 'useDeckTotals', 'useKnownDecks', 'usePackToggles', 'useRaftFacts', 'useResolved', 'useTonight', 'wildcardDeck',
   ]);
 });
 

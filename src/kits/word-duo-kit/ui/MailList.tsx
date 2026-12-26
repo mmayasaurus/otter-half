@@ -20,11 +20,11 @@ const WORD: Record<MailStatus, string> = { sent: S.mailNew, opened: S.mailOpened
 export function MailList({ items, perspective, onOpen, empty, kindLabel }: MailListProps) {
   const still = useReducedMotion();
   const { partner } = useDuoMembers();
-  const large = useLargeText();
+  const { large, ref } = useLargeText();
   if (items.length === 0) return <>{empty}</>;
   return (
     <Card padded={false}>
-      <ul className="divide-y divide-line">
+      <ul ref={ref} className="divide-y divide-line">
         {items.map((mail) => {
           const isNew = perspective === 'inbox' && mail.status === 'sent';
           const kind = kindLabel?.(mail.kind);

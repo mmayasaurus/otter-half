@@ -1,5 +1,6 @@
 // The Match kit definition. Both partners close their board in one simultaneous step, in any order.
 import { defineGame } from '@/core/match/game';
+import { owns, t } from './copy';
 import { closeBoard, outcome, setupState, whoIsOpen } from './rules';
 import type { KelpConfig, KelpMove, KelpState } from './rules';
 
@@ -14,6 +15,12 @@ export const game = defineGame<KelpState, KelpMove, KelpConfig>({
   move: (state, move, seat, { now }) => closeBoard(state, move, seat, now),
   result: outcome,
   summary: (s) => `${s.cfg.length} letters · ${s.seats.filter((x) => x.board.status !== 'open').length} of 2 boards in`,
+  // The inbox must not tell the ending before the curtain opens, nor that a partner is done while my board is open.
+  notice: ({ event, from, config, result, standard }) => {
+    if (event === 'start') return { title: t('noticeReady', { mes: owns(from.name) }), body: t('noticeReadyBody', { n: config.length }) };
+    if (event === 'over' && result?.reason !== 'resign') return { title: t('revealReady'), body: t('revealSub') };
+    return event === 'half' ? null : standard;
+  },
   // The whole duel is one simultaneous step, so calling it off before that step is still a real resignation.
   minMoves: 0,
   historyLimit: 2,

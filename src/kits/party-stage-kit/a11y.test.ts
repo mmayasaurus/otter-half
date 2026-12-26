@@ -68,11 +68,19 @@ describe('nodeText', () => {
   it('reads strings, numbers, arrays and nested host elements', () => {
     expect(nodeText('Kitchen')).toBe('Kitchen');
     expect(nodeText(42)).toBe('42');
-    expect(nodeText(['a', 1, null, false, 'b'])).toBe('a 1 b');
-    expect(nodeText(createElement('div', null, createElement('b', null, 'Window'), ' seat'))).toBe('Window  seat'.replace('  ', '  '));
+    expect(nodeText(['a ', 1, null, false, ' b'])).toBe('a 1 b');
+    expect(nodeText(createElement('div', null, createElement('b', null, 'Window'), ' seat'))).toBe('Window seat');
+  });
+  it('keeps inline pieces together and sets blocks apart', () => {
+    expect(nodeText(createElement('p', null, 'Sam', "'s pick"))).toBe("Sam's pick");
+    expect(nodeText(createElement('p', null, 3, '/', 5))).toBe('3/5');
+    expect(nodeText(createElement('p', null, 'un', createElement('b', null, 'sink'), 'able'))).toBe('unsinkable');
+    expect(nodeText(createElement('div', null, createElement('p', null, 'Tea'), createElement('p', null, 'because fog')))).toBe('Tea because fog');
+    expect(nodeText(createElement('p', null, 'one', createElement('br'), 'two'))).toBe('one two');
+    expect(nodeText(createElement('span', null, createElement('span', { className: 'mt-1 block' }, 'Tea'), 'hot'))).toBe('Tea hot');
   });
   it('walks fragments', () => {
-    expect(nodeText(createElement(Fragment, null, 'one', createElement('span', null, 'two')))).toBe('one two');
+    expect(nodeText(createElement(Fragment, null, 'one ', createElement('span', null, 'two')))).toBe('one two');
   });
   it('does not call function components', () => {
     let called = false;
@@ -101,6 +109,10 @@ describe('pageAnnouncement', () => {
     const host: Who = { id: 'h', name: 'Barnacle', color: '#000' };
     expect(pageAnnouncement({ text: 'A b c d!', highlights: [{ word: 'b', by: host }, { word: 'c', by: me }, { word: 'd', by: host }] }, 2, 3))
       .toBe('Page 3 of 3. A b c d! Words from Barnacle: b, d. Words from Alex: c.');
+  });
+  it('credits only words that are on the page', () => {
+    expect(pageAnnouncement({ text: 'A soggy hat.', highlights: [{ word: 'lantern', by: me }, { word: 'Soggy', by: me }] }, 0, 1))
+      .toBe('Page 1 of 1. A soggy hat. Words from Alex: soggy.');
   });
   it('ignores empty highlight words', () => {
     expect(pageAnnouncement({ text: 'Hi.', highlights: [{ word: ' ', by: me }] }, 0, 2)).toBe('Page 1 of 2. Hi.');

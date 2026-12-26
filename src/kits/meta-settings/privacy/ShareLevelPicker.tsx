@@ -30,7 +30,7 @@ export function ShareLevelPicker({ topic, compact }: { topic: PrivacyTopic; comp
         <p id={id} key={level} className="lk-fade text-sm text-ink-2">
           {ready ? topicLine(topic, level, partner) : str('privacy.loading')}
         </p>
-        {!compact && (topic === 'presence' || topic === 'purchases') && <p className="text-sm text-ink-2">{str(`privacy.also.${topic}`)}</p>}
+        {!compact && topic === 'purchases' && <p className="text-sm text-ink-2">{str('privacy.also.purchases')}</p>}
         {first && <p role="status" className="rounded-control bg-surface-2 px-3 py-2 text-sm text-ink">{str('privacy.fromNowOn')}</p>}
       </div>
       {line}

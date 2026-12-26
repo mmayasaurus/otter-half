@@ -54,6 +54,7 @@ export default function Flow({ who }: { who: Who }): ReactNode {
   const paired = who.partner !== null;
   const share = draft ? effectiveShare(draft, startingShare({ paired, state, roughStartsPrivate, usual }), paired) : 'me';
   const full = todayCount(entries, today) >= LIMITS.perDay;
+  const firstToday = todayCount(entries, today) === 0;
   const last = entries[0];
   const around = open ?? Boolean(draft?.tags.length || draft?.note || last?.tags.length || last?.note);
 
@@ -97,8 +98,8 @@ export default function Flow({ who }: { who: Who }): ReactNode {
           {state && (
             <>
               <WordCard draft={draft} set={set} entries={entries} state={state} />
-              <AroundCard draft={draft} set={set} open={around} onToggle={() => setOpen(!around)} />
-              <ShareCard draft={draft} set={set} state={state} share={share} who={who} />
+              <AroundCard draft={draft} set={set} open={around} firstToday={firstToday} onToggle={() => setOpen(!around)} />
+              <ShareCard draft={firstToday ? draft : { ...draft, intent: undefined }} set={set} state={state} share={share} who={who} />
             </>
           )}
         </Stack>

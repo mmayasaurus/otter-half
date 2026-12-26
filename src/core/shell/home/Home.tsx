@@ -18,7 +18,7 @@ import { BlockTitle, CATEGORY_STYLE, CountDot, FeatureIcon, TextAction } from '.
 import { TabIcon } from '../parts/icons';
 import { OtterScene } from './OtterScene';
 import { WalletPlank } from './WalletPlank';
-import { Today, Widgets } from './Widgets';
+import { Today, Widgets, WidgetsLoading } from './Widgets';
 import { InstallCard, InviteCard } from './HomeCards';
 import { sendWave } from './wave';
 
@@ -228,6 +228,7 @@ export function Home() {
         <Waiting features={features} />
         <QuickActions features={features} />
         <Today features={features} />
+        {loading && features.length === 0 && <WidgetsLoading />}
         <Widgets features={features} unread={inbox.unreadByFeature} recents={recents} />
         <ShellBlocks slot="home.cards" />
         <JumpBackIn features={features} />

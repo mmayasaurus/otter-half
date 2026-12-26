@@ -19,7 +19,7 @@ import { MINI_ROWS, drawMini } from '../render/mini';
 import { COLOR_NAMES } from '../render/well';
 import { COLS, COMFORT, GAME_ID, RULES_VERSION } from '../rules';
 import { ControlRows } from '../settings';
-import { createSim, receiveSwell, type SimEvent } from '../sim';
+import { createSim, dropSwells, receiveSwell, type SimEvent } from '../sim';
 import { HOW_TO_STEPS } from '../sketch';
 import { PlaySurface } from '../surface';
 import { useExit } from '../useExit';
@@ -121,7 +121,8 @@ function DuelRound({ link, partner, last, onRound, onQuit }: {
   const me = useMe();
   const [level] = useComfort(GAME_ID);
   const theirLevel = usePartnerComfort(GAME_ID);
-  const { seed, status } = link;
+  const { seed, status, startAt } = link;
+  const solo = link.solo === true;
   const linkRef = useRef(link);
   linkRef.current = link;
 
@@ -142,8 +143,13 @@ function DuelRound({ link, partner, last, onRound, onQuit }: {
   useEffect(() => {
     shownScore.current = 0;
     setScore(0);
-    setTheyPaused(false);
   }, [seed]);
+  // Every shared start wipes their pause, so a phone that vanished while paused cannot hold the round.
+  useEffect(() => setTheyPaused(false), [seed, startAt]);
+  // Carrying on alone: nothing more rolls in, and nothing goes out.
+  useEffect(() => {
+    if (solo) dropSwells(sim);
+  }, [solo, sim]);
 
   // ---- ending
   const ending = useRef<number | null>(null);
@@ -160,7 +166,7 @@ function DuelRound({ link, partner, last, onRound, onQuit }: {
   const { onEvent } = link;
   useEffect(() => onEvent((e) => {
     if (e.k === 'swell') {
-      if (ending.current === seed) return;
+      if (ending.current === seed || linkRef.current.solo) return;
       receiveSwell(sim, e.rows);
       sfx.tone(130, 0.3, { type: 'sine', volume: 0.5 });
       setSay(SAY.incoming(e.rows));
@@ -185,7 +191,8 @@ function DuelRound({ link, partner, last, onRound, onQuit }: {
     }
   }, [finish]);
   const onStep = useCallback(() => {
-    if (sim.outbox > 0) {
+    if (linkRef.current.solo) sim.outbox = 0;
+    else if (sim.outbox > 0) {
       linkRef.current.send({ k: 'swell', rows: Math.min(8, sim.outbox) });
       sim.outbox = 0;
     }
@@ -200,10 +207,16 @@ function DuelRound({ link, partner, last, onRound, onQuit }: {
     }
   }, [sim]);
 
+  const pausedNow = useRef(false);
   const pause = (on: boolean): void => {
+    pausedNow.current = on;
     setPaused(on);
-    if (status === 'playing' && !link.solo) link.send({ k: 'pause', on });
+    if (status === 'playing' && !solo) link.send({ k: 'pause', on });
   };
+  // The new start wiped my pause over there. If my sheet is still open, say so again.
+  useEffect(() => {
+    if (status === 'playing' && pausedNow.current && !linkRef.current.solo) linkRef.current.send({ k: 'pause', on: true });
+  }, [status, startAt]);
 
   // ---- a long pause on the other side
   const [patience, setPatience] = useState(0);

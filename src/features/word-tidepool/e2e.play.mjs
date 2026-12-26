@@ -151,6 +151,15 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, r
   });
   await shot('result');
   await shot('result-full', { only: 'b', fullPage: true });
+  await step('any word on the page can be seen on the board', async () => {
+    const chip = tid(b, 'shared').getByRole('button').first();
+    await chip.click();
+    await expect(tid(b, 'word-peek')).toBeVisible();
+    await b.waitForTimeout(1200);
+    await shot('word-peek', { only: 'b' });
+    await press(b, 'Put the board away');
+    await expect(tid(b, 'word-peek')).toHaveCount(0);
+  });
 
   await step('the result is written once, and a reload repeats nothing', async () => {
     const feedOf = async () => (await docs(a, 'core.inbox')).filter((d) => JSON.stringify(d.data).includes('Results are in')).length;

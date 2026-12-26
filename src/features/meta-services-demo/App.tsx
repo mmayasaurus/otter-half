@@ -10,11 +10,12 @@ import { WalletSection } from './WalletSection';
 
 export default function App() {
   const nav = useNav();
-  const note = nav.match('/note');
+  // Notes and waves link to their own paths: an item that links to the screen already open is read on arrival.
+  const cameFrom = nav.match('/note') ? 'a note' : nav.match('/wave') ? 'a wave' : null;
   return (
     <Screen
       title="Services demo"
-      subtitle={note ? 'You followed the link in a note' : 'What the two of you share'}
+      subtitle={cameFrom ? `You followed the link in ${cameFrom}` : 'What the two of you share'}
     >
       <Stack gap={6}>
         <WalletSection />

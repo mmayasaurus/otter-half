@@ -807,7 +807,7 @@ name rare holes, four rule sets, and hole cards that never say the same thing tw
 - **Targets.** My cells are at least 51 × 72 px, piles 62 × 87, strip buttons 44 px high.
 - **200 % text.** The strip may wrap to two lines and my grid shrinks to its 72 px minimum. Labels under the
   piles are dropped before anything overlaps; their accessible names stay.
-- **Settings.** `def.comfort = { cards: true }` shows the card toggles. There are no game-specific settings.
+- **Settings.** `def.comfort = { cards: CARD_OPTIONS }` shows the card toggles. There are no game-specific settings.
 
 ---
 

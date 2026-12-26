@@ -4,6 +4,7 @@ import { useNav } from '@/core/nav';
 import { useCollection } from '@/core/sdk';
 import { Button, Card, EmptyState, ListRow, PartnerGate, Screen, TabPanel, Tabs } from '@/core/ui';
 import { MailList, useBothPlayedTally, usePuzzleMail, useRaftDay } from '@/kits/word-duo-kit';
+import type { PuzzleMail } from '@/kits/word-duo-kit';
 import { DAILY_COLL, DAYS_COLL, MODULE, dailyKey } from '../config';
 import { copy } from '../data/copy';
 import { rankName } from '../data/ranks';
@@ -12,6 +13,7 @@ import { PlumbMark } from '../components/Sheets';
 import { shortDate } from '../components/parts';
 import { localIds } from '../hooks/local';
 import { useFirstDay } from '../hooks/useFirstDay';
+import { useGiftCounts } from '../hooks/useGiftCounts';
 import { usePeople } from '../hooks/usePeople';
 import { FLAG } from '../logic/day';
 import { addDays, dayNumber, isDayKey } from '../logic/ring';
@@ -132,6 +134,10 @@ function Tallies({ finals, people }: { finals: [DayKey, DayFinal][]; people: Ret
 function Gifts() {
   const nav = useNav();
   const mail = usePuzzleMail<GiftPub, GiftSecret>(MODULE);
+  const counts = useGiftCounts([...mail.inbox, ...mail.sent]);
+  // The kit's list has one label per kind; every ring here is a ring, so the label says how far it has got instead.
+  const labelled = (items: readonly PuzzleMail<GiftPub>[]): PuzzleMail<GiftPub>[] =>
+    items.map((m) => ({ ...m, kind: counts.get(m.id) ? copy.mailWords(counts.get(m.id) ?? 0) : '' }));
   return (
     <PartnerGate>
       {(partner) => {
@@ -141,10 +147,10 @@ function Gifts() {
         return (
           <div className="flex flex-col gap-5">
             {mail.inbox.length > 0 && (
-              <section><h2 className="mb-2 font-display text-xl text-ink">{copy.received}</h2><MailList items={mail.inbox} perspective="inbox" onOpen={open} empty={null} /></section>
+              <section><h2 className="mb-2 font-display text-xl text-ink">{copy.received}</h2><MailList items={labelled(mail.inbox)} kindLabel={(label) => label} perspective="inbox" onOpen={open} empty={null} /></section>
             )}
             {mail.sent.length > 0 && (
-              <section><h2 className="mb-2 font-display text-xl text-ink">{copy.sent}</h2><MailList items={mail.sent} perspective="sent" onOpen={open} empty={null} /></section>
+              <section><h2 className="mb-2 font-display text-xl text-ink">{copy.sent}</h2><MailList items={labelled(mail.sent)} kindLabel={(label) => label} perspective="sent" onOpen={open} empty={null} /></section>
             )}
             {make}
           </div>

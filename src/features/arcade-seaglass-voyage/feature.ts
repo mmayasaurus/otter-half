@@ -3,7 +3,7 @@ import { defineFeature } from '@/core/registry';
 export default defineFeature({
   id: 'arcade-seaglass-voyage',
   title: 'Sea Glass Voyage',
-  tagline: 'One long chart, sailed by the two of you',
+  tagline: 'One sea chart, sailed by two',
   icon: '⛵',
   load: () => import('./App'),
   widget: () => import('./Widget'),

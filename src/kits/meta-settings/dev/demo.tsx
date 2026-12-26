@@ -10,6 +10,7 @@ import { TOPICS } from '../privacy/levels';
 import { SHARE_ORDER } from '../index';
 import { topicLine } from '../privacy/map-lines';
 import { Qr } from '../recovery/Qr';
+import { WordInputs } from '../recovery/WordInputs';
 import { linkAddress, showLinkCode } from '../recovery/linkCode';
 import {
   ActionRow, ChoiceRow, HoldButton, InfoNote, LinkRow, SegmentRow, SettingsGroup, SwitchRow, TimeRow,
@@ -49,10 +50,12 @@ function Rows(): ReactElement {
 
 function Recovery(): ReactElement {
   const code = 'K7QM2XWD';
+  const [words, setWords] = useState<readonly string[]>(['pebble', 'pe', '', '', '', '']);
   return (
     <div className="flex flex-col gap-4 text-center">
       <p className="nums font-display text-3xl">{showLinkCode(code)}</p>
       <Qr value={linkAddress(location.origin, code)} label="Demo code" />
+      <div className="text-left"><WordInputs value={words} onChange={setWords} /></div>
     </div>
   );
 }

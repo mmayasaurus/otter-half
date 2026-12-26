@@ -77,7 +77,7 @@ What this design does to keep it moving:
 3. **Your last card plays itself.** Same mechanism.
 4. **The show is not a turn.** The commit that lays the last card counts all three hands, moves the pegs and
    deals the next six cards. Each partner reads the count when they next look, and can discard in that visit.
-5. "To 61" is presented as the game for playing in bits (6.1).
+5. "To 61" is presented as the game for playing in bits (6.1) and is preselected (`defaultPresetId: 'quick'`) until the couple save Our Rules.
 
 About 26 % of all moves are automatic†.
 
@@ -233,7 +233,7 @@ panel. Counting never waits for the partner, and a match that ends in the show h
 | State | What is drawn |
 |---|---|
 | Loading, error, shelved, missing | the shell |
-| First match ever, no hints seen | coach lines (6.5) in the shell's caption, for the first three matches |
+| Learner hints on, I hesitate for six seconds | one coach line (6.5) in the shell's caption |
 | Empty lobby | shell; our blurb and the "To 61" preset are the invitation |
 | Match over | final table with both remaining hands revealed; the last show panel (if any) is behind the result card and opens from **Look at the board** |
 
@@ -582,10 +582,14 @@ A hand of 0 shows one of eight lines, picked by `(dealNo + seat) % 8`. 19 is imp
 `nothing` "Nothing in that mix. Try another." · `already` "Got that one already." · `longer-run` "There's a longer run hiding in there." ·
 `flush-cut` "The cut card matches too. Add it for five." · `crib-flush` "A crib needs all five in one suit."
 
-### 6.5 Coach lines (learner hints, first three matches)
+### 6.5 Coach lines (learner hints)
+
+The first three come from a pure `coach(view, me)`, `null` in every other position; the shell decides when to show one. The last two depend on
+what is lifted or open on this phone, so the View says them with `ViewProps.say(line)`, once per match each, only while hints are on
+(core's `useLearnerHints`). `coach` receives no names, so its lines use none.
 
 - Discard, my crib: "It's your crib, so be generous to it. Pairs and fives are nice."
-- Discard, their crib: "This crib is Robin's. Try not to gift a five or a pair."
+- Discard, their crib: "This crib is theirs. Try not to gift a five or a pair."
 - Leading: "A four or lower is a safe start: nobody can make 15 from it."
 - Count at 5 or 21 after my lifted card: "That leaves one a ten can finish."
 - First show: "Tap a chip to see the cards behind it."
@@ -706,7 +710,7 @@ needed beyond the count well (a CSS shell-shaped ring) and the crib tag.
   crib, 2."
 - **Numerals:** pegs are never the only score. Count at least 34 px, hand totals at least 24 px.
 - **Text size:** at 130 % the show panel scrolls inside itself; nothing truncates a number.
-- **Comfort sheet:** `comfort: { cards: true, looks: [{ key: 'cardBack', … }] }` turns on four-colour suits, large index and card backs. Honoured
+- **Comfort sheet:** `comfort: { cards: CARD_OPTIONS, looks: [{ key: 'cardBack', … }] }` turns on four-colour suits, large index and card backs. Honoured
   without extra code: confirm, speed, auto-forced, learner hints, left-handed.
 - **No module settings of its own.** Count it yourself is a match rule, because both partners should be playing the same game.
 - Sound and haptics follow the device preferences.
@@ -775,7 +779,8 @@ src/features/table-cribbage/
   README.md          what is built, deviations, known gaps
 ```
 
-`def.layout = { multiStep: false, cellPx: 48, primaryLabel: 'Lay it down', minViewPx: 328 }`. `feature.ts`: title "Cribbage", tagline "Fifteen-two and a race
+`def.layout = { multiStep: false, cellPx: 48, primaryLabel: 'Lay it down', minViewPx: 328, ownSounds: true, bothStatus: "Your go. {name}'s choosing too." }`.
+Also in the def: `defaultPresetId: 'quick'`, `coach`, `luck(turns, final, names)`, and in `bot` `card: (l) => levelCard(botSpec, l)` and `lines: TIDE_LINES`. `feature.ts`: title "Cribbage", tagline "Fifteen-two and a race
 of pegs.", keywords `cards`, `peg`, `crib`, `fifteen`, `count`.
 
 ### 11.3 View state
@@ -879,14 +884,15 @@ leading from 5H 4C 9S KD (laid away AS JC, cut 8S, four cards opposite) Swell an
 
 | # | Assumption | If not |
 |---|---|---|
-| A1 | The cards kit exports `fifteens`, `pairsIn`, `runsIn`. They are third on its "if time" list. | Write them in `score.ts` with the same signatures. Do not wait. V-all proves either version. |
-| A2 | Core's solo bot pump treats `toMove === 'both'` as the Tide's turn too. Its spec says "whenever the Tide's seat is to move". | Without it, solo stalls only if the pump looks for an exact seat. Test early (checklist 15) and raise a request with core's owner. |
-| A3 | A new match opens on Classic unless a link or Our Rules says otherwise, so "To 61" cannot be the default from here. | Ship with the blurb of 6.1. Ask the shell's owner for an optional `defaultPresetId` in `TableGameDef`. |
+| A1 | The cards kit exports `fifteens`, `pairsIn`, `runsIn`. | Settled: they exist. Do not write your own. |
+| A2 | Core's solo bot pump treats `toMove === 'both'` as the Tide's turn too. | Settled in core's `solo.ts`; checklist 15 still covers it. |
+| A3 | `defaultPresetId: 'quick'` preselects "To 61" unless a link or saved Our Rules says otherwise (Shell §11.5). | Ship with the blurb of 6.1. |
 | A4 | `propose(m, { direct: true })` commits under `explicit`. | Only the turn bar button plays a card. Slower, still correct. |
 | A5 | Follow-up forced moves join the partner's commit, with their events in the same batch. | They arrive as separate commits when that phone opens. The rules do not change; visits go up. |
 | A6 | `describe` may return an empty string to skip a line. | Use the fallback line of 4.7. |
 | A7 | `RaceTrack` accepts `marks` and `previous`. | Omit them. |
 | A8 | The first dealer's edge fits core's `loser-starts`. | Nothing to do: `ctx.firstSeat` decides. |
+| A9 | While my own discard is still due, the shell does not animate the partner's (Shell §4.8). | Their two card backs are simply in the crib, and the caption says so. The commit that completes the pair animates normally. |
 
 ### 11.6 `e2e.play.mjs` outline
 
@@ -930,3 +936,12 @@ If time runs out, ship without the `count-it` preset and toggle rather than with
   the first two and quiet events (4.7) the rest. Check all four by eye.
 - **Too many visits.** If async play still feels slow in use, the next lever is letting a partner queue a reply, not removing the go rules.
 - **Scoring order bugs** look right most of the time. Do not refactor `apply` without V-all, D1–D6 and the golden matches green.
+
+## Changes
+
+Quality pass after the kits were built (rules, state and move codes are unchanged; hand scores, pegging runs, scripted deals and the four
+golden matches of 11.4 were recomputed with the built kits and match):
+
+- "To 61" is preselected through `defaultPresetId`.
+- `def.ts`: `coach`, `ownSounds`, `bothStatus`, `CARD_OPTIONS`, `bot.card`, `bot.lines`; `luck` takes `names`.
+- 6.5: three lines come from `coach`, two from the View; one line lost its name. 11.5: A1 to A3 settled, A9 added.

@@ -57,6 +57,8 @@ function Water({ poolId, view, board }: { poolId: string; view: PoolView; board:
   const [confirmEarly] = useMySetting(SETTING.confirmEndEarly, true);
   const { leftMs, calm } = useDive(view, inside);
   const spent = leftMs !== null && leftMs <= 0;
+  const seconds = leftMs === null ? Infinity : Math.ceil(leftMs / 1000);
+  const mark = [10, 30, 60].find((s) => seconds <= s);
   useHere('coop', poolId);
   useDevWords(dict, board);
 
@@ -143,6 +145,7 @@ function Water({ poolId, view, board }: { poolId: string; view: PoolView; board:
         items={net.map((f) => ({ word: f.w, by: f.by, score: f.pts, deep: dict?.isDeepFind(f.w) }))}
         hud={
           <div className="flex flex-col gap-2">
+            <p className="sr-only" aria-live="polite">{inside && mark ? `${mark} seconds of your dive left` : ''}</p>
             <StarMeter score={score} max={pool?.max ?? board.maxCommonScore} loud={inside} />
             <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
               {leftMs === null ? <span className="text-ink-2">Calm water, no clock</span> : <span role="timer" className="nums font-bold" data-testid="dive-left">{formatClock(Math.ceil(leftMs / 1000) * 1000)} left</span>}

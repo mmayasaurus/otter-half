@@ -198,7 +198,8 @@ export function SeaPad({ value, onChange }: { value: PadPoint; onChange(next: Pa
               <span className={cx('flex items-center gap-1.5 text-base font-extrabold', (s === 'sparkling' || s === 'still') && 'flex-row-reverse')}>
                 <SeaGlyph state={s} size={22} />{STATES[s].name}
               </span>
-              <span className="text-xs font-semibold text-ink-2">{STATES[s].corner}</span>
+              {/* Makes room for the float, which rests right about here once this water is picked. */}
+              <span className={cx('text-xs font-semibold text-ink-2 transition-opacity', on && 'opacity-0')}>{STATES[s].corner}</span>
             </button>
           );
         })}

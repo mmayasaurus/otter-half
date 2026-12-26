@@ -8,9 +8,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { acquireBrowserSlot } from './lib/harness.mjs';
-import { PHONE, appPath, capture, composite, createPair, ensureServers, gotoApp, neighbourNoise, launchBrowser, openPhone } from './lib/pw.mjs';
+import { PHONE, appPath, capture, composite, createPair, ensureServers, gotoApp, neighbourNoise, launchBrowser, openPhone, settledPrefs } from './lib/pw.mjs';
 import { openSite, siteEntries, usePrivateSite } from './lib/site.mjs';
-import { ROOT, c, die, formatMs, intOption, parseArgs, plural, rel, slug, sleep, stripAnsi } from './lib/util.mjs';
+import { ROOT, c, die, formatMs, intOption, parseArgs, patience, plural, rel, slug, sleep, stripAnsi } from './lib/util.mjs';
 
 const USAGE = `
 usage: node scripts/shot.mjs <route> [options]
@@ -81,13 +81,23 @@ const outFile = args.out
       `shot-${slug(route.replace(/^\/(?:f|src\/(?:features|kits))\/[^/?#]+/, '') || 'root', 60)}${opts.both ? '-both' : opts.as === 'b' ? '-b' : ''}${opts.unpaired ? '-unpaired' : ''}${opts.theme ? `-${opts.theme}` : ''}${opts.width !== PHONE.width || opts.height !== PHONE.height ? `-${opts.width}x${opts.height}` : ''}.png`,
     );
 
+// Stopping a shot must run the exit clean-up (queue ticket, private copy of the app); Playwright closes the browser.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => setTimeout(() => process.exit(130), 1000));
+
 const started = Date.now();
+let watchdog = null;
 let browser = null;
 let release = null;
 let site = null;
 let status = 0;
 try {
   release = await acquireBrowserSlot(`shot ${route}`, { quick: true });
+  // Every wait below has its own limit; this one makes sure that no shot can keep a browser slot for ever.
+  const budget = (240_000 + opts.waitMs) * patience();
+  watchdog = setTimeout(() => {
+    console.error(`${c.red('error')}: gave up after ${formatMs(budget)}`);
+    void Promise.race([browser?.close(), sleep(3000)]).finally(() => process.exit(2));
+  }, budget);
   if (usePrivateSite()) {
     try {
       const own = moduleId ? ['src/features', 'src/kits'].map((d) => `${d}/${moduleId}`).find((d) => fs.existsSync(path.join(ROOT, d))) : null;
@@ -103,7 +113,7 @@ try {
   const names = opts.both ? ['a', 'b'] : [opts.as];
   const phones = [];
   for (const name of names) {
-    const phone = await openPhone(browser, { name, width: opts.width, height: opts.height, hd: opts.hd, theme: opts.theme });
+    const phone = await openPhone(browser, { name, width: opts.width, height: opts.height, hd: opts.hd, theme: opts.theme, prefs: settledPrefs(pair) });
     phone.who = pair[name].name;
     phone.token = pair[name].token;
     phones.push(phone);
@@ -140,6 +150,7 @@ try {
   status = 2;
   console.error(`${c.red('error')}: ${stripAnsi(String(err?.message ?? err))}`);
 } finally {
+  clearTimeout(watchdog);
   if (browser) await browser.close().catch(() => {});
   site?.close();
   release?.();

@@ -8,10 +8,11 @@ import { VouchInbox } from '@/kits/word-play-kit';
 import { SeaStar } from '../components/art';
 import { Drained, Gate } from '../components/Gate';
 import { Stars } from '../components/StarMeter';
-import { DeepFinds, GotAway, MiniTrace, sortWords, WordColumns } from '../components/WordViews';
+import { DeepFinds, GotAway, sortWords, WordColumns, WordPeek } from '../components/WordViews';
 import { BOARDS, noticeKey } from '../config';
 import { CLOSE_LINE, OTTER_LINES, pickLine } from '../data/copy';
 import { extra } from '../hooks/boards';
+import { useHere } from '../hooks/useHere';
 import { reportPool, usePool, type PoolView } from '../hooks/usePool';
 import { diveLeft, isCleared, poolFinal, spentOf } from '../logic/coop';
 import type { BoardPayload, PoolDoc } from '../logic/types';
@@ -37,6 +38,7 @@ export function CoopResult({ poolId }: { poolId: string }) {
 function Haul({ poolId, pool, view, dict, board }: { poolId: string; pool: PoolDoc; view: PoolView; dict: Dictionary; board: BoardPayload }) {
   const nav = useNav();
   const { me, partner, net, words, solution, theirDip, online, close } = view;
+  useHere('play', poolId);
   const { items: inbox } = useInbox();
   const [busy, setBusy] = useState(false);
   const closed = pool.status === 'closed';
@@ -52,8 +54,7 @@ function Haul({ poolId, pool, view, dict, board }: { poolId: string; pool: PoolD
     const found = new Set(final.words.map(([w]) => w));
     return sortWords((solution?.common ?? []).filter((w) => !found.has(w)));
   }, [final, solution]);
-  const [chosen, setPicked] = useState<string | null>(null);
-  const picked = chosen ?? missed[0] ?? (final.longest || null);
+  const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => {
     if (closed && online) void extra('the pool report', () => reportPool(poolId, pool, me.id, partner?.id ?? null));
@@ -110,13 +111,11 @@ function Haul({ poolId, pool, view, dict, board }: { poolId: string; pool: PoolD
       {!closed && <p className="text-center"><Badge>Still open</Badge></p>}
       <WordColumns mine={netted.mine} theirs={netted.theirs} picked={picked} onPress={setPicked} />
       {(closed || theirsOver) && (
-        <>
-          {picked && <div className="sticky bottom-0 z-10 rounded-card border border-line bg-surface p-3 shadow-card"><MiniTrace board={board} word={picked} owner={netted.theirs.includes(picked) ? partner?.id : me.id} /></div>}
-          <GotAway words={missed} picked={picked} onPress={setPicked} />
-        </>
+        <GotAway board={board} words={missed} picked={picked} onPress={setPicked} />
       )}
       <DeepFinds dict={dict} found={final.words.map(([word, who]) => ({ word, by: [final.members[who]] }))} picked={picked} onPress={setPicked} />
       <VouchInbox />
+      {picked && <WordPeek board={board} word={picked} owner={netted.theirs.includes(picked) ? partner?.id : me.id} onClose={() => setPicked(null)} />}
     </div>
   );
 }

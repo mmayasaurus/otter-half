@@ -42,7 +42,7 @@ Versus, turn-based, perfect information, no randomness, no hidden state.
 |---|---|---|---|---|
 | `partner` | Sam vs Robin | both partners, two phones | yes | Async turns: drop, leave, get a "your turn" nudge later. Live behaviours switch on by themselves while both are in the match. |
 | `solo` | me vs the Tide | one partner | yes | Fully offline. Three levels. Never posted to the feed. |
-| `tabletop` (one phone) | Sam vs Robin on one device | both, same room | yes, if the kits ship it in wave 0 (Overview §7 allows it to land later; no game code changes) | Not applicable. |
+| `tabletop` (one phone) | Sam vs Robin on one device | both, same room | later: `TABLE_CAPS.tabletop` is false today and the shell hides the entry; no game code changes when it turns on | Not applicable. |
 | `team` (Us vs the Tide) | Sam and Robin share one side, alternating, vs the Tide | both partners, two phones | later | Each visit is "my drop, then the Tide's reply", so nobody waits for the bot; you do wait for your partner's alternate drop, like any async turn. |
 
 Rules common to all modes:
@@ -50,7 +50,7 @@ Rules common to all modes:
 - **No clocks.** A match never times out. Either partner may put it on the Back Shelf.
 - **Who drops first.** The first player has an edge, so the default is `first: 'loser-starts'` (4.9).
 - **Same match, two tempos.** A partner match does not have a "live mode". While `session.partnerHere` is
-  true the commit policy becomes instant-with-undo and each partner sees where the other is aiming; when one
+  true the commit policy becomes instant-with-undo and each partner sees the other's previewed move; when one
   leaves it falls back to preview-then-Play. Nothing is lost either way.
 
 What each partner sees in a partner match:
@@ -58,8 +58,8 @@ What each partner sees in a partner match:
 | Moment | The mover's phone | The other phone |
 |---|---|---|
 | Mover is choosing (async) | Ghost disc in the chosen column, **Play** in the thumb zone. | Nothing yet; no notification. |
-| Mover commits | Disc drops with a click; status "Robin's drop. You'll get a nudge." A free **Undo** stays until Robin has looked. | One "your turn" notification. On opening: Catch-up replays the drop, then "Your drop". |
-| Both in the match (live) | Tap drops at once; a 3-second undo chip. | The disc drops within about a second, no Catch-up overlay. While the mover aims, a faint disc hovers over their column. |
+| Mover commits | Disc drops with a click; status "Robin's drop. You'll get a nudge." A free **Undo** stays until Robin has looked. | One "your turn" notification. On opening: Catch-up replays the drop, then the shell says "Your go". |
+| Both in the match (live) | Tap drops at once; a 3-second undo chip. | The disc drops within about a second, no Catch-up overlay. If the mover previews first (Comfort "Always confirm"), a faint disc hovers over their column. |
 | Line of four | Winning line glows, result card. | Same, after Catch-up if they were away. |
 
 **When the partner is away** the lobby always offers: practise against the Tide (Ripple, Swell or Surge), read
@@ -78,20 +78,23 @@ the platform's `PartnerGate` by the shell.
 sheet, result card. This module supplies exactly one visual component, `View`, plus data in `def.ts`. The
 subsections say what this game puts into each shell screen and specify `View` in full.
 
+The shell owns the header, seats, turn text, caption strip, Play, Undo and the postcard link. The View renders none of
+them.
+
 ### 3.1 Lobby (shell `TableLobby`)
 
 - Purpose: every Four in a Row match in one place, and the ways to start one.
 - From this module: the catalog blurb ("Drop sea-glass discs into a driftwood rack; four in a line wins."), the
   rules pages, the bot levels, and the head-to-head line the shell derives from results
   ("Played 12 · Sam 6 · Robin 5 · 1 drawn").
-- Entry points shown: **New match**, **Practise against the Tide**, **One phone**, **Rules**.
-- Empty state: "Nothing on the rack yet. Drop the first disc?" with the New match button.
+- Entry points shown: **New game**, **Practise against the Tide**, **Rules**.
+- Empty state: the shell's own, with the New game button.
 - Loading and error states are the shell's. This module adds none.
 
 ### 3.2 New-match sheet (shell `NewMatchSheet`)
 
-- v1 choices for this game: mode (Partner / One phone), an optional friendly stake line, and the Head Start
-  switch when the shell offers it (4.9). There is one preset, **Classic**, so the preset row and the Our Rules
+- v1 choices for this game: partner or practice, an optional friendly stake line, and the Head Start switch when the
+  shell offers it (4.9). There is one preset, **Classic**, so the preset row and the Our Rules
   row are hidden (`ruleSpecs` is empty in v1).
 - Practice (solo) asks only for the level: Ripple / Swell / Surge. Default Ripple the first time, then the
   level used last.
@@ -104,7 +107,7 @@ Layout inside the shell frame, portrait, top to bottom. Numbers are for a 360 px
 ```
 ┌──────────────────────────────────────────────┐
 │ ‹  Four in a Row        [Head Start] [stake] ⋯ │  shell header: title, chips, menu
-│ 🦦 Sam ◉ 5        ·        4 ◎ Robin 🦦        │  shell turn bar seats; we pass each side's sample disc + count
+│ 🦦 Sam                          Robin 🦦      │  shell seats (no numbers: this game has no score)
 │                                              │
 │  ▽    ▽    ▽    ◉    ▽    ▽    ▽             │  aim row: 7 buttons, 48 px tall (ours)
 │ ╔══════════════════════════════════════════╗ │
@@ -116,12 +119,15 @@ Layout inside the shell frame, portrait, top to bottom. Numbers are for a 360 px
 │ ║ ◉    ◎    ◉    ◎    ◉    ○    ○          ║ │
 │ ╚═╤══════════════════════════════════════╤═╝ │  driftwood feet, 14 px (ours, decorative)
 │   1    2    3    4    5    6    7            │  column numerals, 12 px, muted
-│ Your drop. Column 4 is lined up.             │  status line (ours, one line, polite live region)
-│ [ Undo ]                         [  Play  ]  │  shell turn bar actions, thumb zone
+│ (caption strip: why, say, coach, postcard)   │  shell
+│ Your go          [ Undo ]        [  Play  ]  │  shell turn bar, thumb zone
 └──────────────────────────────────────────────┘
 ```
 
-Sizing: `rackWidth = min(contentWidth, floor((availableHeight − 48 − 14 − 20 − 24) × cols / rows))`,
+The View area is full width with no gutters: the root is `w-full px-4`, so `contentWidth` is 328 px at 360. The height
+is `--table-view-h` (about 436 px at 360 × 640).
+
+Sizing: `rackWidth = min(contentWidth, floor((availableHeight − 48 − 14 − 20) × cols / rows))`,
 `rackHeight = rackWidth × rows / cols`. The aim row and the numeral row are CSS grids of `cols` equal columns
 exactly as wide as the rack, so they line up with the holes by construction. No horizontal scroll at 360 px.
 
@@ -129,10 +135,10 @@ Elements the `View` owns:
 
 | Element | Details |
 |---|---|
-| **Aim row** | One real `<button>` per column, 48 px tall, full column width. Idle: a small down-chevron in `ink-3`. Column full: button disabled, chevron replaced by a short bar. My proposed column: the chevron is replaced by my disc at 80 % of hole size, bobbing 3 px. Partner's live aim: their disc as a dashed outline at 45 % opacity. Hidden with `visibility: hidden` (height kept) when `interactive` is false, except while a Catch-up or bot drop is hovering there. |
+| **Aim row** | One real `<button>` per column, 48 px tall, full column width. Idle: a small down-chevron in `ink-3`. Column full: `aria-disabled` (not `disabled`, so a tap can still explain), chevron replaced by a short bar. My proposed column: the chevron is replaced by my disc at 80 % of hole size, bobbing 3 px. Partner's live aim: their disc as a dashed outline at 45 % opacity. Hidden with `visibility: hidden` (height kept) when `interactive` is false, except while a Catch-up or bot drop is hovering there. |
 | **Rack** | Wrapper `div` (`relative`, fixed aspect `cols / rows`) holding, in z-order: (1) the board kit's `<Board>` with our `rackGeometry` (4.1), tokens and marks; (2) the **rack face**: an absolutely positioned, pointer-transparent `<svg viewBox="0 0 {cols×100} {rows×100}">` drawn above the board: one rounded rectangle in the driftwood tone with a mask that punches a circle of radius 40 at every cell centre, plus faint wood-grain strokes. Discs (radius 42) therefore fall *behind* the face and show through the holes. (3) The **win stroke** layer on the face (section 8). |
 | **Feet and numerals** | Two short driftwood feet under the rack (decorative, `aria-hidden`). Column numerals 1 to `cols` in `text-ink-3`, 12 px. |
-| **Status line** | One line, `aria-live="polite"`. Content by priority: illegal-move line for 2.5 s (also sent through `why`), then game-over line, then coach line if `hints`, then turn line. Copy in section 6. |
+| **Lines** | None of our own. `why(line)` for an illegal tap, `say(line)` for a neutral remark, `def.coach` for learner lines (6.2). The shell shows them in its caption strip and announces them. |
 
 Interactions (all go through `propose`; the View never calls `session.play` itself):
 
@@ -140,27 +146,27 @@ Interactions (all go through `propose`; the View never calls `session.play` itse
 |---|---|
 | Tap an aim button, or any cell of a column (`Board.onCell`) | `propose({ t: 'drop', col })`. Under the `preview` policy the shell sets `proposed`, we draw the ghost (aim-row disc + `ghost` mark on the landing cell) and the shell's **Play** commits. Under `instant` or `instant-undo` the shell commits at once. |
 | Tap another column while one is proposed | The proposal moves there. |
-| Tap the proposed column again | No change; the Play button pulses once. Play is the only commit under `preview`. |
+| Tap the proposed column again | Call `propose` with the same move. The shell commits it (after its double-tap guard) unless Comfort says always confirm. |
 | Press, slide sideways, release ("slide to aim") | While the finger is down on the rack or aim row, the aim disc follows the finger from column to column (snapping, with a soft tick per column); releasing inside the rack proposes that column; sliding more than 24 px above the aim row or below the rack, or `pointercancel`, clears the aim with no proposal. A plain tap is the degenerate case. |
 | Tap a full column | No proposal. `why("Column 3 is full, six discs high. Pick another.")`; the top disc of that column pulses once. |
-| Tap the rack when it is not my turn | `why("It's Robin's drop. You'll get a nudge when it's yours.")`, at most once every 2 s. Never a buzz. |
+| Tap the rack when it is not my turn | `say("It's Robin's drop.")` with the name from `p.names`, at most once every 2 s. Never a buzz. |
 | Tap the rack when the match is over or shelved | Nothing. |
 
-Live aim sharing: whenever my aimed or proposed column changes and `session.partnerHere` is true, call
-`session.sendGhost({ t: 'drop', col })`, and `session.sendGhost(null)` when it clears or commits. Send only on
-change. The partner's value arrives as the `ghost` prop. It is decoration: never required for correctness.
+Live aim sharing: the shell sends my previewed move to the partner and clears it on cancel and commit. The partner's
+value arrives as the `ghost` prop. The View never calls `session.sendGhost`. The sliding aim before release stays on my
+phone. The ghost is decoration: never required for correctness.
 
-Display state (the rule that keeps animation and data in step, used by every table game):
+Display and playback (every table game does it this way):
 
-- The View keeps `shown: number[]`, the cells it is currently drawing, initialised from `view.cells`.
-- When `playing` is non-null it animates each event in order and applies it to `shown` with `applyEvent`
-  (4.6) as that event's animation ends, then calls `onPlayed()`. An event whose effect is already present in
-  `shown` (the landing cell is already filled by that seat) is skipped, so the View is correct whether the kit
-  hands it the pre-move or the post-move `view` during playback.
-- When `playing` is null and no animation is running, `shown` is replaced by `view.cells`. If the difference is
-  exactly one disc fewer (an undo), that disc lifts one cell and fades over 150 ms first; any other difference
-  cross-fades in 150 ms.
-- Tokens are derived from `shown`: one per non-empty cell, `id = "<col>.<row>"`, `side = value − 1`.
+- Tokens come straight from `p.view`: one per non-empty cell, `id = "<col>.<row>"`, `side = value − 1`. There is no second
+  copy of the cells. While `playing` is set, `view` is the position **before** those events; when `onPlayed` has been
+  called the shell passes the position after them.
+- `const anim = useBoardAnimator(p.comfort.speed, { until: p.playing })` and
+  `usePlayEvents(p.playing, p.onPlayed, run)` from the shell kit. `run(events)` awaits the hover (if the disc is not
+  mine), `anim.run([{ t: 'drop', … }])` and, after a win, the `line` step. `usePlayEvents` calls `onPlayed` exactly once.
+  `until` holds the animated end position until the new `view` arrives, so a disc never blinks.
+- The shell's watchdog moves on after 1500 + 350 ms per event at 1×. Keep one commit's animation under 1.8 s.
+- An undo is a new `view` without `playing`: the disc is simply gone (a 150 ms fade if it is cheap).
 
 Marks passed to `<Board>` (all inside the hole, so the face never covers them):
 
@@ -171,18 +177,18 @@ Marks passed to `<Board>` (all inside the hole, so the face never covers them):
 | `win` on every cell of `view.over.lines` | The match ended with a line. |
 | `legal` on each non-full column's landing cell | `hints` is true and it is my turn and nothing is proposed. |
 | `threat` on a landing cell | Solo only, `hints` true: the Tide would complete a line there next turn (4.11). |
-| `hint` | Later (hint button). |
+| `hint` on the landing cell of `p.hint` | Whenever `p.hint` is set (solo: the shell's "What would the Tide do?"). The chevron of that column is also ringed. It is a mark, never a proposal. |
 
 Screen states:
 
 | State | What the View shows |
 |---|---|
-| Fresh match, my drop | Empty rack, aim row live, status "Your drop. Tap a column to line up a disc." |
-| Fresh match, their drop | Empty rack, aim row hidden, status "Robin drops first. You'll get a nudge." |
+| Fresh match, my drop | Empty rack, aim row live. |
+| Fresh match, their drop | Empty rack, aim row hidden. |
 | Catch-up or bot reply (`playing` set, `interactive` false) | The mover's disc hovers in the aim row for 300 ms, then drops. Input ignored. One tap anywhere skips (shell). |
-| Offline when committing a partner move | The shell reports `offline`; the proposal stays ghosted, status "You're offline. Your disc is lined up; press Play when you're back." Solo is unaffected. |
-| Stale commit (the match moved on) | Shell toast; the View simply re-syncs `shown` to the new `view`. |
-| Over | Aim row hidden; win marks and stroke, or the full-rack shimmer; status shows the last `describe` line. For a match that was called off there is no line to draw. |
+| Offline when committing a partner move | The shell reports it and keeps the proposal, so the disc stays ghosted. Solo is unaffected. |
+| Stale commit (the match moved on) | Shell notice; the View simply draws the new `view`. |
+| Over | Aim row hidden; win marks and stroke, or the full-rack shimmer. For a match that was called off there is no line to draw. |
 | Shelved | Non-interactive; the shell dims the frame and shows its Back Shelf ribbon. |
 | Loading, missing, error | Shell screens. The View is mounted only for `active`, `over` and `shelved`. |
 
@@ -191,29 +197,28 @@ Screen states:
 - **Catch-up** plays `session.catchUp.events` through our View (one `drop`, plus `line` or `draw` if that drop
   ended the match). In team mode it is the partner's drop, then the Tide's.
 - **Move log** lines come from `describe` (4.8).
-- **Result card** gets `scoreLines` ("Discs dropped 9 · 8"), `feats` (4.12) and no luck report. The card's
-  sub-line is the final event's `describe` line. Rematch defaults to loser-starts.
+- **Result card** gets `feats` (4.12), no `scoreLines` (this game has no score) and no luck report. Rematch defaults to loser-starts.
 - **Fair Shake card**: this game has no shuffle and no roll. If the shell shows the card, the only seeded fact
   is the coin flip for the very first match.
 - **Rules sheet** shows the five pages of section 6.1 with their demo racks. No honour line (nothing hidden).
 
 ### 3.5 Flows
 
-**A. Async partner match.** Sam taps New match, Partner, Start. Core picks the first seat (4.9). Say it is
+**A. Async partner match.** Sam taps New game, Partner, Start. Core picks the first seat (4.9). Say it is
 Sam: Sam taps column 4 (ghost), presses Play; the disc drops; core commits with compare-and-set, writes one
-turn doc, and Robin gets one notification, "Your drop in Four in a Row — Sam dropped in column 4." Hours
-later Robin taps it, lands in the match, watches Sam's disc hover and fall (Catch-up), and sees "Your drop".
+turn doc, and Robin gets one "your turn" notification (core's wording). Hours
+later Robin taps it, lands in the match, watches Sam's disc hover and fall (Catch-up), and sees "Your go".
 Until Robin opened it, Sam could undo freely; after, Sam's undo is an Oops request.
 
-**B. Both present.** Same match. Robin sees a dashed disc sliding across the aim row as Sam aims; Sam's tap
+**B. Both present.** Same match. Sam's tap
 drops at once with a 3-second undo chip; Robin's phone plays the drop within about a second.
 
 **C. Solo.** Lobby, Practise against the Tide, pick a level. My taps drop at once; the Tide "thinks" for
 450–900 ms (a small wave ripples in its seat), hovers its disc and drops. Undo takes back my last drop and
 the Tide's reply, as often as I like. Works with no connection.
 
-**D. One phone.** New match, One phone. The rack is upright and symmetric, so nothing rotates and there is no
-curtain. The aim disc and status line switch sides each turn ("Robin's drop"). Instant commit with undo chip.
+**D. One phone (later, when `TABLE_CAPS.tabletop` is true).** New game, One phone. The rack is upright and symmetric, so nothing rotates and there is no
+curtain. The aim disc switches sides each turn. Instant commit with undo chip.
 
 **E. Us vs the Tide (later).** See 4.13.
 
@@ -277,7 +282,7 @@ The whole state is under 400 bytes of JSON. The engine never mutates its input: 
 | `setup(rules, seed, ctx)` | Empty rack sized from `rules.shape`; `popOut` from rules; `first = turn = ctx.headStart?.optionId === 'first-move' ? ctx.headStart.forSeat : ctx.firstSeat`; `ply 0`, `made [0,0]`, `pops 0`, `last null`, `over null`. The seed is not used. |
 | `toMove(s)` | `s.over ? null : s.turn`. Never `'both'`. |
 | `legalMoves(s, seat)` | `[]` if `s.over` or `seat !== s.turn`. Otherwise drops for every column whose top cell is empty, in ascending `col`; then, if `popOut`, pops for every column whose bottom cell holds `seat`'s disc, ascending. |
-| `apply(s, m, seat)` | Section 4.4 (drop) and 4.10 (pop). Throws `IllegalMoveError` with reason `'over'`, `'not-your-turn'`, `'no-column'`, `'column-full'`, `'no-pop'` (pop when `popOut` is false) or `'not-yours'` (bottom cell is empty or the other seat's). |
+| `apply(s, m, seat)` | Section 4.4 (drop) and 4.10 (pop). An illegal move throws `new IllegalMoveError(line)` where `line` is the sentence from `explainIllegal` (4.8): a player may read it, so never a code. A column outside the rack: "There is no such column." |
 | `outcome(s)` | `null`, or `{ kind: 'win', winner, reason }`, or `{ kind: 'draw', reason }` from `s.over`. |
 | `forced(s, seat)` | The single legal move when `legalMoves` has exactly one entry, else `null` (the last open column). The session may auto-play it with a toast if the member's comfort allows. |
 | `explainIllegal`, `describe`, `encode`, `decode` | Section 4.8. |
@@ -313,19 +318,19 @@ drop can never give the opponent a line, so only the mover is checked.
 
 There is no score, no margin and no tie-break.
 
-### 4.6 `applyEvent` (used by the View's display state)
+### 4.6 Events and state
 
-`applyEvent(cells, e, rows): number[]` returns a new array: `drop` writes `seat + 1` at `col × rows + row`;
-`pop` shifts column `col` down one cell and empties its top cell; `line` and `draw` return `cells` unchanged.
-Invariant (unit tested): for any legal move, folding `apply(s, m).events` over `s.cells` gives
-`apply(s, m).state.cells`.
+Events are enough to redraw a commit. Invariant (unit tested with a small `foldEvent` helper in `rules.test.ts`, not
+exported): a `drop` writes `seat + 1` at `col × rows + row`, a `pop` shifts column `col` down one cell and empties its
+top cell, `line` and `draw` change nothing; folding `apply(s, m).events` over `s.cells` gives `apply(s, m).state.cells`.
 
 ### 4.7 Interaction policy and undo
 
-- `layout = { flipForSeat1: false, multiStep: false, cellPx: 46, primaryLabel: 'Play' }`.
+- `layout = { flipForSeat1: false, multiStep: false, cellPx: 46, minViewPx: 364, ownSounds: true }`. `ownSounds` stops the
+  shell's own `place` sound, because the animator already clicks. The button label stays the shell's "Play".
 - Resulting defaults from core's `confirmPolicy`: async partner match → `preview` (ghost, then Play); both
-  present, solo, one phone → `instant-undo`; comfort `always` → `preview` everywhere; comfort `never` →
-  `instant`.
+  present, solo, one phone → `instant-undo`; comfort `always` → `preview` everywhere; comfort `never` → instant.
+  To ask what a tap would do now, call `p.policyFor(move)`; do not work it out again.
 - Undo follows the shared ladder with no game-specific exceptions: free until seen, 3-second chip when live,
   Oops request after it is seen. Solo undo removes my last drop and the Tide's reply.
 - No timers anywhere.
@@ -355,7 +360,7 @@ on anything else. Turn docs therefore hold one or two characters per move, and a
 | Case | Line |
 |---|---|
 | Match over | "This one's finished. The rack is resting." |
-| Not this seat's turn | "Not your drop yet." (the View uses its own named line for off-turn taps, 3.3) |
+| Not this seat's turn | "Not your drop yet." |
 | Column full | "Column C is full, six discs high. Pick another." |
 | Pop while `popOut` is off | "Popping isn't in these rules." |
 | Pop, bottom cell empty | "Nothing to pop in column C yet." |
@@ -376,10 +381,10 @@ on anything else. Turn docs therefore hold one or two characters per move, and a
 
 ### 4.10 Twists (later; fully specified so they are a preset-and-view change, not a redesign)
 
-**Five in a Row** (`shape: 'five'`): 9 × 6 rack, line of five or more. Everything in 4.4 applies with
+**Five in a Row** (preset `five-wide`, `shape: 'five'`): 9 × 6 rack, line of five or more. Everything in 4.4 applies with
 `cols 9`, `need 5`. Holes are about 36 px at 360 px wide; the tap target is still the whole column.
 
-**Pop Out** (`popOut: true`): on your turn you either drop as usual, or **pop**: remove one of *your own* discs
+**Pop Out** (preset `pop-out`, `popOut: true`): on your turn you either drop as usual, or **pop**: remove one of *your own* discs
 from the bottom row; every disc above it slides down one cell.
 
 1. Reject if the bottom cell of `col` is not the mover's disc.
@@ -400,40 +405,37 @@ Any combination of the two rule keys is legal for the engine.
 
 ### 4.11 The Tide (`bot.ts`)
 
-Search: the bot kit's `alphaBeta` (iterative deepening, time-boxed) with our evaluation and move order,
-wrapped in a small tactical guard so its mistakes look human instead of random.
+Search: the bot kit's `alphaBeta` (iterative deepening, time-boxed) with our evaluation and move order. The kit always
+takes a win on the board, scores finished games itself (sooner wins first), and makes the slips from `blunderRate` and
+`evalNoise`, so there is no tactical guard here: a missed block is one of those slips, and the level card describes them
+truthfully from the same numbers.
 
 ```ts
-const search = alphaBeta<FourState, FourMove>({ evaluate, order });
-export const strategy: Strategy<FourState, FourMove> = {
-  pick(game, view, seat, tune, rng) {
-    const legal = order(view, game.legalMoves(view, seat));
-    const win = legal.find((m) => winsNow(view, m, seat));          // 1. always take a win
-    if (win) return win;
-    const blocks = legal.filter((m) => m.t === 'drop' && winsNow(view, m, other(seat)));
-    if (blocks.length && rng() >= tune.blunderRate) return blocks[0];   // 2. block, unless this level "misses" it
-    return search.pick(game, view, seat, tune, rng);                 // 3. search
-  },
+export const botSpec: BotSpec<FourState, FourMove> = {
+  game,
+  strategy: alphaBeta<FourState, FourMove>({ evaluate, order }),
+  levels: tuneLevels({ ripple: { … }, swell: { … }, surge: { … } }),   // the table below
 };
 ```
 
-- `winsNow(s, m, seat)`: would `seat` playing `m` in `s` (as if it were their turn) complete a line?
+- `winsNow(s, m, seat)` (in `rules.ts`, for the threat marks and the coach): would `seat` playing `m` in `s` (as if it
+  were their turn) complete a line?
 - `order(s, moves)`: centre first: ascending `|col − (cols − 1) / 2|`, ties to the lower column; drops before pops.
-- `evaluate(s, seat)` from `seat`'s point of view:
-  - Terminal: win `+(100000 − ply)`, loss `−(100000 − ply)` (faster wins and slower losses preferred), draw `0`.
-  - Otherwise, over every window of `need` consecutive cells in the four directions (69 windows on the classic
+- `evaluate(s, seat)` from `seat`'s point of view, on the kit's scale (100 = one clear unit), only for unfinished
+  positions:
+  - Over every window of `need` consecutive cells in the four directions (69 windows on the classic
     rack, 68 on 9 × 6; precomputed once per rack shape): a window holding `k` of my discs and none of theirs
     adds `W[k]`; `k` of theirs and none of mine subtracts `W[k]`; mixed windows count nothing.
-    `W = [0, 1, 6, 40]` for need 4 and `[0, 1, 4, 16, 90]` for need 5.
-  - Plus 3 for each of my discs in the centre column and minus 3 for each of theirs.
+    `W = [0, 3, 18, 120]` for need 4 and `[0, 3, 12, 48, 270]` for need 5.
+  - Plus 9 for each of my discs in the centre column and minus 9 for each of theirs.
   - It is antisymmetric: `evaluate(s, 0) === −evaluate(s, 1)`.
 
 Levels (`LevelTuning`; starting values):
 
 | Level | depth | timeBoxMs | blunderRate | evalNoise | thinkMs | Character |
 |---|---|---|---|---|---|---|
-| Ripple | 2 | 150 | 0.25 | 12 | [450, 900] | Takes a win, misses about one block in four, drifts to the middle. |
-| Swell | 5 | 400 | 0.06 | 4 | [450, 900] | Blocks nearly always, sets simple traps. |
+| Ripple | 2 | 150 | 0.25 | 36 | [450, 900] | Takes a win, slips about one move in four, drifts to the middle. |
+| Swell | 5 | 400 | 0.06 | 12 | [450, 900] | Blocks nearly always, sets simple traps. |
 | Surge | 8 | 1200 | 0 | 0 | [500, 900] | No deliberate slips. Reaches depth 8 in most positions inside the box and plays the deepest finished pass otherwise. |
 
 Measured with a plain array engine: depth 8 visits 12,000–220,000 positions per move, so it fits the time box
@@ -443,7 +445,8 @@ lines with the name "The Tide".
 
 Coach threats (solo only, `hints` true): after the Tide's reply, for each legal drop `m` where
 `winsNow(view, m, tideSeat)`, mark its landing cell `threat` and show the coach line "The Tide is one disc from
-a line. Column C stops it." Never shown in partner matches: a partner's threat is theirs to spot.
+a line. Column C stops it." The marks need `p.session.mode === 'solo'`; `def.coach` does not know the mode, so the View says
+the line itself with `p.say`, once per position. Never shown in partner matches: a partner's threat is theirs to spot.
 
 ### 4.12 Feats (`def.feats(final, turns)`)
 
@@ -490,11 +493,11 @@ in the data and what the engine state looks like inside it.
 | Collection / channel | Owner (writer) | Shape | Private | Write mode |
 |---|---|---|---|---|
 | Match kit match doc for `table-four-in-a-row` | core | `TableMatchPayload` with `game: FourState` stored plain (no `viewFor`, so not sealed), `rules: FourRules`, `presetId: 'classic'` | no | **compare-and-set** on every commit, undo, take-back grant, draw agreement and shelve |
-| `table-four-in-a-row.turns/{matchId}.{n}` | core | `TurnDoc` with `move` = the code from 4.8 (`"3"`, `"p3"`) | no | plain create; reactions are merge writes |
-| `table-four-in-a-row.solo/{memberId}.practice` | core | `SoloDoc` with `game: FourState`, `moves: string[]`, `botLevel` | **yes**, private to its author, cached offline | plain set |
+| `table-four-in-a-row.turns/{matchId}.{nnnn}` | core | `TurnDoc` with `move` = the code from 4.8 (`"3"`, `"p3"`) | no | plain create; reactions are merge writes |
+| `table-four-in-a-row.solo/{memberId}.main` | core | `SoloDoc` with `game: FourState`, `moves: string[]`, `botLevel` | **yes**, private to its author, cached offline | plain set |
 | `table-core-kit.results/{matchId}` | core | `ResultRecord`; `feats` are the ids from 4.12 | no | written once by the result pipeline |
 | `table-core-kit.rules/table-four-in-a-row` | core | Our Rules; unused in v1 (no rule specs) | no | merge |
-| core's match channel (ephemeral) | core, fed by the View through `session.sendGhost` | `FourMove \| null` (the column being aimed at) | n/a | best-effort channel message, never stored |
+| core's match channel (ephemeral) | the shell, through core | `FourMove \| null` (my previewed move) | n/a | best-effort channel message, never stored |
 
 Example of the engine state after the moves `3 4 3`:
 
@@ -505,7 +508,7 @@ Example of the engine state after the moves `3 4 3`:
   "last": { "t": "drop", "col": 3, "row": 1, "seat": 0 }, "over": null }
 ```
 
-Not stored anywhere: the aim position, the proposal, the View's `shown` cells, the bot worker's search state.
+Not stored anywhere: the aim position, the proposal, the bot worker's search state.
 Device preferences (sound, haptics, reduced motion) and comfort settings are read through the platform and
 core; this module adds no settings documents.
 
@@ -529,58 +532,53 @@ marked "builder writes".
 
 Later, one more page (keeps the sheet at six): **Twists** — "Pop Out: instead of dropping, you may pull one of
 your own discs out of the bottom row; everything above slides down. If that lines up four for both of you, the
-one who popped wins. Twenty pops with no line is a draw. Long Rack: nine columns, and it takes five in a line."
+one who popped wins. Twenty pops with no line is a draw. Five in a Row: nine columns, and it takes five in a line."
 
 Demo racks use `MiniRack({ script, loop })`: a 200 px non-interactive `<Board>` that replays a move string with
 the same animator, pauses 1.2 s, and loops; with reduced motion it shows the final position only.
 
-### 6.2 Status and coach lines (`STATUS`, `COACH`)
+### 6.2 Coach lines (`COACH`)
 
-Turn lines (`P` = partner or "The Tide"):
+Turn, waiting and offline lines are the shell's ("Your go"); this module has none.
 
-- "Your drop."
-- "Your drop. Tap a column to line up a disc." (first move of a member's first three matches)
-- "Your drop. Column C is lined up." (a proposal is showing)
-- "P's drop. You'll get a nudge." (partner match, partner away)
-- "P's drop." (partner present, one phone, or solo while the Tide thinks: "The Tide is thinking…")
-- "P drops first. You'll get a nudge."
-- "You're offline. Your disc is lined up; press Play when you're back."
-
-Coach lines, shown when `hints` is true, one at a time, each at most once per match (8 in v1; examples final):
+`def.coach(view, me)` returns one line or null. The shell asks once per position while I hesitate and `hints` is on, and
+shows its own general line on null. Return the first line whose situation fits: 1 at `ply < 2`; 3 at `ply < 4` with the
+middle column open; 2 when I have three discs on one slant with the fourth cell empty; 6 when I have three of any line
+whose empty cell is not yet reachable; 8 when a column has one spot left; otherwise null. 4 and 5 rotate by `ply % 8`
+(3 and 7) when nothing else fits. `coach` is pure: no memory of what was shown.
 
 1. "Discs always slide to the lowest empty spot in a column."
 2. "Slants count too. Keep an eye on the diagonals."
 3. "The middle column touches the most lines."
 4. "Slide your finger along the rack to aim before you let go."
-5. "Changed your mind? Undo works until your partner has looked."
+5. "Changed your mind? Look for Undo in the bar below."
 6. "A disc can set up the spot above it, for either of you."
-7. "The Tide is one disc from a line. Column C stops it." (solo only, 4.11)
-8. Builder writes one more in the same voice about full columns.
+7. "The Tide is one disc from a line. Column C stops it." (solo only, said by the View, 4.11)
+8. "Column C has room for one more disc."
 
 ### 6.3 Presets, Head Start, catalog text
 
 - Preset `classic`: title "Classic", blurb "Seven by six, four in a line. Whoever lost last drops first."
 - Later presets: `pop-out`, title "Pop Out", blurb "Drop a disc, or pull one of yours from the bottom row.";
-  `five`, title "Long Rack", blurb "Nine columns wide, and it takes five in a line."
+  `five-wide`, title "Five in a Row", blurb "Nine columns wide, and it takes five in a line."
+  Ids and titles are the ones the catalog already has.
 - Head Start label: "Always drops first".
 - Catalog (authored in core; this is the text it should carry): title "Four in a Row"; blurb "Drop sea-glass
-  discs into a driftwood rack; four in a line wins."; presets list only what has shipped (`classic` in v1).
+  discs into a driftwood rack; four in a line wins." The def's `presets` list only what has shipped (`classic` in v1).
 - `feature.ts`: title "Four in a Row", tagline "Drop sea-glass discs. Four in a line wins.", icon "🪵",
   keywords `['four', 'line', 'discs', 'rack', 'board']`.
 
 ### 6.4 Lines other owners compose (for reference; core and the shell write them from our data)
 
-- Notification: title "Your drop in Four in a Row", body = the last `describe` line ("Sam dropped in column 4"
-  style is fine if core prefers past tense).
+- Notification: core's "your turn" wording.
 - Feed, partner match: "won Four in a Row against Robin" / "drew a full rack with Robin", plus one feat line.
-- Result card headline is the shell's ("This one goes to Sam. Well played, both."); our sub-line is the final
-  `describe` line.
+- Result card headline is the shell's ("This one goes to Sam. Well played, both.").
 
 ---
 
 ## 7. Rewards, notifications, activity-feed moments, stats tracked
 
-This module calls **no platform service directly**. `feats` and `scoreLines` are its only inputs to core's
+This module calls **no platform service directly**. `feats` is its only input to core's
 result pipeline (Overview §5.2), which pays out once per match with idempotency keys.
 
 ### 7.1 Rewards (weight 1)
@@ -614,7 +612,8 @@ behaves the same either way, and the result card never mentions an unpaid match.
 
 ### 7.4 Stats (kept by core from result records)
 
-Played, wins per member, draws, record by who dropped first (useful here: it shows the first-move edge), Head
+Core stores result records and counts under the feature `table-core-kit`; this module records nothing itself. From the
+records: played, wins per member, draws, record by who dropped first (useful here: it shows the first-move edge), Head
 Start matches counted separately, team wins (later), solo record per level kept apart from head-to-head. Feat
 ids are stored on the result record. No streaks, no ratings.
 
@@ -656,18 +655,17 @@ Look:
 ## 9. Accessibility and settings
 
 - **Colour is never the only signal.** Sides differ by pattern; the newest disc has a ring; winning discs get
-  the kit's `win` mark (a shape, not only a glow) and the stroke; full columns show a bar and a disabled button.
+  the kit's `win` mark (a shape, not only a glow) and the stroke; full columns show a bar and an `aria-disabled` button.
 - **Real controls.** Seven real buttons in the aim row. Labels: "Column 4, 2 of 6 filled", "Column 4, full"
-  (disabled), `aria-pressed` on the proposed column. Enter or Space on a button proposes; the shell's Play
+  (`aria-disabled`), `aria-pressed` on the proposed column. Enter or Space on a button proposes; the shell's Play
   button commits. Everything can be played without the slide gesture and without tapping the rack itself.
 - **Rack description.** `<Board describeCell>` returns "Column 4, row 2: Sam's disc" or "…: empty". The rack
   wrapper has `aria-label="Rack, 7 columns by 6 rows, 9 discs"`.
 - **Spoken moves.** Every committed event's `describe` line goes to the shell's move log (a polite live
-  region). The status line is also polite and never steals focus.
+  region). Captions are the shell's and never steal focus.
 - **Targets.** Aim buttons are 46.9 × 48 px at 360 px wide; the whole column is also a target. Shell buttons are
   at least 44 px.
-- **Text scaling.** At 200 % text the status line wraps to two lines and the rack shrinks through the sizing
-  formula in 3.3; nothing overlaps.
+- **Text scaling.** At 200 % text the rack shrinks through the sizing formula in 3.3; nothing overlaps.
 - **Motion, speed, sound, haptics.** As in section 8, each independent.
 - **Settings.** No game-specific settings. The shell's comfort sheet applies: confirm policy, speed, learner
   hints, piece style, board theme, left-handed (moves the shell's Play button). In v1 the Our Rules sheet has
@@ -681,8 +679,8 @@ Look:
    in 11.4 passes, including the 500-game fuzz run.
 2. Golden vectors V1–V4 end with a win for the right seat and exactly the listed line cells, one for each
    direction (across, upright, rising slant, falling slant).
-3. A seventh drop into one column throws `IllegalMoveError('column-full')`, `legalMoves` omits that column, the
-   aim button is disabled, and tapping the column shows the why-not line instead of a buzz.
+3. A seventh drop into one column throws `IllegalMoveError` carrying the "Column C is full" sentence, `legalMoves` omits that column, the
+   aim button is `aria-disabled`, and tapping the column shows the why-not line instead of a buzz.
 4. V6 fills all 42 cells with no line and ends as a draw with reason `full`; the result card says draw and the
    `full-rack` feat is attached.
 5. The first match between two partners picks the first seat from the seed; a rematch gives the first drop to
@@ -693,20 +691,20 @@ Look:
    shows the drop within about a second without a Catch-up overlay.
 8. **Two-phone scenario.** Sam starts a partner match while Robin's app is closed. The first mover drops; the
    other phone receives exactly one "your turn" notification whose link opens the match on Catch-up, which
-   replays that one drop; after it the status reads "Your drop". They play V8 (`0 1 0 1 0 1 6 1`): both phones
+   replays that one drop; after it the bar reads "Your go". They play V8 (`0 1 0 1 0 1 6 1`): both phones
    show the same rack after every move, the upright line in column 2 glows on both, both see the same result
    card, each partner is granted the same Shells exactly once, one result record exists, and the head-to-head
    shows one win for the second mover.
 9. Free undo: Sam drops, undoes before Robin has opened the match, drops elsewhere; Robin's Catch-up shows only
    the final drop. Once Robin has opened it, Sam's undo is an Oops request.
-10. Solo practice works in airplane mode at all three levels: the Tide replies within 2.5 s at Surge on a
+10. Solo practice (with the shell's hint, drawn as the `hint` mark) works in airplane mode at all three levels: the Tide replies within 2.5 s at Surge on a
     mid-range phone, never plays an illegal move, takes an immediate win, and at Surge always blocks a single
     immediate threat. Finishing a practice game grants 1 Shell (within the daily cap) and posts nothing.
 11. The winning line is marked on the rack (marks and stroke) for both partners, survives a reload, and is
     correct for lines longer than four (V5 marks all seven cells) and for two lines at once (V7).
 12. A match that is called off or shelved leaves the rack non-interactive, draws no win line, and does not crash
     the View (`session.outcome` set while `view.over` is null).
-13. One-phone mode (when the kits provide it): the aim disc and status line alternate sides, commits are
+13. Later, one-phone mode (when `TABLE_CAPS.tabletop` is true): the aim disc alternates sides, commits are
     instant with an undo chip, nothing is posted until the match ends, and the result is recorded once.
 14. The rules sheet shows five pages with working demo racks; reduced motion shows static demos.
 15. With reduced motion on, drops and the win line appear without flight or bounce; with sound and haptics off
@@ -734,15 +732,15 @@ focused session, assuming the four kits exist.
 
 ```
 src/features/table-four-in-a-row/
-  feature.ts       manifest (PLATFORM §5): id, title, tagline, icon, load: () => import('./index')        ~12
-  index.tsx        default export: <TableGameScreen def={def} />. Nothing else.                           ~6
+  feature.ts       manifest (PLATFORM §5): id, title, tagline, icon, load: () => import('./App')          ~12
+  App.tsx          default export: <TableGameScreen def={def} />. Nothing else.                           ~6
   def.ts           TableGameDef: game, ruleSpecs, presets, headStarts, rulesPages, View, bot,
-                   scoreLines, feats, layout. The only file that knows about every other file.           ~70
-  rules.ts         the pure engine (TableGame) + rackGeometry + applyEvent + line helpers.
+                   coach, feats, layout. The only file that knows about every other file.           ~70
+  rules.ts         the pure engine (TableGame) + rackGeometry + winsNow + line helpers.   
                    No React, no platform imports except types from table-core-kit.                      ~190
   rules.test.ts    golden vectors, illegal moves, draw, invariants, fuzzSelfPlay                         ~190
-  View.tsx         the rack: aim row, <Board>, rack face, status line, display state, MiniRack demos    ~240
-  bot.ts           evaluate, order, winsNow, strategy, level table → export botSpec                      ~90
+  View.tsx         the rack: aim row, <Board>, rack face, playback, MiniRack demos                       ~220
+  bot.ts           evaluate, order, level table → export botSpec                                         ~70
   bot.test.ts      takes wins, blocks threats, antisymmetry, legality                                    ~60
   bot.worker.ts    two lines: import { botSpec } from './bot'; serveBot(botSpec);                         ~3
   content.ts       every string and the rules pages as data (no JSX)                                    ~110
@@ -756,11 +754,9 @@ Rules for the layout, the same in every table game:
   win detection or legality.
 - `View.tsx` receives a view and events and draws them. It never writes documents, never calls
   `session.play` directly (it calls `propose`), and never decides whose turn it is.
-- `def.ts` is the single wiring point; `index.tsx` and `feature.ts` stay trivial so that the registry loads
+- `def.ts` is the single wiring point; `App.tsx` and `feature.ts` stay trivial so that the registry loads
   nothing heavy at app start.
 - `content.ts` holds all user-facing text, so copy review is one file.
-- If the registry or `scripts/check.mjs` insists on `App.tsx` as the root file name, rename `index.tsx` to
-  `App.tsx` and point `load` at it. Nothing else changes.
 
 `feature.ts`:
 
@@ -771,14 +767,14 @@ export default defineFeature({
   title: 'Four in a Row',
   tagline: 'Drop sea-glass discs. Four in a line wins.',
   icon: '🪵',
-  load: () => import('./index'),
+  load: () => import('./App'),
   keywords: ['four', 'line', 'discs', 'rack', 'board'],
   order: 20,
-  needsPartner: false,            // solo practice and one-phone work unpaired
+  needsPartner: false,            // solo practice works unpaired
 });
 ```
 
-`index.tsx`:
+`App.tsx`:
 
 ```tsx
 import { TableGameScreen } from '@/kits/table-shell-kit';
@@ -790,11 +786,11 @@ export default function FourInARow() { return <TableGameScreen def={def} />; }
 
 ```ts
 import type { TableGameDef } from '@/kits/table-shell-kit';
-import { connectBot } from '@/kits/table-bot-kit';
-import { game, type FourState, type FourMove, type FourEvent, type FourRules, CLASSIC } from './rules';
+import { BOT_LEVELS, connectBot, levelCard, TIDE_LINES } from '@/kits/table-bot-kit';
+import { featsOf, game, type FourState, type FourMove, type FourEvent, type FourRules, CLASSIC } from './rules';
 import { View, demos } from './View';
 import { botSpec } from './bot';
-import { PAGES, PRESETS, HEAD_START_LABEL, FEATS } from './content';
+import { coachLine, PAGES, PRESETS, HEAD_START_LABEL } from './content';
 
 export const def: TableGameDef<FourState, FourMove, FourEvent, FourRules> = {
   game,
@@ -806,11 +802,13 @@ export const def: TableGameDef<FourState, FourMove, FourEvent, FourRules> = {
   bot: {
     connect: () => connectBot(
       () => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), botSpec),
-    levels: ['ripple', 'swell', 'surge'],
+    levels: [...BOT_LEVELS],
+    card: (level) => levelCard(botSpec, level),
+    lines: TIDE_LINES,
   },
-  scoreLines: (s) => [{ label: 'Discs dropped', values: [s.made[0], s.made[1]] }],
+  coach: coachLine,                                           // 6.2; pure
   feats: (final) => featsOf(final),                           // 4.12; pure, lives in rules.ts, text from FEATS
-  layout: { flipForSeat1: false, multiStep: false, cellPx: 46, primaryLabel: 'Play' },
+  layout: { flipForSeat1: false, multiStep: false, cellPx: 46, minViewPx: 364, ownSounds: true },
 };
 ```
 
@@ -828,26 +826,26 @@ to a time-sliced search on the main thread if the worker cannot start.
 
 What the shell does with the def, in order: reads the route (`?m`, `?new`, `?mode`, `?preset`, …); shows the
 lobby or the new-match sheet; creates the match through core with `game`, the preset's rules and
-`first: 'loser-starts'`; opens `useTableSession(game, matchId, { bot })` (or the solo or tabletop session);
+`first: 'loser-starts'`; opens the partner or the solo session;
 mounts `View` inside its frame with `ViewProps`; runs Catch-up through the same `View` by setting `playing`;
 turns `propose` into a ghost-plus-Play or an instant commit through `confirmPolicy`; and, when `outcome` is
-set, shows the result card from `scoreLines` and `feats` while core's pipeline records and rewards.
+set, shows the result card with `feats` while core's pipeline records and rewards.
 
 `View.tsx` skeleton (the shape, not the full code):
 
 ```tsx
-export function View({ session, view, me, legal, interactive, playing, onPlayed, propose, proposed, ghost,
-                       comfort, hints, why }: ViewProps<FourState, FourMove, FourEvent>) {
+export function View(p: ViewProps<FourState, FourMove, FourEvent>) {
+  const { view } = p;
   const geometry = useMemo(() => rackGeometry(view.cols, view.rows), [view.cols, view.rows]);
-  const anim = useBoardAnimator(comfort.speed);
-  const [shown, setShown] = useState(view.cells);            // display state, 3.3
-  // effect 1: when `playing` changes → for each event: hover (if not mine), anim.run([...]), setShown(applyEvent), then onPlayed()
-  // effect 2: when !playing && !anim.busy → reconcile shown with view.cells (undo lift or cross-fade)
-  // aim state: aimedCol (pointer down/move/up), sendGhost on change when session.partnerHere
-  const tokens = toTokens(shown, view.rows);                 // id "<col>.<row>", side
-  const marks  = marksFor(view, proposed, hints, interactive, session);
+  const anim = useBoardAnimator(p.comfort.speed, { until: p.playing });
+  usePlayEvents(p.playing, p.onPlayed, async (events) => {
+    // for each event: hover in the aim row if it is not mine, then await anim.run([...])
+  });
+  // local state: aimedCol only (pointer down / move / up); releasing calls p.propose({ t: 'drop', col })
+  const tokens = toTokens(view);                             // straight from the view; id "<col>.<row>", side
+  const marks  = marksFor(p);                                // 3.3, including p.hint and p.ghost
   return (
-    <div>
+    <div className="flex w-full flex-col items-center px-4">
       <AimRow … />                                           {/* 7 buttons */}
       <div className="relative" style={{ aspectRatio: `${view.cols} / ${view.rows}` }} data-testid="rack">
         <Board geometry={geometry} tokens={tokens} marks={marks} onCell={(id) => tapColumn(colOf(id))}
@@ -855,7 +853,7 @@ export function View({ session, view, me, legal, interactive, playing, onPlayed,
         {anim.layer}
         <RackFace cols={view.cols} rows={view.rows} lines={view.over?.kind === 'win' ? view.over.lines : null} />
       </div>
-      <Numerals … /> <StatusLine … />
+      <Numerals … />
     </div>
   );
 }
@@ -865,13 +863,13 @@ Discs carry `data-disc="<col>.<row>"` and `data-side="0|1"` (through `renderToke
 
 ### 11.3 `e2e.play.mjs` outline
 
-1. A opens New match → Partner → Start. `shot('new-match')`.
-2. Find the mover: the page whose status line contains "Your drop". Call them M, the other O.
+1. A opens New game → Partner → Start. `shot('new-match')`.
+2. Find the mover: the page whose turn bar says "Your go". Call them M, the other O.
 3. M taps the "Column 1" aim button; expect one ghost and no `[data-disc]`; `shot('ghost')`; M presses Play;
-   expect `[data-disc="0.0"]` on both pages and "Your drop" on O.
+   expect `[data-disc="0.0"]` on both pages and "Your go" on O.
 4. Play the rest of V8 alternately (`1 0 1 0 1 6 1`), asserting the disc count on both pages after each move.
 5. Expect the win marks on four discs of column 2 on both pages and the result card on both; `shot('win-line')`.
-6. Rematch from O; expect "Your drop" on M's phone (M lost). `shot('rematch')`.
+6. Rematch from O; expect "Your go" on M's phone (M lost). `shot('rematch')`.
 7. On A: back to the lobby → Practise against the Tide → Ripple → drop column 4; expect two discs within 3 s.
    `shot('solo')`.
 
@@ -893,21 +891,21 @@ below were checked against a reference implementation of section 4.
 | V7 two lines | classic | `3465503444303` | seat 0 wins at ply 13, lines `[[18,19,20,21],[21,26,31,36]]`; feat `two-lines` |
 | V8 second player wins | classic | `01010161` | seat 1 wins at ply 8, `made [4,4]`, lines `[[6,7,8,9]]` |
 | V9 last disc | classic | `562124655115512116433225633663230404440000` | seat 1 wins at ply 42, lines `[[5,10,15,20]]`; feat `last-disc`, not `full-rack` |
-| V10 full column | classic | `333333` then `3` | first six legal with no result; the seventh throws `column-full`; `legalMoves` has six drops without column 3 |
-| V11 five needs five | five | `0011223` | no result after ply 7 (four is not enough); adding `3`, `4` → seat 0 wins at ply 9, lines `[[0,6,12,18,24]]` |
+| V10 full column | classic | `333333` then `3` | first six legal with no result; the seventh throws the "is full" sentence; `legalMoves` has six drops without column 3 |
+| V11 five needs five | `five-wide` | `0011223` | no result after ply 7 (four is not enough); adding `3`, `4` → seat 0 wins at ply 9, lines `[[0,6,12,18,24]]` |
 | V12 pop, both line up | pop out | `3 0 0 1 1 2 2 3 3 6 p3` | seat 0 (the popper) wins, reason `pop-line`, lines `[[1,7,13,19]]` |
 | V13 pop gift | pop out | `3 0 5 1 5 2 6 3 p3` | seat 1 wins, reason `gift`, lines `[[0,6,12,18]]` |
-| V14 pop not yours | pop out | `3` then `p3` by seat 1; `3 4` then `p0` | both throw `not-yours` |
-| V15 pop when off | classic | `3 4 p3` | throws `no-pop` |
+| V14 pop not yours | pop out | `3` then `p3` by seat 1; `3 4` then `p0` | both throw "You can only pop your own disc from the bottom row." |
+| V15 pop when off | classic | `3 4 p3` | throws "Popping isn't in these rules." |
 
 Further unit tests:
 
 - `setup`: sizes for both shapes; `first` and `turn` follow `ctx.firstSeat`; Head Start `first-move` overrides it.
-- Turn order: `apply` with the wrong seat throws `not-your-turn`; any move after `over` throws `over`;
+- Turn order: `apply` with the wrong seat and any move after `over` throw their sentence from 4.8;
   `legalMoves` is empty for the seat not to move and after the end; `toMove` is `null` exactly when `over`.
 - `forced` returns the only legal drop when one column is open, else `null`.
 - Purity: `apply` on a deep-frozen state does not throw and returns new `cells` and `made` arrays.
-- `applyEvent` invariant from 4.6 over 200 random positions.
+- The event invariant from 4.6 over 200 random positions.
 - `encode` / `decode` round-trip for every legal move; `decode('x')` throws.
 - `describe` for each event kind and both `need` values; `explainIllegal` for each row of its table and `null`
   for a legal move.
@@ -918,9 +916,9 @@ Further unit tests:
   finishes all 500. The invariant checks after every move: no disc sits above an empty cell; the number of
   discs equals `ply`; the first seat has the same number of discs as the second or one more; `over` is a win if
   and only if a full scan finds a run of `need`, and then every listed cell belongs to the winner. When the
-  twists ship: the same run for `five` (`maxCommits: 54`) and Pop Out (`maxCommits: 82`, dropping the two
+  twists ship: the same run for `five-wide` (`maxCommits: 54`) and Pop Out (`maxCommits: 82`, dropping the two
   disc-count checks).
-- `bot.test.ts` (`strategy.pick` is synchronous, so no worker is needed): takes the winning drop in V1 after six
+- `bot.test.ts` (the kit's `decide(botSpec, view, seat, level, seed)` is synchronous, so no worker is needed): takes the winning drop in V1 after six
   moves (`343434` → column 4); at Surge blocks the open three in `34343` (seat 1 must play column 4); never
   returns an illegal move over 200 random positions per level; `evaluate(s, 0) === −evaluate(s, 1)` over 200
   random positions; `order` on an empty rack is `3, 2, 4, 1, 5, 0, 6`.
@@ -933,10 +931,10 @@ Further unit tests:
 | A2 | `<Board>` accepts a hand-built `Geometry` with `shape: 'circle'` cells. | Use `squareGrid(rows, cols)` with an adapter `cell(col, row) = at(g, rows − 1 − row, col)`; the rack face still supplies the round holes. |
 | A3 | The `<Board>` element fills its wrapper and maps the geometry's viewBox edge to edge, so the aim row, the rack face and the holes align. | Read the padding the kit exports (or measure the first and last cell with `getBoundingClientRect` once on mount) and inset the aim row and face by it. |
 | A4 | The animator supports `{ t: 'drop', token, to }` entering from above the top edge with a landing bounce, and `anim.layer` renders the moving piece. | Animate the drop in the View with `motion` on our own disc element placed in the wrapper under the face; keep the kit for static tokens. |
-| A5 | During playback the kit may hand the View either the pre-move or the post-move `view`. | Already handled by the display-state rule (3.3). |
-| A6 | `propose` implements the confirm policy, shows Play, and the shell (or the View, redundantly) calls `sendGhost`. | The View already calls `sendGhost`; duplicate sends are harmless. |
+| A5 | During playback `view` is the position before the events (true in the shell's types). | Nothing to do. |
+| A6 | `propose` implements the confirm policy, shows Play and shares the ghost (true in the shell's code). | Nothing to do. |
 | A7 | Core implements `first: 'loser-starts'` as described in 4.9 and records the first seat from the initial state (`game.toMove(setup(...))`), so a Head Start is reflected in "record by who dropped first". | The engine still enforces Head Start. If core records `ctx.firstSeat` instead, that one stat is off for Head Start matches only; note it in the README. |
-| A8 | The shell ignores an unknown `preset` id and opens Classic; the catalog lists only shipped presets. | No game change; mention in the README. |
+| A8 | The shell ignores a `preset` id that is not in `def.presets` and opens Classic. The catalog already lists `pop-out` and `five-wide`. | No game change; mention in the README. |
 | A9 | The Match kit allows core's payload and compare-and-set commits (Overview §5.5). | Core's fallback to plain synced documents is invisible to this module. |
 | A10 | One-phone and solo sessions report as "live" to `confirmPolicy`. | The View needs no change; the member just sees preview-then-Play there too. |
 
@@ -948,8 +946,8 @@ folder, and report exactly what could not be verified.
 
 - **Reference-module pressure.** Kit gaps surface here first. Keep workarounds inside this folder and write
   them down; other games will copy whatever this module does.
-- **Animation and data out of step** (a disc drawn twice, or popping in before it falls). The display-state
-  rule and the skip-if-present check exist for this; test Catch-up, live arrival and undo by hand on two phones.
+- **Animation and data out of step** (a disc drawn twice, or popping in before it falls). Tokens from `view` plus
+  `until: p.playing` prevent this; do not add a second copy of the cells. Test Catch-up, live arrival and undo by hand on two phones.
 - **Surge on slow phones.** Depth 8 may not finish in 1200 ms; iterative deepening returns the deepest finished
   pass. Do not raise the time box above 1500 ms; lower the depth instead.
 - **Alignment of aim row, face and holes** at fractional pixel widths. Use one CSS width for all three and let
@@ -960,21 +958,33 @@ folder, and report exactly what could not be verified.
 ### 11.7 v1 and later
 
 **v1 (must have):** classic 7 × 6 rules; partner mode with async turns and live behaviours; solo practice at
-three levels, offline; one-phone mode if the kits ship it; aim row, slide to aim, ghost and Play; drop animation
+three levels, offline, with the shell's hint; aim row, slide to aim, ghost and Play; drop animation
 with bounce and click; Catch-up of the partner's drop; win marks and stroke; full-rack draw; loser-starts and
 Head Start; five rules pages with demos; learner hints (legal dots, coach lines, solo threat marks); four feats;
 all tests in 11.4 for classic; the two-phone e2e script; this file layout.
 
 **Later, in this order:**
 
-1. Twists: **Long Rack** (five in a row on 9 × 6; a preset and one rule spec, the engine already handles it),
+1. Twists: **Five in a Row** (`five-wide`, 9 × 6; a preset and one rule spec, the engine already handles it),
    then **Pop Out** (engine section 4.10, pop buttons, pop animation, the Twists rules page, V12–V15 and the
-   extra fuzz runs). Add both presets to the catalog when they ship, which makes them available to Twist of the
-   Week.
-2. **Us vs the Tide** team mode (4.13) once core's team sessions land.
-3. **Hint button** in solo and team: `BotHandle.hint(view, seat)` shows a `hint` mark and the aim disc; never in
-   partner matches.
+   extra fuzz runs). Both ids are already in the catalog; add them to `def.presets` with these exact ids.
+2. **Us vs the Tide** team mode (4.13) once core's team sessions land (`TABLE_CAPS.team`).
+3. **One phone** once `TABLE_CAPS.tabletop` is true.
 4. An 8 × 7 rack preset, a finished-match step-through using `session.stateAt`, and a "threat count" line on the
    result card.
 
 Never: clocks, ratings, wagered Shells, a hidden bot handicap, or any use of the commercial name or look.
+
+---
+
+## Changes (after the kits were built)
+
+1. The View has no status line, turn text or `sendGhost` call; the shell has them. Learner lines go through `def.coach`.
+2. No `shown` cells and no exported `applyEvent`: tokens come from `p.view`, playback from `usePlayEvents` and
+   `useBoardAnimator(speed, { until: p.playing })`. The root is `w-full px-4`.
+3. `IllegalMoveError` carries the sentence from 4.8, not a code.
+4. Bot: plain `alphaBeta` without the tactical guard; weights and noise are three times larger (kit scale).
+5. `def.ts`: `ownSounds`, `minViewPx`, `card`, `lines`, `coach` added; `scoreLines` and `primaryLabel` removed.
+6. `p.hint` is drawn in v1. One phone is later. Root file is `App.tsx`.
+7. Later presets are `five-wide` "Five in a Row" and `pop-out` "Pop Out", as in the catalog. The solo slot is `main`.
+

@@ -81,6 +81,55 @@ describe('checklist 20, the whole evening', () => {
   });
 });
 
+describe('a glance covers what was there, not what is about to land', () => {
+  it('a bottle sent the moment I leave the inbox still toasts and is new', async () => {
+    const { raft, a, b } = await open();
+    await a.notify.send(note({ tag: 'old' }));
+    await raft.advance(10_000);
+    await b.inbox.markAllRead();
+    expect(b.inbox.snapshot().unread).toBe(0);
+    raft.setNow(raft.now() - 400); // Ada's clock reads a little behind Bo's
+    await a.notify.send(turn());
+    await raft.settle();
+    expect(b.toasts.current()?.title).toBe('Your move in Word Dive');
+    expect(b.inbox.snapshot().unread).toBe(1);
+  });
+  it('a bottle from a phone whose clock runs an hour ahead does not swallow the next ones', async () => {
+    const { raft, a, b } = await open();
+    const today = raft.now();
+    raft.setNow(today + 3_600_000);
+    await a.notify.send(note({ tag: 'early' }));
+    raft.setNow(today);
+    await raft.settle();
+    await b.inbox.markAllRead();
+    await raft.advance(10_000);
+    await a.notify.send(turn());
+    await raft.settle();
+    expect(b.inbox.snapshot().unread).toBe(1);
+  });
+  it('a note written at sea is new when it lands, though I looked round in between', async () => {
+    const { raft, a, b } = await open();
+    raft.a.setOnline(false);
+    await a.notify.send(note({ tag: 'sea' }));
+    await raft.advance(60_000);
+    await b.inbox.markAllRead();
+    raft.a.setOnline(true);
+    await raft.settle();
+    expect(b.inbox.snapshot().unread).toBe(1);
+  });
+  it('news that lands while the cork goes in stays for the next bottle', async () => {
+    const { raft, a, b } = await open();
+    await a.notify.send(news());
+    await raft.advance(10_000);
+    await b.inbox.cork();
+    expect(b.inbox.snapshot().bottle).toEqual([]);
+    raft.setNow(raft.now() - 400);
+    await a.notify.send(news({ tag: 'later', title: 'The lanterns are lit in the Cove' }));
+    await raft.settle();
+    expect(b.inbox.snapshot().bottle.map((n) => n.tag)).toEqual(['later']);
+  });
+});
+
 describe('sending and resolving', () => {
   it('five of the same tag are one document with the newest words', async () => {
     const { raft, a, b } = await open();

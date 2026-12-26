@@ -8,6 +8,8 @@ import { useLocation } from 'wouter';
 import { useSession } from '@/core/sdk';
 import { Button, Card, Screen, Section, Sheet, Stack, UiRoot } from '@/core/ui';
 import { BondRing, LevelUpCeremony, PriceTag, RewardChips, UnlockGate, WalletChip, rewards, type RewardReceipt } from '..';
+import { LANTERN } from '../config';
+import { COLL, RAFT_DOC, now, op, write } from '../store';
 import { UNLOCKS } from '../unlocks';
 import { RingArt } from '../ui/BondRing';
 import { Ceremony } from '../ui/Ceremony';
@@ -92,6 +94,7 @@ function Live(): ReactElement {
           <Row>
             <Button size="sm" onClick={() => tell(rewards.spend({ currency: 'pearls', amount: 25, itemRef: `${M}:arch`, moduleId: M, label: 'driftwood arch' }))}>Buy for 25 Pearls</Button>
             <Button size="sm" onClick={() => tell(rewards.spend({ currency: 'shells', amount: 60, itemRef: `${M}:hammock`, moduleId: M, label: 'kelp hammock' }))}>Buy for 60 Shells</Button>
+            <Button size="sm" variant="secondary" onClick={() => tell(write([op.merge(COLL.unlocks, RAFT_DOC, { [`o_${LANTERN.unlockId}`]: { at: now(), by: 'day' } })]))}>Open the coast</Button>
           </Row>
         </Section>
         <Section title="Last receipt" action={<Button size="sm" variant="ghost" onClick={() => setInline((v) => !v)}>{inline ? 'Inline' : 'Floating'}</Button>}>

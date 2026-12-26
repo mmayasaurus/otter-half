@@ -151,24 +151,31 @@ The basket glyph in the sketch is a small inline SVG, not an emoji.
 **Proposal wiring.** `layout.multiStep` is true, so the shell shows Bank and Undo for a proposal.
 
 1. When the pick changes and `canBank(view, pick)` is true, call `propose({ t: 'bank', keep: pick })`; otherwise
-   call `cancel()`. Do this in the tap handler, **never** in an effect or on render: the shell treats a second
-   identical `propose` after 350 ms as "play it".
+   call `cancel()`. Do this in the tap handler, never in an effect or on render. (With `multiStep` a repeated proposal does
+   not commit; only **Bank** does.)
 2. Roll calls `propose({ t: 'roll', keep: pick }, { direct: true })`.
-3. When `proposed` turns null because of the shell (Undo, stale), clear the pick. When it turns null because the
-   View itself called `cancel()`, keep the pick. Track this with one `selfCancel` ref.
-4. The pick is component state keyed by `rollNo`. It is not saved; reopening mid-turn shows an empty pick.
+3. `proposed` turns null as soon as **Bank** is pressed, before the server answers, so null alone says nothing. Keep the pick
+   while `session.busy`. When `busy` is false and I am `interactive`: `rollNo` or `turn` moved on → the pick is gone anyway;
+   `proposed` null and not through the View's own `cancel()` (one `selfCancel` ref) → Undo or a refused move, clear the pick;
+   `proposed` is back as a bank (held offline) → adopt its slots.
+4. If `proposed` is ever a **roll** (the connection died during the write and the shell would send it later by itself), call
+   `cancel()`: nobody should lose a basket to a throw they did not see. Rolling again gives the same dice.
+5. The shell's Solo lamp: draw the `hint` prop as a dashed ring on its slots and a soft glow on Roll or on the basket. It never
+   changes the pick.
+6. The pick is component state keyed by `rollNo`. It is not saved; reopening mid-turn shows an empty pick.
 
 ### 3.3 Throwing without spoilers
 
-The next dice can be computed locally from the state, and the shell animates a move before the server confirms it.
-For dice that would show a result that might still be refused. So the View obeys one rule: **a value from a roll of
-mine is not drawn until `session.busy` is false.**
+The next dice can be computed locally from the state, and `session.view` already contains them while the write is in
+flight. The shell holds a revealing move of mine back: the `view` prop stays old and `playing` stays null until the server
+has accepted it. So the View obeys one rule: **a value from a roll of mine is not drawn until `session.busy` is false**, and it
+reads the `view` prop, never `session.view`.
 
-- On a batch by me containing a `roll`: play `keep` and `hot` at once, set `shaking`, wait for `!session.busy`, then
-  `rolling` with the values.
-- If the shell's watchdog moves `view` on while the write is still in flight, keep `shaking` and keep showing the
-  old faces until busy clears, then tumble once. `rollNo` is the key: each number tumbles at most once per mount.
-- If the roll is refused, `view` returns to the old `rollNo`: stop shaking, keep the pick, show no value.
+- When I press Roll, remember `pending = rollNo` and show `shaking` with the old faces while `session.busy`.
+- When my batch arrives in `playing`: play `keep` and `hot`, then `rolling` with the values, then clear `pending`. `rollNo` is
+  the key: each number tumbles at most once per mount.
+- If `busy` clears, nothing plays and `rollNo` has not grown, the roll was refused or held: stop shaking, keep the pick, show
+  no value.
 - The mask covers everything derived from the roll: tray labels, status line, basket, sea state, and `describe` text
   drawn by this View.
 
@@ -621,7 +628,7 @@ With reduced motion: no hop, wobble, wave or lean; values cross-fade and numeral
 - Targets: dice at least 44 px, buttons at least 48 px. At 360 px six dice sit in one row; below 314 px of tray width
   the kit wraps to 3 + 3. No horizontal scroll. At 200 % text the breakdown wraps under the numeral.
 - Settings: comfort speed, learner hints, sound and haptics, all from the kits. The comfort sheet offers the dice skin
-  picker through `comfort.looks`; skins are personal and change only my phone.
+  picker through `comfort.extra: DiceSkinPicker`; skins are personal and change only my phone.
 - Both themes use semantic tokens. Basket and wave shapes use `currentColor` and token colours.
 
 ---
@@ -692,8 +699,10 @@ export const def: TableGameDef<TenState, TenMove, TenEvent, TenRules> = {
   headStarts: [{ id: 'plus500', label: '+500 points', apply: () => ({}) }],
   rulesPages, View, scoreLines, luck, feats,
   bot: { connect: () => connectBot(() => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), botSpec),
-         levels: ['ripple', 'swell', 'surge'] },
-  layout: { multiStep: true, cellPx: 46, primaryLabel: 'Bank', minViewPx: 300 },
+         levels: ['ripple', 'swell', 'surge'], card: (level) => levelCard(botSpec, level), lines: TIDE_LINES },
+  coach: (view, me) => (view.phase === 'pick' && view.turn === me ? COACH : null),        // the line in 6.2
+  layout: { multiStep: true, cellPx: 46, primaryLabel: 'Bank', minViewPx: 300, ownSounds: true },
+  comfort: { extra: DiceSkinPicker },
 };
 ```
 
@@ -784,23 +793,23 @@ Further tests:
 
 ### 11.5 Kit assumptions and fallbacks
 
-`table-shell-kit` was specified but not yet built when this was written.
+All kits exist in code now and A1 to A8 were checked against them.
 
 | # | Assumption | If it does not hold |
 |---|---|---|
 | A1 | Exports are named as in the kit specs. | Follow the kit README; note differences in this module's README. |
-| A2 | The View can read `session.busy` and `session.online`. | Ask the shell's owner through `docs/requests/`. Until then treat a batch by me as unconfirmed until `session.commitNo` reaches it. |
-| A3 | The shell animates my own moves before confirmation (shell spec 4.7). | If it learns to skip this for moves that reveal, the wait in 3.3 is simply never needed. Keep it. |
-| A4 | `propose(roll, { direct: true })` commits at once under the `explicit` policy. | The shell shows its own confirm button; the game still works with one more tap. |
-| A5 | The primary label is fixed ("Bank"). | If a live label becomes possible, use "Bank 650". The basket shows the amount in any case. |
+| A2 | The View can read `session.busy` and `session.online`. **True.** | – |
+| A3 | My own roll reaches `playing` only after the server accepted it. **True**; banks still animate at once. | Keep the guard in 3.3. |
+| A4 | `propose(roll, { direct: true })` commits at once. **True.** | – |
+| A5 | The primary label may be a function of `(view, me)`, but it cannot see my pick, so it stays "Bank". | The basket shows the amount. |
 | A6 | `RaceTrack` may be drawn by the View although names and scores belong to the turn bar. | Leave out `names` and keep the lanes, or drop the track; the turn bar still shows both scores. |
 | A7 | The turn bar shows banked scores from `game.scores`. | Then the race track is required, with its numerals. |
-| A8 | The shell lists only presets in `def.presets`, though the catalog row also names `long`. | Ship `long` in v1; the engine is ready and only the need line in the basket is used. |
+| A8 | The shell lists only presets in `def.presets`, though the catalog row also names `long`. **True.** | – |
 
 ### 11.6 Risks
 
 - **Spoiled dice** (3.3) is the one subtle bug here. Test it with a throttled connection, not only with unit tests.
-- **Accidental bank** through repeated `propose` (3.2, rule 1). Covered by checklist item 9.
+- **A lost pick** when `proposed` changes (3.2, rule 3). Test Bank, Undo and an offline Bank.
 - **A wrong scorer** would quietly spoil every game. Keep `scoreSet` as the only scorer; the View, bot, rules page and
   tests all call it.
 - **Rules arguments.** Households differ on four of a kind and three pairs. The scoring page always shows the values
@@ -812,5 +821,14 @@ Further tests:
 luck report; feats; Head Start; all engine options tested.
 
 **Later, in this order:** Our Rules options (4.9); Long Haul preset with its opening line; one-phone mode once the kits
-allow it; "What would the Tide do?" in solo from the bot kit's hint; a turn-by-turn score chart on the result card;
+allow it; a turn-by-turn score chart on the result card;
 a co-op preset in which the couple fills one jar in a set number of turns.
+
+### 11.8 Changes (review of 26 December 2026)
+
+Rules, state, move codes and bot are unchanged. The scoring table, G1, G2 and the short vectors were recomputed with core's seed
+code and hold. Changed after reading the kits' code:
+
+1. 3.2: when to keep, clear or adopt the pick; a held roll is cancelled; the practice hint is drawn in v1.
+2. 3.3: the wobble starts from my own press, because my roll reaches `playing` only after the server has accepted it.
+3. `def`: `ownSounds`, `coach`, `comfort.extra: DiceSkinPicker` (not `comfort.looks`), bot `card` and `lines`.

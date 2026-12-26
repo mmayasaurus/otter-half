@@ -131,7 +131,7 @@ fake.wallet.shells; // 35
 lists the requests. `testing/fakeDocs.ts` (`createFakeRaft`) is a server with two phones that can go offline separately; the
 kit's own tests run the real platform service on it.
 
-Demo: `/src/kits/meta-economy/dev/demo.html` (`?view=parts` needs no session). Two phones: `node scripts/play.mjs meta-economy`.
+Demo: `/src/kits/meta-economy/dev/demo.html` (`?view=parts` needs no session). Components may be drawn without a session; `rewards` calls need one. Two phones: `node scripts/play.mjs meta-economy`.
 
 ## Data
 
@@ -159,10 +159,21 @@ cleared after 35 days, crates and one-offs never.
 - "Nothing here expires" became "Shells keep. They will wait for as long as you like.", since the copy rules do not allow
   countdown words.
 - Two phones that ask for the same `raft` one-off at the same moment may both show chips. It is paid once.
-
+- The toast's Undo disappears as soon as the purchase can no longer be taken back (a pouch was opened, an item sealed).
 - The Bond pill sits in the header band only when no control is there; otherwise below it, or above the tab bar.
 
 ## With the shell
 
 The shell (`src/core/shell/frame/Watchers.tsx`) leaves keyed rewards to this kit: no toast for grants whose key starts with
 `meta-economy:`, none when the purse grows. Plain `@/core/services` grants still get the shell's toast.
+
+## Known limits
+
+- Daily ceilings are checked on the phone. Two phones earning at the same moment, or both offline, can pass a shared ceiling
+  by what the other one had not sent yet. A grant repeated across 04:00 counts for the new day.
+- `level`, `pending` and `levelUp` describe what this phone knows; the wallet is right once both are back.
+
+## Later (not built)
+
+- "Ask first above N Pearls" (`ask-first-pending` is reserved for it), an illustrated scrolling coast, a shared lantern-oil pot,
+  tuning diagnostics, a yearly "where our Shells went" card.

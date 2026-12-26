@@ -233,7 +233,7 @@ phone (2 Shells, 2 XP) and writes the feed line. Do not add your own. Events are
 
 ## 6. Deep finds
 
-A real but obscure word: 4 letters or more, base form, not familiar, not denied. The Raft keeps each one once,
+A real but obscure word: 4 letters or more, base form, not familiar, not denied nor a form of a denied word. The Raft keeps each one once,
 with the name of whoever found it first.
 
 ```ts
@@ -304,14 +304,16 @@ The files are in `data/`: one lowercase word per line, sorted, newline at the en
 
 | File | Now | Holds |
 |---|---|---|
-| `common-4` … `common-8` | 788, 1,517, 1,625, 1,298, 1,004 | answers: words a twelve-year-old knows and a tired adult is glad to see. Base forms. No plurals, no word with a US/UK twin, no brands, no interjections |
-| `familiar` | 5,470 | well-known words that are no answers: function words, irregular forms, twins, informal words, wrong tone. Base forms, 3 to 8 letters |
-| `deny` | 283 | never generated, never left in random letters. Exact matches only |
+| `common-4` … `common-8` | 787, 1,515, 1,621, 1,298, 1,004 | answers: words a twelve-year-old knows and a tired adult is glad to see. Base forms. No plurals, no word with a US/UK twin, no brands, no interjections |
+| `familiar` | 5,368 | well-known words that are no answers: function words, irregular forms, twins, informal words, wrong tone. Base forms, 3 to 8 letters |
+| `deny` | 300 | never generated, never left in random letters. Exact matches only |
 | `extra` | 96 | everyday words the package lacks (2 to 8 letters). Playable; never answers, never deep finds |
+| `quiet` | 108 | well-known words nobody should be asked for: product and character names, words that put people down. Playable; never expected, never deep finds |
 
 The deny list has four groups, kept in one sorted file without headings: slurs of every kind, including ones the
 dictionary does not hold; explicit sexual terms; death and violence; and serious illness, self-harm and hard
-drugs. Everyday negatives (sad, hurt, lost) are not denied, just not answers. Mild swears are not denied either.
+drugs. The file is at its limit of 300 entries, so it holds base forms rather than plurals: replace an entry before you add one.
+Everyday negatives (sad, hurt, lost) are not denied, just not answers. Mild swears are not denied either.
 
 To change a list:
 
@@ -323,7 +325,8 @@ node scripts/check.mjs word-kit
 ```
 
 `dict-*.txt` and both manifests are generated and committed; a test fails when one is out of date. Changing any
-list changes `Dictionary.version`. **An ordinary word is celebrated as a deep find?** Add its base form to
+list changes `Dictionary.version`, and `word-puzzle-kit` then has to rebuild its ring pack (its README says how): a ring that can
+spell a newly denied word fails its tests. **An ordinary word is celebrated as a deep find?** Add its base form to
 `familiar.txt`. That will happen now and then with words of 6 to 8 letters, where the list is a best effort.
 
 ## 12. Differences from the spec
@@ -336,6 +339,9 @@ list changes `Dictionary.version`. **An ordinary word is celebrated as a deep fi
   ours and still pays for it.
 - **The milestone feed line** is written only by the phone whose grant was not a duplicate.
 - **Denied words** are also filtered out of `common(len)` and `familiar(len)` when a dictionary is built, not only by the lint.
+- **Forms of a denied word** (plural, tense, -er, -est, -ly) are never deep finds either. The spec only excludes the denied word itself.
+- **`quiet.txt`** is an extra authored file, asked for by `word-puzzle-kit`: words that are too well known to be deep finds and too
+  unkind (or too much of a brand) to be expected. The loader hands them to `createDictionary` as part of `extra`.
 - **File names** differ from the suggestion: `lexicon-store.ts`, `finds-store.ts`, `runtime.ts`, `hooks.ts`.
 - **Known limits.** `sharesStem` has the false positives listed in section 3. A vouched word is not in prefix ranges,
   so a grid search does not find it; `checkWord` does accept it.
@@ -349,4 +355,5 @@ list changes `Dictionary.version`. **An ordinary word is celebrated as a deep fi
 | `lexicon-store` `finds-store` | the same on top of `platform.ts` (SDK, services, storage) |
 | `assets` `loader` `loaded` `version` `runtime` `hooks` | loading and the app-wide instances |
 | `testing.ts` | the public test entry; `test-platform.ts` is a fake server for this kit's own tests |
-| `e2e.play.mjs`, `e2e-probe.tsx` | two phones: `node scripts/play.mjs word-kit`, and once more with `--unpaired` |
+| `dev/demo.html` | a page to try words, vouch and collect finds: `http://127.0.0.1:5173/src/kits/word-kit/dev/demo.html` (`?word=otter`, `?theme=dark`) |
+| `e2e.play.mjs` | two phones on that page: `node scripts/play.mjs word-kit`, and once more with `--unpaired` |

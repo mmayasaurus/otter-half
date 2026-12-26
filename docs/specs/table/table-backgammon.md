@@ -92,7 +92,7 @@ The match opens with the opening roll already made (4.3), so the first turn is o
   rolling on two devices cannot yield different numbers: the first write wins and the second is `stale`.
 - No private documents and no channel of our own in partner play. Core's match channel carries presence.
 - **Offline, partner match.** The board, history and rules stay readable. Roll shows "No signal just now. The dice will
-  wait right here." and writes nothing. If Sam has already rolled, he can still arrange his checkers; End turn follows
+  wait right here." and writes nothing. If Sam has already rolled, the checkers can still be arranged; End turn follows
   the shell's "Waiting for signal" behaviour. Local steps are not saved: closing the app loses them, never the roll.
 - **Offline, solo.** Everything works, including the Tide.
 - **Away or unpaired.** The lobby offers the Tide, the rules, finished matches, and starting a match that waits for them.
@@ -109,7 +109,7 @@ Every screen is the shell's `TableGameScreen`; this module supplies the `View`, 
 
 - Presets: **Classic** and **Hyper**. "Our Rules" has one choice, "Checkers each" (15 or 3).
 - No Head Start options. Dice are the leveller; a start-position handicap is listed under later.
-- The dice decide who starts, so the sheet's "Who starts" section should not appear for this game (11.4, A6).
+- The dice decide who starts, so the sheet's "Who starts" section is switched off with `layout.hideWhoStarts`.
 
 ### 3.2 The match screen: the `View`
 
@@ -166,7 +166,7 @@ my number already counts them. First use of the word "pip" per match has a dotte
 | State | Shows |
 |---|---|
 | My go, `phase: 'roll'` | `RollButton`, 48 px tall, caption on. Press → `propose({ t: 'roll' }, { direct: true })`. |
-| Roll in flight | `DiceTray` with `shaking`, previous dice. |
+| Roll in flight | `DiceTray` with `shaking`, previous dice. Core hands over my own `roll` batch before the write has landed (Shell §4.7), so keep shaking until `session.busy` is false, then tumble to the result. A lost write then never shows dice that did not count. |
 | `playing` contains a `roll` event | `DiceTray` tumbles to `event.dice`; the batch continues after `onSettled`. |
 | My go, `phase: 'move'` | The two dice, 44 px. The **lead** die (used first) glows; used dice are `locked`. Doubles show four dice once settled. |
 | Not my go | The dice of the last roll, dimmed. Before any roll: the opening dice. |
@@ -437,14 +437,14 @@ Whole games, both seats always playing the **first** canonical play:
 | `bg-2`, classic | `x6r5 · m5x1 · x2v2t2r2 · w5x3 · p3h1 · y3v6` | seat 0, 1 | 45 | 15 / 6 | 90 |
 | `bg-1`, hyper | `x3w2 · x6w1 · v5u4 · v3v1 · u6q2 · u6s6r6o6` | seat 1, 1 | 24 | 1 / 3 | 48 |
 
-### 4.10 The luck report (`def.luck`)
+### 4.10 The luck report (`def.luck(turns, final, names)`)
 
 Rigged dice are this genre's most common complaint, so the report is a headline feature.
 
 ```ts
 const rolls = collectRolls(turns);                         // the opening dice are not rolls; one belongs to each player
 const pipsOf = (d: number[]) => (d[0] === d[1] ? 4 * d[0] : d[0] + d[1]);
-const report = luckReport(rolls, { countDoubles: true, rate: (_r, fresh) => pipsOf(fresh), lines: ['mean', 'doubles', 'best'] });
+const report = luckReport(rolls, { names, countDoubles: true, rate: (_r, fresh) => pipsOf(fresh), lines: ['mean', 'doubles', 'best'] });
 report.lines.push({ label: 'Turns with no move', values: [`${blocked[0]}`, `${blocked[1]}`] });
 ```
 
@@ -472,9 +472,8 @@ One-ply search: list my plays for the dice on the table, score each resulting po
 over future rolls: the measured strengths below are enough for a home opponent, and it answers quickly. It never sees future dice
 (the bot kit scrubs the cursor) and gets the same rolls as anyone.
 
-`strategy = expectimax({ evaluate })` with `depth: 1`. If the bot kit has not shipped it, use
-`greedy({ score: (s, m, seat) => evaluate(game.apply(s, m, seat).state, seat) })`; at depth 1 they are the same, because a
-play never rolls dice.
+`strategy = greedy({ score: (s, m, seat) => evaluate(game.apply(s, m, seat).state, seat) })`. The bot kit exports no `expectimax`;
+one ply needs none, because a play never rolls dice.
 
 **`evaluate(s, seat)`**, in units where 100 ≈ 8 pips. `me`, `op` are the two sides in their own numbering, `lead = pips(op) −
 pips(me)`. A finished game returns `±WIN`.
@@ -608,7 +607,10 @@ with a 1.2 s rest and show only the final picture with reduced motion.
 9. "Everyone's home. Now it's pure dice."
 10. "Nobody can bump anyone any more. Just run."
 
-Lines 7 to 10 depend on the position (lead of 20 pips or more either way, all checkers home, no contact left).
+They reach the shell through a pure `coach(view, me)`; the shell shows a line when I hesitate for six seconds, once per position and at
+most three times a match, so no counters are needed. It returns `null` in phase `roll`. In phase `move`, the first that applies: 10 when no
+contact is left and not all my checkers are home; 9 when they are and no contact is left; 7 or 8 at a lead or deficit of 20 pips or more;
+otherwise line `1 + (floor(view.turnNo / 2) % 6)`. Coach text for local steps (T4, "Your roll is still here") is the View's own `say(line)`.
 
 ### 6.3 Presets, rule spec, catalog text
 
@@ -691,7 +693,7 @@ Sound and haptics go through `@/core/fx`. Times are at 1× and scale with the co
 - **Text at 200 %.** The pip strip wraps to two lines and the board gives up the height. Numerals on stacks scale with the board.
 - **Reduced motion** and speed "off": cross-fades, no ripple, no shimmer, no tension wobble.
 - **Settings.** No game-specific ones. The shell's comfort sheet applies: speed, forced moves, learner hints, piece style, board theme,
-  dice skin, numbers on dice, left-handed. `comfort: { looks: BOARD_LOOKS }` in the def.
+  dice skin, numbers on dice, left-handed. `comfort: { looks: BOARD_LOOKS, extra: DiceSkinPicker }` in the def.
 
 ---
 
@@ -741,8 +743,10 @@ Sound and haptics go through `@/core/fx`. Times are at 1× and scale with the co
 src/features/table-backgammon/
   feature.ts       manifest (6.3), load: () => import('./App')                                          ~20
   App.tsx          <TableGameScreen def={def} />                                                         ~6
-  def.ts           wiring: game, ruleSpecs, presets, rulesPages, View, bot, scoreLines, luck, feats,
-                   layout { multiStep: true, flipForSeat1: true, cellPx: 25, minViewPx: 400 }.
+  def.ts           wiring: game, ruleSpecs, presets, rulesPages, View, scoreLines, luck, feats, coach, comfort,
+                   bot (with card: (l) => levelCard(botSpec, l), lines: TIDE_LINES),
+                   layout { multiStep: true, flipForSeat1: true, cellPx: 25, minViewPx: 400,
+                   hideWhoStarts: true, ownSounds: true }.
                    luck (4.10) lives here because it needs the dice kit's report                         ~90
   moves.ts         pure: step, maxUse, legalSteps, canonicalPlays, pips, result size                    ~170
   rules.ts         pure: types, TableGame, encode/decode, describe, whyNot, feats                       ~220
@@ -793,13 +797,13 @@ Dice are random, so the script asserts agreement between phones, not particular 
 
 | # | Assumption | If it does not hold |
 |---|---|---|
-| A1 | The board kit's rider R4 (`pointsBoard`, 28 cells, `flipMode: 'mirror-y'`) has landed. It is a rider, not v1. | Hand-build the same `Geometry` in `src/features/table-backgammon/points.ts` from the numbers in `table-board-kit` §4.4 (same ids), draw the triangles in `underlay`, and delete it when R4 ships. |
+| A1 | `pointsBoard` (28 cells, `flipMode: 'mirror-y'`, triangles, bar and trays drawn by the kit). | Settled: the board kit exports it. Do not build your own. |
 | A2 | `underlay` is not flipped with the board. | Draw the shelves at `cellCenter(g, id, flip)`, which is right in either case. |
-| A3 | `expectimax` exists. | `greedy`, as in 4.12. Same play at depth 1. |
+| A3 | The bot kit exports `greedy`. | Settled. It has no `expectimax`, and v1 does not need one. |
 | A4 | `DiceTray` calls `onWhy` for `locked` dice, and accepts a change from two to four dice at rest. | Render four `Die` components with `onTap` after the tray has settled. |
 | A5 | `def.luck` receives turn records that include `blocked` events. | Use `final.tally.blocked`, which has the same numbers. |
-| A6 | The shell can hide "Who starts" for games whose dice decide, and core records the first seat as `toMove(setup(…))`. Neither is in their specs yet; ask their owners for both. | The choice is ignored, and the opening line says "The dice pick who starts in this game." Only the "who went first" stat is off. |
-| A7 | The dice kit's headline can use names. `def.luck` has no names argument today. | The kit's nameless headlines. |
+| A6 | `layout.hideWhoStarts` hides "Who starts" (Shell §11.5). Whether core records the first seat as `toMove(setup(…))` is unconfirmed. | The choice is ignored, and the opening line says "The dice pick who starts in this game." Only the "who went first" stat is off. |
+| A7 | `def.luck` receives `names` and `luckReport` accepts them. | The kit's nameless headlines. |
 | A8 | `useSelectMove` is not needed. | Correct: `turn.ts` replaces it, because a tap here usually moves at once. |
 
 If a kit piece is still missing at the end of the session, follow PLATFORM §3: never stub files in a kit's folder, and report what could
@@ -829,6 +833,15 @@ ripple, coach lines 5 to 10.
    the Crawford rule (no doubling in the first game after someone reaches one point from the match).
 3. Ghost rings of the partner's local steps, when core's `ghost` capability ships.
 4. "Bring them all off" button when contact is gone and every remaining step is a bear-off.
-5. A second-ply look-ahead for Surge using `chances` over the 21 distinct rolls.
+5. A second-ply look-ahead for Surge over the 21 distinct rolls, written in `bot.ts` unless the bot kit gains one.
 6. Other traditional starts as presets (for example the nackgammon-style split back checkers), and a Head Start that begins with one
    checker already home.
+
+## Changes
+
+Quality pass after the kits were built (rules, state and move codes are unchanged; the play counts of 4.6, the openings, the three whole
+games and most positions of 4.9 were recomputed with core's seed stream and match):
+
+- 4.12: `greedy`, not `expectimax`. 11.4: `pointsBoard` exists, so no hand-built geometry.
+- `def.ts`: `hideWhoStarts`, `ownSounds`, `coach`, `bot.card`, `bot.lines`, `comfort.extra`; `luck` takes `names`.
+- 6.2: how a coach line is chosen. 3: the dice settle only once the roll has been written.

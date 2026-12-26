@@ -23,6 +23,15 @@ export function pickLine(lines: readonly string[], seed: string): string {
 
 export const PLACE_UNKNOWN = { name: 'Somewhere new', inText: 'somewhere new' } as const;
 
+/** Why something was paid. The shell reads these out in its toast and the purse lists them. */
+export const REWARD_REASON = {
+  home: 'Back from a voyage',
+  joint: 'Two paddles, one boat',
+  noKeep: 'A handful for full pockets',
+  side: 'Found along the way',
+  pair: 'Two replies, side by side',
+} as const;
+
 export const COPY = {
   title: 'Lookout Stack',
   subtitle: 'Where to, then?',

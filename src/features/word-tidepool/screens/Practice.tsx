@@ -1,6 +1,5 @@
 // A private pool: fresh letters, no partner needed, works offline.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearch } from 'wouter';
 import { link, useNav } from '@/core/nav';
 import { notify, useMySetting, useStats } from '@/core/services';
 import { db, newId, now, useConnection, useMe, usePartner } from '@/core/sdk';
@@ -11,7 +10,7 @@ import { useCalmMode } from '@/kits/word-play-kit';
 import { PoolArt } from '../components/art';
 import { Gate } from '../components/Gate';
 import { Round, type RoundEnd } from '../components/Round';
-import { DeepFinds, GotAway, MiniTrace, sortWords, WordChip } from '../components/WordViews';
+import { DeepFinds, GotAway, sortWords, WordChip, WordPeek } from '../components/WordViews';
 import { BOARDS, COLL, COUNT_IN_MS, GRACE_MS, ID, LOCAL, noticeKey, OPEN_SETS, SETTING } from '../config';
 import { OTTER_LINES, pickLine, STYLE_BLURB, STYLE_LABEL, VERDICT } from '../data/copy';
 import { boardOpts, extra, saveRecords, setBoardKey } from '../hooks/boards';
@@ -100,8 +99,7 @@ function PracticeTable({ dict }: { dict: Dictionary }) {
 function Pick({ dict, played, onStart }: { dict: Dictionary; played: number; onStart(s: Session): void }) {
   const me = useMe();
   const [calm, setCalm] = useCalmMode();
-  const search = useSearch();
-  const asked = new URLSearchParams(search).get('board');
+  const asked = useNav().query.get('board');
   const [last] = useMySetting<Partial<Setup>>(SETTING.lastSetup, {});
   const [kind, setKind] = useState<BoardKind>(asked === 'lagoon' || asked === 'pool' ? asked : (last.board ?? 'pool'));
   const [busy, setBusy] = useState(false);
@@ -137,7 +135,7 @@ function PracticeResult({ dict, run, onAgain, onSent }: { dict: Dictionary; run:
   const solution = useMemo(() => solveBoard(dict, run.board), [dict, run.board]);
   const mine = useMemo(() => sortWords(run.draft.words.map(([w]) => w)), [run]);
   const missed = useMemo(() => sortWords(solution.common.filter((w) => !mine.includes(w))), [solution, mine]);
-  const [picked, setPicked] = useState<string | null>(missed[0] ?? mine[0] ?? null);
+  const [picked, setPicked] = useState<string | null>(null);
   const raw = tallyOf(run.draft.words).raw;
   const calm = run.endsAt === null;
   return (
@@ -155,14 +153,14 @@ function PracticeResult({ dict, run, onAgain, onSent }: { dict: Dictionary; run:
       <Button block size="lg" onClick={onAgain}>Another pool</Button>
       {!calm && partner && !run.end?.sent && <SendPool dict={dict} run={run} onSent={onSent} />}
       {run.end?.sent && <p className="text-center text-ink-2" role="status">On its way to {partner?.name ?? 'your partner'}, with your ghost in it.</p>}
-      {picked && <MiniTrace board={run.board} word={picked} />}
       {mine.length > 0 && (
         <section aria-label="Your words" className="flex flex-wrap gap-1.5">
           {mine.map((w) => <WordChip key={w} word={w} points={TRACE_SCORE(w.length)} picked={picked === w} onPress={setPicked} />)}
         </section>
       )}
-      <GotAway words={missed} picked={picked} onPress={setPicked} />
+      <GotAway board={run.board} words={missed} picked={picked} onPress={setPicked} />
       <DeepFinds dict={dict} found={mine.map((word) => ({ word, by: [me.id] }))} picked={picked} onPress={setPicked} />
+      {picked && <WordPeek board={run.board} word={picked} onClose={() => setPicked(null)} />}
     </div>
   );
 }

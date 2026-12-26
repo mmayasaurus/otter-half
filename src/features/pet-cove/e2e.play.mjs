@@ -118,6 +118,8 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await shot('11-partner-sheet');
     await a.keyboard.press('Escape');
     await expect(sheet).toBeHidden(SLOW);
+    await a.waitForTimeout(600);
+    await expect(slot(a, 'partner')).toBeVisible(); // closing a sheet lands on the Float, not a step further back
   });
 
   await step("B's paddle comes home, and the find is kept once", async () => {

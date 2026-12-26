@@ -9,6 +9,7 @@ import type { ArcadeLaunch, RunContext, RunOutcome } from '@/kits/arcade-kit';
 import { copy, line } from '../content';
 import { GAME_ID, bankSection, checkMilestones, saveRun, slotFor, tidyRuns, useSavedRun, type Slot } from '../data/store';
 import { unpackBoard } from '../logic/deck';
+import { hasOpenLash } from '../logic/fleet';
 import { RULES_VERSION } from '../logic/rules';
 import { closeRun, laySolo, openRun, resultOf, takeBack, turnBundle } from '../logic/runs';
 import type { RunDoc, Variant } from '../logic/types';
@@ -175,11 +176,7 @@ function Game({ me, variant, context, seed, onFree, slot, saved }: BoardProps & 
       before: unpackBoard(before.core.board), code: info.code, col, row, cells: info.cells, rows: info.rows, cols: info.cols,
       points: info.points, lash: info.lash, clearSailing: info.clearSailing, chain: info.chain, swapped: info.swapped, drop: false,
     });
-    if (info.lash) {
-      // Milestones look at the fleet as it was: this section can still be taken back.
-      cheerFleet();
-      bankSection(me.id, 1);
-    }
+    if (info.lash) bankSection(me.id, 1);
   };
 
   const undo = (): void => {
@@ -215,8 +212,8 @@ function Game({ me, variant, context, seed, onFree, slot, saved }: BoardProps & 
   const free = context.kind === 'free';
   return (
     <ArcadeShell
-      gameId={GAME_ID} context={context} paused={paused} onPausedChange={setPaused} onQuit={leave} howTo={HOW_TO_STEPS}
-      settings={<PlaySettings onLeave={leave} danger={free ? { label: copy.settings.startOver, onClick: () => void startOver() } : undefined} />}
+      saved gameId={GAME_ID} context={context} paused={paused} onPausedChange={setPaused} onQuit={leave} howTo={HOW_TO_STEPS}
+      settings={<PlaySettings note={free ? copy.settings.comfortNote : undefined} danger={free ? { label: copy.settings.startOver, onClick: () => void startOver() } : undefined} />}
       hud={(
         <Hud
           score={core.score} best={free ? best : undefined}
@@ -234,7 +231,10 @@ function Game({ me, variant, context, seed, onFree, slot, saved }: BoardProps & 
         key={run.runId} ref={field} core={core} codes={core.tray.map((s) => s?.code ?? null)} mine={[0, 1, 2, 3]} live={core.status === 'playing' && !paused}
         onPlace={onPlace} onTurn={(at) => commit(turnBundle(current.current, at))} onBlocked={() => undefined}
         onPick={() => {
-          if (current.current.undo) commit({ ...current.current, undo: null });
+          const before = current.current;
+          if (!before.undo) return;
+          commit({ ...before, undo: null });
+          if (hasOpenLash(before)) cheerFleet(); // that section can no longer be taken back
         }}
         onUndo={run.undo && !ended ? undo : undefined}
         middle={!free && offline ? <p className="flex-none px-3 py-1 text-center text-xs font-bold text-ink-2" role="status">{copy.play.offline}</p> : undefined}

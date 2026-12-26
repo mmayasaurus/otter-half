@@ -53,8 +53,8 @@ export function QuickTapTray({ onTap, invite, waves }: { onTap(tap: QuickTapId):
             <span aria-hidden="true" className="text-lg leading-none">{q.emoji}</span>
             <span aria-hidden="true">{q.chip}</span>
             {dots ? (
-              <span aria-hidden="true" className="flex flex-col gap-[3px]">
-                {[2, 1, 0].map((i) => <span key={i} className={cx('size-[5px] rounded-pill', i < left ? 'bg-primary' : 'bg-line-strong')} />)}
+              <span aria-hidden="true" className="absolute inset-x-0 bottom-1 flex justify-center gap-[3px]">
+                {[0, 1, 2].map((i) => <span key={i} className={cx('size-1 rounded-pill', i < left ? 'bg-primary' : 'bg-line-strong')} />)}
               </span>
             ) : null}
             {rest ? (

@@ -1,6 +1,6 @@
 // The whole otter, memoised. Draws into a 0 0 240 240 frame (as a <g>, so scenes can place several). Static pose
 // transforms are SVG attributes; idle loops are CSS classes on inner groups whose origin is the joint, so limbs
-// cannot come apart in any browser. Live values (breath, loft) arrive as CSS variables from the wrapper and never
+// cannot come apart in any browser. Live values (breath, loft) are written onto its groups by the wrapper and never
 // re-render this component.
 import { memo } from 'react';
 import type { CSSProperties, ReactNode } from 'react';

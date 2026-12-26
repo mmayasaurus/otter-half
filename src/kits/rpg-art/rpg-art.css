@@ -1,0 +1,108 @@
+/* rpg-art: every motion and themed art colour of the kit. Prefix rpga-. Origins are in viewBox units. */
+:root {
+  --rpga-mark-soaked: #2f8fb0; --rpga-mark-warmed: #e0792b; --rpga-mark-snagged: #4e8a4a;
+  --rpga-mark-dizzy: #8e6fc0; --rpga-mark-listening: #d06a86; --rpga-mark-lit: #e2b13c;
+  --rpga-mark-line: #fff9ea; --rpga-mark-edge: #2b2320;
+  --rpga-calling-breakwater: #2f7f86; --rpga-calling-whipcord: #a8472f; --rpga-calling-weatherhand: #5a6fa8;
+  --rpga-calling-kelpwright: #3e7a5c; --rpga-calling-lightkeeper: #a8620f; --rpga-calling-rigger: #7a5a8a;
+}
+/* Night Cove: the platform's two dark cases, nothing else. */
+:root[data-theme='dark'] {
+  --rpga-mark-soaked: #63abc4; --rpga-mark-warmed: #e89b60; --rpga-mark-snagged: #7aa777;
+  --rpga-mark-dizzy: #aa93d0; --rpga-mark-listening: #dc8fa4; --rpga-mark-lit: #e9c56d;
+  --rpga-mark-line: #14252c; --rpga-mark-edge: #0a1a20;
+  --rpga-calling-breakwater: #72b9bf; --rpga-calling-whipcord: #e39078; --rpga-calling-weatherhand: #9db0e0;
+  --rpga-calling-kelpwright: #83bf9f; --rpga-calling-lightkeeper: #efb163; --rpga-calling-rigger: #c2a3d2;
+}
+:root[data-theme='dark'] .rpga-rim { filter: drop-shadow(0 0 0.7px color-mix(in srgb, var(--oh-ink) 70%, transparent)); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    --rpga-mark-soaked: #63abc4; --rpga-mark-warmed: #e89b60; --rpga-mark-snagged: #7aa777;
+    --rpga-mark-dizzy: #aa93d0; --rpga-mark-listening: #dc8fa4; --rpga-mark-lit: #e9c56d;
+    --rpga-mark-line: #14252c; --rpga-mark-edge: #0a1a20;
+    --rpga-calling-breakwater: #72b9bf; --rpga-calling-whipcord: #e39078; --rpga-calling-weatherhand: #9db0e0;
+    --rpga-calling-kelpwright: #83bf9f; --rpga-calling-lightkeeper: #efb163; --rpga-calling-rigger: #c2a3d2;
+  }
+  :root:not([data-theme='light']):not([data-theme='dark']) .rpga-rim { filter: drop-shadow(0 0 0.7px color-mix(in srgb, var(--oh-ink) 70%, transparent)); }
+}
+
+/* ---- figures. Slot groups pivot on the ground line; inner groups pivot on their own 0,0. ---- */
+[class*='rpga-anim-'] { transform-box: view-box; transform-origin: 0 0; }
+.rpga-anim-breathe, .rpga-anim-breathe-slow, .rpga-anim-settle { transform-origin: 32px 58px; }
+.rpga-anim-breathe { animation: rpga-breathe 3.2s ease-in-out infinite alternate; }
+.rpga-anim-breathe-slow { animation: rpga-breathe 4s ease-in-out infinite alternate; }
+.rpga-anim-bob { animation: rpga-bob 1.2s ease-in-out infinite alternate; }
+.rpga-anim-lunge { animation: rpga-lunge 380ms cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+.rpga-anim-settle { animation: rpga-settle 220ms ease-out both; }
+.rpga-anim-hop { animation: rpga-hop 520ms ease-in-out 2; }
+.rpga-anim-tug { animation: rpga-tug 900ms ease-in-out var(--rpga-delay, 0ms) infinite; }
+.rpga-anim-sway { animation: rpga-sway 2.6s ease-in-out infinite alternate; }
+.rpga-anim-whip { animation: rpga-whip 380ms ease-out both; }
+.rpga-anim-flick { animation: rpga-flick 360ms ease-in-out 180ms 1; }
+.rpga-anim-wobble { animation: rpga-wobble 2.4s ease-in-out infinite alternate; }
+.rpga-anim-blink { animation: rpga-blink 4.2s linear infinite; }
+.rpga-anim-wave { animation: rpga-wave 300ms ease-in-out 3; }
+.rpga-anim-nibble { animation: rpga-nibble 5s ease-in-out infinite; }
+.rpga-anim-first-bite { animation: rpga-gone 5s step-end 1 forwards; }
+.rpga-anim-spin { animation: rpga-spin 6s linear infinite; }
+.rpga-anim-orbit { animation: rpga-orbit 2.8s linear infinite; }
+.rpga-anim-swing { animation: rpga-swing 1.4s ease-in-out infinite alternate; }
+.rpga-anim-twinkle { animation: rpga-twinkle 2.4s ease-in-out infinite alternate; }
+.rpga-anim-node-bob { animation: rpga-node-bob 1.6s ease-in-out infinite alternate; }
+.rpga-anim-pip { animation: rpga-pip 300ms ease-out both; }
+
+@keyframes rpga-breathe { to { transform: scaleY(1.025); } }
+@keyframes rpga-bob { from { transform: translateY(0.6px); } to { transform: translateY(-0.6px); } }
+@keyframes rpga-lunge { 45% { transform: translateX(6px); } }
+@keyframes rpga-settle { from { transform: scale(1, 1); } 45% { transform: scale(1.05, 0.93); } }
+@keyframes rpga-hop { 50% { transform: translateY(-5px); } }
+@keyframes rpga-tug { 50% { transform: translateX(-1.5px); } }
+@keyframes rpga-sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes rpga-whip { 45% { transform: rotate(8deg); } }
+@keyframes rpga-flick { 40% { transform: rotate(-12deg); } 75% { transform: rotate(6deg); } }
+@keyframes rpga-wobble { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+@keyframes rpga-blink { 0%, 97.2%, 100% { transform: scaleY(1); } 98.6% { transform: scaleY(0.1); } }
+@keyframes rpga-wave { 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+@keyframes rpga-nibble { 0%, 80%, 100% { transform: rotate(0); } 88%, 93% { transform: rotate(-26deg); } }
+@keyframes rpga-gone { 0% { opacity: 1; } 91%, 100% { opacity: 0; } }
+@keyframes rpga-spin { to { transform: rotate(360deg); } }
+@keyframes rpga-swing { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+@keyframes rpga-orbit {
+  0%, 100% { transform: translate(10px, -2.6px); } 12.5% { transform: translate(7px, 0.4px); } 25% { transform: translate(0, 1.6px); }
+  37.5% { transform: translate(-7px, 0.4px); } 50% { transform: translate(-10px, -2.6px); } 62.5% { transform: translate(-7px, -5.4px); }
+  75% { transform: translate(0, -6.6px); } 87.5% { transform: translate(7px, -5.4px); }
+}
+@keyframes rpga-twinkle { from { opacity: 0.6; } to { opacity: 1; } }
+@keyframes rpga-node-bob { from { transform: translateY(1px); } to { transform: translateY(-1px); } }
+@keyframes rpga-pip { from { opacity: 0; transform: translateY(2px); } }
+
+/* ---- one-shot effects. Lengths come from --fx-ms, set per kind in Fx.tsx. ---- */
+.rpga-fx { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
+.rpga-fx-still { animation: rpga-still 240ms ease-in both; }
+.rpga-anim-fx-fly { animation: rpga-fly var(--fx-ms) cubic-bezier(0.15, 0.7, 0.4, 1) both; }
+.rpga-anim-fx-fall { animation: rpga-fall var(--fx-ms) cubic-bezier(0.3, 0.3, 0.6, 1) both; }
+.rpga-anim-fx-ring { transform-origin: 32px 36px; animation: rpga-ring var(--fx-ms) ease-out both; }
+.rpga-anim-fx-swell { transform-origin: 32px 32px; animation: rpga-swell var(--fx-ms) ease-out both; }
+.rpga-anim-fx-loosen { animation: rpga-loosen var(--fx-ms) ease-in both; }
+.rpga-anim-fx-draw { animation: rpga-draw var(--fx-ms) ease-out both; }
+.rpga-anim-fx-light { animation: rpga-light var(--fx-ms) ease-in-out both; }
+.rpga-anim-fx-travel { animation: rpga-travel var(--fx-ms) ease-in-out both; }
+.rpga-anim-fx-tip { animation: rpga-tip var(--fx-ms) ease-in both; }
+@keyframes rpga-still { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes rpga-fly {
+  from { opacity: 1; transform: translate(0, 0) scale(0.4); }
+  70% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--turn)) scale(1); }
+}
+@keyframes rpga-fall {
+  from { opacity: 0; transform: translate(0, -6px); }
+  12%, 78% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); }
+}
+@keyframes rpga-ring { from { opacity: 1; transform: scale(0.25); } to { opacity: 0; transform: scale(1.35); } }
+@keyframes rpga-swell { from { opacity: 1; transform: scale(0.6); } 45% { opacity: 1; } to { opacity: 0; transform: scale(1.2); } }
+@keyframes rpga-loosen { 40% { opacity: 1; transform: scale(1.25, 1.1); } 70%, 100% { opacity: 0; transform: scale(2.1, 0.15); } }
+@keyframes rpga-draw { 0%, 45% { opacity: 0; transform: scaleX(0.4); } 70%, 88% { opacity: 1; transform: scaleX(1); } to { opacity: 0; transform: scaleX(1); } }
+@keyframes rpga-light { from { stroke-dashoffset: 100; } 80%, 100% { stroke-dashoffset: 0; } }
+@keyframes rpga-travel { from { transform: translateX(-30px); } 80%, 100% { transform: translateX(30px); } }
+@keyframes rpga-tip { 15% { opacity: 1; transform: none; } 70% { opacity: 1; } to { opacity: 0; transform: translate(var(--dx), 7px) rotate(var(--turn)); } }

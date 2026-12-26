@@ -35,7 +35,7 @@ usePairing(): {
   firstAboard?: MemberId; askMeToConfirm: boolean;
   regenerate(): Promise<string>;                      // the old code dies; throws OfflineError without a network
   join(code): Promise<JoinResult>;                    // { ok: true } | { ok: false, reason }
-  peek(code): Promise<PeekResult>;                    // peek is null: today's server cannot look first
+  peek(code): Promise<PeekResult>;                    // whose Raft it is; uses nothing up
   confirmPartner(isMyPerson: boolean): Promise<void>;
   share(): Promise<'shared' | 'copied' | 'dismissed'>; // inside a tap handler
 }
@@ -133,8 +133,8 @@ when a session appears.
 - **Otters.** With the pet kit present its creator appears as it is, with its own preview, and Next waits for a valid
   name. The finished otter is also saved as the member's pet profile, so nobody makes an otter twice. Two optional
   slots were added for this: `otterProblem` and `finishOtter`.
-- **Raft key** plank, banner and `/welcome/raft-key` are built but off (`RAFT_KEYS` in `live/around.tsx`), because the
-  server has no keys yet. The plank stays laid once the server has held a key.
+- **Raft key** plank, banner and `/welcome/raft-key` are built and show once `useRaftKeyStatus().available` is true;
+  `meta-settings` says false today. The plank stays laid once the server has held a key.
 - **Settings** rows show only when they lead somewhere: invite while solo, crates once paired, install in a browser tab.
 - **Crate links** use the hub's current addresses (`/together`, `/cove`, `/play`, `/adventure`) when a feature is not
   in the build. Crate 7 is titled "The Pearls crate".
@@ -144,14 +144,14 @@ when a session appears.
   `docs/requests/meta-onboarding--install-prompt.md`.
 - **Moving into the iPhone app** without Raft keys: "Bring this Raft to the app" shows a ten-minute link code on the
   install screen, and the new app takes it under Come back aboard (`/aboard`, from `meta-settings`).
-- **No looking first.** The server cannot say whose code it is, so `/join` checks only its shape and asks "It's from my
-  person" before going on. Whose Raft it is shows on arrival.
 - **Opening the basket** is a compare-and-set online, as the spec has it. At sea the mark is a merge that waits in the
   queue, so the basket still opens. Taking something out again needs the network.
 - **Copy** changed to pass the lint: "{name} joined the Raft", "We tied the Raft. Aboard {raft}: {a} and {b}.", the
   small-luxury question, and the resend chip ("Invite sent · see code").
 - **`useJourney().pairedAt`** is an addition; the recap and Raft Day read it.
-- **Wire types.** `peek` may be `null`.
+- **Wire types.** `peek` may be `null`: a Worker from before `/api/spaces/peek` cannot say whose code it is. `/join`
+  then asks "It's from my person", and "Two of a kind" sorts out a colour both picked.
+- **Codes** have eight symbols on the Raft's server (six in the spec) and last seven days. Both lengths are read.
 
 Requests: `docs/requests/meta-onboarding--identity.md`, `--install-prompt.md`, `--raft-key.md`,
-`--signout-writes.md`.
+`--signout-writes.md`, `--home-ring-button.md`.

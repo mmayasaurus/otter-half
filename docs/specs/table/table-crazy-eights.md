@@ -107,8 +107,9 @@ clears or retries the proposal. This module never writes documents.
 - **Partner's phone offline.** They see the last synced position. Their hand can be sorted and studied. A play
   is held by the shell ("You're offline. Your move is safe here…") and sent on reconnect if the match has not
   moved.
-- **Draws need the server.** A draw is a commit, so offline it is held like any other move and the card is not
-  shown until the commit lands. The View must not peek ahead: the stock in its view is masked, so it cannot.
+- **Draws need the server.** A draw is a commit, so offline it is held like any other move and nothing is shown.
+  Online, core hands over my own batch before the write has landed (Shell §4.7), so the drawn card travels face
+  down and turns over only once `session.busy` is false. A lost write never shows a card.
 - **Unpaired, or on a plane.** Solo against the Tide runs entirely on the device.
 
 ---
@@ -170,15 +171,14 @@ Pass button and the sort button swap sides.
 | Tap it again, tap the pile, or drag it up 48 px | It is played (exact rule below). |
 | Tap a card that does not fit | It lifts a little and settles back; the caption gives the reason (section 6.5). Never an error sound. |
 | Tap a lifted eight, or lift one | The tools row becomes the suit picker (3.3). |
-| Tap Draw | `propose({ t: 'draw' }, { direct: true })`. The button shows a spinner until the commit lands, then the card arrives. |
+| Tap Draw | `propose({ t: 'draw' }, { direct: true })`. The card leaves the stock face down and turns over once `session.busy` is false. |
 | Tap Pass | `propose({ t: 'pass' }, { direct: true })`. |
 | Tap the table background | Lowers the lifted card and calls `cancel()`. |
 | It is not my turn | Cards can still be lifted and rearranged (`Hand disabled`). A second tap gets the shell's "It's Robin's go at the moment." |
 
 **How a tap becomes a move.** The shell's confirm policy differs by situation, and in the live case the *first*
 `propose` commits, so the View must not call it on a mere lift. It computes the same policy the shell will,
-with core's `confirmPolicy({ live, reveals, multiStep: false, comfort })`, where `live` is `session.partnerHere`
-in partner matches and `true` in solo and one-phone:
+by asking `ViewProps.policyFor(m)`:
 
 | Policy | On lift | On second tap, tap on the pile, or drag-up |
 |---|---|---|
@@ -196,7 +196,7 @@ lift; it opens the picker.
 |---|---|
 | Loading | Two grey card outlines and an empty fan (shell's skeleton area; no spinner over cards). |
 | Catch-up | The held earlier position animates forward; hand is not interactive. |
-| Committing | The lifted card stays lifted at 80 % opacity until the commit arrives, then flies. No optimistic flight. |
+| Committing | My played card flies as soon as `playing` arrives, while the write is in flight. Never animate before `playing`. A drawn card stays face down until `session.busy` is false. |
 | Offline | The held card stays lifted with the shell's banner. |
 | Rejected as stale | The card settles back; the shell explains. |
 | Error in the View | The shell's error boundary. |
@@ -689,7 +689,9 @@ Our Rules, one choice, `length`: "How long?" with "One hand", "To 50", "To 100".
 
 ### 6.7 Coach lines, luck headlines, notes
 
-- Coach (learner hints only, shell shows one at a time): "Raised cards are the ones that fit." · "Saving an
+- Coach, through a pure `coach(view, me)` (the shell shows a line when I hesitate and hints are on; `null` outside
+  `play`). In this order: the second when I hold an eight and another card fits; the fourth when the partner has
+  three cards or fewer; else the first or third by `view.pile.length % 2`: "Raised cards are the ones that fit." · "Saving an
   eight often pays off later." · "Naming the suit you hold most of is a good habit." · "Tens and pictures cost
   the most if you're caught with them."
 - Luck headlines: "The eights shared themselves out fairly." · "The eights had a favourite tonight." ·
@@ -799,7 +801,9 @@ at their final value. All information is still in the caption.
 
 **Animation order.** The View keeps a `shown` state. On `playing` it runs the steps with
 `{ gapMs: 250, quiet: true }`, then sets `shown`, calls the animator's `release()` and `onPlayed()` together.
-There is no optimistic flight in a hidden-information game: my own card flies when the commit arrives.
+Nothing moves before `playing` arrives. For my own commit that is at once, before the write has landed: a played card
+flies, a drawn one stays face down until `session.busy` is false. If the watchdog ends the batch first, finish the
+flip as View state.
 
 ---
 
@@ -807,7 +811,7 @@ There is no optimistic flight in a hidden-information game: my own card flies wh
 
 - **Colour is never the only sign.** Suits always have their shape and, on the badge and picker, their name.
   Playable cards are raised as well as undimmed. The four-colour and large-index comfort settings are offered
-  (`comfort: { cards: true }`).
+  (`comfort: { cards: CARD_OPTIONS }`).
 - **Targets.** Draw, Pass, sort, suits and Deal are at least 44 px high. In the fan each card shows at least
   the kit's minimum strip; two rows from 11 cards on.
 - **Dragging is optional.** Every play works with taps, and `comfort.drag: false` turns drag-up off.
@@ -925,10 +929,11 @@ export const def: TableGameDef<CrazyState, CrazyMove, CrazyEvent, CrazyRules> = 
     connect: () => connectBot(
       () => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), botSpec),
     levels: ['ripple', 'swell', 'surge'],
+    card: (level) => levelCard(botSpec, level), lines: TIDE_LINES,
   },
-  scoreLines, luck: (_turns, final) => luckOf(final), feats: (final) => featsOf(final),
-  comfort: { cards: true },
-  layout: { multiStep: false, primaryLabel: 'Play' },
+  scoreLines, luck: (_turns, final, names) => luckOf(final, names), feats: (final) => featsOf(final), coach,
+  comfort: { cards: CARD_OPTIONS, looks: [{ key: 'cardBack', label: 'Card backs', options: CARD_BACK_OPTIONS }] },
+  layout: { multiStep: false, primaryLabel: 'Play', ownSounds: true },
 };
 ```
 
@@ -984,12 +989,12 @@ The deal is random, so the script reads the position. The View's root element ca
 
 | Topic | Assumption | If it is not so |
 |---|---|---|
-| Shell spec | At the time of writing `table-shell-kit.md` ends after section 4.15. This spec relies only on its sections 3 and 4. | Check sections 5 to 11 when they exist, above all the copy and layout numbers. |
-| Root file | `App.tsx`, as PLATFORM section 5 requires, although the reference game names it `index.tsx`. | PLATFORM wins. |
+| Shell spec | Complete now. `CARD_BACK_OPTIONS` in `def.ts` is this module's own mapping of the cards kit's `CARD_BACKS` to `{ id, label, swatch }`. | Follow the shell's types where they differ. |
+| Root file | `App.tsx`, as PLATFORM section 5 requires. | PLATFORM wins. |
 | Suit shapes | The cards kit draws suits but exports no stand-alone suit shape. | Use an exported one if added. Otherwise draw four small original SVG paths in `SuitPicker.tsx`. |
-| Confirm policy | The View may call core's `confirmPolicy` to know what a tap will do. | If the shell exposes the policy in `ViewProps`, use that and delete the call. |
-| Many commits | A game to 100 has a median of about 345 commits in simulation, hence as many turn documents. The shell reads `session.history()` for each new commit. | Raise this with the core and shell owners before Classic is tested on real phones: history must be read incrementally or from cache. This module needs no history for its own reports. |
-| Drawing over a slow network | Each draw is a round trip. | Disable the button and let the card slide halfway out of the stock while waiting. Never show a face early. |
+| Confirm policy | The shell exposes it as `ViewProps.policyFor(m)` (Shell §11.5). | Call core's `confirmPolicy` with the same inputs. |
+| Many commits | A game to 100 has a median of about 345 commits in simulation, hence as many turn documents. The shell does not read history per commit (Shell §11.5). | Raise it with the shell's owner if a long match slows down. This module needs no history for its own reports. |
+| Drawing over a slow network | Each draw is a round trip. | The button is disabled while busy and the card waits face down. Never show a face early. |
 | Automatic pass after the third draw | Core adds it to the same batch and marks it as automatic. | If it arrives as a separate commit, nothing changes for the View. |
 | Very large hands | Two rows hold 20 cards. | The kit scrolls. Hands above 20 need the later "draw until" rule or very unlucky play. |
 
@@ -1039,3 +1044,12 @@ and e2e.
 | Fuzz `maxCommits` | 7000 |
 | Commit floor (core) | 6 |
 | Drag-up distance | 48 px (cards kit) |
+
+## Changes
+
+Quality pass after the kits were built (rules, state, move codes and Tide weights are unchanged; the four deals and three whole hands of
+4.11 were recomputed with the built kits and match):
+
+- Animation starts with `playing`, which core delivers before the write lands; a drawn face waits for `session.busy` to clear.
+- `tapPlan` takes its policy from `ViewProps.policyFor`.
+- `def.ts`: `coach`, `ownSounds`, `CARD_OPTIONS`, card backs, `bot.card`, `bot.lines`; `luck` takes `names`.

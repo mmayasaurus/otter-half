@@ -135,12 +135,53 @@ export default async function ({ a, b, goto, reload, shot, step, expect, allowEr
     await press(b, 'Done');
     for (const page of [a, b]) await has(page, 430, 'Shells');
     await expect(a.getByText(/^Undo until/)).toHaveCount(0);
+    await expect(toastUndo(a)).toHaveCount(0); // an opened pouch cannot be called back
+  });
+
+  await step('the coast opens on both phones, and a lantern burns until it is taken back', async () => {
+    for (const page of [a, b]) await goto(page, LAB);
+    await press(a, '120 Shells');
+    await press(a, 'Open the coast');
+    const news = (page) => page.locator('.eco-pill', { hasText: 'Something new opened' });
+    for (const page of [a, b]) {
+      await news(page).click();
+      await expect(page.getByRole('dialog')).toContainText('The Lantern Coast');
+      await lovely(page).click();
+      await expect(news(page)).toHaveCount(0);
+    }
+    await has(a, 550, 'Shells');
+    for (const page of [a, b]) {
+      await page.locator('.eco-wallet[data-tone="shell"]').click();
+      await page.getByText('Light one for something worth keeping').click();
+      await expect(page.getByText('No lanterns yet')).toBeVisible();
+    }
+    await a.getByRole('button', { name: /^Light a lantern/ }).click();
+    await a.getByRole('textbox').fill('For the long way home');
+    await press(a, 'Light it');
+    for (const page of [a, b]) {
+      await expect(page.getByText('For the long way home')).toBeVisible();
+      await expect(page.getByText(/^Lantern 1 of 100/)).toBeVisible();
+      await has(page, 50, 'Shells');
+    }
+    await a.waitForTimeout(1200);
+    await shot('lantern-lit', { settle: 0 });
+    await expect(b.getByRole('button', { name: 'Change the words' })).toHaveCount(0);
+    await press(a, 'Change the words');
+    await a.getByRole('textbox').fill('For the short way home');
+    await press(a, 'Save');
+    await expect(b.getByText('For the short way home')).toBeVisible();
+    await b.getByRole('button', { name: /^Light a lantern/ }).click(); // 50 Shells are not enough
+    await expect(b.getByText('That takes 500 Shells. The coast will still be here.')).toBeVisible();
+    await a.goBack();
+    await ledgerUndo(a).click();
+    await expect(b.getByText('No lanterns yet')).toBeVisible();
+    await has(b, 550, 'Shells');
   });
 
   await step('the same purse in the app itself', async () => {
     await goto(a, '/purse');
     await expect(a.getByText('Coming up', { exact: true })).toBeVisible();
-    await expect(a.getByText('430', { exact: true })).toBeVisible();
+    await expect(a.getByText('550', { exact: true })).toBeVisible();
     await expect(a.getByText('26', { exact: true })).toBeVisible();
     await shot('purse-in-the-app', { only: 'a', settle: 600 });
     const wide = await a.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

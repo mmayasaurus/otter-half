@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import { Button, Sheet, toast } from '@/core/ui';
 import { LABEL, cap, useTone } from '@/core/copy';
 import { useLedger as usePurseLedger } from '@/core/services';
-import { useCollection, useConnection, useDoc, useMe, useSpace } from '@/core/sdk';
+import { useCollection, useConnection, useDoc } from '@/core/sdk';
 import { useNav } from '@/core/nav';
 import { SPEND } from '../config';
 import { on } from '../bus';
@@ -11,8 +11,9 @@ import type { LateNews } from '../bus';
 import { rewards } from '../engine';
 import { useBond } from '../hooks';
 import { postFeed } from '../ports';
+import { canUndo } from '../spend';
 import { t } from '../strings';
-import { COLL, RAFT_DOC, markSeen, ready, reportOnline, seenId, subscribe } from '../store';
+import { COLL, RAFT_DOC, get, markSeen, meOrNull, now, ready, reportOnline, seenId, subscribe } from '../store';
 import { UNLOCKS, latchOf } from '../unlocks';
 import { catchUp, paidLevel, resolveUnanswered, run, startWorkers, unanswered } from '../workers';
 import type { GrantDoc, LedgerEntry, SeenDoc, UnlocksDoc } from '../types';
@@ -24,9 +25,22 @@ import { lateText } from './lateText';
 import { Pill } from './Pill';
 import { ChipLayer } from './RewardChips';
 import { UnlockRows } from './UnlockRows';
+import { useMeOrNull, useSolo } from './who';
 import './economy.css';
 
 const isHome = (path: string): boolean => path === '/' || path === '/purse';
+
+const undoToasts = new Map<string, () => void>();
+/** Take away the toasts whose purchase can no longer be taken back: undone, sealed, or a pouch opened meanwhile. */
+function dropStaleToasts(): void {
+  const mine = meOrNull()?.id ?? '';
+  for (const [id, dismiss] of undoToasts) {
+    const entry = get(COLL.ledger, id);
+    if (entry && canUndo(entry, mine, now())) continue;
+    undoToasts.delete(id);
+    dismiss();
+  }
+}
 
 /** Undo from the toast. The purse keeps offering it for the full ten minutes. */
 function spendToast(entry: LedgerEntry): void {
@@ -35,10 +49,10 @@ function spendToast(entry: LedgerEntry): void {
     : entry.kind === 'lantern' ? t('spend.toast.lantern')
       : entry.kind === 'gift' ? t('spend.toast.gift')
         : item ? t('spend.toast.item', { item }) : t('spend.toast.plain');
-  toast(text, {
+  undoToasts.set(entry.id, toast(text, {
     key: `meta-economy.undo.${entry.id}`, duration: SPEND.undoToastMs, tone: entry.currency === 'pearls' ? 'pearl' : 'shell',
     action: { label: LABEL.undo, onClick: () => void undoWithToast(entry.id) },
-  });
+  }));
 }
 
 export async function undoWithToast(id: string): Promise<boolean> {
@@ -71,6 +85,7 @@ function useAmbientToasts(calm: boolean, solo: boolean): void {
         juice.spend();
         spendToast(entry);
       }),
+      subscribe(COLL.ledger, dropStaleToasts),
     ];
     return () => stops.forEach((stop) => stop());
   }, [show]);
@@ -106,7 +121,7 @@ function useUnanswered(): [boolean, () => void] {
 }
 
 export function LevelUpCeremony(): ReactElement | null {
-  const me = useMe();
+  const me = useMeOrNull();
   return me ? <Host key={me.id} memberId={me.id} /> : null;
 }
 export default LevelUpCeremony;
@@ -114,7 +129,7 @@ export default LevelUpCeremony;
 function Host({ memberId }: { memberId: string }): ReactElement | null {
   const { online } = useConnection();
   const { level, xp } = useBond();
-  const solo = (useSpace()?.members.length ?? 1) < 2;
+  const solo = useSolo();
   const calm = useTone() === 'calm';
   const { full: path } = useNav();
   const [isReady, setReady] = useState(false);
@@ -167,7 +182,7 @@ function Host({ memberId }: { memberId: string }): ReactElement | null {
   useEffect(() => {
     if (calm || !home) return;
     if (bondWaits) setOpen('bond');
-    else if (newsWait) setOpen((now) => now ?? 'unlocks');
+    else if (newsWait) setOpen((current) => current ?? 'unlocks');
   }, [calm, home, bondWaits, newsWait]);
 
   const closeBond = useCallback(() => {

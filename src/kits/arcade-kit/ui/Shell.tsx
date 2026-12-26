@@ -87,7 +87,7 @@ export function ChallengeBanner({ view }: { view: ChallengeView }) {
 }
 
 function DailyTag() {
-  return <p className="flex h-8 items-center justify-center bg-play-soft px-3 text-sm font-bold">{copy.daily.tag}</p>;
+  return <p className="flex h-8 items-center justify-center bg-play-soft px-3 text-sm font-bold" data-testid="ak-banner">{copy.daily.tag}</p>;
 }
 
 function ContextStrip({ context }: { context: RunContext }) {

@@ -9,7 +9,7 @@ import { useToday as useDayKey } from '@/core/services';
 import { Button, Chip, ChipGroup, EmojiPicker, EmptyState, Row, Screen, Select, Sheet, Skeleton, Stack, TextField, confirmDialog, toast } from '@/core/ui';
 import { ShareDial, saveCareItem, useShareDefault } from '@/kits/pet-cove-kit';
 import type { CareItem } from '@/kits/pet-cove-kit';
-import { useGoalActions } from '../actions';
+import { saveProblem, useGoalActions } from '../actions';
 import { AnchorField } from '../components/AnchorField';
 import { SchedulePicker } from '../components/SchedulePicker';
 import { AREAS, DEFAULT_ICON, areaOf } from '../content/areas';
@@ -116,7 +116,7 @@ function EditorForm({ existing, start, meId, title }: { existing?: CareItem; sta
       nav.back();
     } catch (error) {
       console.warn('[pet-goals] a goal was not saved', error);
-      toast("That didn't save. Try once more.");
+      toast(saveProblem(error, "That didn't save. Try once more."));
       setSaving(false);
     }
   };

@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { VOYAGE_LEVELS, serializeState, createState } from '@/kits/arcade-seaglass-kit';
+import { VOYAGE_LEVELS } from '@/kits/arcade-seaglass-kit';
 import {
-  adjustMoves, campaignChapters, campaignElementIntro, campaignLen, chapterOf, elementIntro, firstLevelOf, isOpenSea,
-  lastLevelOf, leagueOf, levelElements, levelFor, movesText, slotOf, tipsFor, withComfort,
+  adjustMoves, bandOf, campaignChapters, campaignElementIntro, campaignLen, chapterOf, chartLevel, elementIntro, firstLevelOf, isOpenSea,
+  lastLevelOf, leagueOf, isLevel, levelElements, levelNow, movesLeftText, movesText, slotOf, tipsFor, withComfort,
 } from './levels';
+import { drawOpenSea } from './openSea';
+
+/** Charting plays dozens of boards, and test machines are busy. */
+const SLOW = 60_000;
 
 describe('numbering', () => {
   it('maps levels to islands and slots', () => {
@@ -50,21 +54,37 @@ describe('comfort', () => {
   });
 });
 
-describe('levelFor', () => {
-  it('serves the bundled campaign', () => {
-    expect(levelFor(1)).toBe(VOYAGE_LEVELS[0]);
-    expect(levelFor(campaignLen())).toBe(VOYAGE_LEVELS[campaignLen() - 1]);
+describe('the moves pill', () => {
+  it('counts down in words', () => {
+    expect([12, 3, 1, 0].map(movesLeftText)).toEqual(['12 moves', '3 moves left', '1 move left', 'last move made']);
   });
-  it('refuses what is not a level', () => {
-    for (const n of [0, -1, 1.5, Number.NaN]) expect(levelFor(n)).toBeNull();
+});
+
+describe('finding a level', () => {
+  it('serves the bundled campaign at once', async () => {
+    expect(levelNow(1)).toBe(VOYAGE_LEVELS[0]);
+    expect(levelNow(campaignLen())).toBe(VOYAGE_LEVELS[campaignLen() - 1]);
+    expect(await chartLevel(2)).toBe(VOYAGE_LEVELS[1]);
+    expect(bandOf(1)).toBe(VOYAGE_LEVELS[0].band);
   });
-  it('generates the same Open Sea level for a given number', () => {
+  it('refuses what is not a level', async () => {
+    for (const n of [0, -1, 1.5, Number.NaN]) {
+      expect(isLevel(n)).toBe(false);
+      expect(levelNow(n)).toBeNull();
+      expect(bandOf(n)).toBeNull();
+    }
+    await expect(chartLevel(0)).rejects.toThrow(RangeError);
+  });
+  it('charts an Open Sea level once, whoever asks', async () => {
     const n = campaignLen() + 3;
-    const once = levelFor(n)!;
-    expect(levelFor(n)).toBe(once);
-    expect(serializeState(createState(once, 5))).toBe(serializeState(createState(levelFor(n)!, 5)));
-    expect(levelFor(n + 1)!.id).not.toBe(once.id);
-  });
+    expect(isLevel(n)).toBe(true);
+    expect(levelNow(n)).toBeNull();
+    const [one, two] = await Promise.all([chartLevel(n), chartLevel(n)]);
+    expect(two).toBe(one);
+    expect(levelNow(n)).toBe(one);
+    expect(bandOf(n)).toBe(one.band);
+    expect(drawOpenSea(n + 1).id).not.toBe(one.id);
+  }, SLOW);
 });
 
 describe('new elements', () => {

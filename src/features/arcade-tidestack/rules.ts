@@ -16,7 +16,6 @@ export const TIDE_MAX = 13;
 export const STEPS_PER_SECOND = 60;
 export const SPRINT_STEPS = 7200;
 export const READY_STEPS = 90;
-export const RESUME_STEPS = 60;
 
 /** Same union as the arcade kit's ComfortLevel; declared here so the rules stay free of UI imports. */
 export type Comfort = 'calm' | 'rolling' | 'choppy';

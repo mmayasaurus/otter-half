@@ -29,9 +29,8 @@ export interface PlaySurfaceProps {
   covered?: boolean;
   /** Words on the cover; "Paused" by default. */
   cover?: ReactNode;
-  /** Steps of "Ready… Go" before the first step and after a pause. */
+  /** Steps of "Ready… Go" before the first step. After a pause the shell counts, not the surface. */
   countIn?: number;
-  resumeCount?: number;
   /** Player input is accepted. */
   live?: boolean;
   previews: number;
@@ -120,7 +119,7 @@ function words(events: readonly SimEvent[], tide: number): string {
 
 export function PlaySurface(props: PlaySurfaceProps) {
   const {
-    driver, running, covered = false, countIn = 0, resumeCount = 0, live = true, previews, bag = false, gauge = false,
+    driver, running, covered = false, countIn = 0, live = true, previews, bag = false, gauge = false,
     echo = false, rail = false, pane, paneHeight = 0, otters, dimmed = false, overlay, footer, say, cover,
   } = props;
   const me = useMe();
@@ -174,11 +173,11 @@ export function PlaySurface(props: PlaySurfaceProps) {
       setCount(null);
       return;
     }
-    const steps = begun.current ? resumeCount : countIn;
+    const steps = begun.current ? 0 : countIn;
     counter.current = steps;
     setCount(steps > 0 ? 'ready' : null);
     if (steps > 0) sfx.play('tick', { volume: 0.5 });
-  }, [running, countIn, resumeCount, hold, queue]);
+  }, [running, countIn, hold, queue]);
 
   // ---------------------------------------------------------------- the status element (written by hand: no renders)
   const spoken = useRef({ at: 0, line: '', timer: 0 });

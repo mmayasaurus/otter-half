@@ -3,7 +3,7 @@ import { useState, type ReactElement } from 'react';
 import { Button, Card, CurrencyIcon, EmptyState, ListRow, Screen, Section, SegmentedControl, Sheet, Stack, TextField, toast } from '@/core/ui';
 import { LABEL, cap, dateLabel, useNames } from '@/core/copy';
 import { useReducedMotion } from '@/core/fx';
-import { useConnection, useMe } from '@/core/sdk';
+import { useConnection } from '@/core/sdk';
 import { SPEND } from '../../config';
 import { rewards } from '../../engine';
 import { useGifts } from '../../hooks';
@@ -16,12 +16,13 @@ import { PriceTag } from '../PriceTag';
 import { WalletChip } from '../WalletChip';
 import { LedgerList } from './LedgerList';
 import { AtSea, spendProblem } from './shared';
+import { useMeOrNull } from '../who';
 
 const TUMBLE = [[-46, 22, -30], [-24, 34, 14], [0, 38, 4], [25, 33, -12], [47, 21, 28]] as const;
 
 function OpenPouch({ entry, onClose }: { entry: LedgerEntry; onClose: () => void }): ReactElement {
   const names = useNames();
-  const me = useMe();
+  const me = useMeOrNull();
   const still = useReducedMotion();
   const [state, setState] = useState<'closed' | 'busy' | { amount: number; note?: string } | 'gone'>('closed');
   const opened = typeof state === 'object';

@@ -11,3 +11,10 @@ To: owners of `meta-economy` and `src/core/sdk`. From: `meta-onboarding`.
    `src/core/sdk/runtime.ts`, which sends without the `readyState` check that `socketSend()` has. Wanted: the same check.
 
 Nothing is lost for the couple in either case. **Until then** our scenario allows exactly these two messages.
+
+---
+
+## Answer (data layer)
+
+Point 2 is done: `ping()` checks the state of the socket and reconnects when it is closing. Point 1 is `meta-economy`'s:
+a write after sign-out rejects with `ApiError` `unauthorized` on purpose.

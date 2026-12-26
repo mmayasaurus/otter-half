@@ -65,7 +65,7 @@ export function HelperView({ rescue, partner, initial }: { rescue: Doc<RescueDoc
         </Button>
       )}
     >
-      <div className="mx-auto flex h-full max-w-md flex-col gap-2 pb-2" data-testid="sgv-helper">
+      <div className="mx-auto flex h-full w-full max-w-md flex-col gap-2 pb-2" data-testid="sgv-helper">
         {gone && <p className="rounded-card bg-warn-soft px-4 py-2 text-sm font-bold">{copy.sailedOn(name)}</p>}
         {data.note && <NoteBubble member={partner} note={data.note} />}
         <div className="flex flex-wrap items-center gap-2">

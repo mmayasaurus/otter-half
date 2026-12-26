@@ -11,11 +11,14 @@ export const starsWord = (n: number): string => `${n} ${n === 1 ? 'star' : 'star
 
 const STAR = 'M12 2.8l2.8 5.9 6.4.8-4.7 4.5 1.2 6.4L12 17.2l-5.7 3.2 1.2-6.4L2.8 9.5l6.4-.8z';
 
+/** The painted gold of stars, pins and flags. The shell token is a text colour and far too dark for art by day. */
+const GOLD = '#F4B731';
+
 export function StarIcon({ on, size = 24, className }: { on: boolean; size?: number; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={cx('shrink-0', className)}>
       <path d={STAR} strokeLinejoin="round" strokeWidth={1.8}
-        className={on ? 'fill-shell stroke-ink' : 'fill-surface-2 stroke-line-strong'} />
+        fill={on ? GOLD : undefined} className={on ? 'stroke-ink' : 'fill-surface-2 stroke-line-strong'} />
     </svg>
   );
 }
@@ -44,8 +47,8 @@ export function ComfortWave({ level, who }: { level: Comfort; who?: string }) {
 export function GoldPin({ size = 24, className }: { size?: number; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={cx('shrink-0 overflow-visible', className)}>
-      <circle cx="12" cy="12" r="10" className="fill-shell stroke-ink" strokeWidth="2" />
-      <path d="M7.5 12c0-5 6-4 4.5 0s4.5 5 4.5 0-6-4-4.5 0-4.5 5-4.5 0z" fill="none" className="stroke-shell-ink" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="10" fill={GOLD} className="stroke-ink" strokeWidth="2" />
+      <path d="M7.5 12c0-5 6-4 4.5 0s4.5 5 4.5 0-6-4-4.5 0-4.5 5-4.5 0z" fill="none" stroke="#22405C" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }

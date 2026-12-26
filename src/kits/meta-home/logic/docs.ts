@@ -38,19 +38,22 @@ export interface FloatInput {
   quietUntil: number | null;
   /** The quiet tide's end as this phone last saw it (null: none seen since the app started). */
   lastQuietUntil: number | null;
-  presenceShared: boolean;
+  /** null: my presence level is not known on this phone yet. */
+  presenceShared: boolean | null;
   napShare: boolean | null;
 }
 
 /** What my float doc should say now (spec 4.17). Returns null when nothing has to be written. */
 export function nextFloat(prev: FloatDoc | null, i: FloatInput): Pick<FloatDoc, 'nap' | 'veil'> | null {
   const quiet = i.quietUntil !== null && i.quietUntil > i.nowMs ? i.quietUntil : null;
-  const veil = quiet !== null || !i.presenceShared;
+  // an open-ended nap only ever comes from the private presence level: until the level is known, it says what it was
+  const shared = i.presenceShared ?? !(prev?.nap && prev.nap.until === null);
+  const veil = quiet !== null || !shared;
   let nap = prev?.nap ?? null;
-  if (!i.presenceShared) {
+  if (!shared) {
     nap = { on: true, until: null };
   } else {
-    // an open-ended nap only ever comes from the private presence level, which has just been left
+    // the private presence level has just been left
     if (nap && nap.until === null) nap = null;
     if (nap && !napActive(nap, i.nowMs)) nap = null;
     // the quiet tide that set this nap was ended early

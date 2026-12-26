@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, type ReactElement } from 'react';
 import { Pencil } from 'lucide-react';
 import { Button, Card, EmptyState, IconButton, Screen, Section, Select, Sheet, Stack, TextField, toast } from '@/core/ui';
 import { LABEL, cap, dateLabel } from '@/core/copy';
-import { useConnection, useMe } from '@/core/sdk';
+import { useConnection } from '@/core/sdk';
 import { LANTERN } from '../../config';
 import { PLACEHOLDERS } from '../../content/coast';
 import { rewards } from '../../engine';
@@ -17,6 +17,7 @@ import { PriceTag } from '../PriceTag';
 import { UnlockGate } from '../UnlockGate';
 import { WalletChip } from '../WalletChip';
 import { AtSea, spendProblem } from './shared';
+import { useMeOrNull } from '../who';
 
 type Placed = ReturnType<typeof numbered>[number];
 
@@ -72,7 +73,7 @@ function Dedication({ lantern, mine, onEdit }: { lantern: Placed; mine: boolean;
 }
 
 function Coast(): ReactElement {
-  const me = useMe();
+  const me = useMeOrNull();
   const { items, total } = useLanterns();
   const wallet = useWallet();
   const { online } = useConnection();

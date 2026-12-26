@@ -17,6 +17,7 @@ import type { Discovery, Hemisphere, Reply, StoryInputs, WorldPack } from '@/kit
 import type {
   CrewSeat, DockDoc, Granted, Loot, MemberId, ReplyDoc, SeatHow, StandIn, VoyageDoc, VoyageId,
 } from '../types';
+import { REWARD_REASON } from '../content/copy';
 import { berthOf, makeVoyageId, planBoarding, replyId, voyageColl } from '../logic/boarding';
 import type { BoardChoice } from '../logic/boarding';
 import { FEATURE, VOYAGE } from '../logic/config';
@@ -27,7 +28,7 @@ import { noticeKey, notices, postReturn } from './notices';
 import { blankFor, discoveryOf, placeOf } from './places';
 import { DOCK, DOCK_ID, REPLIES, repliesOf } from './store';
 
-/** Thrown inside `db.update` to leave the document as it is. Returning undefined would delete it. */
+/** Thrown inside `db.update` to leave the document as it is, so that the caller can tell a change from none. */
 class Skip extends Error {}
 
 /** Compare-and-set on a voyage. `fn` returns the changed voyage, or null to leave it alone. True = we changed it. */
@@ -286,17 +287,17 @@ async function grantLoot(id: VoyageId, v: VoyageDoc, me: MemberId, input: Pick<A
   const place = placeOf(v.destinationId);
   const total: Granted = { shells: 0, pearls: 0, xp: 0, facts: [] };
 
-  const base = await rewards.grant({ feature: FEATURE, reason: 'pet.voyage.return', shells: loot.shells, xp: loot.xp, key: `pet-voyages:return:${id}` });
+  const base = await rewards.grant({ feature: FEATURE, reason: REWARD_REASON.home, shells: loot.shells, xp: loot.xp, key: `pet-voyages:return:${id}` });
   total.shells += got(base, loot.shells, 'shells');
   total.xp += got(base, loot.xp, 'xp');
 
   if (loot.joint) {
     if (await holdPearlDay(loot.day, id)) {
       const planned = rewardRow(v.length, true).pearls;
-      const r = await rewards.grant({ feature: FEATURE, reason: 'pet.voyage.joint', pearls: planned, key: `pet-voyages:pearl:${loot.day}` });
+      const r = await rewards.grant({ feature: FEATURE, reason: REWARD_REASON.joint, pearls: planned, key: `pet-voyages:pearl:${loot.day}` });
       total.pearls += got(r, planned, 'pearls');
     } else {
-      const r = await rewards.grant({ feature: FEATURE, reason: 'pet.voyage.joint', shells: VOYAGE.pearlAltShells, key: `pet-voyages:pearl-alt:${id}` });
+      const r = await rewards.grant({ feature: FEATURE, reason: REWARD_REASON.joint, shells: VOYAGE.pearlAltShells, key: `pet-voyages:pearl-alt:${id}` });
       total.shells += got(r, VOYAGE.pearlAltShells, 'shells');
     }
   }
@@ -307,7 +308,7 @@ async function grantLoot(id: VoyageId, v: VoyageDoc, me: MemberId, input: Pick<A
       to: loot.keepsakeOwner, via: 'voyage', key: `voyage:${id}:find`, quiet: true, meta: { from: place.name, voyageId: id, ...(line ? { line } : {}) },
     });
   } else {
-    const r = await rewards.grant({ feature: FEATURE, reason: 'pet.voyage.nokeep', shells: VOYAGE.noKeepsakeShells, key: `pet-voyages:nokeep:${id}` });
+    const r = await rewards.grant({ feature: FEATURE, reason: REWARD_REASON.noKeep, shells: VOYAGE.noKeepsakeShells, key: `pet-voyages:nokeep:${id}` });
     total.shells += got(r, VOYAGE.noKeepsakeShells, 'shells');
   }
 
@@ -348,7 +349,7 @@ export function claimSideFinds(id: VoyageId): Promise<void> {
           to: 'raft', via: 'voyage', key: `voyage:${id}:side.${k}`, quiet: true, meta: { from: placeOf(v.destinationId).name, voyageId: id },
         });
       } else {
-        await rewards.grant({ feature: FEATURE, reason: 'pet.voyage.side', shells: gift.shells, key: `pet-voyages:side:${id}:${k}` });
+        await rewards.grant({ feature: FEATURE, reason: REWARD_REASON.side, shells: gift.shells, key: `pet-voyages:side:${id}:${k}` });
       }
     }
   });
@@ -400,7 +401,7 @@ export function openReplies(id: VoyageId, standIn: (memberId: MemberId) => Stand
     if (!(await change(id, (cur) => (cur.reveal || !cur.story ? null : { ...cur, reveal: { ...decision, at, by: me } })))) return;
     if (decision.mode !== 'solo') {
       quietly(notify.clear(noticeKey.reply(id)));
-      await rewards.grant({ feature: FEATURE, reason: 'pet.voyage.pair', xp: VOYAGE.pairXp, key: `pet-voyages:pair:${id}` });
+      await rewards.grant({ feature: FEATURE, reason: REWARD_REASON.pair, xp: VOYAGE.pairXp, key: `pet-voyages:pair:${id}` });
     }
     await writePostcard(id);
   });

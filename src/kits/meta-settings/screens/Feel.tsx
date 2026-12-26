@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { usePlainWords } from '@/core/copy';
 import { haptics, sfx } from '@/core/fx';
 import { PREF, usePref } from '@/core/prefs';
 import { InfoNote, SegmentRow, SettingsGroup, SwitchRow } from '../sections/rows';
@@ -14,6 +15,7 @@ export default function Feel(): ReactElement {
   const [buzz, setBuzz] = usePref<boolean>(PREF.haptics, true);
   const [calm, setCalm] = usePref<boolean>(PREF.reducedMotion, false);
   const [theme, setTheme] = usePref<Theme>(PREF.theme, 'system');
+  const [plain, setPlain] = usePlainWords();
   const canBuzz = typeof navigator.vibrate === 'function';
   return (
     <LockerPage title={str('feel.title')}>
@@ -37,6 +39,7 @@ export default function Feel(): ReactElement {
       </SettingsGroup>
       <SettingsGroup>
         <SegmentRow label={str('feel.theme')} value={theme} onChange={setTheme} options={THEMES.map((value) => ({ value, label: str(`feel.theme.${value}`) }))} />
+        <SwitchRow label={str('feel.plain')} hint={str('feel.plain.hint')} value={plain} onChange={setPlain} />
       </SettingsGroup>
       <InfoNote>{str('feel.note')}</InfoNote>
     </LockerPage>

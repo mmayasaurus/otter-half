@@ -2,7 +2,7 @@
 import type { BatchOp } from '@/core/sdk';
 import { CEREMONY_MIN_CARDS, DAY_MS, DEAL_MAX, TRAIL } from './constants';
 import { bucketsOf, customRate, oursKey, spacingOf } from './defineDeck';
-import { bottleDocId, isBottleId, isWildId, toCard } from './logic/custom';
+import { isBottleId, isWildId, toCard } from './logic/custom';
 import { eligible, isHeatPack, needsMet, packActive, packsOnFrom, standing, type StandingContext } from './logic/eligible';
 import { orderForCycle, orientFor } from './logic/order';
 import { advance, nextSlot, pickDeal, type Cadence, type SlotKind } from './logic/pick';
@@ -136,8 +136,7 @@ export class DeckEngine<P> {
     };
   }
 
-  private standingContext(inputs: EngineInputs): StandingContext {
-    const ctx = this.context(undefined, inputs);
+  private standingContext(ctx: Context): StandingContext {
     return { heatCap: ctx.heatCap, fences: ctx.fences, avoided: ctx.avoided, retiredIds: ctx.retiredIds,
       facts: readFacts(this.db), raftAgeDays: ctx.raftAgeDays };
   }
@@ -395,6 +394,8 @@ export class DeckEngine<P> {
 
   /** What resolve needs in memory for these ids. */
   resolvable(ids: readonly string[], inputs: EngineInputs): 'loading' | 'ready' | 'error' {
+    // A pack that is slow or cannot be fetched only matters to the cards that are in it.
+    if (!this.loadingDocs() && ids.every((id) => this.holds(id))) return 'ready';
     const deck = this.status(inputs, 'any');
     // On a cold start a bottle may simply not have arrived yet; it must not flash up as resting.
     if (!this.settled && ids.some((id) => isBottleId(id) && !this.find(id))) return 'loading';
@@ -407,14 +408,21 @@ export class DeckEngine<P> {
     if (ids.some(isWildId) && this.wild !== (this as unknown)) this.wild.ensure(inputs, 'any');
   }
 
+  private holds(id: string): boolean { return (isWildId(id) ? this.wild.find(id) : this.find(id)) !== undefined; }
+
   async resolve(ids: readonly string[]): Promise<Dealt<P>[]> {
-    await this.ready('any', false);
-    if (ids.some(isWildId) && this.wild !== (this as unknown)) await this.wild.ready('any', false);
+    try {
+      await this.ready('any', false);
+      if (ids.some(isWildId) && this.wild !== (this as unknown)) await this.wild.ready('any', false);
+    } catch (e) {
+      if (!ids.every((id) => this.holds(id))) throw e;
+    }
     return this.resolveNow(ids, this.host.inputs());
   }
 
   resolveNow(ids: readonly string[], inputs: EngineInputs): Dealt<P>[] {
-    const st = this.standingContext(inputs);
+    const ctx = this.context(undefined, inputs);
+    const st = this.standingContext(ctx);
     const inactiveHeat = this.def.packs.some((p) => isHeatPack(p) && packStatus(p) !== 'ready');
     return ids.map((id): Dealt<P> => {
       if (isWildId(id)) return this.wild.resolveWild(id, inputs);
@@ -424,7 +432,8 @@ export class DeckEngine<P> {
         // bundle is simply older than the dealer's. A missing bottle was removed by its author.
         return { id, source: 'resting', ...(isBottleId(id) || inactiveHeat ? {} : { stale: true }) };
       }
-      if (!standing(card, st)) return { id, source: 'resting' };
+      // A heat pack that is not in play rests as a whole, also on a phone that still has its file in memory.
+      if (!standing(card, st) || !this.mayShowPackOf(id, ctx)) return { id, source: 'resting' };
       return this.asDealt(card, 'pack', false);
     });
   }
@@ -432,7 +441,7 @@ export class DeckEngine<P> {
   private resolveWild(id: string, inputs: EngineInputs): Dealt<never> {
     const card = this.find(id) as Card<Wildcard> | undefined;
     if (!card) return { id, source: 'resting', stale: true };
-    return standing(card, this.standingContext(inputs)) ? { id, source: 'wildcard', card } : { id, source: 'resting' };
+    return standing(card, this.standingContext(this.context(undefined, inputs))) ? { id, source: 'wildcard', card } : { id, source: 'resting' };
   }
 
   // ---- marks -------------------------------------------------------------------------------------------------------------
@@ -504,6 +513,11 @@ class Run<P> {
   private prevCard: Card<P> | undefined;
   private left: Card<P>[];
   private readonly n: number;
+  /** What pickDeal needs of the running tide, kept in step with `entries` instead of rebuilt for every slot. */
+  private seen = new Set<string>();
+  private skipped = new Set<string>();
+  private prevSeen: ReadonlySet<string> | undefined;
+  private order: string[] = [];
   private count = 0;
   private touched = new Map<number, Map<string, number>>();
 
@@ -519,6 +533,15 @@ class Run<P> {
     this.left = init.pool.slice();
     const lastId = this.last.at(-1);
     this.prevCard = lastId === undefined ? undefined : init.find(lastId);
+    this.openTide();
+  }
+
+  private openTide(): void {
+    this.seen = new Set();
+    this.skipped = new Set();
+    for (const [id, v] of this.entries) (seenState(v) === 2 ? this.skipped : this.seen).add(id);
+    this.prevSeen = this.cycle > 1 ? new Set(this.prev.keys()) : undefined;
+    this.order = this.init.order(this.init.ids, this.seed, this.cycle, guardFrom(this.prev));
   }
 
   /** The next ordinary card, recorded as seen; null when nothing may be dealt any more. */
@@ -541,6 +564,8 @@ class Run<P> {
   record(card: Card<P>, kind: SlotKind, bottleWaiting: boolean, recycled = false): void {
     const value = encodeSeen(this.n + this.count, dealtState(this.entries.get(card.id)));
     this.entries.set(card.id, value);
+    this.seen.add(card.id);
+    this.skipped.delete(card.id);
     let touched = this.touched.get(this.cycle);
     if (!touched) this.touched.set(this.cycle, (touched = new Map()));
     touched.set(card.id, value);
@@ -580,13 +605,8 @@ class Run<P> {
   }
 
   private choose(repeats: boolean, trail?: ReadonlySet<string>): Card<P> | null {
-    const seen = new Set<string>();
-    const skipped = new Set<string>();
-    for (const [id, v] of this.entries) (seenState(v) === 2 ? skipped : seen).add(id);
-    const order = this.init.order(this.init.ids, this.seed, this.cycle, guardFrom(this.prev));
-    return pickDeal(this.left, seen, order, 1, this.init.spacing, this.prevCard ? [this.prevCard] : [], {
-      skipped, trail, repeats, preferMood: this.init.preferMood,
-      prevSeen: this.cycle > 1 ? new Set(this.prev.keys()) : undefined,
+    return pickDeal(this.left, this.seen, this.order, 1, this.init.spacing, this.prevCard ? [this.prevCard] : [], {
+      skipped: this.skipped, trail, repeats, preferMood: this.init.preferMood, prevSeen: this.prevSeen,
       age: (id) => seenAt(this.entries.get(id) ?? 0),
     })[0] ?? null;
   }
@@ -597,6 +617,7 @@ class Run<P> {
     this.prev = this.entries;
     this.entries = new Map();
     this.cycle++;
+    this.openTide();
     return true;
   }
 }

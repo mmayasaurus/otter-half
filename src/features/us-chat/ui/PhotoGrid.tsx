@@ -1,16 +1,34 @@
 // One to four thumbnails in a fixed-shape grid. The box comes from the stored sizes, so a photo that loads
 // late never moves the thread (spec 4.8).
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { ImageOff } from 'lucide-react';
+import { useConnection } from '@/core/sdk';
 import { cx } from '@/core/ui';
 import { photoLayout } from '../logic/photoLayout';
 import { t } from '../content/copy';
 
 export interface GridPhoto { url: string; w: number; h: number }
 const W = 260;
+/** A thumb that did not come is asked for again after these waits, and whenever the connection returns. */
+const AGAIN_MS = [2_000, 6_000, 20_000];
 
 export function Thumb({ url, alt }: { url: string; alt: string }): ReactElement {
   const [state, setState] = useState<'wait' | 'ok' | 'bad'>('wait');
+  const [tries, setTries] = useState(0);
+  const { online } = useConnection();
+  useEffect(() => {
+    if (state !== 'bad' || !online) return;
+    const wait = AGAIN_MS[tries];
+    if (wait === undefined) return;
+    const timer = setTimeout(() => {
+      setTries(tries + 1);
+      setState('wait');
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [state, tries, online]);
+  useEffect(() => {
+    if (!online) setTries(0);
+  }, [online]);
   if (state === 'bad') {
     return (
       <span className="grid size-full place-items-center gap-1 bg-surface-2 p-2 text-center text-xs text-ink-2" role="img" aria-label={t('photo.unavailable')}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextCoach, nextFloat, nextRollover, normalizeFloat, normalizeMe, seaState, staleTouchDays } from '../logic';
+import { nextCoach, nextFloat, nextRollover, normalizeFloat, normalizeMe, seaState, seenPresence, staleTouchDays } from '../logic';
 import type { FloatInput } from '../logic';
 import type { FloatDoc } from '../types';
 
@@ -32,6 +32,14 @@ describe('nextFloat', () => {
     expect(priv).toEqual({ nap: { on: true, until: null }, veil: true });
     expect(nextFloat(doc({ on: true, until: null }, true), { ...base, napShare: true })).toEqual({ nap: null, veil: false });
   });
+  it('a level that is not known yet changes nothing I published', () => {
+    const unknown = { ...base, presenceShared: null };
+    expect(nextFloat(null, unknown)).toBeNull();
+    expect(nextFloat(doc({ on: true, until: null }, true), unknown)).toBeNull();
+    expect(nextFloat(doc(null, true), { ...unknown, quietUntil: NOW + 5 })).toBeNull();
+    // a quiet tide that ended while the app was closed is still lifted
+    expect(nextFloat(doc(null, true), unknown)).toEqual({ nap: null, veil: false });
+  });
   it('taking the permission back clears the nap', () => {
     expect(nextFloat(doc({ on: true, until: NOW + 99 }), { ...base, napShare: false })).toEqual({ nap: null, veil: false });
   });
@@ -44,6 +52,13 @@ describe('normalising merged documents', () => {
     expect(normalizeFloat('a', { nap: { on: true } as never, veil: true })).toMatchObject({ nap: { on: true, until: null }, veil: true });
     expect(normalizeFloat('a', undefined)).toBeNull();
   });
+});
+
+it('someone who chose not to be seen is not here', () => {
+  expect(seenPresence({ online: true, at: 'unseen' })).toEqual({ online: false, route: null });
+  expect(seenPresence({ online: true, at: '/' })).toEqual({ online: true, route: '/' });
+  expect(seenPresence({ online: true, at: null })).toEqual({ online: true, route: null });
+  expect(seenPresence({ online: false, at: '/' })).toEqual({ online: false, route: null });
 });
 
 it('deletes only my own old touch days', () => {

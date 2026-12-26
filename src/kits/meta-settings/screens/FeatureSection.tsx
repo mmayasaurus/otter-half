@@ -5,7 +5,7 @@ import { go } from '@/core/nav';
 import { Button, Skeleton } from '@/core/ui';
 import type { SettingsSection } from '../types';
 import { ErrorBoundary } from '../platform/ErrorBoundary';
-import { useFeatureSections } from '../sections/features';
+import { forgetScreen, useFeatureSections } from '../sections/features';
 import { str } from '../strings';
 import { LockerPage } from './LockerPage';
 
@@ -30,7 +30,12 @@ export function FeatureSection({ id }: { id: string }): ReactElement | null {
           <div role="alert">
             <p className="mb-4">{str('section.error')}</p>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={retry}>{LABEL.tryAgain}</Button>
+              <Button
+                onClick={() => {
+                  forgetScreen(id);
+                  retry();
+                }}
+              >{LABEL.tryAgain}</Button>
               <Button variant="ghost" onClick={() => go('/settings', { replace: true })}>{str('section.back')}</Button>
             </div>
           </div>

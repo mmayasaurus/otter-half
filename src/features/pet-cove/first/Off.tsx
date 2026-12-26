@@ -45,6 +45,11 @@ export function Off(): ReactNode {
     return () => timers.forEach(clearTimeout);
   }, [arrivedBefore, busyOut, reduced]);
 
+  // The Float takes this step's place in the history, so that going back from the gift step lands there.
+  const toGift = (): void => {
+    nav.go('/', { replace: true });
+    nav.go('/first/gift');
+  };
   const gone = beat === 'gone';
   const travel = { '--pc-off': `${Math.round(box.width * 1.2)}px` } as CSSProperties;
   return (
@@ -72,7 +77,7 @@ export function Off(): ReactNode {
         {!busyOut && <p role="status" className="m-0 text-ink-2">{S.offLine}</p>}
         <Button block size="lg" onClick={() => nav.go('/', { replace: true })}>{S.offLook}</Button>
         {canLeaveWelcome(cove, me.id) && !cove?.welcome && (
-          <Button block variant="secondary" icon="🌿" onClick={() => nav.go('/first/gift')}>{S.cardGift}</Button>
+          <Button block variant="secondary" icon="🌿" onClick={toGift}>{S.cardGift}</Button>
         )}
       </Stack>
     </>

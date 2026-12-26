@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, StrictMode, useLayoutEffect } from 'react';
+import { act, StrictMode, useLayoutEffect, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
@@ -24,6 +24,8 @@ import { ALEX, BOOK, PROMPTS, SAM } from './gallery/fixtures';
 import { revealAnnouncement } from './a11y';
 import { hasBannedPhrase } from './logic';
 
+// Time inside the tests is fake; this is only patience for a busy machine (the gallery is one big render).
+vi.setConfig({ testTimeout: 60_000 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // performance.now() never goes backwards on a phone, but each fake clock starts again at 0. The sound guard keeps
@@ -163,6 +165,24 @@ describe('RevealStage', () => {
   });
 });
 
+describe('RevealStage.reducedMotion wins over the device, both ways', () => {
+  const moving = () => $$('.psk-hop, .psk-tilt, [data-otter-reaction]').length;
+  for (const verdict of ['twin', 'discovery'] as const) {
+    it(`${verdict}: true keeps every otter still, false lets both move`, async () => {
+      setOtterKitLoaderForTests(() => Promise.resolve({ OtterAvatar: () => <svg />, OtterReaction: () => <i /> }));
+      await render(reveal({ verdict, delayMs: 300, reducedMotion: true }));
+      await advance(700);
+      expect($$('[data-mood-badge]')).toHaveLength(2);
+      expect(moving()).toBe(0);
+      fx.reduced = true;
+      await render(<div key="full">{reveal({ verdict, delayMs: 300, reducedMotion: false })}</div>);
+      await advance(800);
+      expect($$('[data-otter-reaction]')).toHaveLength(2);
+      expect($$('.psk-hop, .psk-tilt')).toHaveLength(2);
+    });
+  }
+});
+
 describe('SealedBubble', () => {
   it('never reports on the partner, in any state', async () => {
     for (const state of ['empty', 'mine', 'theirs', 'both'] as const) {
@@ -200,6 +220,34 @@ describe('ChoiceRow', () => {
     expect($$('[role=radio][aria-checked=true]')).toHaveLength(0);
     await click($$('[role=radio]')[1]!);
     expect(calls).toEqual(['other:', 'pick:b']);
+  });
+  it('clearing a restored answer keeps the field, and the keyboard, where they are', async () => {
+    const Restored = () => {
+      const [text, setText] = useState('Boat');
+      return <kit.ChoiceRow options={options} onPick={() => undefined} allowOther={{ value: text, onChange: setText }} />;
+    };
+    await render(<Restored />);
+    const input = must('input');
+    input.focus();
+    await type(input, '');
+    expect($('input')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    await type(input, 'Bo');
+    await click($$('[role=radio]')[0]!);
+    expect($('input')).toBeNull();
+  });
+  it('says that the other answer is the chosen one, and names the group', async () => {
+    const row = (value: string, label?: string) => (
+      <kit.ChoiceRow options={options} onPick={() => undefined} label={label} allowOther={{ value, onChange: () => undefined }} />
+    );
+    await render(row(''));
+    expect(must('[data-other] button').getAttribute('aria-pressed')).toBe('false');
+    expect(must('[role=radiogroup]').getAttribute('aria-label')).toBe(kit.DEFAULT_LABELS.choices);
+    await render(row('Boat', 'Fog or dark?'));
+    expect(must('[data-other] button').getAttribute('aria-pressed')).toBe('true');
+    expect(must('[role=radiogroup]').getAttribute('aria-label')).toBe('Fog or dark?');
+    await render(<kit.FilterChips single options={options} value={[]} onChange={() => undefined} label="Mood" />);
+    expect(must('[role=radiogroup]').getAttribute('aria-label')).toBe('Mood');
   });
   it('disabled calls nothing', async () => {
     const spy = vi.fn();
@@ -291,6 +339,29 @@ describe('PartnerOtter', () => {
   });
 });
 
+describe('the reaction of the pet kit', () => {
+  it('plays over the avatar, in its box and at its size, then hands back', async () => {
+    let finish: () => void = () => undefined;
+    setOtterKitLoaderForTests(() => Promise.resolve({
+      OtterAvatar: () => <svg data-pet="" />,
+      OtterReaction: (p: { size?: number; onDone?: () => void }) => {
+        finish = () => p.onDone?.();
+        return <i data-size={p.size} />;
+      },
+    }));
+    await render(<kit.PartnerOtter who={ALEX} size={40} />);
+    await advance(0);
+    await render(<kit.PartnerOtter who={ALEX} size={40} mood="delighted" />);
+    const layer = must('[data-otter-reaction=chirp]');
+    expect(layer.className).toContain('absolute');
+    expect(layer.querySelector('[data-size="40"]')).not.toBeNull();
+    expect(must('[data-otter-tier="1"]').parentElement!.className).toContain('invisible');
+    await act(async () => { finish(); });
+    expect($('[data-otter-reaction]')).toBeNull();
+    expect(must('[data-otter-tier="1"]').parentElement!.className).not.toContain('invisible');
+  });
+});
+
 describe('ReadAloudBook', () => {
   const page = () => must('[data-book-page]').getAttribute('data-book-page');
   it('turns by button and key, closes on Escape, and announces the page', async () => {
@@ -299,13 +370,13 @@ describe('ReadAloudBook', () => {
     expect(page()).toBe('cover');
     await click(must('button[aria-label="Next page"]'));
     expect(page()).toBe('1');
-    await key(must('[role=dialog]'), 'ArrowRight');
+    await key(document.activeElement!, 'ArrowRight');
     expect(page()).toBe('2');
     expect(must('[aria-live]').textContent).toBe(kit.pageAnnouncement(BOOK.pages[1]!, 1, 4));
     expect(must('mark').textContent).toBe('teabag');
-    await key(must('[role=dialog]'), 'ArrowLeft');
+    await key(document.activeElement!, 'ArrowLeft');
     expect(page()).toBe('1');
-    await key(must('[role=dialog]'), 'Escape');
+    await key(document.activeElement!, 'Escape');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
   it('goes from cover to end with no pages, stops there, and can open mid-book', async () => {
@@ -326,7 +397,7 @@ describe('PassThePhone and TalkingOverlay', () => {
     expect(document.activeElement).toBe(button);
     await advance(399);
     await click(button);
-    await key(must('[role=dialog]'), 'Escape');
+    await key(document.activeElement!, 'Escape');
     expect(onReady).not.toHaveBeenCalled();
     await advance(1);
     await click(button);
@@ -339,8 +410,31 @@ describe('PassThePhone and TalkingOverlay', () => {
     await advance(600_000);
     expect(must('[role=dialog]').textContent).not.toMatch(/\d/);
     expect(onResume).not.toHaveBeenCalled();
-    await key(must('[role=dialog]'), 'Escape');
+    await key(document.activeElement!, 'Escape');
     expect(onResume).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the back gesture', () => {
+  const back = () => act(async () => {
+    await vi.advanceTimersByTimeAsync(400);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    await vi.advanceTimersByTimeAsync(400);
+  });
+  it('closes the book and the talking layer, but never uncovers the first answer', async () => {
+    const leave = vi.fn();
+    const ready = vi.fn();
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue(null);
+    await render(<kit.TalkingOverlay onResume={leave} />);
+    await back();
+    expect(leave).toHaveBeenCalledTimes(1);
+    await render(<kit.ReadAloudBook {...BOOK} onClose={leave} />);
+    await back();
+    expect(leave).toHaveBeenCalledTimes(2);
+    await render(<kit.PassThePhone to={SAM} onReady={ready} />);
+    await back();
+    expect(ready).not.toHaveBeenCalled();
+    expect($('[data-stage=PassThePhone]')).not.toBeNull();
   });
 });
 

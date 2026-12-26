@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardAnimator, BoardProps, EdgeId, RunOptions, Token } from './types';
 
+// Whole boards in a simulated DOM: quick alone, slow while the shared machine is busy.
+vi.setConfig({ testTimeout: 60_000 });
 const fx = vi.hoisted(() => ({ play: vi.fn(), tap: vi.fn(), reduced: false, comfort: { boardTheme: 'driftwood', pieceStyle: 'seaglass', speed: 1 as 0.5 | 1 | 2 | 'off' } }));
 vi.mock('@/core/fx', () => ({ sfx: { play: fx.play }, haptics: { tap: fx.tap }, useReducedMotion: () => fx.reduced }));
 vi.mock('@/core/ui', () => ({ cx: (...c: unknown[]) => c.filter(Boolean).join(' ') }));

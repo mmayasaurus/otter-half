@@ -9,7 +9,7 @@ import { TRACE_SCORE, useDictionary, type Dictionary } from '@/kits/word-kit';
 import { PuzzleShimmer, SealedWaiting, usePuzzle, useSealedRound, type DuoAction } from '@/kits/word-duo-kit';
 import { Drained, Gate } from '../components/Gate';
 import { Reel } from '../components/Reel';
-import { AskedWords, CountUp, DeepFinds, GotAway, MiniTrace, sortWords, WordChip, WordColumns } from '../components/WordViews';
+import { AskedWords, CountUp, DeepFinds, GotAway, sortWords, WordChip, WordColumns, WordPeek } from '../components/WordViews';
 import { BOARDS, COLL, ID, noticeKey, OPEN_SETS } from '../config';
 import { ECHO_TIERS, compareLists, echoTier, longestOf, standingOf, wordsOf } from '../logic/score';
 import { OTTER_LINES, pickLine, SEALED_LINE, STYLE_LABEL, VERDICT, type Situation } from '../data/copy';
@@ -138,22 +138,22 @@ function Revealed({ dict, board, setId, n, set, mine, theirs }: RevealedProps) {
 
   // Summary, rewards and tidying up: each is once-only by itself, so a revisit or a reconnect may simply repeat them.
   const ref = useMemo<BoardRef>(() => ({ setId, n, set, me, partner }), [setId, n, set, me, partner]);
-  const busy = useRef(false);
+  // One after the other. Rewards announce themselves, so they wait until the reel has had its moment.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const watched = stage === 'page';
   useEffect(() => {
-    if (busy.current) return;
-    busy.current = true;
-    void (async () => {
+    queue.current = queue.current.then(async () => {
       const id = runIdOf(round, me.id);
       await extra('the summary', () => saveSummary(ref, mine, theirs));
+      if (!watched) return;
       const run = db.get<RunDoc>(COLL.runs, id)?.data;
       if (run && run.seenAt === undefined) await extra('marking it seen', () => db.merge<RunDoc>(COLL.runs, id, { seenAt: now() }));
       if (online) {
         await extra('the report', () => reportBoard(ref, mine, theirs));
         await extra('sharing deep finds', () => shareFinds(dict, myWords));
       }
-      busy.current = false;
-    })();
-  }, [round, online]); // eslint-disable-line react-hooks/exhaustive-deps
+    });
+  }, [round, online, watched]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const revealKey = noticeKey('reveal', setId, me.id);
   const waiting = inbox.some((i) => i.key === revealKey);
@@ -203,7 +203,7 @@ function Page({ dict, board, setId, n, set, mine, theirWords, cmp, missed, onRep
   const { online } = useConnection();
   const { sets } = useSets();
   const myWords = wordsOf(mine);
-  const [picked, setPicked] = useState<string | null>(missed[0] ?? cmp.onlyA[0] ?? cmp.shared[0] ?? cmp.onlyB[0] ?? null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!partner) return null;
   const echo = set.style === 'echo';
@@ -274,12 +274,10 @@ function Page({ dict, board, setId, n, set, mine, theirWords, cmp, missed, onRep
         {cmp.shared.length === 0 && <p className="text-ink-2">Not one word in common.</p>}
       </section>
       <WordColumns mine={cmp.onlyA} theirs={cmp.onlyB} picked={picked} onPress={setPicked} />
-      {picked && (
-        <div className="sticky bottom-0 z-10 rounded-card border border-line bg-surface p-3 shadow-card"><MiniTrace board={board} word={picked} owner={owner} /></div>
-      )}
-      <GotAway words={missed} picked={picked} onPress={setPicked} />
+      <GotAway board={board} words={missed} picked={picked} onPress={setPicked} />
       <DeepFinds dict={dict} found={found} picked={picked} onPress={setPicked} />
       <AskedWords words={mine.asked} />
+      {picked && <WordPeek board={board} word={picked} owner={owner} onClose={() => setPicked(null)} />}
     </div>
   );
 }

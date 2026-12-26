@@ -1,5 +1,5 @@
 // The pending queue, buds and the secret of a made-for-you ring.
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { loadTestDictionary } from '@/kits/word-kit/testing';
 import { sealWord } from '@/kits/word-kit';
 import { ringFromWord } from '@/kits/word-puzzle-kit';
@@ -51,6 +51,7 @@ describe('buds', () => {
 });
 
 describe('the secret of a ring', () => {
+  beforeAll(() => void loadTestDictionary('core'), 60_000); // reading the word list is slow on a busy machine
   it('needs seven different letters, dictionary word or not', () => {
     expect(secretShape(' Bridget ')).toEqual({ ok: true, word: 'bridget', distinct: 7 });
     expect(secretShape('holiday')).toMatchObject({ ok: true });
@@ -60,7 +61,7 @@ describe('the secret of a ring', () => {
     expect(secretShape('r2d2')).toMatchObject({ ok: false });
     expect(secretShape('blanketblanketblanket')).toMatchObject({ ok: false });
   });
-  it('gives up its first two letters when asked', () => {
+  it('gives up its first two letters when asked', { timeout: 30_000 }, () => {
     const dict = loadTestDictionary('core');
     const made = ringFromWord(dict, 'bridget');
     if (!made.ok) throw new Error(made.reason);

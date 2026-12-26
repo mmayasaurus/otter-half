@@ -279,6 +279,15 @@ describe('a purchase cut short', () => {
     expect(again.goods.inventory.owns('hat-limpet')).toBe(true);
     expect(w.a.storage.has(PENDING_KEY)).toBe(false);
   });
+  it('leaves nothing behind when a paid claim was undone on another device meanwhile', async () => {
+    const w = createWorld();
+    await both(w);
+    w.a.storage.set(PENDING_KEY, JSON.stringify({ ids: ['g.memberA.hat-limpet'], phase: 'spent', at: w.clock.now, by: 'memberA' }));
+    await w.a.restart().goods.boot.ready();
+    expect(w.a.deps.db.get(COLL.owned, 'g.memberA.hat-limpet')).toBeUndefined();
+    expect(w.a.storage.has(PENDING_KEY)).toBe(false);
+    expect((await w.a.goods.purchases.purchase('hat-limpet')).ok).toBe(true);
+  });
   it('sweeps an old claim of mine without a marker, and never my partner’s', async () => {
     const w = createWorld();
     await both(w);

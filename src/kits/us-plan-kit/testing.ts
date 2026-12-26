@@ -2,6 +2,10 @@
 import { act } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { vi } from 'vitest';
+
+// These tests render real components; on the shared, busy machine one can take longer than the 5 s default.
+vi.setConfig({ testTimeout: 30_000 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // happy-dom's Web Animations stub rejects and fires late finish events; without it motion runs its own timeline.

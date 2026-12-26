@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { useMe, usePartner } from '@/core/sdk';
 import { useNav } from '@/core/nav';
 import { Card, Skeleton, toast } from '@/core/ui';
-import { ArcadeLobby, useArcadeLaunch, type ArcadeLaunch, type ModeCard } from '@/kits/arcade-kit';
+import { ArcadeLobby, LaunchNotice, useArcadeLaunch, type ArcadeLaunch, type ModeCard } from '@/kits/arcade-kit';
 import { COMFORT_TEXT, copy, emoji } from '../content';
 import { GAME_ID, checkMilestones, isResumable, useFleet, useMarks, useSavedRun, useSharedDeck } from '../data/store';
 import { unpackBoard } from '../logic/deck';
@@ -13,7 +13,7 @@ import { RULES_VERSION } from '../logic/rules';
 import { seatOf } from '../logic/shared';
 import { otherSeat, type SharedDeckDoc } from '../logic/types';
 import { HOW_TO_STEPS, HeroStrip, RaftArt } from '../view/art';
-import { useSharedStats } from './SharedScreen';
+import { useLaunchShare } from './SharedScreen';
 
 const MODE_ROUTES: Record<string, string> = { endless: '/play/endless', deck20: '/play/deck20', shared: '/shared', fleet: '/fleet' };
 
@@ -21,9 +21,7 @@ function routeOf(launch: ArcadeLaunch): string | null {
   switch (launch.kind) {
     case 'daily': return `/play/deck20?daily=${launch.daily.raftDay}`;
     case 'challenge': {
-      if (launch.state === 'loading') return null;
       const { challenge } = launch;
-      // One that cannot be found still goes to a screen that says so.
       return challenge ? `/play/${challenge.variantId === 'endless' ? 'endless' : 'deck20'}?challenge=${challenge.id}` : null;
     }
     case 'match': return '/shared';
@@ -67,18 +65,18 @@ export function Lobby() {
   const owners = useMarks(deck);
   const endless = useSavedRun('endless').run;
   const deck20 = useSavedRun('deck20').run;
-  useSharedStats(deck);
+  useLaunchShare(deck);
 
   const target = routeOf(launch);
-  const lost = launch.kind === 'challenge' && launch.state === 'not-found';
   useEffect(() => {
     if (target) nav.go(target, { replace: true });
-    else if (lost) {
-      toast(copy.play.lostChallenge, { key: 'rw-launch' });
-      nav.go('/', { replace: true });
-    }
-  }, [target, lost, nav]);
+  }, [target, nav]);
   useEffect(() => checkMilestones((n) => toast(copy.fleet.milestoneToast(n), { icon: '🛶', tone: 'good', key: 'rw-fleet' })), []);
+
+  // A challenge that is still on its way, or that nobody can find, belongs to no board: the kit has the words for it.
+  if (launch.kind === 'challenge' && !target) {
+    return <LaunchNotice launch={launch} onBack={launch.clear} onFreeRun={() => nav.go('/play/deck20', { replace: true })} />;
+  }
 
   const modes: ModeCard[] = [
     {

@@ -136,7 +136,7 @@ function DailyBoard({ dayKey, words, people, sheet, onSheet, canEnter, ring }: D
     },
   });
   const { confirmed, tide, entry } = board;
-  useDailyMoments({ dayKey, ring, tide: store.loading ? null : confirmed, people, partnerHere });
+  useDailyMoments({ dayKey, tide: store.loading ? null : confirmed, people, partnerHere });
 
   const leaveBud = async (): Promise<void> => {
     if (!partner) return;

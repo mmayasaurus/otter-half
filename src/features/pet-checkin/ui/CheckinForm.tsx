@@ -13,6 +13,7 @@ import type { Who } from '../store';
 import { LIMITS } from '../types';
 import type { Entry, EntryRow, SeaState, ShareLevel } from '../types';
 import { SeaList, SeaPad, readingLabel } from './SeaPad';
+import { IntentRow } from './IntentRow';
 import { SharedCard } from './SharedCard';
 import { TagGrid } from './TagGrid';
 import { WishPicker } from './WishPicker';
@@ -33,7 +34,7 @@ function entryLike(draft: Draft, state: SeaState): Entry {
   const note = draft.note.trim();
   return {
     v: 1, day: '', at: 0, x: draft.x, y: draft.y, state, tags: [...draft.tags].sort(), share: 'full', wish: draft.wish, includeNote: draft.includeNote,
-    ...(draft.word ? { word: draft.word } : {}), ...(note ? { note } : {}), ...(draft.oneThing.trim() ? { oneThing: draft.oneThing.trim() } : {}),
+    ...(draft.word ? { word: draft.word } : {}), ...(note ? { note } : {}), ...(draft.oneThing.trim() ? { oneThing: draft.oneThing.trim() } : {}), ...(draft.intent ? { intent: draft.intent } : {}),
   };
 }
 
@@ -65,9 +66,9 @@ export function WordCard({ draft, set, entries, state }: { draft: Draft; set: Se
   );
 }
 
-export function AroundCard({ draft, set, open, onToggle }: { draft: Draft; set: SetDraft; open: boolean; onToggle(): void }): ReactNode {
+export function AroundCard({ draft, set, open, onToggle, firstToday = false }: { draft: Draft; set: SetDraft; open: boolean; onToggle(): void; firstToday?: boolean }): ReactNode {
   const n = draft.tags.length;
-  const summary = [n ? `${n} ${n === 1 ? 'tag' : 'tags'}` : '', draft.note.trim() ? 'a line' : ''].filter(Boolean).join(', ');
+  const summary = [n ? `${n} ${n === 1 ? 'tag' : 'tags'}` : '', draft.note.trim() ? 'a line' : '', firstToday && draft.intent ? 'one thing' : ''].filter(Boolean).join(', ');
   return (
     <Card padded={false} className="fu-rise">
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-14 w-full items-center gap-2 px-4 text-left font-bold text-ink">
@@ -78,6 +79,7 @@ export function AroundCard({ draft, set, open, onToggle }: { draft: Draft; set: 
         <div className="grid gap-4 px-4 pb-4">
           <TagGrid value={draft.tags} onChange={(tags) => set({ tags })} />
           <TextField label="One line (optional)" value={draft.note} onChange={(note) => set({ note })} maxLength={LIMITS.note} showCount={draft.note.length >= 120} />
+          {firstToday && <IntentRow value={draft.intent} onChange={(intent) => set({ intent })} />}
         </div>
       )}
     </Card>

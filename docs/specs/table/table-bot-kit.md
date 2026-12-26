@@ -46,14 +46,14 @@ integration contract with core, which owns sessions and commits):
 3. **Always answers.** If a legal move exists the handle resolves with a legal move, even if the worker fails
    to start, crashes, times out or the strategy throws (4.11, 4.13).
 4. **Seed convention (core).** Core calls `choose(view, tideSeat, level, seed)` with
-   `seed = "<match seed>#<commitNo>"`. This ties the Tide's small random choices to the position in the match,
+   `seed = "<match seed>/tide/<n>"`, where `n` is the number of the commit (in solo, of moves so far). This ties the Tide's small random choices to the position in the match,
    so reloading the app cannot re-roll a Tide blunder into a different move.
-5. **Who computes (core).** The phone that commits a human move computes the Tide's reply and commits it as the
-   next commit (looping while `toMove` is still the Tide's seat, for roll-then-move turns and chains). Any
-   phone that opens a team or solo match and finds the Tide to move, with the last commit older than
-   8 seconds of server time, computes and commits it; the compare-and-set loser drops its result silently.
-   For team mode core should call `choose(..., { pace: 0 })` so the commit is never held back by the
-   thinking beat; the shell then presents the beat before animating the already-committed reply.
+5. **Who computes (core).** In team mode the phone that commits a human move also computes the Tide's reply and writes it
+   as a follow-up step of the **same batch** (looping while `toMove` is still the Tide's seat), so no match is ever left
+   waiting for the Tide and no second phone has to step in. In solo the reply is its own local commit; if the app closed
+   while the Tide was thinking, core asks again at the next opening and gets the same answer (rule 2). Core passes four
+   arguments only. The shell sets the pace of the handle: 1 in solo, 0 in team mode (`setPace`), where it shows the beat
+   itself before it animates the reply.
 
 "Your turn" notifications, feed posts and rewards are never produced by this kit. A Tide move never notifies
 anyone by itself; core notifies the other partner because the seat flipped back to the couple.
@@ -670,17 +670,17 @@ promise resolves.
 | Case | Behaviour |
 |---|---|
 | `toMove(view) === 'both'` | Accepted. The strategy chooses for `seat` from its own view; the opponent's simultaneous choice is hidden by `viewFor`. `alphaBeta` cannot search through a `'both'` node and treats it as a leaf. |
-| Several commits in one Tide turn | Core calls `choose` once per commit; each call is independent. Pass `chained: true` after the first. |
+| Several commits in one Tide turn | Core calls `choose` once per commit; each call is independent. A caller with its own loop may pass `chained: true` after the first; core does not. |
 | `order` returns no moves | The full list is used. |
 | `evaluate` or `score` returns NaN or ±Infinity | Treated as 0; one dev warning. |
 | Huge branching (13×13 Gomoku) | The game must restrict candidates in `order`. Iteration 1 is not interruptible, so its cost is `candidates × evaluate`. |
 | Every move loses by force | The longest loss is played (ply discount); no slip can make it lose faster unless `blunderSpan` is `BLUNDER_ANY`. |
 | Tab hidden or phone locked mid-search | The worker continues; timers may fire late; the move simply arrives late. Nothing is lost. |
 | `choose` after `dispose` | Rejects with `BotCancelled`. |
-| Human undoes while the Tide thinks | Core calls `cancel()`; the pending promise rejects with `BotCancelled`, which core must catch (`isBotCancelled`). |
+| Human undoes while the Tide thinks | Core ignores the answer when it arrives (each request belongs to one position). A later `choose` supersedes the old one, whose promise rejects with `BotCancelled`; callers treat that name as silence, never as an error. |
 | Stale worker after a deploy | `ready` carries game id and version; a mismatch selects inline mode. |
 
-### 4.14 `expectimax` (later; needed before Backgammon)
+### 4.14 `expectimax` (later; no game waits for it)
 
 For open-information games with dice. `chances(s)` returns the distribution of positions that follow a chance
 point (`p` summing to 1, built by the game by setting dice directly, never by calling `apply` on a roll move),
@@ -692,7 +692,7 @@ if there are more, sample without replacement by weight from the `'search'` stre
 deepening over `1..depth`, deadline checked between root candidates, no pruning. Returns exact scores for all
 root candidates. Without `chances` every node is a decision node.
 
-### 4.15 `monteCarlo` (later; needed before Ultimate Tic-Tac-Toe, Hex, Go)
+### 4.15 `monteCarlo` (later; no game waits for it)
 
 Flat Monte Carlo with a bandit at the root. For playout `i = 0 .. rollouts-1` (or until the deadline):
 choose a root candidate (round-robin for the first pass, then the candidate maximising
@@ -727,7 +727,7 @@ behind a worker.
 | `TurnDoc.by === 'tide'`, `lastRun.by === 'tide'` | core | How a Tide move is recorded. The kit does not write it. |
 | Compare-and-set | core | Every Tide commit is an ordinary compare-and-set commit by the phone that computed it (section 2). |
 | Private documents | core | None used by the kit. |
-| Realtime channel `table:<matchId>` | core | Not used by the kit. The Tide sends no ghosts, pointers or emotes. |
+| Realtime channel `table-core-kit.live.<matchId>` | core | Not used by the kit. The Tide sends no ghosts, pointers or emotes. |
 | Worker messages (4.11) | this kit | Local to one phone, in memory only. |
 | `SearchInfo` | this kit | In memory on `handle.lastInfo`. Never persisted, never synced. |
 
@@ -914,12 +914,11 @@ The kit is headless, so its contribution is timing and character rather than pix
     10" and "once in 50" respectively and ends with the honour line.
 18. Worker bundle: the built worker chunk for `table-four-in-a-row` contains no React and no `@/core/sdk`
     code, and is under 40 KB before compression (kit plus rules).
-19. Two-phone scenario (run through `table-four-in-a-row`'s `e2e.play.mjs` once that module exists):
-    A starts Us vs the Tide at Ripple and drops a disc; within two seconds A's phone shows the Tide's reply.
+19. In solo practice with the network switched off, A can play a whole game against Swell (through
+    `table-four-in-a-row`). When core turns team mode on (`TABLE_CAPS`), also this two-phone scenario: A starts Us vs the Tide at Ripple and drops a disc; within two seconds A's phone shows the Tide's reply.
     B, who was not in the match, opens it and Catch-up replays A's move and then the Tide's, and it is B's
-    turn. B moves; the Tide's reply is computed on B's phone and appears on A's. With both phones open on a
-    position where the Tide is to move, exactly one Tide commit lands and both boards match. In solo practice
-    with the network switched off, A can play a whole game against Swell.
+    turn. B moves; the Tide's reply is computed on B's phone and appears on A's. After every human move exactly one Tide
+    reply is in the match and both boards agree.
 20. Real device smoke test: on a phone, a Surge game of Four in a Row keeps the board responsive (scrolling
     the move log stays smooth) while the Tide thinks, and `lastInfo.where === 'worker'`.
 
@@ -973,8 +972,8 @@ helpers; and the basic `hint` in 4.12. The architect's brief lists the hint API 
 version is in v1 because `BotHandle.hint` is part of the day-one type, the platform forbids stubs, and it is
 about twenty lines on top of the pipeline. Everything richer about hints is later.
 
-**Later, in this order.** `expectimax` (before Backgammon in wave 2); `monteCarlo` with `determinize` and
-`checkDeterminize` wired to real games (before Ultimate Tic-Tac-Toe in wave 2 and Hex and Go in wave 3); the
+**Later, in this order.** `expectimax` and `monteCarlo` (with `determinize` and `checkDeterminize`), only when a game asks for them:
+Backgammon plays through `greedy`, and Ultimate Tic-Tac-Toe, Hex and Go bring a `Strategy` of their own; the
 transposition table and a killer-move heuristic; richer hints (a one-line reason, ranked alternatives); idle
 worker shutdown after two minutes; human-flavoured slip styles (overlooking far-away threats, over-valuing
 captures) behind disclosures; an opt-in "the Tide will go easier next game?" offer after repeated losses,
@@ -984,10 +983,9 @@ exported.
 **Risks and how to contain them.**
 
 - **Worker bundle drags in the app.** A game's `rules.ts` imports runtime helpers from `table-core-kit`'s
-  index, which also exports React hooks and SDK code. If that index is not tree-shakeable, the worker chunk
-  bloats or fails at start-up on a `window` access. The fallback keeps the game playable, but slowly.
-  Contain: acceptance item 18; ask core (request file `docs/requests/table-bot-kit--pure-core-exports.md`,
-  filed by the builder) to keep seeds, the contract, `HIDDEN` and errors in side-effect-free modules.
+  index, which also exports React hooks and SDK code. Core keeps seeds, the contract, `HIDDEN` and errors in modules without
+  side effects, so the worker build drops the rest. Acceptance item 18 guards it: a game that imports a hook or
+  `@/core/sdk` from its `rules.ts` breaks it.
 - **Self-referencing worker.** `bot.ts` is imported by `bot.worker.ts`, so `new Worker(...)` must never appear
   in `bot.ts`; it belongs in `def.ts` (3.8). State this in the README and in the reference module.
 - **Worker construction syntax.** `new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' })`
@@ -1006,3 +1004,13 @@ exported.
 - **Contract assumptions on games** (4.1): plain-JSON states, pure `apply`, idempotent `viewFor`, legal moves
   computable from the seat's own view. These should be asserted once in core's `fuzzSelfPlay`; if core does
   not, each game's `bot.test.ts` asserts them with a five-line helper.
+
+**Changes, 26 December 2026 (review; the kit is built, and its code needs no change).**
+
+1. The seed string and the way team replies are written follow core's code (section 2, rules 4 and 5). The recovery after
+   8 seconds is gone, because a reply can no longer be missing.
+2. Core never calls `cancel()` and never passes `chained` or `pace` (4.13).
+3. `expectimax` and `monteCarlo` block no game any more (4.14, 4.15, build notes).
+4. Checklist 19 tests solo now; its team part waits for core's capability flag.
+5. As built: `rng` comes from `@/core/gamekit/rng`; `SearchJob.via`, `SearchContext.box`, `AlphaBetaOptions` and a `timed` count in
+   `selfPlay` were added.

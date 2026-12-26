@@ -99,7 +99,7 @@ export default async function ({ a, b, pair, shot, step, expect, allowErrors, ba
     const veil = async (on) => {
       const res = await fetch(`${baseUrl}/api/docs/batch`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${pair.b.token}` },
-        body: JSON.stringify({ ops: [{ op: 'merge', coll: 'meta-home.float', id: pair.b.memberId, patch: { veil: on } }] }),
+        body: JSON.stringify({ id: `veil${on ? 1 : 0}${Date.now()}`, ops: [{ op: 'merge', coll: 'meta-home.float', id: pair.b.memberId, patch: { veil: on } }] }),
       });
       expect(res.ok).toBe(true);
     };

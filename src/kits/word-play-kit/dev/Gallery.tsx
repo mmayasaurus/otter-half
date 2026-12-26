@@ -57,7 +57,7 @@ function Page({ signedIn }: { signedIn: boolean }) {
         <span className="text-sm text-ink-2" data-testid="who">{people.me?.name}{waiting > 0 ? ` · ${waiting} waiting` : ''}</span>
         <span className="text-sm text-ink-2" data-testid="inbox">{inbox > 0 ? `✉ ${inbox}` : ''}</span>
       </header>
-      <div className="px-2">
+      <div className="px-4">
         <Tabs label="Parts" tabs={VIEWS.map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))} value={view} onChange={setView} />
       </div>
       <div className="flex flex-1 flex-col pt-4">

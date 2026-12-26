@@ -69,12 +69,10 @@ function make(p: HomePort): TouchEngine {
     send: (msg: TouchMsg) => p.channel.send(msg),
     readDay: (day) => p.db.get<TouchDayDoc>(COLL.touchdays, dayDoc(day)),
     writeBottle(day, patch) {
-      p.db.inc(COLL.touchdays, dayDoc(day), 'bottled', 1).catch(report('bottle count'));
-      p.db.merge(COLL.touchdays, dayDoc(day), patch).catch(report('bottle'));
+      p.db.count(COLL.touchdays, dayDoc(day), 'bottled', patch).catch(report('bottle'));
     },
     writeLive(day) {
-      p.db.inc(COLL.touchdays, dayDoc(day), 'live', 1).catch(report('live count'));
-      p.db.merge(COLL.touchdays, dayDoc(day), { from: p.me()?.id, day, updatedAt: p.now() }).catch(report('touch day'));
+      p.db.count(COLL.touchdays, dayDoc(day), 'live', { from: p.me()?.id, day, updatedAt: p.now() }).catch(report('touch day'));
       p.bump('live');
     },
     notice: (n) => void p.sendTouchNotice(n).catch(report('bottle notice')),

@@ -88,6 +88,36 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
     expect(stoneKeys(await paid(a))).toHaveLength(6);
   });
 
+  await step('a half bought at the market can be put back, and the price comes back once', async () => {
+    const shells = async () => JSON.parse(await purse(a))[0].shells;
+    await to(a, `/logbook/sets/${TWINS}`);
+    // The market opens after some quiet days: move this test Raft's finds a month back.
+    await a.evaluate(async (setId) => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      const month = 30 * 86_400_000;
+      for (const doc of db.list('meta-keepsakes.items')) {
+        if (!doc.id.startsWith(setId)) continue;
+        const draws = Object.fromEntries(Object.entries(doc.data.draws ?? {}).map(([k, d]) => [k, { at: d.at - month }]));
+        await db.merge('meta-keepsakes.items', doc.id, { draws });
+      }
+      const set = db.get('meta-keepsakes.sets', setId);
+      if (set?.data.startedAt) await db.merge('meta-keepsakes.sets', setId, { startedAt: set.data.startedAt - month });
+    }, TWINS);
+    const offer = a.getByRole('button', { name: /market/i }).first();
+    await offer.scrollIntoViewIfNeeded();
+    await b.waitForTimeout(2500); // the last stones are still being paid
+    const before = await shells();
+    await offer.click();
+    await shot('market');
+    await a.getByRole('dialog').getByRole('button', { name: 'Bring it home' }).click();
+    const undo = a.getByRole('button', { name: 'Undo', exact: true });
+    await expect(undo).toBeVisible();
+    await expect.poll(shells).toBeLessThan(before);
+    await undo.click();
+    await expect.poll(shells).toBe(before);
+    await expect(a.getByText(/^Put back\./)).toBeVisible();
+  });
+
   await step('the same page kept by both is one page', async () => {
     const card = {
       kind: 'recap.week', id: 'e2e', day: '2027-01-24', title: 'Tide Report, week 3', art: '📰',

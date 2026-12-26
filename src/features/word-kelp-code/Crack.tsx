@@ -1,19 +1,19 @@
 // Cracking a word (spec 3.3) and the wait afterwards. Which one shows depends only on my own board.
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Eye, EyeOff, Flag, LifeBuoy, ListTree } from 'lucide-react';
-import { useReducedMotion } from '@/core/fx';
-import { sfx } from '@/core/fx';
+import { sfx, useReducedMotion } from '@/core/fx';
 import { link, useNav } from '@/core/nav';
 import { useFeatures } from '@/core/registry';
 import { useConnection } from '@/core/sdk';
 import type { Member } from '@/core/sdk';
-import { Avatar, Button, Menu, Screen, Sheet, confirmDialog, toast } from '@/core/ui';
+import { Avatar, Button, Menu, Screen, Sheet, confirmDialog, cx, toast } from '@/core/ui';
 import { SealedWaiting } from '@/kits/word-duo-kit';
 import type { DuoAction, SealedRound } from '@/kits/word-duo-kit';
 import { MarkLegend, useHowTo } from '@/kits/word-play-kit';
 import { WAITING, fill, guessWord, owns, pickLine, t } from './copy';
 import { MODULE_ID } from './game';
-import { HowTo, Note, OfflineChip, PlayBoard, StaticBoard } from './parts';
+import { HowTo } from './HowTo';
+import { Note, OfflineChip, PlayBoard, StaticBoard } from './parts';
 import { other } from './rules';
 import { addGuess, callOff, letGo, mayNudgeDuel, nudgeDuel, useSecrets } from './store';
 import type { Duel, Shore } from './store';
@@ -22,10 +22,11 @@ import type { Duel, Shore } from './store';
 function PartnerChip({ partner, count }: { partner: Member; count: number }) {
   const still = useReducedMotion();
   const [first] = useState(count);
+  const moved = !still && count > first;
   return (
     <span className="relative flex min-w-0 items-center gap-2 text-sm">
-      <Avatar member={partner} size={30} decorative />
-      {!still && count > first && <span key={count} className="kc-bubble" aria-hidden="true" />}
+      <span key={`a${count}`} className={cx('flex flex-none', moved && 'kc-bounce')}><Avatar member={partner} size={30} decorative /></span>
+      {moved && <span key={count} className="kc-bubble" aria-hidden="true" />}
       <span className="min-w-0 truncate" aria-live="polite">
         <strong className="font-bold text-ink">{partner.name}</strong> <span className="nums text-ink-2">{guessWord(count)}</span>
       </span>

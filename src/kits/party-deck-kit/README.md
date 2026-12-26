@@ -52,6 +52,7 @@ useRaftFacts(): { facts: { home; history }; set(patch) }
 usePackToggles(deck): { on: ReadonlySet<string>; toggle(packId, on) }
 useCustomCards(deckId): { mine; partnerWaiting: number; shared; add(text, opts?); update(id, text, extra?); remove(id) }
 useDeckTotals(): { decksCompleted; ours; bottlesWritten; bottlesForMe }
+useKnownDecks(): readonly Deck<unknown>[]   // every deck defined so far in this page session
 ```
 
 `DeckHandle<P>`:
@@ -139,13 +140,19 @@ the union are ordinary shared documents, so someone who inspects the database ca
 
 ## Differences from the spec
 
-- **Trail and guard.** `cycles` has two more fields: `tail` (the last 20 cards of the finished tide, which the next tide keeps
-  away from its start) and `quiet` (a finished tide without a ceremony, which `decksCompleted` leaves out).
+- **`useKnownDecks`** is an extra export, asked for by the Sandbar (`docs/requests/party-sandbar--deck-registry.md`). It lists the
+  shared decks and those of every game whose code has loaded; a game nobody has opened since the page loaded is not in it.
+- **Cycle documents** have two more fields: `tail` (what the last dealt slot held, so that a wildcard and a bottle never sit side
+  by side across two deals) and `quiet` (this deck finishes without a ceremony, so `decksCompleted` leaves it out).
+- **The reshuffle guard** is read from the seen entries of the finished tide, not from `last`: `last` moves with every deal, and
+  the order of a tide must not.
 - **Very small decks.** When every repeatable card is among the last 20 dealt, the trail shrinks to half the pool instead of
   dealing nothing. Otherwise `deal` can return fewer cards than `available()` says.
 - **Loading.** `useResolved().cards` is empty until its status is `ready`. A deck is `loading` until this phone knows its Warm
   switch. The very first deal waits up to 1.2 seconds for the server's documents, so that a new phone does not repeat cards.
-- **Resting** also covers cards about a shared home or a long history once those facts are switched off.
+- **Resting** also covers cards about a shared home or a long history once those facts are switched off, and every card of a warm
+  or hot pack that is not in play, mild ones included, so that both phones agree whether or not they have loaded its file.
+- **Resolving** needs only the packs its ids are in: a pack that cannot be fetched does not blank a round of other cards.
 - **Wildcards** keep their marks in the wildcard deck. `CardMenu` handles this; code calling `heart` or `retire` on a `wild-`
   card can use either deck. If the wildcard pack fails to load, decks deal without wildcards.
 - **Undo** of "Not for us" exists only in `CardMenu`; `DeckHandle.retire` is one-way, as specified.

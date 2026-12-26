@@ -8,6 +8,16 @@ export default async function play({ a, b, shot, step, expect }) {
   const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click();
   const slow = { timeout: 30_000 };
 
+  /** The purse once nothing has come in for three seconds: rewards are paid in the background. */
+  const settledPurse = async (page) => {
+    for (let last = null; ;) {
+      const text = await fact(page, 'purse').textContent();
+      if (text === last) return text;
+      last = text;
+      await page.waitForTimeout(3000);
+    }
+  };
+
   /** Really on screen: opaque and inside the viewport, not only in the document. */
   const seeToast = async (page, text) => {
     const toast = page.getByRole('status', { name: 'Care logged' });
@@ -60,12 +70,16 @@ export default async function play({ a, b, shot, step, expect }) {
   });
 
   await step('a tick in the list shows everywhere, and undo takes it back', async () => {
+    const before = await settledPurse(a);
+    await expect(fact(b, 'purse')).toHaveText(before, slow);
     await press(a, 'Add mine');
     await a.getByRole('button', { name: 'Tick Stretch', exact: true }).first().click(slow);
     await expect(fact(a, 'tended')).toHaveText('Stretch', slow);
     await expect(fact(b, 'tended')).toHaveText('nothing');
+    await expect(fact(a, 'purse')).not.toHaveText(before, slow);
     await a.getByRole('region', { name: 'Today' }).first().getByRole('button', { name: 'Undo' }).first().click(slow);
     await expect(fact(a, 'tended')).toHaveText('nothing', slow);
+    for (const page of [a, b]) await expect(fact(page, 'purse')).toHaveText(before, slow);
   });
 
   await step('something we grow together', async () => {
@@ -107,6 +121,16 @@ export default async function play({ a, b, shot, step, expect }) {
     const said = await Promise.all([a, b].map((page) => fact(page, 'raft').textContent()));
     expect(said.filter((s) => s.includes('with a Pearl'))).toHaveLength(1);
     await shot('rafted');
+  });
+
+  await step('a self-care screen reads as "in the Cove" and nothing finer', async () => {
+    await a.goto(new URL('/f/pet-calm', a.url()).href);
+    await expect(fact(b, 'place')).toHaveText('cove', slow);
+    await expect(fact(b, 'both')).toHaveText('both', slow);
+    await b.getByText('Care log', { exact: true }).scrollIntoViewIfNeeded();
+    await shot('in-the-cove');
+    await a.goto(new URL('/play', a.url()).href);
+    await expect(fact(b, 'both')).toHaveText('only me', slow);
   });
 
   await step('the wallet holds both Pearls and nothing twice', async () => {

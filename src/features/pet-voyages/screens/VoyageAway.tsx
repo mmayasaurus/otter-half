@@ -65,8 +65,8 @@ export function VoyageAway({ voyage, at }: { voyage: Voyage; at: number }): Reac
   return (
     <Screen tone="cove" title={place.name} back={() => nav.go('/', { replace: true })}>
       <div className={cx('flex flex-col gap-5 pb-6', reduced && 'pvy-still')} data-testid="away">
-        <PlaceArt id={v.destinationId} height={240} timeOfDay={v.sky.timeOfDay} tide={v.sky.tide} className="-mx-4 -mt-4">
-          <div className="absolute inset-x-0 top-3 flex justify-center"><Boat crew={passengers(v)} named={otters.named} size={176} still={reduced} /></div>
+        <PlaceArt id={v.destinationId} height={300} timeOfDay={v.sky.timeOfDay} tide={v.sky.tide} className="-mx-4 -mt-4">
+          <div className="absolute inset-x-0 bottom-20 flex justify-center"><Boat crew={passengers(v)} named={otters.named} size={168} still={reduced} /></div>
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/45 to-transparent px-3 pt-5 pb-1">
             <RouteStrip voyage={v} at={at} otter={otters.named(v.launchedBy).name} clock={clock} onArt />
           </div>

@@ -29,6 +29,7 @@ export { useComfort } from './useComfort';
 export { useTonight, useRaftFacts } from './useTonight';
 export { usePackToggles } from './usePackToggles';
 export { useDeckTotals } from './useDeckTotals';
+export { useKnownDecks } from './useKnownDecks';
 
 // 3.6 bottles (custom cards)
 export type { CustomCard, BottleSlot } from './types';

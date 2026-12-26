@@ -52,8 +52,8 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log }) 
 
   await step('care on either phone fills the same dots and never moves the clock', async () => {
     const before = (await voyage(a, key)).returnsAt;
-    await a.evaluate(() => window.__voyages.care('water'));
-    await b.evaluate(() => window.__voyages.care('food'));
+    await a.evaluate(() => window.__voyages.care('breath'));
+    await b.evaluate(() => window.__voyages.care('gratitude'));
     await both((page) => expect(id(page, 'side-dots')).toHaveAttribute('data-count', '2', { timeout: 15_000 }));
     expect((await voyage(b, key)).returnsAt).toBe(before);
     await shot('sides-care');

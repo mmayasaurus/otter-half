@@ -100,6 +100,33 @@ export interface RewardRules {
   xp: number;
 }
 
+/** The words of an inbox item. `link` replaces the link to the match (an absolute in-app link from '@/core/nav'). */
+export interface NoticeText {
+  title: string;
+  body?: string;
+  link?: string;
+}
+
+/** What a game may look at when it words an inbox item of the kit. */
+export interface NoticeContext<S, C> {
+  /**
+   * 'start': a new match (or rematch) in which the receiver moves first · 'turn': the turn is now the receiver's ·
+   * 'half': the sender has locked in their half of a simultaneous turn · 'over': the match has ended.
+   */
+  event: 'start' | 'turn' | 'half' | 'over';
+  matchId: string;
+  /** The partner whose phone sends it. */
+  from: { id: string; name: string };
+  /** The seat of the partner who reads it. */
+  toSeat: Seat;
+  state: S;
+  config: C;
+  status: MatchStatus;
+  result: MatchResult | null;
+  /** What the kit would send. */
+  standard: NoticeText;
+}
+
 export interface GameDef<S, M, C = Record<string, never>> {
   /**
    * The feature id ('table-four-in-a-row'), or '<feature-id>.<variant>' when one feature hosts several games.
@@ -143,6 +170,11 @@ export interface GameDef<S, M, C = Record<string, never>> {
   feed?: boolean;
   /** false = the kit does not call `stats.record` (the feature records its own plays). Default true. */
   stats?: boolean;
+  /**
+   * Word the kit's own inbox items ("your turn", "it is over"). Return null to send none. Both partners can read
+   * notices before they open the match, so keep hidden information and spoilers out. Default: the kit's words.
+   */
+  notice?(ctx: NoticeContext<S, C>): NoticeText | null;
   /** How many finished matches are kept before the oldest are deleted; `Infinity` keeps them all. Default 40. */
   keepFinished?: number;
 }

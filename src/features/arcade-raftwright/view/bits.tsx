@@ -6,7 +6,7 @@ import { useMySetting } from '@/core/services';
 import { Button, Switch, cx } from '@/core/ui';
 import { copy } from '../content';
 
-export function PlaySettings({ note, danger, onLeave }: { note?: string; danger?: { label: string; onClick: () => void }; onLeave: () => void }) {
+export function PlaySettings({ note, danger }: { note?: string; danger?: { label: string; onClick: () => void } }) {
   const [liftHigh, setLiftHigh] = useMySetting<boolean>('arcade-raftwright.liftHigh', false);
   const [confirm, setConfirm] = useMySetting<boolean>('arcade-raftwright.confirm', false);
   const [nextUp, setNextUp] = useMySetting<boolean>('arcade-raftwright.nextUp', true);
@@ -16,10 +16,7 @@ export function PlaySettings({ note, danger, onLeave }: { note?: string; danger?
       <Switch label={copy.settings.confirm} description={copy.settings.confirmHint} value={confirm} onChange={setConfirm} />
       <Switch label={copy.settings.nextUp} value={nextUp} onChange={setNextUp} />
       {note && <p className="py-1 text-sm text-ink-2">{note}</p>}
-      <div className="mt-2 flex flex-wrap gap-2">
-        <Button variant="secondary" size="sm" onClick={onLeave} data-testid="rw-put-down">{copy.settings.putDown}</Button>
-        {danger && <Button variant="ghost" size="sm" onClick={danger.onClick} data-testid="rw-danger">{danger.label}</Button>}
-      </div>
+      {danger && <Button className="mt-2" variant="secondary" size="sm" onClick={danger.onClick} data-testid="rw-danger">{danger.label}</Button>}
     </div>
   );
 }

@@ -72,9 +72,7 @@ export const copy = {
   inbox: {
     banner: (asker: string, n: number) => (n === 1 ? `${asker} thinks this is a word` : `${asker} thinks ${n} of these are words`),
     heading: (asker: string, seed: string) => pickLine([`${asker} thinks these are words`, 'Verdicts wanted'], seed, 'inbox'),
-    open: 'Have a look',
-    close: 'Fold away',
-    askedIn: (title: string | null, ago: string) => (title ? `asked in ${title} · ${ago}` : ago),
+    askedIn: (title: string) => `asked in ${title}`,
     vouch: 'Vouch',
     decline: 'Not this time',
     decided: { vouched: 'Vouched', declined: 'Not this time' },

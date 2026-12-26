@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { createPortal } from 'react-dom';
 import { CurrencyIcon, cx } from '@/core/ui';
 import { useReducedMotion } from '@/core/fx';
-import { useDoc, useMe, useSpace } from '@/core/sdk';
+import { useDoc } from '@/core/sdk';
 import { useTone } from '@/core/copy';
 import { pairReceipt } from '../engine';
 import { useBond } from '../hooks';
@@ -15,6 +15,7 @@ import { announce } from './announce';
 import { chipsFor, claimRest, float, floatingChips, watchPair, type ChipKind, type ChipSpec, type FloatingChip } from './chips';
 import { BondMark, HalfPearl, RestingOtter } from './icons';
 import { juice, useChipMode } from './juice';
+import { useMeOrNull, useSolo } from './who';
 import './economy.css';
 
 const TONE: Record<ChipKind, string> = { shells: 'shell', pearls: 'pearl', bond: 'accent', half: 'pearl', rest: 'neutral' };
@@ -43,8 +44,8 @@ function sound(kinds: readonly ChipKind[]): void {
 
 export function RewardChips({ receipt, anchor = 'top' }: { receipt: RewardReceipt; anchor?: 'top' | 'inline' }): ReactElement | null {
   const id = useId();
-  const me = useMe();
-  const solo = (useSpace()?.members.length ?? 1) < 2;
+  const me = useMeOrNull();
+  const solo = useSolo();
   const { introduced } = useBond();
   const [mode] = useChipMode();
   const calm = useTone() === 'calm';

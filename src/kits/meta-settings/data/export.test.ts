@@ -35,7 +35,8 @@ function input(over: Partial<BuildExportInput> = {}): BuildExportInput {
       ],
       'meta-settings.consent': [
         doc('tier.spicy', ME, { v: 1, onAt: { [ME]: 5, [THEM]: 77 }, notice: { [THEM]: { at: 9, forOnAt: 77 } } }),
-        doc('packs.holidays', THEM, { v: 1, onAt: { [THEM]: 78 } }),
+        doc('packs.holidays', THEM, { v: 1, onAt: { [THEM]: 78 } }, { at: 78, updatedAt: 78 }),
+        doc('custom.untouched', THEM, { v: 1, onAt: { [THEM]: 79 } }, { at: 79, updatedAt: 79 }),
       ],
       'core.inbox': [doc('i2', THEM, { to: ME, title: 'for me' }), doc('i1', ME, { to: THEM, title: 'FOR-THEM' })],
       'meta-notify.notices': [doc('n1', ME, { to: THEM, kind: 'FOR-THEM' }), doc('n2', THEM, { to: ME, kind: 'x' })],
@@ -59,6 +60,9 @@ describe('buildExport', () => {
       ['packs.holidays', { mine: true, active: true }],
       ['tier.spicy', { mine: true, active: false }],
     ]);
+    // a document the partner made first must not say so, and a switch only they touched is not listed at all
+    for (const d of json.collections['meta-settings.consent']) expect([d.by, d.at, d.updatedAt]).toEqual([ME, 2000, 2000]);
+    expect(text).not.toContain('custom.untouched');
     expect(json.collections['core.optins'].map((d) => d.data)).toEqual([
       { key: 'packs.holidays', mine: true, active: true },
       { key: 'tier.spicy', mine: true, active: false },

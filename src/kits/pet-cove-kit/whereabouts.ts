@@ -1,11 +1,11 @@
 // What an otter is up to, and whether my partner is in the Cove right now (spec 4.16). Never a "last seen".
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { now, setPresence, useDoc, usePresence, useSession } from '@/core/sdk';
 import { useToday as useDayKey } from '@/core/services';
 import { COLL, COVE, COVE_AREA } from './constants';
 import { CoveError } from './errors';
 import { useEngine, useLists, useMinute } from './hooks';
-import { deriveWhereabouts } from './logic/whereLogic';
+import { deriveWhereabouts, inCoveNow } from './logic/whereLogic';
 import { ensureCove, memberOf, patchMember } from './store';
 import type { MemberId, Whereabouts } from './types';
 import { lowTideOn, shelteringNow } from './warmth';
@@ -42,24 +42,39 @@ export function useWhereabouts(memberId: MemberId): Whereabouts {
   return useMemo(() => JSON.parse(key) as Whereabouts, [key]);
 }
 
+/** My privacy levels, written by the Locker. The rule itself is `shapePresence`, the same one the shell asks. */
+const PRIVACY = 'meta-settings.privacy';
+/** May my phone say where I am? No while unknown, and no for someone who shares less than the area. */
+function useMayShowPlace(): boolean {
+  const privacy = useDoc(PRIVACY, useSession().me?.id);
+  const levels = privacy.loading ? undefined : privacy.data; // a new object whenever the document changes
+  const [may, setMay] = useState(false);
+  useEffect(() => {
+    let current = true;
+    if (!levels) { setMay(false); return undefined; }
+    import('@/core/consent').then(
+      ({ shapePresence }) => { if (current) setMay(shapePresence({ area: COVE_AREA }).area === COVE_AREA); },
+      (error: unknown) => { console.warn('[pet-cove-kit] privacy settings did not load; sharing no place', error); if (current) setMay(false); },
+    );
+    return () => { current = false; };
+  }, [levels]);
+  return may;
+}
+
 let inCove = 0;
 /** Every pet screen calls this once at its root: my partner's phone may then say we are both here. */
 export function useCovePresence(): void {
+  const may = useMayShowPlace();
   useEffect(() => {
+    if (!may) return undefined;
     if (inCove++ === 0) setPresence({ cove: true });
     return () => { if (--inCove === 0) setPresence({ cove: null }); };
-  }, []);
+  }, [may]);
 }
-/** What the shell publishes for someone who chose not to be seen (docs/api/shell.md, "Presence and privacy"). */
-const UNSEEN = 'unseen';
+
 /** Where a member on a quiet tide says so. Read only, as the shell asks of anyone who shows presence. */
 const FLOAT = 'meta-home.float';
 
-/** Pure: may this phone say that my partner is in the Cove? */
-export function inCoveNow(p: { online: boolean; at: string | null; state?: Record<string, unknown> }, veiled: boolean): boolean {
-  if (!p.online || veiled || p.at === UNSEEN) return false;
-  return p.state?.cove === true || p.at === COVE_AREA || /^(\/f\/)?pet-/.test(p.at ?? '');
-}
 /** True while my partner has a Cove screen open. Nothing finer, never when they were last here. */
 export function usePartnerInCove(): boolean {
   const p = usePresence();

@@ -107,7 +107,7 @@ export function PawHoldPad({ size = 144 }: { size?: number }) {
 
   const active = phase !== 'idle';
   const caption = pawCaption(view, {
-    phase, tapMode, almost: slipsToday === 1, live, solo: !partner, saved: saved && view.pending,
+    phase, tapMode, almost: slipsToday === 1, live, solo: !partner, saved: saved && view.pending, joining: view.pending,
   });
   const name = partner ? shortName(partner.name) : null;
   const met = view.state === 'complete';

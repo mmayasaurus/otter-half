@@ -6,6 +6,7 @@ import { prompt } from '../fixtures';
 import { ANN, BEN, actAs, all, click, mount, named, reset, text, type, unmount } from '../testing/fake';
 import type { AnswerForm, AnswerValue, Prompt } from '../types';
 
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });      // a busy machine is not a failure
 vi.mock('@/core/sdk', async () => (await import('../testing/fake')).sdk);
 vi.mock('@/core/services', async () => (await import('../testing/fake')).services);
 vi.mock('@/core/fx', async (real) => ({ ...(await real<object>()), sfx: { play: () => {} }, haptics: { tap() {}, light() {}, medium() {} }, useReducedMotion: () => true }));

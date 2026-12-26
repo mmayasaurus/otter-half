@@ -14,3 +14,19 @@ Measured on 25 December, 08:56 UTC on the real home screen (static build, fresh 
 
 Both matter for battery and for the first impression. Please add a test for each (requests per start; notifications per
 write) and note the behaviour in `docs/api/sdk.md`.
+
+---
+
+## Answer (data layer)
+
+Done, both parts; described in `docs/api/sdk.md` (Hooks, Offline behaviour, wire protocol).
+
+1. Collections asked for within 15 ms, or while a read is on its way, go into one `POST /api/docs/query`, answered by one
+   Durable Object call. The page limits hold per answer; what does not fit is asked again. A phone that waits more than a
+   second behind a slow read sends its own. With a Worker that does not have the route yet, the phone reads one by one as
+   before. Test: 122 collections at start, one request (`runtime.test.tsx`; also in the browser, `dev/smoke.mjs`).
+2. Documents, lists, members and the session keep their identity unless they really changed. `useConnection()` stays quiet
+   for writes that are confirmed within 0.6 s, and presence no longer changes on every sign of life. Test: renders per
+   write, own and partner's, for each hook.
+
+The Worker needs `wrangler d1 migrations apply otter-half --remote` **before** the next `wrangler deploy` (`worker/README.md`).

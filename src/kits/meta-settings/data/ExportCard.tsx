@@ -11,7 +11,7 @@ import { str } from '../strings';
 import { RolledChart } from './art';
 import { deliverFile } from './deliver';
 import { ExportTooBigError, buildExportFile, countPhotos, type BuiltExport } from './exportRaft';
-import { aboutSize } from './size';
+import { aboutSize, sizeLabel } from './size';
 
 const LAST_EXPORT = 'locker.lastExport';
 const BIG = 250_000_000;
@@ -60,13 +60,13 @@ export function ExportCard({ onSaved }: { onSaved?(): void }): ReactElement {
     onSaved?.();
   };
   const hint = !photos || !known ? undefined
-    : known.bytes > BIG ? str('export.photos.big', { size: aboutSize(known.bytes) })
-    : str('export.photos.known', { n: known.count, size: aboutSize(known.bytes).replace(/^about /, '') });
+    : known.bytes > BIG ? str('export.photos.big', { size: sizeLabel(known.bytes) })
+    : str('export.photos.known', { n: known.count, size: aboutSize(known.bytes) });
   const missing = built?.json.photos.missing.length ?? 0;
   return (
     <div>
       <SwitchRow
-        label={str('export.photos')} hint={hint} value={photos}
+        label={str('export.photos')} hint={hint} value={photos} disabled={progress !== null}
         onChange={(v) => {
           setPhotos(v);
           setBuilt(null);

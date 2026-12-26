@@ -256,6 +256,12 @@ export interface ConsentDoc {
   notice?: Record<MemberId, { at: number; forOnAt: number }>;
 }
 
+/**
+ * meta-settings.flags/{memberId} — shared; written only by that member. `keyId` is random and says nothing about the
+ * words: it lets my other phones notice that the words they kept belong to a key I have replaced.
+ */
+export interface FlagsDoc { v: 1; hasRaftKey: boolean; raftKeyMadeDay?: DayKey; keyId?: string }
+
 /** meta-settings.life/raft — shared; changed by either phone with compare-and-set. Missing reads as together. */
 export type LifeDoc =
   | { v: 1; state: 'together' }

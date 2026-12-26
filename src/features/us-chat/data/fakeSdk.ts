@@ -73,6 +73,7 @@ const apply = (coll: string, id: string, make: (old: Data) => Data): void => {
 const db = {
   get: (coll: string, id: string) => (remote.has(coll) ? undefined : colls.get(coll)?.get(id)),
   list: (coll: string) => (remote.has(coll) ? [] : world.all(coll)),
+  isLoading: () => false,
   load: async (coll: string) => {
     if (world.online && remote.delete(coll)) tell(coll);
   },

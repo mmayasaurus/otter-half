@@ -47,9 +47,10 @@ export function Items() {
 | Images | `blobs` |
 | Identity | `session` |
 | Errors | `ConflictError`, `OfflineError`, `ApiError` |
-| Types | `Json`, `OtterLook`, `Member`, `Space`, `Session`, `Doc`, `WriteOpts`, `BatchOp`, `SyncError`, `ConnectionState`, `Presence`, `Channel`, `MemberInit`, `CodeTicket`, `BlobInfo`, `UploadOpts`, `ExportBundle` |
+| Types | `Json`, `OtterLook`, `Member`, `Space`, `Session`, `Doc`, `WriteOpts`, `BatchOp`, `SyncError`, `ConnectionState`, `Presence`, `Channel`, `MemberInit`, `CodeTicket`, `RaftPreview`, `BlobInfo`, `UploadOpts`, `ExportBundle` |
 
-`Member`, `Space`, `Session`, `Doc`, `WriteOpts` and `BatchOp` are exactly as in `docs/PLATFORM.md` section 7.
+`Member`, `Space`, `Session`, `Doc`, `WriteOpts` and `BatchOp` are as in `docs/PLATFORM.md` section 7. `Session` has one
+more optional field, `recoveryKey?: boolean`: I have a Raft key.
 
 ## Documents
 
@@ -117,7 +118,8 @@ async function claim(doc: Doc<{ owner?: string }>, me: string): Promise<'ok' | '
 
 4. `db.update` is read → `fn` → compare-and-set, retried up to 5 times. Calls on the same
    document from one phone run one after another. `fn` may run several times: keep it pure.
-   Return `undefined` (or simply nothing) to leave the document as it is, `null` to delete it. Throw inside `fn`
+   Return `undefined` (or simply nothing) to leave the document as it is (you get the current one back; nothing is sent, so
+   this also works on a stale cache), `null` to delete it. Throw inside `fn`
    to abort with an error (nothing is written). *Changed on 26 December:* `undefined` used to delete.
 
 ```ts
@@ -146,6 +148,9 @@ usePresence(): Presence          useChannel<T>(name, handler): (msg: T) => void
 
 - They load the collection themselves. `docs`, `doc` and the returned objects keep their identity until the data
   changes: use them directly in dependency arrays.
+- A component renders again only when what its hook returned has changed. Your own write renders twice (shown, then
+  confirmed: `pending` and `rev`), the partner's once, other collections and `useDoc` on other documents not at all.
+  When a write is confirmed unchanged, `doc.data` stays the same object: `useMemo` over `data` does not run again.
 - `loading` ends when the local cache has been read; it does not wait for the network. On a brand-new device a
   collection is therefore briefly `loading: false` and empty. If "empty" and "not here yet" must look different,
   also check `useConnection().syncing`.
@@ -153,6 +158,9 @@ usePresence(): Presence          useChannel<T>(name, handler): (msg: T) => void
 - `data` is `undefined` for a locked (sealed) document; check `doc?.locked`.
 - `useMe` and `useSpace` throw outside a signed-in session; inside a feature they are always safe.
 - `useConnection()` → `{ online, syncing, pendingWrites }`. `online` means the realtime connection is open.
+  Saving while online is not reported: a write counts in `pendingWrites` once it has waited for 0.6 s, or at once when
+  offline. `syncing` is true while collections are being read or such a write is on its way. To know whether one
+  particular document is confirmed, look at `doc.pending`.
   Outside React: `connection.get()` and `connection.subscribe(cb): () => void`.
 
 ## Recipes
@@ -269,11 +277,14 @@ remove the image; call `blobs.remove`. A Raft can store 300 MB of images and eac
 session.get(): Session                          session.subscribe(cb): () => void
 session.createSpace(me: MemberInit, opts?: { name?: string }): Promise<Space>
 session.joinSpace(code, me: MemberInit): Promise<Space>
-session.invite(): Promise<CodeTicket>           // { code: 'K7QM-2XWD', expiresAt } — 48 h, single use
+session.peek(code): Promise<RaftPreview>        // { raftName, inviter: { name, color, otter }, expiresAt }; uses nothing up
+session.invite(): Promise<CodeTicket>           // { code: 'K7QM-2XWD', expiresAt } — 7 days, single use
 session.updateMe(patch: Partial<MemberInit>): Promise<Member>     // { name?, color?, otter? }; otter is replaced whole
 session.updateSpace({ name }): Promise<Space>
 session.linkDevice(): Promise<CodeTicket>       // sign another device in as me — 10 min, single use
 session.claimDevice(code): Promise<Space>
+session.setRecoveryKey(keyHash | null): Promise<void>   // my Raft key: 64 hex digits, replaces the old one; null removes
+session.redeemRecoveryKey(keyHash): Promise<Space>      // signs this device in as the member with that key
 session.signOut(): Promise<void>                // this device only; erases the local copy
 session.exportAll(): Promise<ExportBundle>      // everything I can see, plus the list of my own uploads
 session.deleteSpace(): Promise<void>            // irreversible, for both partners
@@ -282,6 +293,15 @@ session.deleteSpace(): Promise<void>            // irreversible, for both partne
 `MemberInit = { name: 1–40 chars, color: '#rrggbb', otter: OtterLook }`. Asking for a code replaces the previous one
 of that kind. Codes ignore case, spaces and dashes. After `createSpace`, `joinSpace` or `claimDevice` the session is
 `ready` when the promise resolves. The partner's phone notices a join, a new name or a new look by itself.
+
+- **Lost answers.** `joinSpace` remembers its attempt on the phone. If the reply never arrives (`OfflineError`), call it
+  again with the same code: the same seat comes back instead of `raft_full`.
+- **Why a code failed.** `ApiError` `bad_code` has `reason`: `'unknown'` (never existed, or replaced), `'expired'`, `'used'`
+  (device link). A used invite is `raft_full`. `rate_limited` has `retryAfter` in seconds. `peek` and `joinSpace` share one
+  limit of 10 tries in 10 minutes.
+- **Raft key.** Pass `await wordsToKeyHash(words)` from `@/kits/meta-settings`, never the words. `redeemRecoveryKey` leaves the member's
+  other devices signed in. `session.get().recoveryKey` says whether I have one.
+
 `signOut` waits up to 1.5 s for queued writes; whatever is still queued after that is lost, so warn when
 `useConnection().pendingWrites > 0`.
 
@@ -293,12 +313,14 @@ of that kind. Codes ignore case, spaces and dashes. After `createSpace`, `joinSp
 | --- | --- |
 | `ConflictError` | `ifRev` did not match. The local change is rolled back and the cache holds the current version. |
 | `OfflineError` | the server could not be reached, or did not answer in time |
-| `ApiError` | refused. `code`: `invalid`, `too_large`, `forbidden`, `not_found`, `unauthorized`, `rate_limited`, `raft_full`, `bad_code`, `conflict` (blob id), `internal`; `status`: HTTP status, 0 for document writes |
+| `ApiError` | refused. `code`: `invalid`, `too_large`, `forbidden`, `not_found`, `unauthorized`, `rate_limited`, `raft_full`, `bad_code`, `conflict` (blob id), `internal`; `status`: HTTP status, 0 for document writes; `reason?` and `retryAfter?`: see [Session](#session-shell-only) |
 
 ## Offline behaviour
 
 - Loaded collections, the session and the write queue are kept in IndexedDB, per Raft and member. A cold start
   offline shows everything seen before; a collection never opened on this device is empty until the first sync.
+- Collections asked for within 15 ms, or while a read is on its way, travel in one request: load what a screen needs
+  freely, there is no need to combine collections to save requests. Cached documents show before it is answered.
 - On reconnect the socket resumes from the last known change and queued writes are delivered in order, once each,
   even if an answer was lost on the way.
 - Pending writes are re-applied on top of whatever the partner did meanwhile: your `merge` keeps their other keys,
@@ -314,6 +336,7 @@ Exported as `LIMITS`.
 | Document JSON | 64 KB, nested at most 32 deep |
 | Collection names, ids, seal keys, channel names | 1–80 chars of `[A-Za-z0-9._-]` |
 | Batch | 100 operations, 1 MB |
+| Everything in one Raft | 256 MB of documents; beyond that writes are refused with `too_large`, deleting works |
 | Channel message / presence state / presence route | 16 KB / 1 KB / 200 chars |
 | Image | 1.5 MB; JPEG, PNG, WebP, GIF, AVIF |
 
@@ -330,17 +353,21 @@ In unit tests (node) the SDK is inert: signed out, no network. Keep rules pure a
 ## Appendix: wire protocol
 
 Types live in `src/core/sdk/protocol.ts`, shared by phone and Worker. All bodies are JSON. Errors are
-`{ error: { code, message } }` with a matching HTTP status.
+`{ error: { code, message, reason? } }` with a matching HTTP status.
 
 | Route | Auth | Purpose |
 | --- | --- | --- |
 | `POST /api/spaces` `{ me, name? }` | – | → `{ token, space, me, now }` |
-| `POST /api/spaces/join` `{ code, me }` | – | → same |
+| `POST /api/spaces/peek` `{ code }` | – | → `{ raftName, inviter, expiresAt }` |
+| `POST /api/spaces/join` `{ code, me, attemptId? }` | – | → same as `/api/spaces`; the same `attemptId` gets the same seat |
 | `POST /api/devices/claim` `{ code }` | – | → same |
-| `GET /api/me`, `PATCH /api/me`, `PATCH /api/space` `{ name }` | yes | → `{ space, me, now }` |
+| `PUT /api/recovery/key` `{ keyHash \| null }` | yes | → `{ space, me, recoveryKey, now }` |
+| `POST /api/recovery/redeem` `{ keyHash }` | – | → same as `/api/spaces` |
+| `GET /api/me`, `PATCH /api/me`, `PATCH /api/space` `{ name }` | yes | → `{ space, me, recoveryKey, now }` |
 | `POST /api/invite`, `POST /api/devices/link` | yes | → `{ code, expiresAt }` |
 | `DELETE /api/devices/current` | yes | sign this device out |
 | `GET /api/docs?coll=&since=&cont=` | yes | → `{ seq, reset, more, docs }`; `cont=1` marks follow-up pages |
+| `POST /api/docs/query` `{ q: [{ coll, since, cont? }] }` | yes | → `{ pages }`, one per query in order, ≤ 200 queries. 500 documents or 1 MB per answer: fewer pages than queries means ask again for the rest |
 | `POST /api/docs/batch` `{ id, ops }` | yes | → `{ ok: true, seq, docs }` or `{ ok: false, error, docs? }` |
 | `PUT` / `DELETE /api/blobs/:id` | yes | id: 32 random `[A-Za-z0-9]`, chosen by the client, write-once |
 | `GET /api/blobs/:id` | id | the image, cached for a year |

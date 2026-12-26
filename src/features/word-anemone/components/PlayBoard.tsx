@@ -118,11 +118,11 @@ export function PlayBoard({ board, subtitle, solo, partnerHere, sheet, onSheet, 
         <FoundStrip finds={finds} pending={waiting} fresh={board.fresh} isNew={board.isNew} onOpen={() => onSheet('words')} />
         <EntryLine value={entry.value} heart={letters[0]} shakeKey={entry.shakeKey} spoken={board.spoken} />
         <div className="wan-stage">
-          {partnerHere && !solo && <PeekingOtter people={people} label={copy.here(partner)} />}
           <AnemoneRing
             heart={letters[0]} order={order} swirl={swirl} idle={swayWhenIdle}
             mood={board.mood} moodKey={board.moodKey} spelled={board.spelled} crowned={tide.rank === 7}
             onLetter={type}
+            behind={partnerHere && !solo && <PeekingOtter people={people} label={copy.here(partner)} />}
           >
             {board.fish && <PartnerFish key={board.fish.key} by={board.fish.by} flip={board.fish.key % 2 === 0} />}
           </AnemoneRing>

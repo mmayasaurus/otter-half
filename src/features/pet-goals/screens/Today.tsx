@@ -5,12 +5,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Archive, ChevronDown, ExternalLink, Lightbulb, PenLine, Plus, Search, Undo2, Waves } from 'lucide-react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { link, useNav } from '@/core/nav';
+import { now } from '@/core/sdk';
 import { Button, Card, Chip, Fab, IconButton, ListRow, Menu, Screen, Section, Sheet, Skeleton, Stack, cx, toast } from '@/core/ui';
 import type { MenuProps } from '@/core/ui';
 import { archiveCareItem, saveCareItem, useLowTide, useShareDefault } from '@/kits/pet-cove-kit';
 import type { CareItem, CareResult } from '@/kits/pet-cove-kit';
 import { Otter, usePartnerOtter } from '@/kits/pet-otter-kit';
-import { NOT_SAVED, useGoalActions } from '../actions';
+import { NOT_SAVED, saveProblem, useGoalActions } from '../actions';
 import type { GoalActions } from '../actions';
 import { CatchStrip } from '../components/CatchStrip';
 import type { Dive } from '../components/CatchStrip';
@@ -41,6 +42,7 @@ export default function Today(): ReactNode {
   const ready = useReady();
   const lowTide = useLowTide().on;
   const [ui, patchUi] = useForageUi();
+  const reduced = useReducedMotion();
   const [peeking, setPeeking] = useState(false);
   const [adding, setAdding] = useState(false);
   const [dive, setDive] = useState<Dive | null>(null);
@@ -54,31 +56,33 @@ export default function Today(): ReactNode {
   }, []);
   const actions = useGoalActions(onTick);
 
-  // Belly full: the last open row was ticked here, just now. Once a day, never in Low Tide.
-  const doneBefore = useRef(view.allDueDone);
+  // Belly full: the last open row was ticked here, just now. Once a day, never in Low Tide. The list can fill a moment
+  // before or after the tick reports back, so the two only have to be close together.
+  const filledAt = useRef<number | null>(view.allDueDone ? -Infinity : null);
   const bellyTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => bellyTimers.current.forEach(clearTimeout), []);
   useEffect(() => {
-    const before = doneBefore.current;
-    doneBefore.current = view.allDueDone;
     if (!view.allDueDone) {
+      filledAt.current = null;
       bellyTimers.current.forEach(clearTimeout);
       setBelly(null);
       return;
     }
-    if (before || lowTide || performance.now() - lastTick.current > 4000) return;
+    filledAt.current ??= performance.now();
+    const byThisTick = Math.abs(filledAt.current - lastTick.current) <= 4000;
+    if (lowTide || !byThisTick) return;
     if (ui.fullHaulDay === today || ui.celebrateFullHaul === false) return;
     patchUi({ fullHaulDay: today });
     bellyTimers.current = [
       setTimeout(() => {
         setBelly(pick(BELLY_LINES, today));
-        celebrate('shells');
+        if (!reduced) celebrate('shells');
         sfx.play('success');
         haptics.success();
       }, 900),
       setTimeout(() => setBelly(null), 9000),
     ];
-  }, [view.allDueDone, lowTide, today, ui.fullHaulDay, ui.celebrateFullHaul, patchUi]);
+  }, [view.allDueDone, dive, lowTide, today, ui.fullHaulDay, ui.celebrateFullHaul, patchUi, reduced]);
 
   // One-off goals finished on an earlier day are tucked away without a word.
   const swept = useRef(new Set<string>());
@@ -100,7 +104,7 @@ export default function Today(): ReactNode {
   }, [ready, lowTide, hint, view.openCount, ui.hintDay, today, patchUi]);
 
   const empty = active.length === 0 && view.openCount === 0 && view.gathered === 0 && !hasRows(view);
-  const part = partOfDay(new Date().getHours());
+  const part = partOfDay(new Date(now()).getHours());
   const asleep = lowTide && !peeking;
 
   return (
@@ -116,7 +120,7 @@ export default function Today(): ReactNode {
           <CatchStrip memberId={day.meId} finds={view.finds} invitation={lowTide ? 'Just looking. Nothing is waiting.' : pick(INVITATIONS[part], today)} dive={dive} belly={belly} />
           {hint && <p className="mt-3 rounded-control bg-cove-soft px-3 py-2 text-sm text-ink">A big haul today. Long-press any of them for the tiny version.</p>}
           {lowTide && <Button variant="secondary" size="sm" className="mt-3" onClick={() => setPeeking(false)}>Tuck the list back in</Button>}
-          <Tide day={day} actions={actions} part={part} wheneverOpen={ui.wheneverOpen} onWhenever={(open) => patchUi({ wheneverOpen: open })} />
+          <Tide day={day} ready={ready} untouched={dive === null} actions={actions} part={part} wheneverOpen={ui.wheneverOpen} onWhenever={(open) => patchUi({ wheneverOpen: open })} />
         </div>
       )}
       {!asleep && !(empty && !ready) && <Fab label="Add a goal" icon={Plus} onClick={() => setAdding(true)} />}
@@ -140,9 +144,9 @@ function LoadingRows(): ReactNode {
 
 // ---- the list -----------------------------------------------------------------------------------------------------
 
-interface TideProps { day: ForageDay; actions: GoalActions; part: ReturnType<typeof partOfDay>; wheneverOpen?: boolean; onWhenever(open: boolean): void }
+interface TideProps { day: ForageDay; ready: boolean; /** nothing has been ticked on this visit */ untouched: boolean; actions: GoalActions; part: ReturnType<typeof partOfDay>; wheneverOpen?: boolean; onWhenever(open: boolean): void }
 
-function Tide({ day, actions, part, wheneverOpen, onWhenever }: TideProps): ReactNode {
+function Tide({ day, ready, untouched, actions, part, wheneverOpen, onWhenever }: TideProps): ReactNode {
   const nav = useNav();
   const { view } = day;
   const ribbons = useRibbons();
@@ -151,10 +155,20 @@ function Tide({ day, actions, part, wheneverOpen, onWhenever }: TideProps): Reac
   const onShelf = view.whenever.some((r) => r.item.id === spotlit);
   const isAside = view.setAside.some((i) => i.id === spotlit);
   const nothingDue = GROUP_ORDER.every((g) => view.groups[g].length === 0);
-  const shelfOpen = (wheneverOpen ?? nothingDue) || nothingDue || onShelf;
+  // An empty tide or a spotlit row opens the shelf by itself; a tap on its heading always wins.
+  const [shelfTap, setShelfTap] = useState<boolean | null>(null);
+  const shelfOpen = shelfTap ?? (nothingDue || onShelf || wheneverOpen === true);
 
   // Groups that were already complete when the screen opened start folded; one finished here stays put under your thumb.
-  const [folded, setFolded] = useState<ReadonlySet<GroupId>>(() => new Set(GROUP_ORDER.filter((g) => isDone(view.groups[g]) && !view.groups[g].some((r) => r.item.id === spotlit))));
+  const complete = (): ReadonlySet<GroupId> => new Set(GROUP_ORDER.filter((g) => isDone(view.groups[g]) && !view.groups[g].some((r) => r.item.id === spotlit)));
+  const [folded, setFolded] = useState(complete);
+  // On a cold start the goals can be on screen a moment before today's ticks are: fold once more when all of it is in.
+  const settled = useRef(ready);
+  useEffect(() => {
+    if (settled.current || !ready) return;
+    settled.current = true;
+    if (untouched) setFolded(complete());
+  });
   const toggle = (g: GroupId): void => setFolded((was) => { const next = new Set(was); if (!next.delete(g)) next.add(g); return next; });
 
   const first = useRef<HTMLDivElement>(null);
@@ -164,7 +178,7 @@ function Tide({ day, actions, part, wheneverOpen, onWhenever }: TideProps): Reac
   const shared = { day, actions, ribbons, spotlit };
   return (
     <>
-      {nothingDue && <p className="mt-4 text-ink-2">Nothing on today's tide. The Whenever shelf is open if you fancy a dive.</p>}
+      {nothingDue && <p className="mt-4 text-ink-2">Nothing on today's tide. {view.whenever.length > 0 ? 'The Whenever shelf is open if you fancy a dive.' : 'Floating is a fine plan.'}</p>}
       {GROUP_ORDER.map((g) => {
         const rows = view.groups[g];
         if (rows.length === 0) return null;
@@ -189,7 +203,7 @@ function Tide({ day, actions, part, wheneverOpen, onWhenever }: TideProps): Reac
       {view.setAside.length > 0 && <AsideLine items={view.setAside} actions={actions} initiallyOpen={isAside} />}
       {view.whenever.length > 0 && (
         <Section className="mt-5">
-          <FoldButton open={shelfOpen} onClick={() => onWhenever(!shelfOpen)}>Whenever you like <span className="font-body text-sm font-bold text-ink-2">({view.whenever.length})</span></FoldButton>
+          <FoldButton open={shelfOpen} onClick={() => { setShelfTap(!shelfOpen); onWhenever(!shelfOpen); }}>Whenever you like <span className="font-body text-sm font-bold text-ink-2">({view.whenever.length})</span></FoldButton>
           {shelfOpen && (
             <Card padded={false}>
               <ul>
@@ -271,6 +285,7 @@ function TideRow({ row, ...ctx }: RowContext & { row: TodayRowView }): ReactNode
     else void actions.complete(item);
   };
   const sub = row.awaitingMyPaw ? <span className="text-together">{partnerOtter} marked it. Add your paw?</span>
+    : row.partnerDone ? <span className="text-together">{complete && row.lastEntryId === undefined ? `${partnerOtter} brought this one up.` : `${partnerOtter} dived for this one today.`}</span>
     : complete ? (row.tiny ? 'The tiny version. Counted.' : undefined)
     : row.target > 1 ? `${row.done} of ${row.target}`
     : item.anchor ?? (p.tiny ? `Tiny: ${p.tiny}` : undefined);
@@ -320,7 +335,7 @@ function AsideLine({ items, actions, initiallyOpen }: { items: readonly CareItem
         <motion.div initial={reduced ? false : { opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>
           <Card padded={false} variant="flat">
             {items.map((i) => (
-              <ListRow key={i.id} leading={i.icon} title={i.title} trailing={<Button size="sm" variant="secondary" aria-label={`Bring back ${i.title}`} onClick={() => void actions.wake(i)}>Bring back</Button>} />
+              <ListRow key={i.id} leading={i.icon} title={i.title} clamp={false} trailing={<Button size="sm" variant="secondary" aria-label={`Bring back ${i.title}`} onClick={() => void actions.wake(i)}>Bring back</Button>} />
             ))}
           </Card>
         </motion.div>
@@ -347,7 +362,7 @@ function FirstRun({ day }: { day: ForageDay }): ReactNode {
       toast('Planted.');
     } catch (error) {
       console.warn('[pet-goals] a starter was not saved', error);
-      toast(NOT_SAVED);
+      toast(saveProblem(error, NOT_SAVED));
       setBusy(false);
     }
   };

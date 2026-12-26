@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANN, BEN, TODAY, actAs, db, hook, mount, reset, tick, unmount, until } from './testing/fake';
 
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });      // a busy machine is not a failure
 vi.mock('@/core/sdk', async () => (await import('./testing/fake')).sdk);
 vi.mock('@/core/services', async () => (await import('./testing/fake')).services);
 

@@ -29,7 +29,7 @@ getHubFeature(id): HubFeature | undefined;  isAvailable(id): boolean;  listFeatu
 preloadFeature(id): void;  sheetLink(id, invite?): DeepLink
 
 // pure logic
-filterFeatures(all, filter);  searchFeatures(all, query): { m, score }[];  hash32(s);  raftWeek(serverMs)
+filterFeatures(all, filter, ours?);  searchFeatures(all, query, ours?): { m, score }[];  hash32(s);  raftWeek(serverMs)
 featuredFor(serverMs, raftId, all): Featured;  rankFeatures(all, signals, ctx);  surprisePick(pool, seed, roll, rejected)
 isNew(id, me, openedIds, nowMs)
 
@@ -118,4 +118,5 @@ Device prefs: `hub.minutes`, `hub.surprise`, `hub.pinHintSeen`, `hub.answers`.
 - `stores.ts` is split into `data.ts` (writes) and `stores.ts` (hooks); `HubPage.tsx` and `ports.ts` are extra.
 - Four invite lines differ from the spec's examples: Bottle Post refuses a name beside "fancies", "has in mind",
   "thought of" or "pencilled in". A name may only sit beside a finished, generous act; `data.test.ts` lints the filled lines.
+- "Partner aboard" is `usePartnerHere()`, not the bare `usePresence().online` of the spec, so that a hidden partner stays hidden.
 - `TileBadges.fresh` is always `false`, as the spec reserves it.

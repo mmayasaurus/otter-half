@@ -58,7 +58,7 @@ What each partner sees in a partner match:
 | Choosing, both here | A tap plays at once, with a short Undo chip. | The partner's considered spot appears as a translucent pebble when core carries it (`ghost`); decoration only. |
 | Commit | Pebble lands, trapped pebbles turn outward, score changes in the turn bar. | Open: the same animation within about a second, with the mover's paw. Closed: one "your turn" notification. |
 | Partner cannot move | A note on the board, "Robin has nowhere to play. Sam again.", and it stays Sam's turn. | Open: the same note. Closed: **no notification**, because there is nothing for Robin to do. |
-| Coming back later | — | Catch-up plays every unseen commit in order, including several in a row after a pass, then "Your turn". |
+| Coming back later | — | Catch-up plays every unseen commit in order, including several in a row after a pass, then the shell says "Your go". |
 | End | Result card on both phones with the same words. | Same. |
 
 **Two phones at once.** Only one seat can ever move, so a conflict happens only through a double tap, two devices of
@@ -118,6 +118,7 @@ One token per pebble: `{ id: 'c' + cell, cell, side, kind: 'stone' }`. A pebble 
 | My considered pebble | mark `ghost`, `side: me` | `p.proposed` |
 | Pebbles it would turn | our `TurnRings` in the Board's `underlay`: a broken ring of radius 46 units per cell, 5 units wide, theme `mark` colour | `p.proposed` and no animation running |
 | Partner's considered pebble | mark `ghost`, partner's side, no rings | `p.ghost && !p.proposed` |
+| The Tide's suggestion | mark `hint` on `p.hint.cell` | `p.hint && !p.proposed` (solo, the shell's "What would the Tide do?") |
 
 `TurnRings` is used instead of the kit's `capture` mark because that mark adds "you can capture here" to the spoken
 label, which would be false for these cells.
@@ -183,7 +184,7 @@ Tide, `null` for my own move. Worst case (`place` + `pass`) is about 1.7 s, insi
 
 **A. Apart.** Sam opens New game, Partner, Start. Core picks who starts; say Sam, so Sam is dark and sees four dots.
 Sam taps d3, sees a ring on d4 and "Turns 1 pebble", presses Play. Robin gets one notification, later taps it, watches
-the pebble land and d4 roll over, and sees "Your turn". Until Robin has seen it, Sam may take it back freely.
+the pebble land and d4 roll over, and sees "Your go". Until Robin has seen it, Sam may take it back freely.
 
 **B. Together on the sofa.** Same match, both open. Taps play at once; each phone ripples within about a second.
 
@@ -226,16 +227,16 @@ Missing rule keys are normalised in `setup`: `size: rules.size ?? 8`, `opening: 
 ### 4.3 Types
 
 ```ts
-import type { Seat } from '@/kits/table-core-kit';
+import type { Seat, TableEvent } from '@/kits/table-core-kit';
 
 export interface RvRules { size?: 8 | 6; opening?: 'fixed' | 'open'; emptiesToWinner?: boolean }
 export interface RvMove { cell: number }
 
-export type RvEvent =
+export type RvEvent = TableEvent & (
   | { t: 'place'; seat: Seat; cell: number; lines: number[][] }   // each line runs outward from the new pebble
   | { t: 'set';   seat: Seat; cell: number }                      // opening phase of Open centre
   | { t: 'pass';  seat: Seat; next: Seat }                        // seat could not move; next plays again
-  | { t: 'end';   reason: 'full' | 'stuck' | 'wipe-out'; counts: [number, number]; winner: Seat | null };
+  | { t: 'end';   reason: 'full' | 'stuck' | 'wipe-out'; counts: [number, number]; winner: Seat | null });
 
 export interface RvState {
   size: 8 | 6;
@@ -496,7 +497,11 @@ Demos are `Board` pictures without `onCell`, about 200 px tall, built with a `po
 5. **"Corners never turn"** — "Nothing can sit on both sides of a corner, so a pebble there is yours for good. Be
    careful with the spots beside an empty corner: they often hand it over." Demo: a corner and its three neighbours.
 
-### 6.2 Coach lines (six; the shell shows the first when I hesitate)
+### 6.2 Coach lines (six)
+
+`def.coach(view, me)`, pure: line 1 at `ply < 2`; line 3 when I can take a corner now; line 4 when a legal spot of mine is
+diagonal to an empty corner; line 6 with 14 open cells or fewer; else lines 2 and 5 in turn by `ply`. The shell decides
+when to ask and only while hints are on.
 
 "Dots show where you can play." · "More pebbles now isn't always better. More choices is." · "A corner can never be
 turned back." · "The spot diagonal to an empty corner is a gift." · "Few pebbles early can be a good thing." · "Late on,
@@ -647,8 +652,8 @@ export default defineFeature({
 ```
 
 `def.ts` follows Four §11.2 with: `ruleSpecs` = the one toggle; `presets` = Classic only in v1;
-`bot: { connect, levels: ['ripple','swell','surge'] }`; `scoreLines` (section 7); `feats: (final) => featsOf(final)`;
-`layout: { flipForSeat1: false, multiStep: false, cellPx: 41, primaryLabel: 'Play' }`;
+`bot: { connect, levels: [...BOT_LEVELS], card: (l) => levelCard(botSpec, l), lines: TIDE_LINES }`; `coach` (6.2); `scoreLines` (section 7); `feats: (final) => featsOf(final)`;
+`layout: { flipForSeat1: false, multiStep: false, cellPx: 41, minViewPx: 364, ownSounds: true }`;
 `comfort: { looks: BOARD_LOOKS }`.
 
 Build order: `rules.ts` with tests, `bot.ts` with tests, `content.ts`, `View.tsx`, `def.ts`, two-phone script.
@@ -734,7 +739,7 @@ seven pebbles, and c4 turns d4 back to dark. Fix the sample when core's tests ar
 ### 11.6 v1 and later
 
 **v1:** Classic 8 × 8, partner (apart and together) and solo with three levels; forced pass and correct ends; dots,
-preview rings, why-lines; ripple turns; the toggle; feats; five rules pages; all tests in 11.3, including the engine
+preview rings, why-lines; the shell's hint drawn on the board; ripple turns; the toggle; feats; five rules pages; all tests in 11.3, including the engine
 support for 6 × 6, open centre and Head Start, which costs a few lines and keeps the state at version 1.
 
 **Later, in this order:**
@@ -744,7 +749,6 @@ support for 6 × 6, open centre and Head Start, which costs a few lines and keep
 3. Us vs the Tide and one-phone, when core and shell switch those modes on; only the strip text differs.
 4. Stepping through a finished game move by move, using core's `stateAt`; a natural fit for the shell, since every
    perfect-information game wants it.
-5. A hint button in solo, from the bot kit's `hint`.
 
 `e2e.play.mjs` outline: A starts a partner match while B stays on the home screen → on the starting phone, tap d3
 (cell 43), assert one ghost and "Turns 1 pebble", `shot('preview')`, Play → B opens the match, sees the turn arrive →
@@ -752,3 +756,11 @@ both open: play the rest of R3 from whichever phone has the turn, compare all to
 each move, assert the pass line on both, `shot('pass')` → new match, play R2, assert the same card on both,
 `shot('wipe-out')` → on A, practise at Ripple, one move, expect a reply within 3 s, `shot('solo')`. Use the board kit's
 `data-tb-cell` buttons and `data-tb-token` pebbles as selectors.
+
+---
+
+## Changes (after the kits were built)
+
+1. `def`: `coach`, `bot.card`, `bot.lines`, `layout.minViewPx` and `layout.ownSounds` added; `primaryLabel` removed (it is
+   the shell's default).
+2. `p.hint` is drawn in v1. `RvEvent` extends core's `TableEvent`.

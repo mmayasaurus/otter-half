@@ -10,11 +10,11 @@ describe('copy', () => {
     expect(lintStrings(MAP_STRINGS)).toEqual([]);
   });
 
-  it('has the whole map: 18 topic lines, 8 always, 6 only you, 3 nobody else', () => {
+  it('has the whole map: 18 topic lines, 8 always, 7 only you, 3 nobody else', () => {
     const lines = TOPICS.flatMap((t) => SHARE_ORDER.map((l) => topicLine(t, l, 'Sam')));
     expect(new Set(lines).size).toBe(18);
     expect(lines.filter((l) => /[{}]/.test(l))).toEqual([]);
-    expect([ALWAYS_SHARED.length, NEVER_SHARED.length, NOBODY_ELSE.length]).toEqual([8, 6, 3]);
+    expect([ALWAYS_SHARED.length, NEVER_SHARED.length, NOBODY_ELSE.length]).toEqual([8, 7, 3]);
   });
 
   it('never prints a hole when there is no partner yet', () => {

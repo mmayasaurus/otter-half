@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { useSearch } from 'wouter';
 import { Button, Card, CurrencyIcon, ListRow, Screen, Section, Skeleton, Stack } from '@/core/ui';
 import { cap, dateLabel, num, useNames } from '@/core/copy';
-import { useCollection, useMe, useSpace } from '@/core/sdk';
+import { useCollection, useSession } from '@/core/sdk';
 import { go } from '@/core/nav';
 import { LANTERN } from '../../config';
 import { useBond, useDayTallies, useEconomyDay, useGifts, useLanterns, useLedger, useUnlock, useUnlocks, useWallet } from '../../hooks';
@@ -22,6 +22,7 @@ import { GiftView } from './GiftView';
 import { LedgerList } from './LedgerList';
 import { comingUp, pearlNouns, shellsByFamily } from './parts';
 import { AtSea } from './shared';
+import { useMeOrNull, useSolo } from '../who';
 import '../economy.css';
 
 const RECENT = 20;
@@ -61,7 +62,7 @@ function Balances({ solo }: { solo: boolean }): ReactElement {
 }
 
 function Today({ solo }: { solo: boolean }): ReactElement {
-  const me = useMe()?.id ?? '';
+  const me = useMeOrNull()?.id ?? '';
   const day = useEconomyDay();
   const { docs: grants } = useCollection<GrantDoc>(COLL.grants);
   const { docs: pairs } = useCollection<PairDoc>(COLL.pairs);
@@ -96,7 +97,7 @@ function Today({ solo }: { solo: boolean }): ReactElement {
 function ComingUp(): ReactElement {
   const { opened, next } = useUnlocks();
   const { introduced } = useBond();
-  const createdAt = useSpace()?.createdAt ?? 0;
+  const createdAt = useSession().space?.createdAt ?? 0;
   const latched = useCollection<UnlocksDoc>(COLL.unlocks).docs.find((doc) => doc.id === RAFT_DOC)?.data;
   const [open, setOpen] = useState(false);
   return (
@@ -160,7 +161,7 @@ function LedgerView(): ReactElement {
 
 function Overview(): ReactElement {
   const names = useNames();
-  const solo = (useSpace()?.members.length ?? 1) < 2;
+  const solo = useSolo();
   const wallet = useWallet();
   const { introduced } = useBond();
   const { waiting } = useGifts();

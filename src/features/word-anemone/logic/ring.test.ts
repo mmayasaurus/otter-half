@@ -24,25 +24,18 @@ describe('day arithmetic', () => {
 });
 
 describe('ringIndexForDay', () => {
-  const run = (space: string, from: number, n: number, size: number) =>
-    Array.from({ length: n }, (_, i) => ringIndexForDay(space, addDays('2026-01-01', from + i), 0, size));
+  const run = (space: string, from: number, n: number): number[] =>
+    Array.from({ length: n }, (_, i) => ringIndexForDay(space, addDays('2026-01-01', from + i)));
   it('is the same on both phones and different between Rafts', () => {
-    expect(run('raft-a', 0, 20, 500)).toEqual(run('raft-a', 0, 20, 500));
-    expect(run('raft-a', 0, 20, 500)).not.toEqual(run('raft-b', 0, 20, 500));
+    expect(run('raft-a', 0, 20)).toEqual(run('raft-a', 0, 20));
+    expect(run('raft-a', 0, 20)).not.toEqual(run('raft-b', 0, 20));
   });
-  it('never repeats a ring within a cycle and starts the next one in a new order', () => {
-    const first = run('raft-a', 0, 40, 40);
-    const second = run('raft-a', 40, 40, 40);
-    expect(new Set(first).size).toBe(40);
-    expect(new Set(second).size).toBe(40);
-    expect(second).not.toEqual(first);
-    expect(new Set(run('raft-a', -40, 40, 40)).size).toBe(40);
+  it('does not bring the same seven letters back within a year, wherever a couple starts', () => {
+    const letters = (i: number): string => [...RING_PACK[i]].sort().join('');
+    for (const from of [-200, 0, 359]) expect(new Set(run('raft-a', from, 365).map(letters)).size).toBe(365);
   });
-  it('stays inside the real pack', () => {
-    for (const i of run('raft-a', -3, 30, RING_PACK.length)) {
-      expect(i).toBeGreaterThanOrEqual(0);
-      expect(i).toBeLessThan(RING_PACK.length);
-    }
+  it('steps to the next day\'s ring when told to skip', () => {
+    expect(ringIndexForDay('raft-a', '2026-05-01', 1)).toBe(ringIndexForDay('raft-a', '2026-05-02'));
   });
 });
 

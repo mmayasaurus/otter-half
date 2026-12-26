@@ -23,10 +23,12 @@ Two word lists are at work, both from `word-kit`:
 | | Tier | Used for |
 | --- | --- | --- |
 | **Chosen by the app** | `common`, never denied | answers, rack words, planted words, ring full blooms, both ends of a ladder |
-| **Expected of a player** | `familiar` (common plus plain speech), never denied | every `common` and `required` list, "of N" totals, bands, the rungs of `commonPath` |
+| **Expected of a player** | `familiar` (common plus plain speech), never denied, never a brand or an unkind word | every `common` and `required` list, "of N" totals, bands, the rungs of `commonPath` |
 
 To count a found word toward an "of N", ask **`isExpected(dict, word)`** or look it up in the solution list.
-`dict.isCommon(word)` is the narrower list and would undercount.
+`dict.isCommon(word)` is the narrower list and would undercount, and `dict.isFamiliar(word)` would count words this kit
+never asks for: `unasked.ts` lists product names and put-downs (`google`, `moron`) that are on word-kit's list. They are
+bonus words here. word-kit has a request to drop them (`docs/requests/word-puzzle-kit--familiar-names.md`).
 
 ## API
 
@@ -61,8 +63,10 @@ GRID_BANDS, GRID_DICE
 ```
 
 ```ts
-// usePuzzle comes from word-duo-kit, rng from @/core/gamekit, checkWord from word-kit
-const { puzzle } = usePuzzle<LetterGrid>('word-tidepool', key, (seed) => generateGrid(dict, rng(seed), { size: 4, minLength: 3 }));
+// usePuzzle and useRaftDay (day) come from word-duo-kit, rng from @/core/gamekit, checkWord from word-kit
+const { puzzle } = usePuzzle<LetterGrid>('word-tidepool', `pool.${day.dayKey}`,
+  (seed) => generateGrid(dict!, rng(seed), { size: 4, minLength: 3 }),
+  { genVersion: GEN_VERSION, dictVersion: dict?.version ?? '', enabled: dict !== null && day.ready });
 const solution = useMemo(() => dict && puzzle && solveGrid(dict, puzzle.payload, 3), [dict, puzzle]);
 const word = wordFromPath(puzzle.payload, path);
 if (word) submit(checkWord(dict, word, { minLength: 3, seen }));
@@ -70,12 +74,14 @@ if (word) submit(checkWord(dict, word, { minLength: 3, seen }));
 
 - A `'qu'` cell is one cell and two letters. Draw it "Qu", announce it "Q U".
 - `paths` holds one path per word and also the rude words a player might still type; the lists leave those out.
-- Generate behind a loading state, never during render: an unlucky 5×5 can take about a second on a slow phone.
+- Generate behind a loading state, never during render: an unlucky 5×5 can take about a second on a slow phone, and the
+  first pool also builds an index (see "First use").
 
 ### Ring
 
 ```ts
 ringFromPack(index): RingPuzzle                  // reviewed rings; any integer, wraps
+ringIndexAt(cycleSeed, position): number         // which pack ring a day gets
 generateRing(dict, rng): RingPuzzle              // endless practice
 ringFromWord(dict, word): RingFromWord           // "make a ring from OUR word"
 solveRing(dict, puzzle): RingSolution            // required, bonus, fullBlooms, maxScore
@@ -85,11 +91,16 @@ RING_PACK, RING_PACK_MIN, RING_RULES
 ```
 
 ```ts
-const ring = ringFromPack(seededIndex(RING_PACK.length, cycleSeed, dayNumber));
+const ring = ringFromPack(ringIndexAt(cycleSeed, dayNumber));       // the daily ring
 const made = ringFromWord(dict, 'holiday');
 if (made.ok) preview(`${made.requiredCount} words hide in this ring`);
 else if (made.reason === 'need-seven-distinct') say('Pick a word with exactly seven different letters.');
 ```
+
+**Pick daily rings with `ringIndexAt`, not with `seededIndex(RING_PACK.length, …)`.** Rings that share their seven letters
+share their full bloom, and the pack has up to seven hearts per letter set. `ringIndexAt` visits every letter set before
+any returns, always in the same order, so the same letters are 427 days apart from any starting day. A set that returns
+has another heart when the pack holds one (90 sets have a single ring, which then comes back itself).
 
 `ringFromWord` takes names and private words too. When `seedIsWord` is false, accept the seed word yourself as an
 honorary full bloom. Read `RING_PACK.length`; never assume a size.
@@ -117,14 +128,15 @@ const solved = dict.anagrams(tangle).includes(typed);      // accept every anagr
 generateLadder(dict, rng, { length: 4 | 5, distance: 2..8 }): LadderPuzzle   // start, target, par, commonPath
 checkLadder(dict, start, target): LadderCheck    // for authored ladders; ends may be vouched words
 ladderDistances(dict, target): ReadonlyMap<Word, number>
-ladderHint(dict, distances, current): Word | null
+ladderHint(dict, distances, current): Word | null        // an answer word if one is as near, else a familiar one
 ladderWarmth(dict, distances, from, to): 'warmer' | 'colder' | 'same' | 'lost'
 isLadderStep(a, b): boolean
 parseLadder(value): LadderPuzzle | null
 ```
 
 ```ts
-const distances = useMemo(() => ladderDistances(dict, ladder.target), [dict, ladder.target]);   // once per target
+// Once per target, and only after warmUp(dict, 'ladder4') has run (see "First use").
+const distances = useMemo(() => ladderDistances(dict, ladder.target), [dict, ladder.target]);
 const legal = isLadderStep(previous, next) && dict.has(next);
 const feel = ladderWarmth(dict, distances, previous, next);
 ```
@@ -137,7 +149,7 @@ A player who steps through a vouched word can beat par: celebrate it. Seal `comm
 
 ```ts
 makeCipherPuzzle(text, rng): { puzzle: CipherPuzzle, key: string, gate: CipherGate }
-cipherGate(text): CipherGate                     // ok, sendable, letters, distinct, shortWords, starters
+cipherGate(text): CipherGate                     // ok, sendable, letters, distinct, shortWords, starters, unhidden
 applyCipherGuess(cipherText, guess): string      // '_' where nothing is guessed
 cipherConflicts(guess): string[]                 // plain letters used twice
 isCipherSolved(puzzle, guess): boolean
@@ -154,6 +166,10 @@ if (isCipherSolved(puzzle, guess)) finish();
 
 The solver's phone confirms a solve against a digest and never holds the note. Put the starters into `guess`
 yourself. This is casual secrecy, not cryptography.
+
+Accents are dropped and special Latin letters are spelled out first (`é` to `e`, `ß` to `ss`, `Æ` to `Ae`, `ø` to `o`, `ł` to
+`l`, `þ` to `th`). Letters of other alphabets pass through and stay readable: `gate.unhidden` counts them. When it is not
+0, tell the author before sending, for example "Letters like я stay readable in a cipher."
 
 ### Word search
 
@@ -182,6 +198,25 @@ if (!made.ok) explain(made.reason, made.words);            // the words exactly 
 | `message-does-not-fit` | too few cells left over for the message |
 | `no-fit` | twenty layouts failed: ask for a bigger grid or fewer words |
 
+### First use
+
+```ts
+warmUp(dict, ...kinds: ('pool' | 'ring' | 'ladder4' | 'ladder5')[]): void
+```
+
+Indexes are built once per dictionary, the first time something needs them. In Chromium slowed down four times, on a busy
+machine, the first call took: 5-letter ladder 694 ms, 4×4 pool 254 ms, ring 245 ms (each before the pool index got twice as
+fast to build). Later calls take a few milliseconds. Reopening a stored puzzle pays this too, because it solves the
+puzzle. So call `warmUp` in an effect while the loading state is still up, then render:
+
+```ts
+useEffect(() => {
+  if (!dict) return;
+  const id = setTimeout(() => { warmUp(dict, 'ladder5'); setReady(true); });   // lets the shimmer paint first
+  return () => clearTimeout(id);
+}, [dict]);
+```
+
 ### Versions, seeds, errors
 
 `GEN_VERSION` is stamped on every payload as `gen`. `forgeRng(seed)` is a small seeded source for tests and scripts.
@@ -204,8 +239,7 @@ normal and do not mention it.
 
 ## Do and don't
 
-- **Do** tie stored progress to the payload it was played on (its key and `createdAt`). An offline daily can lose the
-  create-if-absent race and be replaced by the partner's.
+- **Do** tie stored progress to the payload it was played on (its key and `createdAt`).
 - **Do** validate your own phone's words with `checkWord`, and never reject a word the partner's phone accepted.
 - **Don't** store solution lists, paths, the planted word or distance maps.
 - **Don't** edit `data/ringPack.ts` by hand or change `tuning.ts` without bumping `GEN_VERSION`.
@@ -217,15 +251,15 @@ bands, so nothing had to be lowered. Counts read lowest / median / highest.
 
 | Generator | Band | Fallback | Relaxed | Expected words | Tries |
 | --- | --- | --- | --- | --- | --- |
-| Pool 4×4 | 35 to 90 | 0% | 0% | 35 / 43 / 82 | 1 / 6 / 54 |
-| Pool 5×5 | 80 to 180 | 0% | 0% | 80 / 92 / 170 | 1 / 11 / 72 |
+| Pool 4×4 | 35 to 90 | 0% | 0% | 35 / 43 / 82 | 1 / 6 / 76 |
+| Pool 5×5 | 80 to 180 | 0% | 0% | 80 / 91 / 161 | 1 / 11 / 92 |
 | Rack 6 | 10 to 30 | | 0% | 10 / 14 / 30 | |
 | Rack 7 | 15 to 40 | | 0% | 15 / 23 / 39 | |
 | Ladders, 4 letters, distance 3 to 6 | | | 0% | | |
 | Ladders, 5 letters, distance 3 and 4 | | | 0% | | |
 | `generateRing` | 16 to 45 | | 0% | | |
 
-`ringFromWord` accepts 842 of the 882 answers that have seven different letters; the rest hide too many or too few words.
+`ringFromWord` accepts 844 of the 882 answers that have seven different letters; the rest hide too many or too few words.
 Pools took 21 ms (4×4) and 26 to 46 ms (5×5) each on a heavily loaded development machine, against a budget of 40 ms.
 No phone has been timed. The numbers print with `./node_modules/.bin/vitest run --reporter=verbose
 src/kits/word-puzzle-kit/real.test.ts`.
@@ -238,13 +272,16 @@ read). Words or ring strings listed in `data/ring-veto.txt` never get in. A norm
 only swaps out rings that stopped passing (for a new ring, or for the last one in the pack when there is no new one); `--check` tells whether the committed pack is current. Run it again when
 word-kit's lists change: `real.test.ts` fails if a ring no longer passes.
 
-**1,576 rings** on 425 letter sets, 16 to 45 required words each (median 30). Reaching the target of 1,500 took four steps of
+**1,567 rings** on 427 letter sets, 16 to 45 required words each (median 29). Reaching the target of 1,500 took four steps of
 the spec's yield ladder, so the shipped limits are `required: [16, 45]`, `bonusMax: 220` (planned: 20 and 150) and a letter
 set may appear with several hearts. The limits are written into the pack file, and normal runs keep them, because
 `generateRing` uses them too. No heart letter leads more than 15% of the pack. Every full bloom in the pack was read once and
 six were vetoed; the sample answers were only spot-checked.
 
 ## Changing a generator
+
+`GEN_VERSION` is 2: version 1 went out with the first live release, and the pack, its order of days and the list of expected
+words changed after it. Puzzles stamped 1 play on as they are.
 
 Bump `GEN_VERSION` when any generator would return something else for the same seed and dictionary, then update
 `GOLDEN_FOR_GEN` and the golden values in `golden.test.ts`. New helpers, faster solvers and new optional payload fields
@@ -256,14 +293,20 @@ need no bump. Payloads only ever grow by optional fields.
   (its spec, 4.3 and 11.4). With `common` alone, 92% of 5×5 pools fell back to planting and 64% missed the band (100
   seeds), so the floors would have had to drop, and "of N" would leave out words like `went`. Answers still come from
   `common`. `isExpected` is exported so that features count the same way.
+- **Brands and unkind words are not expected** (`unasked.ts`), although word-kit lists them as familiar. The spec has no
+  such rule; BRIEF section 2 and "nobody is handed a grim word" do.
+- **Additions:** `ringIndexAt`, `warmUp` and `CipherGate.unhidden`. The spec's daily ring example uses `seededIndex` over the
+  pack, which repeats letter sets.
+- **More folding than the spec's NFD** in ciphers and word searches (`ß`, `æ`, `ø`, `ł` …), and accents are dropped from Latin
+  letters only, so `й` no longer turns into `и`. All golden values are unchanged.
+- **Hints have a middle step:** answer word, then familiar word, then any word.
 - **Authors' own words are never "accidental".** The word-search scan skips a denied string that lies wholly inside a
   word or the message the author typed. As written, the spec would refuse any list containing `skillet` (it holds `kill`).
 - `parseCipher` is an addition; the spec lists validators for the other five payloads only.
 - `fillWordSearch` reports offending words as typed, not normalised, so a form can point at them.
 - The spec's sample list "Sunday" (`pancake … nap`) breaks the spec's own `nested` rule (`nap` is `pan` backwards), so
   the tests use `bath`.
-- No `testing/arrayDictionary.ts`: tests use word-kit's `makeTestDictionary` and `loadTestDictionary` from its sanctioned
-  `testing.ts` entry. `check.mjs` prints a boundary warning about that import; word-kit's spec 3.8 allows it.
+- No `testing/arrayDictionary.ts`: tests use word-kit's `makeTestDictionary` and `loadTestDictionary` from its `testing.ts`.
 - The fixture dictionary has about 2,300 words instead of 1,200, for denser ladders and pools.
 - Letters for `easy` and `medium` word-search filler come from word-kit's `LETTER_WEIGHTS`, which move if its base list
   does. The word-search golden value therefore uses `hard`.

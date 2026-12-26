@@ -22,9 +22,9 @@ const ART: Record<ShellShape, Art> = {
     light: 'M5 7.8 C5.4 7 6.2 6.8 6.8 7',
   },
   cone: {
-    body: 'M12 1.8 C13.6 3 14 4.2 14.2 5.4 C16.2 6.2 16.4 7.8 16.2 9 C18.2 10 18.2 11.8 17.8 13 C19.8 14.2 19.8 16.6 18.4 18.2 C16.6 20.4 7.4 20.4 5.6 18.2 C4.2 16.6 4.2 14.2 6.2 13 C5.8 11.8 5.8 10 7.8 9 C7.6 7.8 7.8 6.2 9.8 5.4 C10 4.2 10.4 3 12 1.8 Z',
-    shade: 'M9.8 5.6 C11.2 6.6 12.8 6.6 14.2 5.6 M7.8 9.2 C10.4 10.8 13.6 10.8 16.2 9.2 M6.2 13.2 C9.6 15.2 14.4 15.2 17.8 13.2 M13 19.4 C15 19 16.6 18 17.2 16.8',
-    light: 'M7.2 16.4 C7 15.6 7.4 14.9 7.9 14.6',
+    body: 'M12 1.8 L14 4.6 L18.4 6.4 C20 7.6 19.4 10 18.4 12 L13.7 21 C13 22.2 11 22.2 10.3 21 L5.6 12 C4.6 10 4 7.6 5.6 6.4 L10 4.6 Z',
+    shade: 'M10 4.7 C11.2 5.5 12.8 5.5 14 4.7 M5.4 6.8 C9 9.2 15 9.2 18.6 6.8 M5.8 12.2 C9.6 14.2 14.4 14.2 18.2 12.2 M7.9 16.4 C10.4 17.7 13.6 17.7 16.1 16.4',
+    light: 'M7 9.7 L7.6 11.3',
   },
   limpet: {
     body: 'M11.4 4.4 C13 3.6 14.4 4.6 15 6 L21.4 16 C22.4 17.8 21 19.4 19 19.8 C15 20.8 9 20.8 5 19.8 C3 19.4 1.6 17.8 2.6 16 L9.4 6 C9.9 5.2 10.6 4.7 11.4 4.4 Z',
@@ -55,7 +55,7 @@ export function Shell({ shape, tone = 0, size = 32, rot = 0, className }: {
         fill={`color-mix(in srgb, var(--oh-${colour}) 16%, var(--oh-${colour}-soft))`}
       />
       <path d={art.shade} fill="none" stroke={line} strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" opacity="0.75" />
-      <path d={art.light} fill="none" stroke="var(--oh-surface)" strokeWidth="1.6" strokeLinecap="round" />
+      <path d={art.light} fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" opacity="0.6" />
     </svg>
   );
 }

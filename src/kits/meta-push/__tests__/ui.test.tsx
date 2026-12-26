@@ -17,6 +17,7 @@ import { StateCardView } from '../ui/PushStateCard';
 import type { PushMoment } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+vi.setConfig({ testTimeout: 20_000 }); // the first render on a busy machine is slow
 const T0 = 1_800_000_000_000;
 let root: Root | null = null;
 
@@ -207,6 +208,7 @@ describe('the card in the Locker', () => {
   });
   it.each([
     [{ key: 'none' }, 'no-server', []],
+    [{ key: 'none', standalone: false }, 'no-server', []],
     [{ capable: false }, 'unsupported', []],
     [{ worker: false }, 'unsupported', []],
     [{ key: 'offline' }, 'offline', ['Try again']],

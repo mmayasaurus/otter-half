@@ -211,13 +211,17 @@ function Side(p: {
   idle?: 'breathe' | 'bob'; wobble: boolean; lean: boolean; drop?: boolean; mood: OtterMood; emptied: boolean;
 }): JSX.Element {
   const closed = p.clam === 'sealed' && p.sealed;
+  const side = p.mirror ? 1 : -1;
+  // On the lid while it is shut; once it has swung away, down behind the rim, leaning in during the ceremony.
+  const perch = p.clam === 'open' ? `translate(0, 33px) rotate(${p.lean ? 7 * side : 0}deg)`
+    : p.lean ? `translate(${5 * side}px, 5px) rotate(${7 * side}deg)` : undefined;
   return (
     <div className="flex min-w-[134px] max-w-full flex-1 flex-col items-center" aria-hidden="true">
       <div className={cx('relative', p.drop && 'sk-drop')} style={{ width: CLAM_W, height: (CLAM_W * 100) / 120 + 24, maxWidth: '100%' }}>
         <div className="absolute transition-transform duration-300 ease-squish"
           style={{
             top: 0, width: OTTER_W, [p.mirror ? 'left' : 'right']: 12,
-            transform: p.lean ? `translate(${p.mirror ? 5 : -5}px, 5px) rotate(${p.mirror ? 7 : -7}deg)` : undefined,
+            transform: perch,
           }}>
           <OtterAvatar look={p.person.otter} size={OTTER_W} mood={p.mood} />
         </div>

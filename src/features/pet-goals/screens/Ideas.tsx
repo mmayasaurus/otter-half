@@ -6,7 +6,7 @@ import { haptics, sfx } from '@/core/fx';
 import { link, useNav } from '@/core/nav';
 import { Badge, Button, Card, Chip, EmptyState, ListRow, Screen, Sheet, Skeleton, Stack, TextField, toast } from '@/core/ui';
 import { saveCareItem, useShareDefault } from '@/kits/pet-cove-kit';
-import { NOT_SAVED } from '../actions';
+import { NOT_SAVED, saveProblem } from '../actions';
 import { AREAS, DEFAULT_ICON, areaOf, isAreaId } from '../content/areas';
 import type { AreaId } from '../content/areas';
 import type { GoalIdea } from '../content/ideas';
@@ -48,7 +48,7 @@ export default function Ideas(): ReactNode {
       toast('Planted.', { action: { label: 'Open', onClick: () => nav.go(`/goal/${encodeURIComponent(saved.id)}`) } });
     } catch (error) {
       console.warn('[pet-goals] an idea was not saved', error);
-      toast(NOT_SAVED);
+      toast(saveProblem(error, NOT_SAVED));
     } finally {
       setBusy(false);
     }

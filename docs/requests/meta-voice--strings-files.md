@@ -10,14 +10,12 @@
 **What a file needs:** `export const STRINGS = { 'a.key': 'A line.' } as const`, flat, strings only. Exceptions go in
 `COPY_ALLOW` with a reason; `'got.*'` covers a group. See `src/kits/meta-voice/README.md`.
 
-**Seen on 25 December, 07:36 UTC** (run the test for the current list):
+**Current failures:**
 
-| Module | What it reports |
-|---|---|
-| `party-sandbar`, `pet-cove`, `meta-notify`, `meta-recap`, `meta-seasons`, `party-play-kit`, `word-duo-kit` | no `STRINGS` export |
-| `meta-economy` | 6: countdown 3 ("hurry", "expires"), glossary 2, gendered 1 |
-| `meta-home` | 35: 28 lines name `{partner}` with no `.solo` sibling (one group exception may do), glossary 6, "today" in a feed line |
-| `meta-rhythm` | 3: "you didn't", "the logbook", a 19-character button |
+```bash
+./node_modules/.bin/vitest run src/kits/meta-voice/copy.lint.test.ts 2>&1 | grep -E '^ FAIL' | sort -u
+```
 
-**For the lead to decide:** files built from nested objects and functions do not fit the convention. Either they move to
-a flat `STRINGS`, or they take another file name and go unlinted. The lint does not skip them on its own.
+**Nested objects and functions** do not fit. The spec (4.15, 10.12) makes the flat `STRINGS` export the rule and the
+failure its owner's, so the lint does not skip such files. `src/kits/meta-voice/README.md` has a command that checks the
+kit without them.
